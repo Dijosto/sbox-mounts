@@ -307,6 +307,7 @@ public sealed partial class PaydayMount : BaseGameMount
 		runtimeMaterials = null;
 		effects.Clear(); effectAnchors.Clear(); debris.Clear();
 		effectPixels.Clear(); effectSprites.Clear(); EffectTextures.Clear();
+		effectModels.Clear();
 		decalTextures.Clear(); environmentalDecals.Clear(); DecalCatalog = null;
 		Database = null;
 	}

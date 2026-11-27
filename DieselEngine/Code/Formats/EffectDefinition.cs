@@ -11,8 +11,9 @@ sealed class EffectDefinition
 	public string[] Textures { get; }
 	public string[] Unsupported { get; }
 	public string[] ChildEffects { get; }
+	public XmlNode[] Models => Atoms.SelectMany( a => a.Element( "visualizerstack" )?.Elements( "model" ) ?? [] ).ToArray();
 	public bool IsLooping => Atoms.Any( a => Number( a, "lifetime", 1 ) < 0 );
-	public bool HasPlayback => ChildEffects.Length > 0 || Atoms.Any( a => a.Element( "visualizerstack" )?.Elements( "billboard" ).Any() == true );
+	public bool HasPlayback => ChildEffects.Length > 0 || Atoms.Any( a => a.Element( "visualizerstack" )?.Children.Any( v => v.Name is "billboard" or "light" or "trail" or "model" ) == true );
 	public string Source { get; }
 	public EffectDefinition( byte[] bytes )
 	{
@@ -34,7 +35,8 @@ sealed class EffectDefinition
 		"boxrandomsize", "boxrandomangle", "boxrandomanglevelocity", "boxrandomage", "constantage",
 		"boxrandomuvoffset", "constantacceleration", "velocityintegrator", "scaledvelocityintegrator",
 		"anglevelocityintegrator", "ager", "worldtransform", "billboard", "teleporter", "eventtick",
-		"boxrandomopacity", "boxrandomcolor", "boxrandomcolorgradient"
+		"boxrandomopacity", "boxrandomcolor", "boxrandomcolorgradient",
+		"light", "trail", "model", "planecollision", "particleworldcollision", "centervelocity", "boxrandomrotation", "rotationbyvelocity"
 	];
 	public static float Number( XmlNode n, string key, float fallback = 0 )
 	{

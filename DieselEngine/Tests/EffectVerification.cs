@@ -16,6 +16,20 @@ static class EffectVerification
 		var children = definitions.SelectMany( d => d.ChildEffects ).Distinct().ToArray();
 		foreach ( var child in children )
 			if ( db.Find( "effect", child ) is null ) throw new Exception( $"Missing child effect: {child}" );
+		var visuals = definitions.SelectMany( d => d.Atoms ).SelectMany( a => a.Element( "visualizerstack" )?.Children ?? [] ).ToArray();
+		if ( visuals.Count( n => n.Name == "light" ) != 56 || visuals.Count( n => n.Name == "trail" ) != 1
+			|| visuals.Count( n => n.Name == "model" ) != 1 ) throw new Exception( "Particle fidelity inventory changed." );
+		foreach ( var model in visuals.Where( n => n.Name == "model" ) )
+		{
+			var file = new ModelFile( db.Find( "model", model.Attribute( "model" ) ) );
+			var selected = IdString.Hash( model.Attribute( "object" ) );
+			if ( !file.ReadGeometry( new HashSet<ulong> { selected }, selected ).Any()
+				|| MaterialConfig.Read( db.Find( "material_config", model.Attribute( "material_config" ) ) ).Count == 0 )
+				throw new Exception( "Original model-particle dependency failed." );
+		}
+		var candle = new EffectDefinition( db.Find( "effect", "units/world/props/mansion/man_prop_int_candlestick_3_flame/light" ) );
+		if ( !candle.HasPlayback || candle.Unsupported.Contains( "light" ) )
+			throw new Exception( "Light-only effect is not playable." );
 		var sparks = new EffectDefinition( db.Find( "effect", "effects/particles/environment/scene_sparks" ) );
 		if ( !sparks.IsLooping || !sparks.HasPlayback || sparks.ChildEffects.Length != 1 )
 			throw new Exception( "Event-only looping effect metadata was lost." );

@@ -7,11 +7,15 @@ public sealed partial class PaydayEffect : Component
 	[Property] public string EffectPath { get; set; }
 	[Property] public bool DestroyWhenFinished { get; set; } = true;
 	[Property] public int ParticleLimit { get; set; } = 512;
-	public int ParticleCount => particles.Sum( p => p.Views.Count );
+	public int ParticleCount => particles.Sum( p => p.Views.Count + p.Extras.Count );
 	public int RespawnCount { get; private set; }
 	public int ChildSpawnCount { get; private set; }
 	[Property] public GameObject Source { get; set; }
 	[Property] public Transform SourceTransform { get; set; } = global::Transform.Zero;
+	[Property] public SkinnedModelRenderer SourceRenderer { get; set; }
+	[Property] public PaydayScriptedProp SourceAnimation { get; set; }
+	[Property] public string SourceAttachment { get; set; }
+	[Property] public Transform AttachmentOffset { get; set; } = global::Transform.Zero;
 	public string[] UnsupportedOperators => definition?.Unsupported ?? [];
 	EffectDefinition definition;
 	readonly List<Particle> particles = [];
@@ -25,11 +29,17 @@ public sealed partial class PaydayEffect : Component
 	{
 		public XmlNode Atom;
 		public List<View> Views = [];
-		public Vector3 Position, Velocity, Size;
+		public List<ExtraView> Extras = [];
+		public List<Vector3> Trail = [];
+		public float TrailCredit;
+		public Rotation Rotation = Rotation.Identity;
+		public Vector3 Position, LocalPosition, Velocity, Size;
 		public Vector3 Color;
 		public float Opacity, TickCredit;
 		public float Age, Angle, Spin, Life;
 		public int Frame;
+		public bool HadContact, Contact;
+		public int Cost => Math.Max( 1, Views.Count + Extras.Count );
 	}
 	sealed record View( XmlNode Visual, SpriteRenderer Renderer );
 	static float N( XmlNode n, string key, float fallback = 0 ) => EffectDefinition.Number( n, key, fallback );
@@ -53,12 +63,15 @@ public sealed partial class PaydayEffect : Component
 			if ( !IsValid || token != generation ) return;
 			definition = mount.GetEffect( EffectPath );
 			if ( !Application.IsDedicatedServer )
+			{
 				foreach ( var path in definition.Textures )
 					mount.EffectTextures[path] = await ResourceLibrary.LoadAsync<Texture>( $"mount://payday/{path}.texture.vtex" )
 						?? throw new InvalidDataException( $"Missing effect texture {path}." );
+				foreach ( var model in definition.Models ) mount.EffectModel( model );
+			}
 			if ( !IsValid || !Active || token != generation ) return;
 			elapsed = 0; started.Clear(); ready = true;
-			RespawnCount = ChildSpawnCount = 0;
+			RespawnCount = ChildSpawnCount = CollisionCount = 0;
 		}
 		catch ( Exception e )
 		{
@@ -77,7 +90,12 @@ public sealed partial class PaydayEffect : Component
 				if ( DestroyWhenFinished && (Networking.IsHost || GameObject.NetworkMode == NetworkMode.Never) ) GameObject.Destroy();
 				return;
 			}
-			WorldTransform = Source.WorldTransform.ToWorld( SourceTransform );
+			if ( SourceAnimation.IsValid() && SourceAnimation.TryGetAttachment( SourceAttachment, out var animated ) )
+				WorldTransform = animated.ToWorld( AttachmentOffset );
+			else if ( SourceRenderer.IsValid() && !string.IsNullOrEmpty( SourceAttachment )
+				&& SourceRenderer.TryGetBoneTransform( SourceAttachment, out var bone ) )
+				WorldTransform = bone.ToWorld( AttachmentOffset );
+			else WorldTransform = Source.WorldTransform.ToWorld( SourceTransform );
 		}
 		children.RemoveWhere( g => !g.IsValid() );
 		elapsed += Time.Delta;
@@ -88,6 +106,7 @@ public sealed partial class PaydayEffect : Component
 			SpawnAtom( atom );
 		}
 		UpdateRespawns();
+		CollisionTracesThisFrame = 0;
 		foreach ( var p in particles.ToArray() )
 		{
 			float atomAge = elapsed - N( p.Atom, "start_time" );
@@ -95,9 +114,12 @@ public sealed partial class PaydayEffect : Component
 			if ( atomAge >= p.Life )
 			{
 				foreach ( var view in p.Views ) if ( view.Renderer.IsValid() ) view.Renderer.GameObject.Destroy();
+				foreach ( var view in p.Extras ) if ( view.Component.IsValid() ) view.Component.GameObject.Destroy();
 				particles.Remove( p ); continue;
 			}
 			var sim = p.Atom.Element( "simulatorstack" );
+			var previousPosition = p.Position;
+			p.HadContact = p.Contact; p.Contact = false;
 			foreach ( var op in sim?.Children ?? [] )
 			{
 				float time = op.Attribute( "per_particle_age" ) == "true" ? p.Age : atomAge;
@@ -108,13 +130,21 @@ public sealed partial class PaydayEffect : Component
 						if ( op.Attribute( "relative" ) == "effect" ) acceleration = WorldRotation * acceleration;
 						p.Velocity += acceleration * Time.Delta;
 						break;
-					case "velocityintegrator": p.Position += p.Velocity * Time.Delta; break;
-					case "scaledvelocityintegrator": p.Position += p.Velocity * C( op, "scale_keys", time, Vector3.One ).x * Time.Delta; break;
+					case "velocityintegrator": Integrate( p, op, 1 ); break;
+					case "scaledvelocityintegrator": Integrate( p, op, C( op, "scale_keys", time, Vector3.One ).x ); break;
+					case "worldtransform": p.Position = WorldTransform.PointToWorld( p.LocalPosition ); break;
 					case "anglevelocityintegrator": p.Angle += p.Spin * Time.Delta; break;
 					case "eventtick": TickChildren( p, op ); break;
+					case "rotationbyvelocity":
+						if ( p.Velocity.LengthSquared > .001f ) p.Rotation = Rotation.LookAt( p.Velocity.Normal );
+						break;
+					case "particleworldcollision": WorldCollision( p, op, previousPosition ); break;
+					case "planecollision": PlaneCollision( p, op, previousPosition ); break;
+					case "trail": UpdateTrail( p, op ); break;
 				}
 			}
 			foreach ( var view in p.Views ) if ( view.Renderer.IsValid() ) Render( p, view, atomAge );
+			foreach ( var view in p.Extras ) if ( view.Component.IsValid() ) RenderExtra( p, view, atomAge );
 		}
 		float end = definition.Atoms.Select( a => N( a, "lifetime", 1 ) < 0 ? float.PositiveInfinity
 			: N( a, "start_time" ) + N( a, "lifetime", 1 ) ).DefaultIfEmpty().Max();
@@ -126,10 +156,11 @@ public sealed partial class PaydayEffect : Component
 		if ( Application.IsDedicatedServer ) return;
 		var initial = atom.Element( "initializerstack" );
 		var visuals = atom.Element( "visualizerstack" )?.Elements( "billboard" ).ToArray() ?? [];
+		var extras = atom.Element( "visualizerstack" )?.Children.Where( n => n.Name is "light" or "model" or "trail" ).ToArray() ?? [];
 		int count = (int)Math.Clamp( R( atom, "min_size", "max_size", 1 ), 0, 512 );
-		int available = Math.Min( Math.Clamp( ParticleLimit, 0, 2048 ) - particles.Sum( p => Math.Max( 1, p.Views.Count ) ),
-			2048 - Scene.GetAllComponents<PaydayEffect>().Sum( e => e.particles.Sum( p => Math.Max( 1, p.Views.Count ) ) ) );
-		count = Math.Min( count, available / Math.Max( 1, visuals.Length ) );
+		int available = Math.Min( Math.Clamp( ParticleLimit, 0, 2048 ) - particles.Sum( p => p.Cost ),
+			2048 - Scene.GetAllComponents<PaydayEffect>().Sum( e => e.particles.Sum( p => p.Cost ) ) );
+		count = Math.Min( count, available / Math.Max( 1, visuals.Length + extras.Length ) );
 		for ( int i = 0; i < count; i++ )
 		{
 			var positionNode = initial?.Element( "boxrandomposition" ) ?? initial?.Element( "localboxrandomposition" );
@@ -149,6 +180,7 @@ public sealed partial class PaydayEffect : Component
 			var particle = new Particle
 			{
 				Atom = atom,
+				LocalPosition = position,
 				Position = positionNode?.Attribute( "relative" ) == "world" ? WorldPosition + position : WorldTransform.PointToWorld( position ),
 				Velocity = velocity + inheritedVelocity * N( atom, "inherit_velocity_multiplier", 1 ), Size = size * Coordinates.Scale,
 				Age = age, Angle = angle, Spin = spin, Frame = frame, Life = life < 0 ? float.PositiveInfinity : life,
@@ -157,6 +189,20 @@ public sealed partial class PaydayEffect : Component
 			};
 			if ( initial?.Element( "boxrandomcolorgradient" ) is { } gradient )
 				particle.Color = V( gradient, "color", new Vector3( 255 ) ) * R( gradient, fallback: 1 );
+			if ( initial?.Element( "centervelocity" ) is { } centerVelocity )
+			{
+				var center = WorldTransform.PointToWorld( Coordinates.Position( V( centerVelocity, "center" ) ) );
+				var direction = (particle.Position - center).Normal;
+				if ( centerVelocity.Attribute( "direction" ) == "to" ) direction = -direction;
+				particle.Velocity = direction * R( centerVelocity ) * Coordinates.Scale
+					+ Vector3.Random * N( centerVelocity, "jitter" ) * Coordinates.Scale;
+			}
+			if ( initial?.Element( "boxrandomrotation" ) is { } rotation )
+			{
+				var axis = Coordinates.Position( RV( rotation ) ).Normal;
+				particle.Rotation = (rotation.Attribute( "relative" ) == "world" ? Rotation.Identity : WorldRotation)
+					* Rotation.FromAxis( axis.LengthSquared > .001f ? axis : Vector3.Up, R( rotation, "min_rot", "max_rot" ) );
+			}
 			foreach ( var visual in visuals )
 			{
 				if ( string.IsNullOrEmpty( visual.Attribute( "texture" ) ) ) continue;
@@ -168,8 +214,16 @@ public sealed partial class PaydayEffect : Component
 				var view = new View( visual, renderer );
 				particle.Views.Add( view ); Render( particle, view, 0 ); go.Enabled = true;
 			}
+			foreach ( var visual in extras ) SpawnExtra( particle, visual );
+			if ( extras.Any( v => v.Name == "trail" ) ) particle.Trail.Add( particle.Position );
 			particles.Add( particle );
 		}
+	}
+	void Integrate( Particle p, XmlNode op, float scale )
+	{
+		var movement = p.Velocity * scale * Time.Delta;
+		if ( op.Attribute( "channel" ) == "local" ) p.LocalPosition += WorldRotation.Inverse * movement;
+		else p.Position += movement;
 	}
 	void Render( Particle p, View view, float atomAge )
 	{
@@ -224,8 +278,11 @@ public sealed partial class PaydayEffect : Component
 	void Clear()
 	{
 		generation++; ready = false;
+		CollisionTracesThisFrame = 0;
 		foreach ( var p in particles ) foreach ( var view in p.Views )
 			if ( view.Renderer.IsValid() ) view.Renderer.GameObject.Destroy();
+		foreach ( var p in particles ) foreach ( var view in p.Extras )
+			if ( view.Component.IsValid() ) view.Component.GameObject.Destroy();
 		particles.Clear(); started.Clear();
 		foreach ( var child in children ) if ( child.IsValid() ) child.Destroy();
 		children.Clear(); emissionCredit.Clear();

@@ -59,10 +59,14 @@ public sealed partial class PaydayEffect
 		float variation = N( op, "normal_variation" );
 		normal = (normal + Vector3.Random * variation).Normal;
 		p.Position = WorldTransform.PointToWorld( Coordinates.Position( local ) );
+		p.LocalPosition = Coordinates.Position( local );
 		p.Velocity = WorldRotation * Coordinates.Position( normal * R( op.Element( "normal" ), "min_velocity", "max_velocity" ) )
 			+ inheritedVelocity * N( p.Atom, "inherit_velocity_multiplier", 1 );
 		p.Age = 0;
 		p.TickCredit = 0;
+		p.Trail.Clear();
+		if ( p.Extras.Any( v => v.Component is LineRenderer ) ) p.Trail.Add( p.Position );
+		p.TrailCredit = 0; p.Contact = p.HadContact = false;
 		RespawnCount++;
 	}
 	void TickChildren( Particle p, XmlNode op )

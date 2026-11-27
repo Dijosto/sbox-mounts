@@ -23,6 +23,10 @@ static class PaydaySequenceEffects
 					{
 						playback.Source = unit.GameObject;
 						playback.SourceTransform = unit.WorldTransform.ToLocal( transform );
+						playback.SourceRenderer = unit.GetComponentInChildren<SkinnedModelRenderer>();
+						playback.SourceAnimation = unit.GetComponentInChildren<PaydayScriptedProp>();
+						playback.SourceAttachment = action.Anchor;
+						playback.AttachmentOffset = new Transform( action.Offset );
 					}
 					go.Enabled = true;
 				}

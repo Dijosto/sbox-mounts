@@ -22,6 +22,7 @@ public sealed class PaydayScriptedProp : Component
 	string boundGroup;
 	GameObject collisionRoot;
 	readonly List<(uint Node, GameObject Object)> colliders = [];
+	Dictionary<uint, Transform> currentPose;
 
 	protected override void OnUpdate()
 	{
@@ -36,9 +37,24 @@ public sealed class PaydayScriptedProp : Component
 		}
 		Cycle = float.IsFinite( Cycle ) ? Math.Clamp( Cycle, 0, 1 ) : 0;
 		Renderer.Animation.Parameters.Set( "cycle", Cycle );
-		var pose = assets.SampleEmbedded( Cycle * clip.Duration, boundGroup );
+		var pose = currentPose = assets.SampleEmbedded( Cycle * clip.Duration, boundGroup );
 		foreach ( var (node, go) in colliders )
 			go.WorldTransform = Renderer.WorldTransform.ToWorld( pose[node] );
+	}
+
+	/// <summary>Live authored helper transform, including nodes omitted from the rendering skeleton.</summary>
+	public bool TryGetAttachment( string name, out Transform transform )
+	{
+		transform = global::Transform.Zero;
+		if ( !Active || assets is null || currentPose is null || !Renderer.IsValid() || string.IsNullOrEmpty( name ) ) return false;
+		ulong hash = IdString.Hash( name );
+		foreach ( var node in assets.File.RigNodes )
+			if ( node.Name == hash && currentPose.TryGetValue( node.Id, out var local ) )
+			{
+				transform = Renderer.WorldTransform.ToWorld( local );
+				return true;
+			}
+		return false;
 	}
 
 	void Initialize()
@@ -84,6 +100,7 @@ public sealed class PaydayScriptedProp : Component
 		if ( boundRenderer.IsValid() && boundRenderer.Animation.Graph == graph ) boundRenderer.Animation.Graph = null;
 		graph?.Dispose();
 		graph = null; clip = null; assets = null; boundRenderer = null; boundModel = null; boundGroup = null;
+		currentPose = null;
 	}
 
 	protected override void OnDisabled() => Release();
