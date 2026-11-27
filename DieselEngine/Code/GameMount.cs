@@ -138,6 +138,7 @@ public sealed partial class PaydayMount : BaseGameMount
 					foreach ( var (slot, definition) in MaterialConfig.Read( Database.Find( "material_config", name ) ) )
 					{
 						if ( definition.Hidden ) continue;
+						IndexEnvironmentalDecal( name, slot, definition );
 						context.Add( ResourceType.Material, $"{name}.material_config/{slot:x16}",
 							new DieselMaterialLoader( name, slot, definition.Name ) );
 						materials++;
@@ -204,6 +205,7 @@ public sealed partial class PaydayMount : BaseGameMount
 		}
 		var alarm = new PaydayAlarmPrefabLoader(); alarm.Tags.Add( "entity" );
 		context.Add( ResourceType.PrefabFile, "entities/interactive/alarm_phone.prefab", alarm );
+		RegisterDecals( context );
 		IsMounted = true;
 		return Task.CompletedTask;
 	}
@@ -298,6 +300,7 @@ public sealed partial class PaydayMount : BaseGameMount
 		runtimeMaterials = null;
 		effects.Clear(); effectAnchors.Clear(); debris.Clear();
 		effectPixels.Clear(); effectSprites.Clear(); EffectTextures.Clear();
+		decalTextures.Clear(); environmentalDecals.Clear(); DecalCatalog = null;
 		Database = null;
 	}
 }

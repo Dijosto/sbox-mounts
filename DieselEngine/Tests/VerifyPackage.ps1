@@ -35,7 +35,8 @@ try {
         'Diesel.PaydayUnitState', 'Diesel.PaydayMapState', 'Diesel.PaydayDoorPlacement',
         'Diesel.PaydayScriptedProp', 'Diesel.PaydayAnimationInfo', 'Diesel.PaydayUnitAnimationInfo',
         'Diesel.PaydayEffectResource', 'Diesel.PaydayEffect', 'Diesel.PaydaySequenceEffects',
-        'Diesel.PaydayDebris', 'Diesel.PaydayDebrisEmitter', 'Diesel.PaydayEffectPrefabLoader'
+        'Diesel.PaydayDebris', 'Diesel.PaydayDebrisEmitter', 'Diesel.PaydayEffectPrefabLoader',
+        'Diesel.PaydayDecal', 'Diesel.PaydayDecalLibrary', 'Diesel.PaydayDecalLoader'
     )
     foreach ($name in $required) {
         if (!$types.ContainsKey($name)) { throw "Stale or incomplete mount assembly: missing $name" }
