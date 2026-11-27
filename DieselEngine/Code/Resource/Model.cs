@@ -53,14 +53,14 @@ sealed class DieselModelLoader : ResourceLoader<PaydayMount>
 
 	internal PaydayCharacter GetCharacter() => assets ??= new PaydayCharacter( Host.Database, Host.BrowserMaterials, unit, Path, scripted );
 
-	public DieselModelLoader( string unit, UnitModel.BrowseInfo info )
+	public DieselModelLoader( string unit, UnitModel.BrowseInfo info, bool ragdoll = false )
 	{
 		this.unit = unit;
 		character = info.Kind == UnitKind.Character;
 		scripted = info.Kind == UnitKind.Scripted;
 		hasCollision = info.HasCollision;
 		Tags.Add( info.Kind.ToString().ToLowerInvariant() );
-		Flags = ResourceFlags.NeverRagdoll;
+		Flags = ragdoll ? 0 : ResourceFlags.NeverRagdoll;
 		if ( info.Kind is UnitKind.Architecture or UnitKind.Character or UnitKind.Scripted ) Flags |= ResourceFlags.DeveloperOnly;
 		if ( character || scripted ) Tags.Add( "skinned" );
 		if ( !info.HasCollision ) Flags |= ResourceFlags.Effect;

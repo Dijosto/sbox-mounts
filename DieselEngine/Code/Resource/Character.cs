@@ -127,6 +127,7 @@ sealed partial class PaydayCharacter
 		if ( Bones.Any( b => b.Name == "a_weapon_right_front" ) )
 			builder.AddAttachment( "hold_r", Vector3.Zero, Rotation.Identity, "a_weapon_right_front" );
 		if ( npcPhysics ) AddPhysics( builder, bulldozer );
+		if ( !scripted ) AddAuthoredRagdoll( builder, obj );
 		Model = builder.Create();
 	}
 
@@ -150,12 +151,6 @@ sealed partial class PaydayCharacter
 			if ( !bulldozer || b.Bone != "Head" )
 				hitboxes.AddCapsule( b.Bone, b.Bone, new Capsule( Vector3.Zero, end, b.Radius ) )
 					.WithSurface( "flesh" ).AddTag( b.Bone == "Head" ? "head" : "body" );
-			builder.AddBody( i < 2 ? 15 : 5, Surface.FindByName( "flesh" ), b.Bone )
-				.SetBindPose( bind ).SetDamping( .4f, 2 ).AddCapsule( new Capsule( Vector3.Zero, end, b.Radius ) );
-			if ( b.Parent is null ) continue;
-			int parent = Array.FindIndex( bodies, x => x.Bone == b.Parent );
-			builder.AddBallJoint( parent, i, Bone( b.Parent ).ToLocal( bind ), Transform.Zero )
-				.WithSwingLimit( i < 3 ? 35 : 85 ).WithTwistLimit( -30, 30 );
 		}
 		if ( bulldozer )
 		{

@@ -160,7 +160,14 @@ public sealed partial class PaydayMount : BaseGameMount
 				{
 					if ( UnitModel.DescribeForBrowser( Database, name ) is { } info )
 					{
-						context.Add( ResourceType.Model, $"{name}.unit", new DieselModelLoader( name, info ) );
+						bool ragdoll = false;
+						if ( info.Kind == UnitKind.Character )
+						{
+							var unit = UnitModel.Xml( Database.Find( "unit", name ) );
+							var obj = UnitModel.Xml( Database.Find( "object", unit.Element( "object" ).Attribute( "file" ) ) );
+							ragdoll = new RagdollDefinition( obj ).Validate() is null;
+						}
+						context.Add( ResourceType.Model, $"{name}.unit", new DieselModelLoader( name, info, ragdoll ) );
 						models++;
 					}
 				}
