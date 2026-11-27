@@ -103,6 +103,9 @@ PS
 	Texture2D g_tBlendMask < Channel( RGBA, Box( BlendMask ), Linear ); OutputFormat( DXT5 ); SrgbRead( False ); >;
 	float g_flGroundBlend < Default1( 0 ); >;
 	float g_flBlendMaskInAlpha < Default1( 0 ); >;
+	float g_flBlendTintSecond < Default1( 0 ); >;
+	float g_flPixelTile < Default1( 0 ); >;
+	float2 g_vPixelTileCells < Default2( 4, 4 ); >;
 	CreateInputTexture2D( Detail, Srgb, 8, "None", "_detail", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
 	Texture2D g_tDetail < Channel( RGBA, Box( Detail ), Srgb ); OutputFormat( DXT5 ); SrgbRead( True ); >;
 	float g_flDetailBlend < Default1( 0 ); >;
@@ -125,21 +128,49 @@ PS
 	float g_flAlphaReference < Default1( 0.5 ); >;
 	float3 g_vTint < Default3( 1, 1, 1 ); >;
 
+	// Shipped ps_3_0 PIXEL_TILE variants: retain the authored atlas cell,
+	// repeat its contents at 10x frequency, and inset by 2% to avoid adjacent cells.
+	float2 DieselTileUv( float2 uv )
+	{
+		float2 direction = float2( uv.x >= 0 ? 1 : -1, uv.y >= 0 ? 1 : -1 );
+		float2 cellSize = 1 / max( g_vPixelTileCells, float2( 1, 1 ) );
+		return floor( uv / cellSize ) * cellSize
+			+ (direction * frac( uv * direction * 10 / cellSize ) * cellSize - cellSize * 0.5) * 0.98 + cellSize * 0.5;
+	}
+
 	float4 MainPs( PixelInput i ) : SV_Target0
 	{
+		float2 surfaceUv = i.vTextureCoords.xy;
+		float2 uvDx = ddx( surfaceUv );
+		float2 uvDy = ddy( surfaceUv );
+		if ( g_flPixelTile > 0.5 )
+		{
+			surfaceUv = DieselTileUv( surfaceUv );
+			// Derivatives of the wrapped coordinates would select incorrect mips at seams.
+			uvDx *= 10;
+			uvDy *= 10;
+		}
 		// Wrap just the time offset: fract(UV) would break sampling derivatives at tile edges.
-		float2 diffuseUv = i.vTextureCoords.xy + frac( g_flTime * g_vDiffuseScroll );
-		float2 normalUv = i.vTextureCoords.xy + frac( g_flTime * g_vNormalScroll );
-		float2 emissionUv = i.vTextureCoords.xy + frac( g_flTime * g_vEmissionScroll );
-		float4 diffuse = Tex2DS( g_tDiffuse, g_sWrap, diffuseUv );
+		float2 diffuseUv = surfaceUv + frac( g_flTime * g_vDiffuseScroll );
+		float2 normalUv = surfaceUv + frac( g_flTime * g_vNormalScroll );
+		float2 emissionUv = surfaceUv + frac( g_flTime * g_vEmissionScroll );
+		float4 diffuse = g_tDiffuse.SampleGrad( g_sWrap, diffuseUv, uvDx, uvDy );
 		if ( g_flGroundBlend > 0.5 )
 		{
-			float3 baseLayer = Tex2DS( g_tBlendDiffuse, g_sWrap, i.vTextureCoords.xy ).rgb;
-			float mask = g_flBlendMaskInAlpha > 0.5 ? diffuse.a : Tex2DS( g_tBlendMask, g_sWrap, i.vTextureCoords.xy ).r;
-			float painted = saturate( i.vColor.a );
-			// Preview height-mask transition. Preserve fully painted endpoints exactly.
-			float blend = painted <= 0 ? 0 : painted >= 1 ? 1 : smoothstep( mask - 0.1, mask + 0.1, painted );
-			diffuse.rgb = lerp( baseLayer, diffuse.rgb, blend );
+			float4 layer = g_tBlendDiffuse.SampleGrad( g_sWrap, surfaceUv, uvDx, uvDy );
+			// Original shaders read layer0 alpha or the separate mask's GREEN channel.
+			float4 maskTexture = g_tBlendMask.SampleGrad( g_sWrap, surfaceUv, uvDx, uvDy );
+			float mask = g_flBlendMaskInAlpha > 0.5 ? layer.a : maskTexture.g;
+			float blend = saturate( (mask - i.vColor.a) * 15 );
+			if ( g_flBlendTintSecond > 0.5 )
+			{
+				// Encoded layer: G = intensity, B = vertex-tint weight, R = gloss.
+				if ( g_flBlendMaskInAlpha > 0.5 )
+					layer = float4( layer.g * lerp( float3( 1, 1, 1 ), i.vColor.rgb, layer.b ), layer.r );
+				else
+					layer.rgb *= lerp( i.vColor.rgb, float3( 1, 1, 1 ), maskTexture.r );
+			}
+			diffuse = lerp( diffuse, layer, blend );
 		}
 		if ( g_flBlueMaskTint > 0.5 )
 		{
@@ -183,7 +214,7 @@ PS
 
 		Material m = Material::Init();
 		m.Albedo = diffuse.rgb * g_vTint;
-		if ( g_flVertexColor > 0.5 ) m.Albedo *= i.vColor.rgb;
+		if ( g_flGroundBlend > 0.5 ? g_flBlendTintSecond < 0.5 : g_flVertexColor > 0.5 ) m.Albedo *= i.vColor.rgb;
 		// Self-illumination maps modulate the surface colour (white masks also occur
 		// on coloured cables and lamps), rather than replacing it with white light.
 		m.Emission = g_flEmissionStrength > 0 ? m.Albedo * Tex2DS( g_tEmission, g_sWrap, emissionUv ).rgb * g_flEmissionStrength : float3( 0, 0, 0 );
@@ -194,7 +225,7 @@ PS
 		m.Normal = normalize( i.vNormalWs );
 		if ( g_flHasNormal > 0.5 )
 		{
-			float4 packed = Tex2DS( g_tNormalMap, g_sWrap, normalUv );
+			float4 packed = g_tNormalMap.SampleGrad( g_sWrap, normalUv, uvDx, uvDy );
 			float3 normalTs = packed.rgb * 2 - 1;
 			if ( g_flNormalRA > 0.5 )
 			{

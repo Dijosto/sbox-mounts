@@ -23,13 +23,12 @@ sealed record MaterialDefinition( string Name, string Template, string Diffuse, 
 	public string BlendMask { get; init; }
 	public bool BlendMaskInAlpha => Template.Split( ':' ).Contains( "BLEND_MASK_D_A" );
 	public bool BlendTintSecond => Template.Split( ':' ).Contains( "BLEND_TINT_SECOND" );
+	public bool PixelTile => Template.Split( ':' ).Contains( "PIXEL_TILE" );
+	public Vector2 PixelTileCells => Template.Split( ':' ).Contains( "PTS_B" ) ? new( 2, 1 )
+		: Template.Split( ':' ).Contains( "PTS_C" ) ? new( 1, 4 ) : new( 4, 4 );
 	public bool GroundBlend => Template.Split( ':' ).Contains( "BLEND_DIFFUSE" )
 		&& (BlendMaskInAlpha || Template.Split( ':' ).Contains( "BLEND_MASK_SEPERATE" ))
-		&& Template.Split( ':' ).Contains( "BLEND_SMOOTH" )
-		&& !Template.Split( ':' ).Contains( "PIXEL_TILE" )
-		// These layers contain encoded tint data (e.g. blue apartment roads), not final RGB.
-		// Keep the original diffuse until Diesel's tint decoding is implemented.
-		&& !BlendTintSecond;
+		&& Template.Split( ':' ).Contains( "BLEND_SMOOTH" );
 	public string EffectIntensity { get; init; }
 	public bool ViewAngleFalloff => Effect && Template.Split( ':' ).Contains( "VIEW_ANGLE_FALLOFF_OP" );
 	public bool BlueMaskTint => Template.Split( ':' ).Contains( "BLUE_MASK_TINT" );

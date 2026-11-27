@@ -100,6 +100,7 @@ NpcVerification.Run( db );
 EffectVerification.Run( db );
 SurfaceVerification.Run( db );
 DecalVerification.Run( db );
+LayeredMaterialVerification.Run( db );
 var fenceDds = db.Find( "texture", "units/world/props/street/fence/fence_df" );
 var fenceUpload = DdsTexture.ForUpload( fenceDds );
 if ( BitConverter.ToInt32( fenceUpload, 28 ) != 4 || BitConverter.ToInt32( fenceDds, 28 ) != 10
@@ -120,12 +121,12 @@ if ( !plazaGround.GroundBlend || plazaGround.BlendDiffuse != "units/world/archit
 	throw new Exception( "Bank plaza blend textures were not resolved." );
 var roofBlend = MaterialConfig.Read( db.Find( "material_config", "units/world/architecture/diamondheist/diamondheist" ) )[IdString.Hash( "roof_blend" )];
 var facadeTile = MaterialConfig.Read( db.Find( "material_config", "units/world/architecture/street/facade" ) )[IdString.Hash( "facade_tile" )];
-if ( roofBlend.GroundBlend || !roofBlend.BlendMaskInAlpha || !roofBlend.BlendTintSecond
+if ( !roofBlend.GroundBlend || !roofBlend.BlendMaskInAlpha || !roofBlend.BlendTintSecond
 	|| roofBlend.BlendDiffuse != "units/world/architecture/diamondheist/diamondheist_roof_blend_df"
-	|| roofBlend.BlendMask is not null || plazaGround.BlendMaskInAlpha || facadeTile.GroundBlend )
-	throw new Exception( "Encoded tint layers and pixel-tile materials must retain the original diffuse fallback." );
+	|| roofBlend.BlendMask is not null || plazaGround.BlendMaskInAlpha || !facadeTile.GroundBlend || !facadeTile.PixelTile )
+	throw new Exception( "Encoded tint layers and pixel-tile materials were not enabled." );
 var apartmentRoad = MaterialConfig.Read( db.Find( "material_config", "units/world/architecture/apartment/back_alley/apartment_alley" ) )[IdString.Hash( "ground_blend" )];
-if ( !apartmentRoad.BlendTintSecond || apartmentRoad.GroundBlend
+if ( !apartmentRoad.BlendTintSecond || !apartmentRoad.GroundBlend
 	|| apartmentRoad.Diffuse != "units/world/architecture/street/ground/ground_blend_df" )
 	throw new Exception( "Apartment roads must not display the blue encoded secondary texture as colour." );
 if ( !fenceMaterials[IdString.Hash( "fence_plane" )].DoubleSided

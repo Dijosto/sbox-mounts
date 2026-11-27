@@ -105,9 +105,12 @@ sealed class MapMaterials( BundleDatabase database, string scenePath )
 		var blendMask = definition?.GroundBlend == true && !definition.BlendMaskInAlpha ? LoadTexture( definition.BlendMask ) : null;
 		material.Set( "g_tBlendDiffuse", blendDiffuse ?? Texture.White );
 		material.Set( "g_tBlendMask", blendMask ?? Texture.White );
-		bool canBlend = blendDiffuse is not null && (definition.BlendMaskInAlpha ? diffuse is not null : blendMask is not null);
+		bool canBlend = diffuse is not null && blendDiffuse is not null && (definition.BlendMaskInAlpha || blendMask is not null);
 		material.Set( "g_flGroundBlend", canBlend ? 1f : 0f );
 		material.Set( "g_flBlendMaskInAlpha", definition?.BlendMaskInAlpha == true ? 1f : 0f );
+		material.Set( "g_flBlendTintSecond", definition?.BlendTintSecond == true ? 1f : 0f );
+		material.Set( "g_flPixelTile", diffuse is not null && definition?.PixelTile == true ? 1f : 0f );
+		material.Set( "g_vPixelTileCells", definition?.PixelTileCells ?? new Vector2( 4, 4 ) );
 		var detail = definition?.DetailBlend > 0 ? LoadTexture( definition.Detail ) : null;
 		material.Set( "g_tDetail", detail ?? Texture.White );
 		material.Set( "g_flDetailBlend", detail is null ? 0f : definition.DetailBlend );
