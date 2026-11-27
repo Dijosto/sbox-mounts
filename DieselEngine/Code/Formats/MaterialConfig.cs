@@ -6,6 +6,7 @@ namespace Diesel;
 /// <summary>Material names match the hashed material sections referenced by model render atoms.</summary>
 sealed record MaterialDefinition( string Name, string Template, string Diffuse, string Opacity, float AlphaReference, string Normal )
 {
+	public string DecalMaterial { get; init; }
 	public bool AlphaTest => Template.Split( ':' ).Contains( "ALPHA_MASKED" );
 	public bool Translucent => Effect || Template.StartsWith( "opacity:", StringComparison.Ordinal ) || Template.StartsWith( "decal:", StringComparison.Ordinal );
 	public bool Effect => Template.StartsWith( "effect:", StringComparison.Ordinal );
@@ -71,6 +72,7 @@ static class MaterialConfig
 				material.Element( "opacity_texture" )?.Attribute( "file" ), alphaRef,
 				material.Element( "bump_normal_texture" )?.Attribute( "file" ) )
 			{
+				DecalMaterial = material.Attribute( "decal_material" ),
 				Reflection = material.Element( "reflection_texture" )?.Attribute( "file" ),
 				GlobalReflection = material.Element( "reflection_texture" )?.Attribute( "global_texture" ) == "current_global_texture",
 				Fresnel = ReadVector( material.Elements( "variable" ).FirstOrDefault( v => v.Attribute( "name" ) == "fresnel_settings" )?.Attribute( "value" ), new Vector3( 0, 1, 1 ) ),

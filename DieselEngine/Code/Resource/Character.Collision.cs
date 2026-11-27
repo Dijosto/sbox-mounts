@@ -28,7 +28,8 @@ partial class PaydayCharacter
 		ModelBuilder Builder( ulong name )
 		{
 			if ( !builders.TryGetValue( name, out var builder ) )
-				builders[name] = builder = Model.Builder.WithName( $"{path}/collision/{name:x16}" );
+				builders[name] = builder = Model.Builder.WithName( $"{path}/collision/{name:x16}" )
+					.WithSurface( PaydaySurfaces.Get( SurfaceMapping.Resolve( unitGeometry.CollisionMaterials.GetValueOrDefault( name ) ) ).ResourceName );
 			return builder;
 		}
 		Vector3[] LocalPoints( ulong name, Vector3[] points )

@@ -51,6 +51,17 @@ sealed class MapMaterials( BundleDatabase database, string scenePath )
 
 	public Material Resolve( string config, ulong name ) => ResolveVariant( config, name, null );
 
+	public string SurfaceName( string config, ulong name, string fallbackConfig = null ) =>
+		SurfaceMapping.Resolve( AuthoredSurface( config, name, fallbackConfig ) );
+
+	public string AuthoredSurface( string config, ulong name, string fallbackConfig = null )
+	{
+		ReadConfig( config ?? "" ).TryGetValue( name, out var definition );
+		if ( definition is null && !string.IsNullOrEmpty( fallbackConfig ) )
+			ReadConfig( fallbackConfig ).TryGetValue( name, out definition );
+		return definition?.DecalMaterial;
+	}
+
 
 	public Material ResolveVariant( string config, ulong name, string fallbackConfig )
 	{
@@ -69,6 +80,7 @@ sealed class MapMaterials( BundleDatabase database, string scenePath )
 		// necessarily expose in game scope. Let the renderer resolve the shader; package
 		// completeness is checked by Tests/VerifyPackage.ps1.
 		var material = Material.Create( materialPath, SurfaceShader );
+		material.Attributes.Set( "PhysicsSurfaceProperties", PaydaySurfaces.Get( SurfaceMapping.Resolve( definition?.DecalMaterial ) ).ResourceName );
 		var diffuse = LoadTexture( definition?.Diffuse );
 		var opacity = LoadTexture( definition?.Opacity );
 		var normal = LoadTexture( definition?.Normal );

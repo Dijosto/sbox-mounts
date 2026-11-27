@@ -264,6 +264,13 @@ static partial class UnitModel
 		var batches = new Dictionary<Material, List<Vertex>>();
 		var collisionVertices = new List<Vector3>();
 		var collisionIndices = new List<int>();
+		var collisionSurfaces = new List<string>();
+		var surfaceWeights = new Dictionary<string, int>();
+		var graphicSurfaceWeights = new Dictionary<string, int>();
+		void Weight( string surface, int weight )
+		{
+			if ( surface is not null && surface != "default" ) surfaceWeights[surface] = surfaceWeights.GetValueOrDefault( surface ) + weight;
+		}
 		var collisionHulls = new List<Vector3[]>();
 		var massShapes = new Dictionary<ulong, Vector3[]>();
 		var damageBodies = new Dictionary<string, BBox>( StringComparer.Ordinal );
@@ -281,6 +288,14 @@ static partial class UnitModel
 				cameraLamp = BBox.FromPoints( part.Positions ).Center;
 			if ( collision.Contains( part.Name ) )
 			{
+				string authored = geometry.CollisionMaterials.GetValueOrDefault( part.Name );
+				var triangleSurfaces = Enumerable.Repeat( authored is null ? null : SurfaceMapping.Resolve( authored ), part.Indices.Length / 3 ).ToArray();
+				if ( authored is null )
+					foreach ( var draw in part.Draws )
+						for ( int t = draw.Start / 3; t < (draw.Start + draw.Count) / 3 && t < triangleSurfaces.Length; t++ )
+							triangleSurfaces[t] = materials.AuthoredSurface( materialConfig, draw.Material, defaultConfig ) is { Length: > 0 } hitMaterial
+								? SurfaceMapping.Resolve( hitMaterial ) : null;
+				foreach ( var surface in triangleSurfaces ) Weight( surface, 1 );
 				AddDamageBounds( part.Name, part.Positions );
 				if ( movablePreview ) massShapes[part.Name] = part.Positions;
 				// Triangle meshes are static-only in the target physics engine. Browser props
@@ -293,12 +308,15 @@ static partial class UnitModel
 					int start = collisionVertices.Count;
 					collisionVertices.AddRange( part.Positions );
 					collisionIndices.AddRange( part.Indices.Select( i => i + start ) );
+					collisionSurfaces.AddRange( triangleSurfaces );
 				}
 			}
 			if ( !graphics.Contains( part.Name ) ) continue;
 			foreach ( var draw in part.Draws )
 			{
 				if ( draw.Count == 0 ) continue;
+				string graphicSurface = materials.SurfaceName( materialConfig, draw.Material, defaultConfig );
+				if ( graphicSurface != "default" ) graphicSurfaceWeights[graphicSurface] = graphicSurfaceWeights.GetValueOrDefault( graphicSurface ) + draw.Count;
 				var material = materials.ResolveVariant( materialConfig, draw.Material, defaultConfig );
 				if ( material is null ) continue;
 				if ( !batches.TryGetValue( material, out var vertices ) ) batches[material] = vertices = [];
@@ -337,8 +355,14 @@ static partial class UnitModel
 			.Where( p => collision.Contains( p.Key ) ).ToDictionary( p => p.Key, p => p.Value ),
 			orientation is null ? 0 : IdString.Hash( orientation ) ).ToArray();
 		foreach ( var primitive in primitives ) AddDamageBounds( primitive.Name, primitive.Points );
+		foreach ( var primitive in primitives ) Weight( SurfaceMapping.Resolve( geometry.CollisionMaterials.GetValueOrDefault( primitive.Name ) ), 1 );
 		if ( batches.Count == 0 && collisionIndices.Count == 0 && primitives.Length == 0 && collisionHulls.Count == 0 ) return Result.Empty;
 		var builder = Model.Builder.WithName( resourceName );
+		// The legacy model builder has one hull surface per rigid body. Preserve a single
+		// physical prop; do not turn mixed-material hulls into disconnected rigid bodies.
+		string bodySurface = surfaceWeights.OrderByDescending( p => p.Value ).Select( p => p.Key ).FirstOrDefault();
+		bodySurface ??= graphicSurfaceWeights.OrderByDescending( p => p.Value ).Select( p => p.Key ).FirstOrDefault() ?? "default";
+		builder.WithSurface( PaydaySurfaces.Get( bodySurface ).ResourceName );
 		if ( movablePreview )
 		{
 			foreach ( var primitive in primitives ) massShapes[primitive.Name] = primitive.Points;
@@ -354,7 +378,14 @@ static partial class UnitModel
 			mesh.Bounds = BBox.FromPoints( vertices.Select( v => v.Position ) );
 			builder.AddMesh( mesh );
 		}
-		if ( collisionIndices.Count > 0 ) builder.AddCollisionMesh( collisionVertices.ToArray(), collisionIndices.ToArray() );
+		if ( collisionIndices.Count > 0 )
+		{
+			for ( int i = 0; i < collisionSurfaces.Count; i++ ) collisionSurfaces[i] ??= bodySurface;
+			var surfaces = collisionSurfaces.Distinct().ToList();
+			foreach ( var surface in surfaces ) builder.AddSurface( PaydaySurfaces.Get( surface ) );
+			builder.AddCollisionMesh( collisionVertices.ToArray(), collisionIndices.ToArray(),
+				collisionSurfaces.Select( s => (byte)surfaces.IndexOf( s ) ).ToArray() );
+		}
 		foreach ( var hull in collisionHulls ) builder.AddCollisionHull( hull.AsSpan() );
 		foreach ( var primitive in primitives ) builder.AddCollisionHull( primitive.Points.AsSpan() );
 		Transform? lens = null;

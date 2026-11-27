@@ -98,6 +98,7 @@ WeaponPresentationVerification.Run( db );
 ArsenalVerification.Run( db );
 NpcVerification.Run( db );
 EffectVerification.Run( db );
+SurfaceVerification.Run( db );
 var fenceDds = db.Find( "texture", "units/world/props/street/fence/fence_df" );
 var fenceUpload = DdsTexture.ForUpload( fenceDds );
 if ( BitConverter.ToInt32( fenceUpload, 28 ) != 4 || BitConverter.ToInt32( fenceDds, 28 ) != 10
