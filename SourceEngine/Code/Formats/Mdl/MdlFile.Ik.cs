@@ -702,7 +702,7 @@ internal sealed partial class MdlFile
 			{
 				var context = NewIkContext();
 				var phase = ramp is { } timed ? MathX.Lerp( timed.Peak, timed.Tail, cycle ) : cycle;
-				Accumulate( null, source, index, phase, 1, 0, null, NoParameters, null, context );
+				Accumulate( null, null, source, index, phase, 1, 0, null, NoParameters, ik: context );
 				for ( var chain = 0; chain < held.Length; chain++ )
 				{
 					var bone = HoldsChain( context[chain], out var rule ) ? rule.Bone : -1;
