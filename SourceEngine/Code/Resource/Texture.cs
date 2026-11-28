@@ -34,8 +34,8 @@ internal sealed partial class TextureLoader( string filename ) : ResourceLoader<
 		if ( isCube && width != height )
 			throw new InvalidDataException( $"VTF cubemap faces must be square: {filename}" );
 
-		var (format, data, mipCount) = ReadTextureData( vtf, frame, linear );
-		if ( format == ImageFormat.None )
+		using var pixels = ReadTextureData( vtf, frame, linear );
+		if ( pixels.Format == ImageFormat.None )
 		{
 			Log.Trace( $"Unsupported texture format {srcFormat} for {filename}" );
 			return default;
@@ -45,11 +45,11 @@ internal sealed partial class TextureLoader( string filename ) : ResourceLoader<
 		{
 			return new TextureArrayBuilder()
 				.WithName( filename )
-				.WithFormat( format )
+				.WithFormat( pixels.Format )
 				.WithSize( width, height )
 				.WithCount( frameCount )
-				.WithData( data )
-				.WithMips( mipCount )
+				.WithData( pixels.Data, pixels.Length )
+				.WithMips( pixels.MipCount )
 				.WithStaticUsage()
 				.Finish();
 		}
@@ -58,10 +58,10 @@ internal sealed partial class TextureLoader( string filename ) : ResourceLoader<
 		{
 			return new TextureCubeBuilder()
 				.WithName( filename )
-				.WithFormat( format )
+				.WithFormat( pixels.Format )
 				.WithSize( width, height )
-				.WithData( data )
-				.WithMips( mipCount )
+				.WithData( pixels.Data, pixels.Length )
+				.WithMips( pixels.MipCount )
 				.WithStaticUsage()
 				.Finish();
 		}
@@ -73,10 +73,10 @@ internal sealed partial class TextureLoader( string filename ) : ResourceLoader<
 		}
 
 		return builder
-			.WithFormat( format )
+			.WithFormat( pixels.Format )
 			.WithSize( width, height )
-			.WithData( data )
-			.WithMips( mipCount )
+			.WithData( pixels.Data, pixels.Length )
+			.WithMips( pixels.MipCount )
 			.WithStaticUsage()
 			.Finish();
 	}
