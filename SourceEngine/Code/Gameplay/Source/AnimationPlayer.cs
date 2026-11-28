@@ -461,13 +461,31 @@ public sealed class AnimationPlayer : IDisposable
 		{
 			var machine = builder.StateMachine();
 			var states = keys.Select( ( _, i ) => machine.AddState( state( i ) ) ).ToArray();
+			var transitionsByDuration = new Dictionary<float, GraphBuilder.Node>();
 			for ( var to = 0; to < states.Length; to++ )
 			{
-				var condition = builder.IdCompare( id, keys[to] );
+				var route = new GraphBuilder.StateMachineBuilder.TransitionRouteSettings
+				{
+					Condition = builder.IdCompare( id, keys[to] ),
+					CanBeForced = true
+				};
+				transitionsByDuration.Clear();
 				for ( var from = 0; from < states.Length; from++ )
-					if ( from != to )
-						machine.AddTransition( states[from], states[to], condition,
-							new GraphBuilder.TransitionSettings { Duration = duration( from, to ), BlendEasing = easing, ClampDuration = false, CanBeForced = true } );
+				{
+					if ( from == to ) continue;
+					var fadeTime = duration( from, to );
+					if ( !transitionsByDuration.TryGetValue( fadeTime, out var transition ) )
+					{
+						transition = machine.CreateTransition( states[to], new()
+						{
+							Duration = fadeTime,
+							BlendEasing = easing,
+							ClampDuration = false
+						} );
+						transitionsByDuration.Add( fadeTime, transition );
+					}
+					machine.AddTransition( states[from], states[to], transition, route );
+				}
 			}
 			return machine;
 		}
