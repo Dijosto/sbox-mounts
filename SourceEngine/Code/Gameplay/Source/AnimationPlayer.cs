@@ -757,12 +757,16 @@ public sealed class AnimationPlayer : IDisposable
 
 	void DispatchEvents()
 	{
-		if ( _sequences?.Get( Current ) is not { } sequence ) return;
+		var current = Current;
+		if ( _sequences?.Get( current ) is not { } sequence ) return;
 		var duration = Duration;
 		if ( duration <= 0 ) return;
 		var time = ClipTime;
 		var end = sequence.Looping ? time : MathF.Min( time, duration );
-		var firstLoop = sequence.Looping ? Math.Max( 0, (int)(_eventTime / duration) ) : 0;
+		var previousTime = _eventTime;
+		// Play can flush events again from a callback before it switches clips.
+		_eventTime = end;
+		var firstLoop = sequence.Looping ? Math.Max( 0, (int)(previousTime / duration) ) : 0;
 		var lastLoop = sequence.Looping ? (int)(end / duration) : 0;
 		// A stalled tab must not release minutes of accumulated footsteps at once.
 		firstLoop = Math.Max( firstLoop, lastLoop - 1 );
@@ -770,7 +774,7 @@ public sealed class AnimationPlayer : IDisposable
 			foreach ( var evt in sequence.Events )
 			{
 				var eventTime = (loop + evt.Cycle) * duration;
-				if ( eventTime > _eventTime && eventTime <= end )
+				if ( eventTime > previousTime && eventTime <= end )
 				{
 					if ( EventSound( evt ) is { } sound )
 					{
@@ -786,9 +790,9 @@ public sealed class AnimationPlayer : IDisposable
 					else
 						_npcMount?.PlayNpcEvent( _npc, sequence, evt );
 					EventFired?.Invoke( evt );
+					if ( Current != current || _eventTime != end ) return;
 				}
 			}
-		_eventTime = end;
 	}
 
 	public void Dispose()
