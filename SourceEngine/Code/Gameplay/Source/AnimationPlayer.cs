@@ -757,17 +757,19 @@ public sealed class AnimationPlayer : IDisposable
 
 	void DispatchEvents()
 	{
-		if ( _sequences?.Get( Current ) is not { } sequence || Duration <= 0 ) return;
+		if ( _sequences?.Get( Current ) is not { } sequence ) return;
+		var duration = Duration;
+		if ( duration <= 0 ) return;
 		var time = ClipTime;
-		var end = sequence.Looping ? time : MathF.Min( time, Duration );
-		var firstLoop = sequence.Looping ? Math.Max( 0, (int)(_eventTime / Duration) ) : 0;
-		var lastLoop = sequence.Looping ? (int)(end / Duration) : 0;
+		var end = sequence.Looping ? time : MathF.Min( time, duration );
+		var firstLoop = sequence.Looping ? Math.Max( 0, (int)(_eventTime / duration) ) : 0;
+		var lastLoop = sequence.Looping ? (int)(end / duration) : 0;
 		// A stalled tab must not release minutes of accumulated footsteps at once.
 		firstLoop = Math.Max( firstLoop, lastLoop - 1 );
 		for ( var loop = firstLoop; loop <= lastLoop; loop++ )
 			foreach ( var evt in sequence.Events )
 			{
-				var eventTime = (loop + evt.Cycle) * Duration;
+				var eventTime = (loop + evt.Cycle) * duration;
 				if ( eventTime > _eventTime && eventTime <= end )
 				{
 					if ( EventSound( evt ) is { } sound )
