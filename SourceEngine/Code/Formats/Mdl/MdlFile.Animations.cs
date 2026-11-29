@@ -981,14 +981,26 @@ internal sealed partial class MdlFile
 			var delta = (source.Sequences[index].Flags & SequenceDelta) != 0;
 			var buffers = new PoseBuffers( bind.Length );
 			var frames = new Transform[frameCount][];
+			// Appending IK targets or ground contacts copies the pose into the output frame.
+			var poseBuffer = ikBones.Count > 0 || groundChains.Count > 0 ? new Transform[bind.Length] : null;
+			var covered = masked ? new bool[bind.Length] : null;
+			var ik = NewIkContext();
 			Dictionary<string, float[]> releases = null;
 			Dictionary<string, float[][]> contacts = null;
 			for ( var frame = 0; frame < frameCount; frame++ )
 			{
 				var cycle = frameCount == 1 ? 0 : (float)frame / (frameCount - 1);
-				var pose = delta ? Enumerable.Repeat( Transform.Zero, bind.Length ).ToArray() : bind.ToArray();
-				var ik = NewIkContext();
-				Accumulate( pose, buffers, source, index, cycle, 1, 0, cell, parameters, masked ? new bool[pose.Length] : null, ik, omit: omit );
+				var pose = poseBuffer ?? new Transform[bind.Length];
+				if ( delta )
+					Array.Fill( pose, Transform.Zero );
+				else
+					bind.AsSpan().CopyTo( pose );
+				covered.AsSpan().Clear();
+				if ( ik is not null )
+					foreach ( var rules in ik )
+						rules.Clear();
+
+				Accumulate( pose, buffers, source, index, cycle, 1, 0, cell, parameters, covered, ik, omit: omit );
 				if ( !delta )
 				{
 					// Bake autoplay layers at the clip's cycle.
