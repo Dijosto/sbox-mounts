@@ -62,6 +62,18 @@ public abstract partial class SourceGameMount
 	internal SourceModel ReadSourceModel( string path, string contentRoot = "", bool readLighting = false, bool animated = false )
 	{
 		using var files = AcquireIndex();
+		return ReadSourceModel( files, path, contentRoot, readLighting, animated );
+	}
+
+	internal async Task<SourceModel> PrepareSourceModel( string path )
+	{
+		using var files = AcquireIndex();
+		await GameTask.WorkerThread();
+		return ReadSourceModel( files, path, "", false, true );
+	}
+
+	private SourceModel ReadSourceModel( FileIndex files, string path, string contentRoot, bool readLighting, bool animated )
+	{
 		return SourceModel.Read( this, ResolveContentFile( files, path, contentRoot ), readLighting,
 			file => OpenContentFile( files, file ),
 			file => FindContentFile( files, file ) is { } filename ? files.Files[filename].Open() : null,

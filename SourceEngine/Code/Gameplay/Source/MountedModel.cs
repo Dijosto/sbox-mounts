@@ -42,7 +42,10 @@ public sealed class MountedModel : Component
 				_unavailable = true;
 				return;
 			}
-			var model = await Model.LoadAsync( ResourcePath );
+			var path = ResourcePath;
+			var model = mount.GetByPath( path ) is ModelLoader loader
+				? await loader.LoadPreparedAsync()
+				: await Model.LoadAsync( path );
 			if ( !IsValid || !Renderer.IsValid() || requested != ModelPath ) return;
 			if ( !model.IsValid() || model.IsError )
 			{
