@@ -86,7 +86,7 @@ internal partial class BspFile
 				continue;
 			var light = worldLights[index];
 			float maximum = Brightness( leaf.Bounds.Center );
-			foreach ( var sample in ambientLighting.Samples( leafIndex ) )
+			foreach ( ref readonly var sample in ambientLighting.Samples( leafIndex ) )
 				maximum = Math.Max( maximum, Brightness( sample.Position ) );
 			if ( maximum > 0 )
 				ranked.Add( (index, maximum) );
