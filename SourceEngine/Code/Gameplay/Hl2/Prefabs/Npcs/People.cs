@@ -181,8 +181,12 @@ public static class People
 		yield return Citizen( "rebel_medic", "Rebel Medic", "group03m", "smg", medic: true );
 	}
 
-	static EntityDefinition Citizen( string name, string title, string model, string weapon = null, bool medic = false ) =>
-		new( "hl2", EntityKind.Npc, name, title, $"models/humans/{model}/male_07.mdl", "idle_subtle" )
+	// npc_citizen's heads: every group has the same nine men and six women (there is no female_05).
+	static readonly string[] Heads = ["male_01", "male_02", "male_03", "male_04", "male_05", "male_06", "male_07", "male_08", "male_09",
+		"female_01", "female_02", "female_03", "female_04", "female_06", "female_07"];
+
+	static EntityDefinition Citizen( string name, string title, string group, string weapon = null, bool medic = false ) =>
+		new( "hl2", EntityKind.Npc, name, title, $"models/humans/{group}/male_07.mdl", "idle_subtle" )
 		{
 			RequiredPrefabs = weapon is null ? [] : [$"entities/weapons/{weapon}.prefab"],
 			Build = p =>
@@ -190,6 +194,7 @@ public static class People
 				var npc = p.Npc<CombatNpc>();
 				p.Navigation( run: 180, walk: 85, opensDoors: true );
 				p.Skill( "sk_citizen_health" );
+				p.Root.AddComponent<SpawnChoice>().ModelChoices = [.. Heads.Select( head => $"models/humans/{group}/{head}.mdl" )];
 
 				npc.Friendly = true;
 				npc.Medic = medic;
