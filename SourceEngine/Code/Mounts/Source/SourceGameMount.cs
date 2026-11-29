@@ -104,8 +104,6 @@ public abstract partial class SourceGameMount : BaseGameMount
 		foreach ( var resource in current.Resources )
 		{
 			context.Add( resource.Factory.Type, resource.Path, resource.Factory.Create( resource.Path ) );
-			if ( resource.Factory.Type == ResourceType.Texture && resource.Path.EndsWith( ".vtf", StringComparison.OrdinalIgnoreCase ) )
-				MountTextureFrames( context, current, resource.Path );
 			if ( resource.Factory.Type == ResourceType.Scene )
 			{
 				context.Add( ResourceType.Scene, $"{resource.Path}_skybox", new MapLoader( resource.Path, skybox: true ) );
@@ -134,26 +132,6 @@ public abstract partial class SourceGameMount : BaseGameMount
 
 		IsMounted = true;
 		return Task.CompletedTask;
-	}
-
-	private void MountTextureFrames( MountContext context, FileIndex files, string path )
-	{
-		try
-		{
-			using var stream = files.Files[path].OpenHeader( VtfFile.HeaderLength );
-			var header = VtfFile.ReadHeader( stream );
-			if ( header.Frames == 0 )
-				throw new InvalidDataException( "VTF frame count is zero." );
-			for ( var frame = 1; frame < header.Frames; frame++ )
-				context.Add( ResourceType.Texture, TextureLoader.FramePath( path, frame ), new TextureLoader( path, frame ) );
-			if ( header.Frames > 1 && (header.Flags & VtfFlags.ENVMAP) == 0 )
-				context.Add( ResourceType.Texture, TextureLoader.FramePath( path, null ), new TextureLoader( path, null ) );
-		}
-		catch ( Exception e ) when ( e is IOException or InvalidDataException or NotSupportedException )
-		{
-			Log.Trace( $"{path}: texture frame loaders were not registered: {e.Message}" );
-			context.AddError( $"{path}: texture frame loaders were not registered: {e.Message}" );
-		}
 	}
 
 	internal string GetContentPath( string path, string contentRoot = "" ) =>

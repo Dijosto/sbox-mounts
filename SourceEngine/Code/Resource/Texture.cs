@@ -2,21 +2,14 @@ using System;
 
 namespace Source1;
 
-internal sealed partial class TextureLoader( string filename, int? frame = 0 ) : ResourceLoader<SourceGameMount>
+internal sealed partial class TextureLoader( string filename ) : ResourceLoader<SourceGameMount>
 {
-	internal static string FramePath( string filename, int? frame ) => frame switch
-	{
-		0 => $"{filename}.vtex",
-		null => $"{filename}.animation.vtex",
-		_ => $"{filename}.frame_{frame}.vtex"
-	};
-
 	protected override object Load()
 	{
 		var source = Host.GetSourceTexture( filename );
-		var texture = CreateTexture( source.ReadTexture( frame ), Path, frame, source.Sheet );
+		var texture = CreateTexture( source.ReadTexture( 0 ), Path, 0, source.Sheet );
 		if ( texture is null || !texture.IsValid || texture.IsError )
-			throw new InvalidDataException( $"Texture '{filename}' frame {frame} could not be loaded." );
+			throw new InvalidDataException( $"Texture '{filename}' could not be loaded." );
 		return texture;
 	}
 
