@@ -223,6 +223,7 @@ internal sealed partial class MdlFile
 		public readonly MdlFile Mdl;
 		public readonly byte[] Data;
 		public readonly string Path;
+		public readonly Dictionary<string, int> BoneIndices;
 		public readonly StudioSeqDesc[] Sequences;
 		public readonly (string Name, float Start, float End, float Loop)[] PoseParameters;
 		public readonly IkChain[] IkChains = [];
@@ -234,6 +235,9 @@ internal sealed partial class MdlFile
 			Mdl = mdl;
 			Data = data;
 			Path = path;
+			BoneIndices = new( mdl.BoneCount, StringComparer.OrdinalIgnoreCase );
+			for ( var bone = 0; bone < mdl.BoneCount; ++bone )
+				BoneIndices.TryAdd( mdl._boneNames[bone], bone );
 			Sequences = mdl.ReadSequences( data );
 			PoseParameters = mdl.ReadPoseParameters( data );
 			try
@@ -273,7 +277,9 @@ internal sealed partial class MdlFile
 		public AnimationSource( AnimationFile file, MdlFile master )
 		{
 			File = file;
-			BoneMap = master._boneNames.Select( name => Array.FindIndex( file.Mdl._boneNames, x => x.Equals( name, StringComparison.OrdinalIgnoreCase ) ) ).ToArray();
+			BoneMap = new int[master.BoneCount];
+			for ( var bone = 0; bone < BoneMap.Length; ++bone )
+				BoneMap[bone] = file.BoneIndices.TryGetValue( master._boneNames[bone], out var index ) ? index : -1;
 			MasterBone = Enumerable.Repeat( -1, file.Mdl.BoneCount ).ToArray();
 			for ( var bone = BoneMap.Length - 1; bone >= 0; bone-- )
 			{
