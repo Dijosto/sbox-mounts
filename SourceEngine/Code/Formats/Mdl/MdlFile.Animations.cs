@@ -343,13 +343,15 @@ internal sealed partial class MdlFile
 		private sealed class PoseBuffers( int bones )
 		{
 			// Local layers accumulate into the parent sequence pose, so each depth needs its own buffer.
-			private readonly Transform[][] layers = new Transform[MaxLayerDepth + 1][];
+			private Transform[][] layers;
 			private Transform[] row;
 			private Transform[] cell;
+			private (IkRuleData Rule, int FrameCount, float Weight)[] ikRules;
 
-			public Transform[] Layer( int depth ) => layers[depth] ??= new Transform[bones];
+			public Transform[] Layer( int depth ) => (layers ??= new Transform[MaxLayerDepth + 1][])[depth] ??= new Transform[bones];
 			public Transform[] Row => row ??= new Transform[bones];
 			public Transform[] Cell => cell ??= new Transform[bones];
+			public Span<(IkRuleData Rule, int FrameCount, float Weight)> IkRules => ikRules ??= new (IkRuleData, int, float)[BlendCorners];
 		}
 
 		public AnimationImporter( MdlFile master, byte[] data, string path, Func<string, Stream> open, Dictionary<string, WeakReference<AnimationFile>> shared )
@@ -925,7 +927,9 @@ internal sealed partial class MdlFile
 		{
 			var movement = Vector3.Zero;
 			var cyclesPerSecond = 0f;
-			foreach ( var (animationIndex, weight) in BlendedAnimations( source, index, cell, NoParameters ) )
+			Span<(int Animation, float Weight)> animations = stackalloc (int, float)[BlendCorners];
+			var count = GetBlendedAnimations( source, index, cell, NoParameters, animations );
+			foreach ( var (animationIndex, weight) in animations[..count] )
 			{
 				var animation = source.Mdl.ReadAnimationDescriptor( source.Data, animationIndex );
 				movement += source.Mdl.ReadAnimationMovement( source.Data, animationIndex, animation ).Position * weight;
@@ -946,7 +950,9 @@ internal sealed partial class MdlFile
 			var count = Math.Clamp( frameCount, 2, MaxPathPoints );
 			var path = new Vector3[count];
 			var yaw = new float[count];
-			foreach ( var (animationIndex, weight) in BlendedAnimations( source, index, null, NoParameters ) )
+			Span<(int Animation, float Weight)> animations = stackalloc (int, float)[BlendCorners];
+			var blendCount = GetBlendedAnimations( source, index, null, NoParameters, animations );
+			foreach ( var (animationIndex, weight) in animations[..blendCount] )
 			{
 				var animation = source.Mdl.ReadAnimationDescriptor( source.Data, animationIndex );
 				for ( var i = 0; i < count; i++ )
@@ -1054,7 +1060,7 @@ internal sealed partial class MdlFile
 					AddLayers( sequencePose, buffers, source, index, cycle, 1, depth, true, parameters, null, ik, deltasOnly, omit );
 				SlerpBones( pose, source, index, sequencePose, weight, covered );
 			}
-			AddIkRules( ik, source, index, cycle, weight, cell, parameters );
+			AddIkRules( buffers, ik, source, index, cycle, weight, cell, parameters );
 			AddLayers( pose, buffers, source, index, cycle, weight, depth, false, parameters, covered, ik, deltasOnly, omit );
 			if ( locks is not null )
 				SolveIkLocks( pose, locks );
