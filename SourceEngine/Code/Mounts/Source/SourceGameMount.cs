@@ -15,6 +15,7 @@ public abstract partial class SourceGameMount : BaseGameMount
 	protected internal virtual string FallbackCubemap => null;
 
 	private FileIndex index = new();
+	private IEnumerable<ContentSource> contentSources;
 	private readonly object indexLock = new();
 
 	private readonly record struct ResourceFactory( ResourceType Type, Func<string, Sandbox.Mounting.ResourceLoader> Create );
@@ -36,8 +37,9 @@ public abstract partial class SourceGameMount : BaseGameMount
 		ReplaceIndex( new FileIndex() );
 		IsInstalled = false;
 		IsMounted = false;
-		if ( FindContent( context ) is { } sources )
-			IndexContent( sources );
+		contentSources = FindContent( context );
+		if ( contentSources is not null )
+			IndexContent( contentSources );
 	}
 
 	private protected virtual IEnumerable<ContentSource> FindContent( InitializeContext context ) =>
@@ -92,6 +94,9 @@ public abstract partial class SourceGameMount : BaseGameMount
 	protected override Task Mount( MountContext context )
 	{
 		IsMounted = false;
+		if ( IsInstalled && index.Resources.Count == 0 && contentSources is not null )
+			IndexContent( contentSources );
+
 		using var current = AcquireIndex();
 		foreach ( var error in current.Errors )
 			context.AddError( error );
