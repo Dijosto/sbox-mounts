@@ -68,7 +68,8 @@ internal sealed partial class MdlFile
 		var offset = _header.LocalAnimIndex + (long)index * size;
 		if ( offset < 0 || offset > data.Length - size )
 			throw new InvalidDataException( "Animation descriptor is outside the MDL." );
-		return LumpReader<StudioAnimDesc>.ReadLump( data, (int)offset, size )[0];
+		using var reader = ByteStream.CreateReader( data.AsSpan( (int)offset, size ) );
+		return reader.Read<StudioAnimDesc>();
 	}
 
 	private byte[] ReadAnimationBlockFile( byte[] data, Func<string, Stream> openFile )
