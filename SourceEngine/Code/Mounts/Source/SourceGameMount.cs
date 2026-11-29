@@ -38,16 +38,15 @@ public abstract partial class SourceGameMount : BaseGameMount
 		IsInstalled = false;
 		IsMounted = false;
 		contentSources = FindContent( context );
-		if ( contentSources is not null )
-			IndexContent( contentSources );
+		IsInstalled = contentSources is not null && IndexContent( contentSources );
 	}
 
 	private protected virtual IEnumerable<ContentSource> FindContent( InitializeContext context ) =>
 		context.GetFileSystem( AppId ) is { } fs ? ScanContent( fs ) : null;
 
-	internal void IndexContent( BaseFileSystem fs ) => IndexContent( ScanContent( fs ) );
+	internal void IndexContent( BaseFileSystem fs ) => IsInstalled = IndexContent( ScanContent( fs ) );
 
-	internal void IndexContent( IEnumerable<ContentSource> sources )
+	private bool IndexContent( IEnumerable<ContentSource> sources )
 	{
 		var next = new FileIndex { MapFormat = CreateMapFormat() };
 		try
@@ -55,9 +54,10 @@ public abstract partial class SourceGameMount : BaseGameMount
 			IndexSources( next, sources );
 			IndexMapPaks( next );
 			next.RemoveUnavailableModels();
+			var foundResources = next.Resources.Count > 0;
 			ReplaceIndex( next );
-			IsInstalled = next.Resources.Count > 0;
 			next = null;
+			return foundResources;
 		}
 		finally
 		{
