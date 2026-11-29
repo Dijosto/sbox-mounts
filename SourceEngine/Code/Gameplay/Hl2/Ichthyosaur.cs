@@ -12,12 +12,12 @@ public sealed class IchthyosaurNpc : CreatureNpc
 			if ( victim.GetComponent<PlayerController>().IsValid() && Npcs.HealthOf( victim ) is { } health
 				&& health.Health >= health.MaxHealth * 0.5f && SourceWaterMap.IsUnderwater( Scene, victim.WorldPosition + Vector3.Up ) )
 				damage *= 3;
-			Damage( victim, WorldPosition, victim.WorldPosition, "club", damage );
+			Damage( victim, WorldPosition, victim.WorldPosition, "club", damage, impulse: GetVelocity( GameObject ).Normal * DamageForce.FromDamage( damage ) );
 			return true;
 		}
 
 		if ( !prop.IsValid() ) return false;
-		var impulse = GetVelocity( GameObject ).Normal * (AttackDamage * 75 * 4);
+		var impulse = GetVelocity( GameObject ).Normal * DamageForce.FromDamage( AttackDamage );
 		HitMeleeProp( prop.GameObject, prop.WorldPosition, impulse, AttackDamage, "club" );
 		return true;
 	}

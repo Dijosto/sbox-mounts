@@ -26,9 +26,6 @@ public class MeleeWeapon : Weapon
 	static readonly BBox SwingHull = BBox.FromPositionAndSize( Vector3.Zero, 32 );
 	static readonly Vector3[] SwingCorners = SwingHull.Corners.ToArray();
 
-	/// <summary>Each point of melee damage pushes a 75 kg body by four units per second.</summary>
-	const float ImpulsePerDamage = 75 * 4;
-
 	[Property] public SoundEvent HitSound { get; set; }
 
 	public MeleeWeapon()
@@ -69,7 +66,7 @@ public class MeleeWeapon : Weapon
 		var damage = Damage;
 		if ( tr.GameObject.IsValid() && tr.GameObject.GetComponentInParent<IDamageable>() is Prop prop )
 			damage *= prop.Model?.GetData<PropDamageModifiers>()?.Club ?? 1;
-		ShootBullet( tr, damage, Damage * ImpulsePerDamage, hitboxTags: false );
+		ShootBullet( tr, damage, Damage * DamageForce.ImpulsePerDamage, hitboxTags: false );
 	}
 
 	SceneTraceResult TraceSwing( Ray aim )

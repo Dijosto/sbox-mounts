@@ -40,7 +40,6 @@ public sealed class ZombieProps : CreatureBehaviour
 	const float AttemptInterval = 3;
 
 	/// <summary>Push on a clawed prop per point of damage, and on the blocker when the claw sweep missed it.</summary>
-	const float ClawPushPerDamage = 300;
 	const float ClawFallbackPush = 120;
 
 	/// <summary>Props lower than this are walked over; this close ahead counts as up against one.</summary>
@@ -449,7 +448,7 @@ public sealed class ZombieProps : CreatureBehaviour
 		if ( struck.IsValid() && (struck.GetComponentInParent<BaseNpc>().IsValid() || struck.GetComponentInParent<PlayerController>().IsValid()) )
 			Npc.Damage( struck, center, sweep.HitPosition, DamageTags.Melee, damage );
 		else if ( IsLooseProp( body ) )
-			HitProp( body, center, (damage ?? Npc.AttackDamage) * ClawPushPerDamage, damage );
+			HitProp( body, center, DamageForce.FromDamage( damage ?? Npc.AttackDamage ), damage );
 		else if ( _prop.IsValid() )
 			HitProp( _prop, center, ClawFallbackPush, damage );
 		else

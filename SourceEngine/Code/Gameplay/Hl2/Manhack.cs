@@ -206,7 +206,7 @@ public sealed class Manhack : Component, INpcPart
 				victim?.GetDisposition( holder.GameObject ) == Sandbox.Npcs.Disposition.Friendly )
 				return;
 
-			Npc.Damage( tr.GameObject, hull.Center, tr.EndPosition, DamageTags.Melee, HeldDamage, holder.GameObject );
+			Npc.Damage( tr.GameObject, hull.Center, tr.EndPosition, DamageTags.Melee, HeldDamage, holder.GameObject, _heading * DamageForce.FromDamage( HeldDamage ) );
 			if ( _lastSlice >= SliceInterval )
 			{
 				_lastSlice = 0;
@@ -239,7 +239,7 @@ public sealed class Manhack : Component, INpcPart
 			var damage = Npc.PhysicsCarrier.IsValid() ? HeldDamage : prop.Health;
 			var direction = _heading.IsNearlyZero() ? (prop.WorldPosition - WorldPosition).Normal : _heading;
 			PropDamage.ApplyHit( prop.GameObject, holder.IsValid() ? holder.GameObject : GameObject, GameObject, tr.EndPosition, tr.EndPosition,
-				direction * (damage * 75 * 4), damage, [DamageTags.Melee] );
+				direction * DamageForce.FromDamage( damage ), damage, [DamageTags.Melee] );
 		}
 		else if ( tr.GameObject.GetComponentInParent<Rigidbody>() is { MotionEnabled: true } body && !Npcs.IsPlayer( body.GameObject ) )
 		{

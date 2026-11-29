@@ -31,7 +31,7 @@ public static class Npcs
 			lastProp = prop;
 			contact = tr;
 			if ( damage == 0 ) continue;
-			var impulse = (prop.GameObject.GetBounds().Center - center).Normal * (damage * 75 * 4 * forceScale);
+			var impulse = (prop.GameObject.GetBounds().Center - center).Normal * (DamageForce.FromDamage( damage ) * forceScale);
 			PropDamage.ApplyHit( prop.GameObject, attacker.GameObject, weapon, center, center, impulse, damage, ["melee"] );
 		}
 		return (null, end, lastProp, contact);

@@ -196,6 +196,7 @@ public class CreatureNpc : BaseNpc, Component.IPressable
 	bool _attackHolds;
 	TimeUntil _attackDelay;
 	GameObject _target;
+	private protected GameObject AttackTarget => _target;
 	TimeUntil _nextIdleLine = 10;
 	GameObject _scaredOf;
 	TimeSince _sinceScared;
@@ -698,19 +699,24 @@ public class CreatureNpc : BaseNpc, Component.IPressable
 		if ( blocked ) return;
 
 		if ( _rangedStrike )
-			Damage( target, start, tr.EndPosition, presentation?.DamageTag ?? "bullet", EventDamage( hitEvent ) );
+			StrikeRangedTarget( target, start, tr.EndPosition, presentation?.DamageTag ?? "bullet", EventDamage( hitEvent ) ?? (Npcs.IsPlayer( target ) ? PlayerAttackDamage ?? AttackDamage : AttackDamage) );
 		else
 			StrikeCharacter( target, start, tr.EndPosition, hitEvent );
 	}
 
+	private protected virtual void StrikeRangedTarget( GameObject target, Vector3 start, Vector3 end, string tag, float damage ) =>
+		Damage( target, start, end, tag, damage );
+
 	private protected virtual void FireTraceShot( SceneTraceResult hit, float damage )
 	{
-		BaseCombatWeapon.ShootBullet( hit, damage, RangedImpulse, GameObject, GameObject, [RangedEffects?.DamageTag ?? DamageTags.Bullet] );
+		BaseCombatWeapon.ShootBullet( hit, damage, RangedImpulse * DamageForce.PushScale, GameObject, GameObject, [RangedEffects?.DamageTag ?? DamageTags.Bullet] );
 	}
 
 	void StrikeCharacter( GameObject target, Vector3 start, Vector3 position, string hitEvent )
 	{
-		Damage( target, start, position, "melee", EventDamage( hitEvent ) );
+		var amount = EventDamage( hitEvent ) ?? (Npcs.IsPlayer( target ) ? PlayerAttackDamage ?? AttackDamage : AttackDamage);
+		var direction = (CombatNpc.Body( target ).Center - start).Normal;
+		Damage( target, start, position, "melee", amount, impulse: direction * (DamageForce.FromDamage( amount ) * MeleeForceScale) );
 		if ( Npcs.IsPlayer( target ) && Npcs.HealthOf( target ) is { Health: > 0 } )
 		{
 			var shove = PlayerShove( target, hitEvent );
@@ -769,10 +775,10 @@ public class CreatureNpc : BaseNpc, Component.IPressable
 			GameObject.PlaySound( sound );
 	}
 
-	internal void Damage( GameObject target, Vector3 origin, Vector3 position, string tag, float? amount = null, GameObject attacker = null )
+	internal void Damage( GameObject target, Vector3 origin, Vector3 position, string tag, float? amount = null, GameObject attacker = null, Vector3? impulse = null )
 	{
 		amount ??= Npcs.IsPlayer( target ) ? PlayerAttackDamage ?? AttackDamage : AttackDamage;
-		var damage = new DamageInfo { Damage = amount.Value, Attacker = attacker ?? GameObject, Weapon = GameObject, Origin = origin, Position = position };
+		var damage = new DamageInfo { Damage = amount.Value, Attacker = attacker ?? GameObject, Weapon = GameObject, Origin = origin, Position = position, Impulse = impulse };
 		damage.Tags.Add( tag );
 		target.GetComponentInParent<Component.IDamageable>()?.OnDamage( damage );
 	}

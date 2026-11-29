@@ -189,7 +189,7 @@ public static class NpcBlast
 				continue;
 			}
 
-			var info = new DamageInfo( amount, attacker, ignore ) { Origin = center, Position = point };
+			var info = new DamageInfo( amount, attacker, ignore ) { Origin = center, Position = point, Impulse = explosive ? (bounds.Center - center).Normal * Projectile.ExplosiveImpulse( amount ) : null };
 			foreach ( var tag in tags ) info.Tags.Add( tag );
 			victim.OnDamage( info );
 		}

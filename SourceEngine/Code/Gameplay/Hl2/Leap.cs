@@ -73,6 +73,12 @@ public sealed class Leap : CreatureBehaviour, INpcPart, Component.ICollisionList
 	int _releaseHops;
 	public string Clip { get; private set; }
 
+	void INpcPart.OnNpcDeath( Component.IDamageable.DeathEvent death )
+	{
+		if ( !IsZombie && death.DamageInfo.ImpulseOnDeath is { } shot && shot.Impulse.Length > 6000 )
+			death.DamageInfo.ImpulseOnDeath = shot with { Impulse = shot.Impulse.Normal * 6000 };
+	}
+
 	bool IsZombie => Kind == Leaper.FastZombie;
 
 	/// <summary>Degrees per second it turns to face its enemy.</summary>
@@ -544,7 +550,7 @@ public sealed class Leap : CreatureBehaviour, INpcPart, Component.ICollisionList
 		PlaySound( victim.IsValid() || prop is not null ? $"{SoundPrefix}.AttackHit" : $"{SoundPrefix}.AttackMiss" );
 		if ( !victim.IsValid() ) return;
 
-		npc.Damage( victim, centre, position, DamageTags.Melee, StrikeDamage );
+		npc.Damage( victim, centre, position, DamageTags.Melee, StrikeDamage, impulse: (CombatNpc.Body( victim ).Center - centre).Normal * DamageForce.FromDamage( StrikeDamage ) );
 		if ( !Npcs.IsPlayer( victim ) ) return;
 
 		Punch( victim, new Angles( StrikePunch, Game.Random.Float( -5, 5 ), Game.Random.Float( -5, 5 ) ) );

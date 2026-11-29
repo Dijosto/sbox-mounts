@@ -177,7 +177,7 @@ public sealed class Gunship : CreatureNpc
 
 		var incoming = WorldPosition - missile.WorldPosition;
 		if ( incoming.Length < 1024 && incoming.Normal.Dot( missile.WorldRotation.Forward ) > 0.95f && Game.Random.Int( 0, 1 ) == 0 )
-			Damage( missile.GameObject, muzzle.Position, missile.WorldPosition, "missiledefense", 200 );
+			Damage( missile.GameObject, muzzle.Position, missile.WorldPosition, "missiledefense", 200, impulse: -incoming.Normal * (RangedImpulse * DamageForce.PushScale) );
 	}
 
 	void BeginBurst( GameObject target, Vector3 center, Vector3 offset )

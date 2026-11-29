@@ -455,7 +455,7 @@ public sealed class Charge : CreatureBehaviour, Component.IDamageable.IEvents
 	/// <summary>Damage with a push behind it, which throws a prop it hits; characters only take the damage.</summary>
 	void Strike( GameObject victim, float amount, string tag, Vector3 position, Vector3 force )
 	{
-		Npc.Damage( victim, Centre, position, tag, amount );
+		Npc.Damage( victim, Centre, position, tag, amount, impulse: force );
 		if ( !force.IsNearlyZero() && victim.IsValid() && !IsCharacter( victim ) )
 			PropDamage.ApplyImpulseAt( victim, position, force );
 	}
@@ -498,7 +498,7 @@ public sealed class Charge : CreatureBehaviour, Component.IDamageable.IEvents
 			var player = Npcs.IsPlayer( entity );
 			var amount = player ? _skill.Get( "sk_antlionguard_dmg_shove", 10 ) : NonPlayerDamage;
 			var centre = Npcs.CapturePoint( entity );
-			Strike( entity, amount, DamageTags.Crush, centre, (centre - Centre).Normal * (amount * 1200) );
+			Strike( entity, amount, DamageTags.Crush, centre, (centre - Centre).Normal * (DamageForce.FromDamage( amount ) * 4) );
 			// The first enemy ends the sweep
 			if ( character )
 				break;

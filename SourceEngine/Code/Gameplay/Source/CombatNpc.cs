@@ -800,7 +800,7 @@ public class CombatNpc : BaseCombatNpc, Component.IDamageable.IEvents, Component
 
 		if ( damageable is not null )
 		{
-			var damage = new DamageInfo( amount, GameObject, weapon.GameObject ) { Origin = start, Position = hit.Position };
+			var damage = new DamageInfo( amount, GameObject, weapon.GameObject ) { Origin = start, Position = hit.Position, Impulse = direction * (DamageForce.FromDamage( amount ) * weapon.NpcMeleeForceScale) };
 			damage.Tags.Add( "melee" );
 			damageable.OnDamage( damage );
 		}

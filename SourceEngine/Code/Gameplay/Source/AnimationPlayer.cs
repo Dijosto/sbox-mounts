@@ -188,7 +188,7 @@ public sealed class AnimationPlayer : IDisposable
 
 	public event Action<SourceModelSequenceData.Event> EventFired;
 	public string Current { get; private set; }
-	public bool IsReady => _graph.IsValid() && _renderer.IsValid() && _renderer.Animation.IsValid;
+	public bool IsReady => _graph.IsValid() && _renderer.IsValid() && _renderer.Animation.Graph == _graph && _renderer.Animation.IsValid;
 	public float Duration => ClipDuration( Current );
 	public float ClipDuration( string name ) => _model?.AnimationClips().TryGetValue( name ?? "", out var clip ) == true ? clip.Duration : 0;
 	public float Elapsed => _elapsed;
@@ -206,7 +206,12 @@ public sealed class AnimationPlayer : IDisposable
 		if ( !renderer.IsValid() || !renderer.Model.IsValid() ) return false;
 		animationModel ??= renderer.Model;
 		if ( !animationModel.AnimationSkeleton().IsValid() ) return false;
-		if ( _model == animationModel && _graph.IsValid() ) return true;
+		if ( _renderer == renderer && _model == animationModel && _graph.IsValid() )
+		{
+			// A network refresh can clear the renderer's locally built graph.
+			if ( renderer.Animation.Graph != _graph ) renderer.Animation.Graph = _graph;
+			return true;
+		}
 		if ( _unplayable == animationModel ) return false;
 		Dispose();
 		_model = animationModel;

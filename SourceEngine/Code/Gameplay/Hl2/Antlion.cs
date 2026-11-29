@@ -323,7 +323,7 @@ public sealed class AntlionGuard : Component
 		var damage = Npcs.IsPlayer( target ) ? npc.PlayerAttackDamage ?? npc.AttackDamage : npc.AttackDamage;
 		var (victim, impact, _) = npc.TraceMelee( center, end, center, damage, hitAnyCharacter: true );
 		// The hull inflicts slash damage before the shove's club impact.
-		if ( victim.IsValid() ) npc.Damage( victim, center, impact, "melee", damage );
+		if ( victim.IsValid() ) npc.Damage( victim, center, impact, "melee", damage, impulse: (CombatNpc.Body( victim ).Center - center).Normal * DamageForce.FromDamage( damage ) );
 		GetComponent<Charge>()?.ImpactPush( impact, 100, 250 );
 		if ( !victim.IsValid() ) return false;
 		npc.Damage( victim, center, impact, "melee", damage );
@@ -417,7 +417,8 @@ public sealed class AntlionJump : CreatureBehaviour
 				if ( !_airHit && _target.IsValid() && Leap.Touching( GameObject, _target ) )
 				{
 					_airHit = true;
-					npc.Damage( _target, WorldPosition, Npcs.CapturePoint( _target ), "melee", _skill.Get( "sk_antlion_air_attack_dmg", 0 ) );
+					var damage = _skill.Get( "sk_antlion_air_attack_dmg", 0 );
+					npc.Damage( _target, WorldPosition, Npcs.CapturePoint( _target ), "melee", damage, impulse: Vector3.Up * DamageForce.FromDamage( damage ) );
 				}
 				if ( _phase > 0.2f && npc.IsOnGround || _phase > MaxAirTime )
 					Landed();

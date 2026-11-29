@@ -20,7 +20,7 @@ public sealed class PropDamage : Component
 		if ( !target.IsValid() || target.IsProxy ) return;
 		if ( impulse != Vector3.Zero && target.GetComponent<Rigidbody>() is { MotionEnabled: true } body )
 			body.ApplyImpulseAt( origin, impulse );
-		var hit = new DamageInfo( damage, attacker, weapon ) { Origin = origin, Position = position };
+		var hit = new DamageInfo( damage, attacker, weapon ) { Origin = origin, Position = position, Impulse = impulse };
 		foreach ( var tag in tags ) hit.Tags.Add( tag );
 		target.GetComponentInParent<Component.IDamageable>()?.OnDamage( hit );
 	}

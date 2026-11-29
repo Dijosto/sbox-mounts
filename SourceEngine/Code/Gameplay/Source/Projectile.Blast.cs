@@ -7,7 +7,7 @@ public abstract partial class Projectile
 	public enum BlastMode { PropFalloff, Traced, Direct }
 	protected internal virtual BlastMode Blast => BlastMode.PropFalloff;
 
-	internal static float ExplosiveImpulse( float damage ) => MathF.Min( damage, 100 ) * 300 * Random.Shared.Float( 0.85f, 1.15f );
+	internal static float ExplosiveImpulse( float damage ) => DamageForce.FromDamage( MathF.Min( damage, 100 ) ) * Random.Shared.Float( 0.85f, 1.15f );
 
 	void ApplyBlast()
 	{
@@ -89,7 +89,7 @@ public abstract partial class Projectile
 		}
 
 		if ( target.GetComponent<Prop>() is { IsProxy: false } prop ) PropDamage.Attach( prop );
-		var info = new DamageInfo { Damage = damage, Origin = origin, Position = position, Weapon = GameObject, Attacker = Attacker.IsValid() ? Attacker : GameObject };
+		var info = new DamageInfo { Damage = damage, Origin = origin, Position = position, Impulse = impulse, Weapon = GameObject, Attacker = Attacker.IsValid() ? Attacker : GameObject };
 		info.Tags.Add( DamageTags.Explosion );
 		foreach ( var victim in target.GetComponents<Component.IDamageable>() ) victim.OnDamage( info );
 	}

@@ -224,6 +224,7 @@ public static class Machines
 				var npc = p.Npc<Scanner>();
 				p.Skill( "sk_scanner_health" );
 
+				npc.CanDeathDive = true;
 				npc.Health = 40;
 				npc.Move = "idle";
 				npc.Attack = "alert";
