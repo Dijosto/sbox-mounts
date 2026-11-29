@@ -70,7 +70,7 @@ internal sealed class MapLightingBuilder( BspFile bsp, MapLoader loader )
 						foreach ( int index in candidates )
 						{
 							var light = bsp.worldLights[index];
-							float strength = bsp.ProbeLightStrength( light, position, leaf, lighting );
+							float strength = bsp.ProbeLightStrength( light, position, lighting );
 							if ( strength <= 0 )
 								continue;
 							int channel = Array.IndexOf( selected, index );
