@@ -346,11 +346,15 @@ internal sealed partial class MdlFile
 			private Transform[][] layers;
 			private Transform[] row;
 			private Transform[] cell;
+			private Transform[] world;
+			private bool[] visited;
 			private (IkRuleData Rule, int FrameCount, float Weight)[] ikRules;
 
 			public Transform[] Layer( int depth ) => (layers ??= new Transform[MaxLayerDepth + 1][])[depth] ??= new Transform[bones];
 			public Transform[] Row => row ??= new Transform[bones];
 			public Transform[] Cell => cell ??= new Transform[bones];
+			public Transform[] World => world ??= new Transform[bones];
+			public bool[] Visited => visited ??= new bool[bones];
 			public Span<(IkRuleData Rule, int FrameCount, float Weight)> IkRules => ikRules ??= new (IkRuleData, int, float)[BlendCorners];
 		}
 
@@ -722,7 +726,7 @@ internal sealed partial class MdlFile
 			{
 				var cell = i;
 				names.Add( clips[i] );
-				result.Add( new( clips[i], 30, false, 1, () => new( [WithIkBones( PoseLayerFrame( source, index, cell ), null )] ), null, layer, Delta: true ) );
+				result.Add( new( clips[i], 30, false, 1, () => new( [WithIkBones( PoseLayerFrame( source, index, cell ), buffers: null, context: null )] ), null, layer, Delta: true ) );
 			}
 		}
 
@@ -847,7 +851,7 @@ internal sealed partial class MdlFile
 					var rest = 1 - mask[bone];
 					pose[bone] = new Transform( pose[bone].Position * rest, QuaternionScale( pose[bone].Rotation, rest ).Normal );
 				}
-				frames[frame] = WithIkBones( pose, null );
+				frames[frame] = WithIkBones( pose, buffers, null );
 			}
 			decoded.Clear();
 			return frames;
@@ -1016,7 +1020,7 @@ internal sealed partial class MdlFile
 				// A masked sequence leaves the rest of the body to whatever it is layered over, so where its
 				// chains end up is only known at runtime; a whole-body sequence is solved here.
 				if ( !masked && solveIk )
-					SolveIk( pose, ik );
+					SolveIk( pose, buffers, ik );
 				for ( var bone = 0; bone < pose.Length; bone++ )
 				{
 					var p = pose[bone].Position;
@@ -1026,8 +1030,8 @@ internal sealed partial class MdlFile
 						throw new InvalidDataException( "Non-finite or degenerate animation pose." );
 					pose[bone].Rotation = q.Normal;
 				}
-				frames[frame] = WithIkBones( pose, ik, delta );
-				if ( !delta && !masked && ik is not null ) BakeGround( frames[frame], pose, ik, frame, frameCount, ref contacts );
+				frames[frame] = WithIkBones( pose, buffers, ik, delta );
+				if ( !delta && !masked && ik is not null ) BakeGround( frames[frame], pose, buffers, ik, frame, frameCount, ref contacts );
 				if ( masked && ik is not null ) RecordReleases( ik, frame, frameCount, ref releases );
 			}
 			decoded.Clear();
@@ -1045,7 +1049,7 @@ internal sealed partial class MdlFile
 			var flags = source.Sequences[index].Flags;
 			var local = (flags & SequenceLocal) != 0;
 			// A lock holds on to the pose below a layer; the base sequence has nothing below it.
-			var locks = pose is not null && depth > 0 && !deltasOnly ? RecordIkLocks( source, index, pose ) : null;
+			var locks = pose is not null && depth > 0 && !deltasOnly ? RecordIkLocks( source, index, pose, buffers ) : null;
 			if ( pose is null )
 			{
 				if ( local )
@@ -1063,7 +1067,7 @@ internal sealed partial class MdlFile
 			AddIkRules( buffers, ik, source, index, cycle, weight, cell, parameters );
 			AddLayers( pose, buffers, source, index, cycle, weight, depth, false, parameters, covered, ik, deltasOnly, omit );
 			if ( locks is not null )
-				SolveIkLocks( pose, locks );
+				SolveIkLocks( pose, buffers, locks );
 		}
 
 		private static SourceModelSequenceData.LayerRamp ReadRamp( ReadOnlySpan<byte> layer, int flags ) => new(

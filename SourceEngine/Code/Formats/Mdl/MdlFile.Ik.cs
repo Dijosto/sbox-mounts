@@ -313,7 +313,7 @@ internal sealed partial class MdlFile
 			}
 		}
 
-		private void BakeGround( Transform[] framePose, Transform[] pose, List<IkRule>[] context, int frame, int count, ref Dictionary<string, float[][]> tracks )
+		private void BakeGround( Transform[] framePose, Transform[] pose, PoseBuffers buffers, List<IkRule>[] context, int frame, int count, ref Dictionary<string, float[][]> tracks )
 		{
 			Transform[] world = null;
 			for ( var i = 0; i < groundChains.Count; i++ )
@@ -336,7 +336,7 @@ internal sealed partial class MdlFile
 					}
 				}
 
-				world ??= WorldPose( pose );
+				world ??= WorldPose( pose, buffers );
 				var ankle = world[chains[chain].End];
 				var active = weight > 0 && contact.Ground.x > 0;
 				var pad = active ? ankle.ToWorld( new Transform( contact.Position, contact.Rotation ).ToLocal( Transform.Zero ) ) : ankle;
@@ -538,10 +538,12 @@ internal sealed partial class MdlFile
 			}
 		}
 
-		private Transform[] WorldPose( Transform[] pose )
+		private Transform[] WorldPose( Transform[] pose, PoseBuffers buffers )
 		{
-			var world = new Transform[pose.Length];
-			var done = new bool[pose.Length];
+			var world = buffers.World;
+			var done = buffers.Visited;
+			Array.Clear( world );
+			Array.Clear( done );
 			void Build( int bone, int depth )
 			{
 				if ( done[bone] )
@@ -571,13 +573,14 @@ internal sealed partial class MdlFile
 		}
 
 		// Once every layer is in, moves each chain with rules to its target.
-		private void SolveIk( Transform[] pose, List<IkRule>[] context )
+		private void SolveIk( Transform[] pose, PoseBuffers buffers, List<IkRule>[] context )
 		{
 			if ( context is null || context.All( rules => !rules.Exists( rule => rule.Type == IkSelf ) ) )
 				return;
-			var world = WorldPose( pose );
-			var targets = new Transform[chains.Length];
-			var weights = new float[chains.Length];
+			var world = WorldPose( pose, buffers );
+			Span<Transform> targets = stackalloc Transform[chains.Length];
+			Span<float> weights = stackalloc float[chains.Length];
+			weights.Clear();
 			for ( var chain = 0; chain < chains.Length; chain++ )
 			{
 				if ( chains[chain].End < 0 )
@@ -627,12 +630,12 @@ internal sealed partial class MdlFile
 		}
 
 		// Remembers where the locked chains' end bones are before a layer is added.
-		private IkLock[] RecordIkLocks( AnimationSource source, int index, Transform[] pose )
+		private IkLock[] RecordIkLocks( AnimationSource source, int index, Transform[] pose, PoseBuffers buffers )
 		{
 			var sequence = source.Sequences[index];
 			if ( sequence.NumIkLocks is <= 0 or > 64 || chains.Length == 0 )
 				return null;
-			var world = WorldPose( pose );
+			var world = WorldPose( pose, buffers );
 			var locks = new List<IkLock>();
 			for ( var i = 0; i < sequence.NumIkLocks; i++ )
 			{
@@ -648,12 +651,12 @@ internal sealed partial class MdlFile
 		}
 
 		// After the layer, pulls each locked end bone back to where it was.
-		private void SolveIkLocks( Transform[] pose, IkLock[] locks )
+		private void SolveIkLocks( Transform[] pose, PoseBuffers buffers, IkLock[] locks )
 		{
 			foreach ( var ikLock in locks )
 			{
 				var chain = chains[ikLock.Chain];
-				var world = WorldPose( pose );
+				var world = WorldPose( pose, buffers );
 				var target = Vector3.Lerp( world[chain.End].Position, ikLock.End.Position, Math.Clamp( ikLock.PositionWeight, 0, 1 ) );
 				if ( ikLock.KneeDirection.LengthSquared > 0 )
 					SolveIkChain( chain, target, world, ikLock.KneePosition, ikLock.KneeDirection );
@@ -732,7 +735,7 @@ internal sealed partial class MdlFile
 
 		// A frame with the IK target bones behind the model's own: each sits where its rule puts the chain's
 		// end bone, in the space of the bone it is a child of.
-		private Transform[] WithIkBones( Transform[] pose, List<IkRule>[] context, bool delta = false )
+		private Transform[] WithIkBones( Transform[] pose, PoseBuffers buffers, List<IkRule>[] context, bool delta = false )
 		{
 			if ( ikBones.Count == 0 && groundChains.Count == 0 )
 				return pose;
@@ -744,7 +747,7 @@ internal sealed partial class MdlFile
 			{
 				if ( ikBones[i].Bone < 0 && context is not null && !delta )
 				{
-					world ??= WorldPose( pose );
+					world ??= WorldPose( pose, buffers );
 					frame[pose.Length + i] = world[chains[ikBones[i].Chain].End];
 					continue;
 				}
