@@ -78,6 +78,17 @@ internal sealed partial class MdlFile
 		if ( string.IsNullOrWhiteSpace( path ) || path.StartsWith( '/' ) || path.Contains( ':' ) || path.Split( '/' ).Contains( ".." ) )
 			throw new InvalidDataException( "Invalid animation block file path." );
 		using var external = openFile( path );
+		if ( external.CanSeek )
+		{
+			var remaining = external.Length - external.Position;
+			if ( remaining >= 0 && remaining <= Array.MaxLength )
+			{
+				var bytes = new byte[(int)remaining];
+				external.ReadExactly( bytes );
+				return bytes;
+			}
+		}
+
 		using var memory = new MemoryStream();
 		external.CopyTo( memory );
 		return memory.ToArray();
