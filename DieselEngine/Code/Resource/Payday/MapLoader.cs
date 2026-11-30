@@ -118,6 +118,37 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 				}
 				if ( model.DoorParts is { } parts )
 				{
+					// An opening sequence is also used for editor mesh variations
+					// and mission-controlled scenery. It does not grant player use.
+					var definition = UnitModel.Xml( Host.Database.Find( "unit", name ) );
+					bool interactive = definition.Element( "extensions" )?.Elements( "extension" )
+						.Any( e => e.Attribute( "name" ) == "interaction" ) == true;
+					if ( !interactive )
+					{
+						if ( model.Model is not null )
+						{
+							go.AddComponent<ModelRenderer>().Model = model.Model;
+							go.AddComponent<ModelCollider>().Model = model.Model;
+						}
+						foreach ( var part in parts )
+						{
+							var leaf = new GameObject( true, "Fixed door panel" ) { Parent = go, IsStatic = true };
+							leaf.LocalTransform = part.StartsOpen ? part.Target : part.Closed;
+							leaf.AddComponent<ModelRenderer>().Model = part.Model;
+							leaf.AddComponent<ModelCollider>().Model = part.Model;
+							if ( part.Glass is not null )
+							{
+								var glass = new GameObject( true, "Door glass" ) { Parent = leaf };
+								var pane = glass.AddComponent<PaydayDoorGlass>();
+								pane.Renderer = glass.AddComponent<ModelRenderer>();
+								pane.Renderer.Model = part.Glass;
+								pane.Collider = glass.AddComponent<ModelCollider>();
+								pane.Collider.Model = part.Glass;
+							}
+						}
+						placed++;
+						continue;
+					}
 					go.IsStatic = false;
 					var doors = new List<PaydayDoor>();
 					if ( model.Model is not null )
