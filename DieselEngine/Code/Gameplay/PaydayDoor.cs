@@ -77,7 +77,6 @@ public sealed partial class PaydayDoor : Component, Component.IPressable
 
 	protected override void OnStart()
 	{
-		GameObject.Tags.Add( "npc_door" );
 		if ( NativeMotion.IsValid() ) NativeMotion.Enabled = false;
 		if ( receivedState )
 		{
@@ -275,20 +274,6 @@ public sealed partial class PaydayDoor : Component, Component.IPressable
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e ) =>
 		new IPressable.Tooltip( Blocked ? "Doorway blocked" : Open ? "Close door" : "Open door", "door_front", null );
-	bool CanOpenForNpc( BaseNpc npc ) => Networking.IsHost && Leaf.IsValid() && Model is not null
-		&& npc.Active && npc.Health > 0 && npc.Scene == Scene && npc.WorldPosition.Distance( Center ) <= 160
-		&& (!Open || Resting || Amount < 1);
-
-	bool IPressable.CanPress( IPressable.Event e ) => e.Source is BaseNpc npc ? CanOpenForNpc( npc ) : Leaf.IsValid();
-	bool IPressable.Press( IPressable.Event e )
-	{
-		if ( e.Source is BaseNpc npc )
-		{
-			if ( !CanOpenForNpc( npc ) ) return false;
-			OpenAway( npc.GameObject );
-			return true;
-		}
-		Toggle( e.Source.GameObject );
-		return true;
-	}
+	bool IPressable.CanPress( IPressable.Event e ) => Leaf.IsValid();
+	bool IPressable.Press( IPressable.Event e ) { Toggle( e.Source.GameObject ); return true; }
 }

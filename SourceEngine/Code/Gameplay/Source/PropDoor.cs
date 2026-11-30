@@ -24,11 +24,7 @@ public sealed partial class PropDoor
 
 	Rotation ClosedRotation => ClosedAngles.ToRotation();
 
-	protected override void OnStart()
-	{
-		GameObject.Tags.Add( "npc_door" );
-		_angles = InitialAngles;
-	}
+	protected override void OnStart() => _angles = InitialAngles;
 
 	internal void SetRotationDistance( float distance, bool move )
 	{

@@ -4,15 +4,15 @@ using NativeDoor = Sandbox.Mapping.Door;
 namespace Diesel;
 
 /// <summary>
-/// Opens doors encountered along the NPC's route. Mounted doors opt into the
-/// shared IPressable contract with "npc_door": a BaseNpc source requests opening,
-/// never toggling. Ordinary buttons and other pressables are not candidates.
+/// Requests opening of native doors encountered along the NPC's route.
+/// The door enforces its own lock; navigation pauses while it remains closed.
 /// </summary>
 [Hide]
 public sealed class PaydayDoorNavigation : NavigationLayer
 {
 	[Property] public bool OpensDoors { get; set; } = true;
 	TimeUntil nextDoorCheck;
+	TimeUntil nextOpenRequest;
 
 	protected override void OnUpdate()
 	{
@@ -30,19 +30,17 @@ public sealed class PaydayDoorNavigation : NavigationLayer
 		{
 			if ( target.GetComponent<NativeDoor>() is { } native )
 			{
-				if ( native.IsUsable && !native.IsLocked && native.State != NativeDoor.DoorState.Open )
+				if ( native.State != NativeDoor.DoorState.Open )
 				{
-					native.Open( Npc.GameObject );
+					if ( native.IsUsable && nextOpenRequest <= 0 )
+					{
+						native.Open( Npc.GameObject );
+						nextOpenRequest = 1;
+					}
 					HoldMovement( .15f );
 				}
 				return;
 			}
-			if ( !target.Tags.Has( "npc_door" ) ) continue;
-			var pressable = target.GetComponent<IPressable>();
-			var request = new IPressable.Event( Npc );
-			if ( pressable is not null && pressable.CanPress( request ) && pressable.Press( request ) )
-				HoldMovement( .15f );
-			return;
 		}
 	}
 }
