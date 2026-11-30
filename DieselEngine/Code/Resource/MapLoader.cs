@@ -20,7 +20,6 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 	MapLights lights;
 	Material sky;
 	int placed, missing, breakableUnits;
-	readonly List<PaydayDoor> apartmentDoors = [];
 
 	protected override void OnSceneUnloaded()
 	{
@@ -33,7 +32,6 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 	protected override void BuildScene()
 	{
 		placed = missing = breakableUnits = 0;
-		apartmentDoors.Clear();
 		var db = Host.Database;
 		lights = new MapLights( db );
 		var root = new GameObject( true, Title );
@@ -61,7 +59,7 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 			}
 		}
 		AddBrushes( world, root, directory );
-		foreach ( var door in apartmentDoors ) PaydayDoorPlacement.Resolve( door.GameObject, door );
+		AddInteractionPoints( root, directory );
 		AddSounds( root, directory );
 		AddSky( root, environment );
 		MapEnvironment.Add( root, environment );
@@ -105,7 +103,7 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 				go.Tags.Add( "world" );
 				int placedId = unit.GetValueOrDefault( "unit_id" ) is float unitId ? (int)unitId : 0;
 				// Breakable by its own sequence-manager endurance (glass, bulbs, stands…). Doors handle their own glass.
-				bool breakable = model.DoorParts is null && model.DoorLeaf is null && Host.GetEndurance( name ) is not null;
+				bool breakable = model.DoorParts is null && Host.GetEndurance( name ) is not null;
 				if ( breakable )
 				{
 					// Damage can switch this unit to another sequence state at runtime.
@@ -139,6 +137,16 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 						door.Leaf.Tags.Add( PaydayDoor.NavigationTag );
 						door.Leaf.AddComponent<ModelRenderer>().Model = part.Model;
 						door.Leaf.AddComponent<ModelCollider>().Model = part.Model;
+						if ( part.Glass is not null )
+						{
+							var glass = new GameObject( true, "Door glass" ) { Parent = door.Leaf };
+							glass.Tags.Add( PaydayDoor.NavigationTag );
+							var pane = glass.AddComponent<PaydayDoorGlass>();
+							pane.Renderer = glass.AddComponent<ModelRenderer>();
+							pane.Renderer.Model = part.Glass;
+							pane.Collider = glass.AddComponent<ModelCollider>();
+							pane.Collider.Model = part.Glass;
+						}
 						door.Leaf.LocalTransform = part.StartsOpen ? part.Target : part.Closed;
 						doors.Add( door );
 					}
@@ -148,59 +156,8 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 					placed++;
 					continue;
 				}
-				// Panic Room has attached, crooked bathroom doors tilted 3–7 degrees.
-				// Only strongly leant/fallen leaves are set dressing.
-				bool upright = go.WorldRotation.Up.z > MathF.Cos( 10 * MathF.PI / 180 );
-				if ( upright && (MapInteractionDefinition.IsSwingDoor( name, meshVariation ) || model.DoorLeaf is not null || model.DoorSwingAngle != 0) )
-				{
-					go.IsStatic = false;
-					var door = go.AddComponent<PaydayDoor>();
-					door.Pivot = model.DoorPivot;
-					door.InitialOpenAngle = model.DoorOpenAngle;
-					door.FixedOpenAngle = model.DoorSwingAngle;
-					if ( MapInteractionDefinition.IsApartmentDoor( name, meshVariation ) )
-					{
-						door.ResolveDoorway = true;
-						apartmentDoors.Add( door );
-					}
-					door.OpenBothWays = model.DoorLeaf is null && model.DoorSwingAngle == 0;
-					(door.OpenSoundPath, door.CloseSoundPath) = Host.DoorSoundPaths( name );
-					if ( name == "units/world/architecture/hospital/hospital_door_1" )
-						door.OpenSoundPath ??= "mount://payday/sounds/doors/hos_icu_doors_open.sound";
-					if ( model.DoorLeaf is not null )
-					{
-						var frame = new GameObject( true, "Door frame" ) { Parent = go, IsStatic = true };
-						frame.AddComponent<ModelRenderer>().Model = model.Model;
-						if ( model.HasCollision ) frame.AddComponent<ModelCollider>().Model = model.Model;
-					}
-					door.Leaf = new GameObject( true, "Door leaf" ) { Parent = go };
-					door.Leaf.Tags.Add( PaydayDoor.NavigationTag );
-					door.Leaf.AddComponent<ModelRenderer>().Model = model.DoorLeaf ?? model.Model;
-					door.Leaf.AddComponent<ModelCollider>().Model = model.DoorLeaf ?? model.Model;
-					if ( model.DoorGlass is not null )
-					{
-						var glass = new GameObject( true, "Door glass" ) { Parent = door.Leaf };
-						glass.Tags.Add( PaydayDoor.NavigationTag );
-						var pane = glass.AddComponent<PaydayDoorGlass>();
-						pane.Renderer = glass.AddComponent<ModelRenderer>();
-						pane.Renderer.Model = model.DoorGlass;
-						pane.Collider = glass.AddComponent<ModelCollider>();
-						pane.Collider.Model = model.DoorGlass;
-					}
-					if ( door.InitialOpenAngle != 0 )
-						door.Leaf.LocalTransform = new Transform( Vector3.Zero )
-							.RotateAround( door.Pivot, Rotation.FromYaw( door.InitialOpenAngle ) );
-					go.Scene.NavMesh.ExcludedBodies.Add( PaydayDoor.NavigationTag );
-					placed++;
-					continue;
-				}
 				if ( model.HasGraphics ) go.AddComponent<ModelRenderer>().Model = model.Model;
 				if ( model.HasCollision ) go.AddComponent<ModelCollider>().Model = model.Model;
-				if ( MapInteractionDefinition.IsAlarm( name ) )
-				{
-					go.AddComponent<PaydayAlarm>();
-					go.IsStatic = false;
-				}
 				if ( model.CameraLens is { } lens )
 				{
 					var camera = go.AddComponent<PaydaySecurityCamera>();
@@ -214,17 +171,31 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 		foreach ( var entry in layer.Table( "mission" )?.Children ?? [] )
 		{
 			var unit = entry.Table( "unit_data" );
-			if ( MapInteractionDefinition.IsExit( unit?.Text( "name" ) ) )
-			{
-				var exit = new GameObject( true, "Civilian escape point" ) { Parent = parent };
-				ApplyTransform( exit, unit );
-				exit.AddComponent<PaydayEscapePoint>();
-				continue;
-			}
 			if ( unit?.Text( "name" )?.EndsWith( "/point_spawn_player", StringComparison.Ordinal ) != true ) continue;
 			var go = new GameObject( true, "Player spawn" ) { Parent = parent };
 			ApplyTransform( go, unit );
 			go.AddComponent<SpawnPoint>();
+		}
+	}
+
+	void AddInteractionPoints( GameObject root, string directory )
+	{
+		MissionData mission;
+		try { mission = MissionData.Read( Host.Database, directory ); }
+		catch ( Exception e ) { Log.Warning( $"PAYDAY interaction points {directory}: {e.Message}" ); return; }
+		foreach ( var point in MapInteractionDefinition.ReadPoints( mission ) )
+		{
+			var go = new GameObject( true, $"{point.Kind} point {point.Id}" ) { Parent = root };
+			go.LocalPosition = Coordinates.Position( point.Position );
+			go.LocalRotation = Coordinates.Rotation( point.Rotation );
+			if ( point.Kind == MapInteractionDefinition.PointKind.Escape ) go.AddComponent<PaydayEscapePoint>();
+			else
+			{
+				// Special-objective positions are the actor's feet, not the prop's
+				// pivot. Keep reporting LOS above the floor at the authored station.
+				go.LocalPosition += Vector3.Up * 48;
+				go.AddComponent<PaydayAlarm>();
+			}
 		}
 	}
 

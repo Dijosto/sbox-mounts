@@ -9,11 +9,6 @@ static partial class UnitModel
 		public static Result Empty { get; } = new( null, false, false );
 		public Transform? CameraLens { get; init; }
 		public Dictionary<string, BBox> DamageBodies { get; init; } = [];
-		public Model DoorLeaf { get; init; }
-		public Model DoorGlass { get; init; }
-		public Vector3 DoorPivot { get; init; }
-		public float DoorOpenAngle { get; init; }
-		public float DoorSwingAngle { get; init; }
 		public List<DoorPart> DoorParts { get; init; }
 	}
 	public static XmlNode Xml( byte[] bytes )
@@ -51,51 +46,9 @@ static partial class UnitModel
 
 	public static Result BuildPlaced( BundleDatabase database, MapMaterials materials, string unit, string resourceName, string materialVariation, string meshVariation )
 	{
-		if ( unit == "units/world/architecture/bank/bank_door_toilet/bank_door_toilet" && meshVariation is "list_man" or "list_woman" )
-		{
-			var trimFrame = BuildCore( database, materials, unit, resourceName, materialVariation, meshVariation, false,
-				new HashSet<ulong> { IdString.Hash( "g_bank_door_toilet_wall" ) }, bankTrimFrame: true );
-			var trimLeaf = BuildCore( database, materials, unit, resourceName + ".leaf", materialVariation, meshVariation, false, bankTrimFrame: false );
-			return trimFrame with { DoorLeaf = trimLeaf.Model, DoorSwingAngle = -95 };
-		}
-		if ( MapInteractionDefinition.IsApartmentDoor( unit, meshVariation ) )
-			return BuildApartmentDoor( database, materials, unit, resourceName, materialVariation, meshVariation );
-		if ( !MapInteractionDefinition.IsFramedDoor( unit, meshVariation ) )
-		{
-			if ( ArticulatedDoorDefinition.Find( database, unit, meshVariation ) is { } articulated )
-				return BuildArticulatedDoor( database, materials, unit, resourceName, materialVariation, meshVariation, articulated );
-			return BuildCore( database, materials, unit, resourceName, materialVariation, meshVariation, false );
-		}
-		string panel = meshVariation[..1];
-		var leafParts = new HashSet<ulong> { IdString.Hash( $"g_door_{panel}" ), IdString.Hash( $"c_door_{panel}" ) };
-		var glassParts = new HashSet<ulong>();
-		if ( panel == "c" )
-		{
-			for ( int i = 1; i <= 8; i++ ) leafParts.Add( IdString.Hash( $"c_convex_door_c_{i:00}" ) );
-			glassParts.UnionWith( new[] { IdString.Hash( "g_door_c_glass" ), IdString.Hash( "c_door_c_glass" ) } );
-		}
-		var movingParts = new HashSet<ulong>( leafParts );
-		movingParts.UnionWith( glassParts );
-		var frame = BuildCore( database, materials, unit, resourceName, materialVariation, meshVariation, false, movingParts, true );
-		var leaf = BuildCore( database, materials, unit, resourceName + ".leaf", materialVariation, meshVariation, false, leafParts );
-		var glass = panel == "c" ? BuildCore( database, materials, unit, resourceName + ".glass", materialVariation, meshVariation, false, glassParts ) : null;
-		var definition = Xml( database.Find( "unit", unit ) );
-		string path = definition.Element( "object" ).Attribute( "file" );
-		var obj = Xml( database.Find( "object", path ) );
-		string orientation = obj.Element( "diesel" ).Attribute( "orientation_object" );
-		var file = new ModelFile( database.Find( "model", path ) );
-		string hinge = $"a_door_{panel}";
-		var rest = file.Pose( null, 0 );
-		System.Numerics.Matrix4x4.Invert( file.NodePose( rest, orientation ), out var root );
-		var closed = ModelFile.Convert( file.NodePose( rest, hinge ) * root );
-		// Shipped editable states end at frame 79 (90 degrees) or 49 (fully open).
-		var pose = file.Pose( null, meshVariation.EndsWith( "_full" ) ? 49f / 30 : 79f / 30,
-			file.Controllers( new HashSet<ulong> { IdString.Hash( hinge ) } ) );
-		var opened = ModelFile.Convert( file.NodePose( pose, hinge ) * root );
-		float angle = (opened.Rotation * closed.Rotation.Inverse).Yaw();
-		bool startsOpen = meshVariation.Contains( "_open_" );
-		return frame with { DoorLeaf = leaf.Model, DoorGlass = glass?.Model, DoorPivot = closed.Position,
-			DoorOpenAngle = startsOpen ? angle : 0, DoorSwingAngle = startsOpen ? 0 : angle };
+		if ( ArticulatedDoorDefinition.Find( database, unit, meshVariation ) is { } articulated )
+			return BuildArticulatedDoor( database, materials, unit, resourceName, materialVariation, meshVariation, articulated );
+		return BuildCore( database, materials, unit, resourceName, materialVariation, meshVariation, false );
 	}
 
 	public static Result BuildBrowser( BundleDatabase database, MapMaterials materials, string unit, string resourceName )
@@ -147,29 +100,7 @@ static partial class UnitModel
 		return shows || removesBody || !hides;
 	}
 
-	static Result BuildApartmentDoor( BundleDatabase database, MapMaterials materials, string unit, string resourceName, string materialVariation, string variation )
-	{
-		string side = variation.EndsWith( "_in" ) ? "in" : "out";
-		var parts = new HashSet<ulong> { IdString.Hash( "g_door" ), IdString.Hash( "g_handle" ), IdString.Hash( $"g_hinge_{side}" ), IdString.Hash( "c_door" ) };
-		var result = BuildCore( database, materials, unit, resourceName, materialVariation, variation, false, parts );
-		string path = Xml( database.Find( "unit", unit ) ).Element( "object" ).Attribute( "file" );
-		string orientation = Xml( database.Find( "object", path ) ).Element( "diesel" ).Attribute( "orientation_object" );
-		var file = new ModelFile( database.Find( "model", path ) );
-		string hinge = $"a_{side}";
-		ulong hash = IdString.Hash( hinge );
-		// The out controller parents the in controller. Only the selected group runs;
-		// sampling both would cancel the two opposite hinge rotations.
-		var tracks = file.Controllers( new HashSet<ulong> { hash } ).Where( p => p.Key == hash ).ToDictionary( p => p.Key, p => p.Value );
-		float end = tracks[hash].RotationTimes[^1];
-		var rest = file.Pose( null, 0 );
-		System.Numerics.Matrix4x4.Invert( file.NodePose( rest, orientation ), out var root );
-		var closed = ModelFile.Convert( file.NodePose( rest, hinge ) * root );
-		var opened = ModelFile.Convert( file.NodePose( file.Pose( null, end, tracks ), hinge ) * root );
-		float angle = (opened.Rotation * closed.Rotation.Inverse).Yaw();
-		return result with { DoorPivot = closed.Position, DoorSwingAngle = angle, DoorOpenAngle = variation.StartsWith( "open_" ) ? angle : 0 };
-	}
-
-	static Result BuildCore( BundleDatabase database, MapMaterials materials, string unit, string resourceName, string materialVariation, string meshVariation, bool browser, HashSet<ulong> parts = null, bool excludeParts = false, bool? bankTrimFrame = null, SequenceVisibility runtimeVisibility = null )
+	static Result BuildCore( BundleDatabase database, MapMaterials materials, string unit, string resourceName, string materialVariation, string meshVariation, bool browser, HashSet<ulong> parts = null, bool excludeParts = false, SequenceVisibility runtimeVisibility = null )
 	{
 		var unitBytes = database.Find( "unit", unit );
 		if ( unitBytes is null ) return null;
@@ -180,59 +111,12 @@ static partial class UnitModel
 		if ( objectBytes is null ) return null;
 		var obj = Xml( objectBytes );
 		SequenceVisibility visibility = runtimeVisibility;
-		if ( runtimeVisibility is not null ) { }
-		else if ( bankTrimFrame.HasValue )
-		{
-			visibility = new SequenceVisibility();
-			visibility.Objects["g_bank_door_toilet_wall"] = true;
-			visibility.Objects["g_bank_door_toilet"] = false;
-			visibility.Objects["g_bank_door_toilet_sign_01"] = meshVariation == "list_woman";
-			visibility.Objects["g_bank_door_toilet_sign_02"] = meshVariation == "list_man";
-		}
-		else if ( unit == "units/world/architecture/bank/bank_door_toilet/bank_door_toilet" && meshVariation is "man" or "woman" )
-		{
-			visibility = new SequenceVisibility();
-			visibility.Objects["g_bank_door_toilet"] = true;
-			visibility.Objects["g_bank_door_toilet_wall"] = false;
-			visibility.Objects["g_bank_door_toilet_sign_01"] = meshVariation == "woman";
-			visibility.Objects["g_bank_door_toilet_sign_02"] = meshVariation == "man";
-		}
-		else if ( unit == "units/world/architecture/slaughterhouse/slaughterhouse_int_fence_door" && meshVariation is "" or "default" or "show" )
-		{
-			visibility = new SequenceVisibility();
-			visibility.Objects["g_frame"] = true;
-			visibility.Objects["g_fence"] = true;
-		}
-		else if ( MapInteractionDefinition.IsApartmentDoor( unit, meshVariation ) )
-		{
-			visibility = new SequenceVisibility();
-			visibility.Objects["g_door"] = true;
-			visibility.Objects["g_hinge_in"] = meshVariation.EndsWith( "_in" );
-			visibility.Objects["g_hinge_out"] = meshVariation.EndsWith( "_out" );
-		}
-		else if ( MapInteractionDefinition.IsFramedDoor( unit, meshVariation ) )
-		{
-			// These known states also contain decal/animation actions, beyond the
-			// conservative general visibility evaluator. Keep their literal panel selection.
-			string panel = meshVariation[..1];
-			visibility = new SequenceVisibility();
-			foreach ( string part in new[] { "a", "b", "c" } )
-			{
-				visibility.Objects[$"g_door_{part}"] = part == panel;
-				visibility.Bodies[$"door_{part}"] = part == panel;
-			}
-			visibility.Objects["g_door_c_glass"] = panel == "c";
-			visibility.Bodies["door_c_window"] = panel == "c";
-			visibility.Objects["g_frame_a"] = panel != "b";
-			visibility.Objects["g_frame_b"] = panel == "b";
-		}
-		else if ( !string.IsNullOrEmpty( meshVariation ) && meshVariation != "default"
-			&& obj.Element( "sequence_manager" )?.Attribute( "file" ) is string sequencePath )
+		if ( runtimeVisibility is null && obj.Element( "sequence_manager" )?.Attribute( "file" ) is string sequencePath )
 		{
 			try
 			{
 				if ( database.Find( "sequence_manager", sequencePath ) is { } bytes )
-					visibility = SequenceVisibility.Read( ScriptData.Read( bytes ), meshVariation );
+					visibility = SequenceVisibility.Read( ScriptData.Read( bytes ), string.IsNullOrEmpty( meshVariation ) ? "default" : meshVariation );
 			}
 			catch ( Exception e ) { Log.Warning( $"PAYDAY mesh variation {unit}/{meshVariation}: {e.Message}" ); }
 		}
@@ -255,14 +139,6 @@ static partial class UnitModel
 		string defaultConfig = materialConfig;
 		materialConfig = materials.SelectConfig( materialConfig, materialVariation );
 		var file = new ModelFile( modelBytes );
-		HashSet<string> doorTriangles = null;
-		if ( bankTrimFrame.HasValue )
-		{
-			doorTriangles = [];
-			foreach ( var part in file.ReadGeometry( new HashSet<ulong> { IdString.Hash( "g_bank_door_toilet" ) }, IdString.Hash( orientation ) ) )
-				for ( int i = 0; i < part.Indices.Length; i += 3 )
-					doorTriangles.Add( TriangleKey( part.Positions, part.Indices, i ) );
-		}
 		var batches = new Dictionary<Material, List<Vertex>>();
 		var collisionVertices = new List<Vector3>();
 		var collisionIndices = new List<int>();
@@ -286,7 +162,7 @@ static partial class UnitModel
 		Vector3? cameraLamp = null;
 		foreach ( var part in file.ReadGeometry( selected, orientation is null ? 0 : IdString.Hash( orientation ) ) )
 		{
-			if ( MapInteractionDefinition.IsCamera( unit ) && part.Name == IdString.Hash( "g_lamp" ) && part.Positions.Length > 0 )
+			if ( MapInteractionDefinition.IsCamera( definition ) && part.Name == IdString.Hash( "g_lamp" ) && part.Positions.Length > 0 )
 				cameraLamp = BBox.FromPoints( part.Positions ).Center;
 			if ( collision.Contains( part.Name ) )
 			{
@@ -303,7 +179,7 @@ static partial class UnitModel
 				// Triangle meshes are static-only in the target physics engine. Browser props
 				// and articulated door parts get one hull per authored collision mesh;
 				// fixed map geometry keeps exact triangles.
-				if ( geometry.CollisionTypes.GetValueOrDefault( part.Name ) == "convex" || movablePreview || bankTrimFrame == false || (parts is not null && !excludeParts) )
+				if ( geometry.CollisionTypes.GetValueOrDefault( part.Name ) == "convex" || movablePreview || (parts is not null && !excludeParts) )
 					collisionHulls.Add( part.Positions );
 				else
 				{
@@ -324,8 +200,6 @@ static partial class UnitModel
 				if ( !batches.TryGetValue( material, out var vertices ) ) batches[material] = vertices = [];
 				for ( int i = draw.Start; i < draw.Start + draw.Count; i += 3 )
 				{
-					if ( bankTrimFrame.HasValue && part.Name == IdString.Hash( "g_bank_door_toilet_wall" )
-						&& doorTriangles.Contains( TriangleKey( part.Positions, part.Indices, i ) ) == bankTrimFrame.Value ) continue;
 					int ia = part.Indices[i], ib = part.Indices[i + 1], ic = part.Indices[i + 2];
 					var a = part.Positions[ia];
 					var b = part.Positions[ib];
@@ -391,7 +265,7 @@ static partial class UnitModel
 		foreach ( var hull in collisionHulls ) builder.AddCollisionHull( hull.AsSpan() );
 		foreach ( var primitive in primitives ) builder.AddCollisionHull( primitive.Points.AsSpan() );
 		Transform? lens = null;
-		if ( MapInteractionDefinition.IsCamera( unit ) )
+		if ( MapInteractionDefinition.IsCamera( definition ) )
 		{
 			var pose = file.Pose( null, 0 );
 			System.Numerics.Matrix4x4.Invert( file.NodePose( pose, orientation ), out var root );
@@ -405,7 +279,4 @@ static partial class UnitModel
 			{ CameraLens = lens, DamageBodies = damageBodies };
 	}
 
-	static string TriangleKey( Vector3[] positions, int[] indices, int start ) =>
-		string.Join( "|", Enumerable.Range( start, 3 ).Select( i => positions[indices[i]] )
-			.Select( p => $"{(int)MathF.Round(p.x * 100)},{(int)MathF.Round(p.y * 100)},{(int)MathF.Round(p.z * 100)}" ).OrderBy( p => p, StringComparer.Ordinal ) );
 }

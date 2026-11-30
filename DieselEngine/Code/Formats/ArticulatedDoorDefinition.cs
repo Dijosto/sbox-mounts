@@ -108,7 +108,7 @@ sealed record ArticulatedDoorDefinition( ArticulatedDoorDefinition.Part[] Parts,
 					if ( defaultAction is not null && Endpoint( defaultAction, duration, out _, out float defaultEnd ) ) closed = defaultEnd;
 					var closing = sequences.Where( s => IsClose( SequenceVisibility.Literal( s.Text( "name" ) ) ) )
 						.SelectMany( s => Actions( s, sequences ) )
-						.FirstOrDefault( a => a.Meta == "animation_group" && Enabled( a )
+						.FirstOrDefault( a => a.Meta == "animation_group" && (Enabled( a ) || a.ContainsKey( "time" ))
 							&& SequenceVisibility.Literal( a.Text( "name" ) ) == groupName );
 					if ( closing is not null && Endpoint( closing, duration, out _, out float closeEnd ) ) closed = closeEnd;
 					if ( MathF.Abs( closed - end ) < .0001f ) continue;
@@ -134,6 +134,27 @@ sealed record ArticulatedDoorDefinition( ArticulatedDoorDefinition.Part[] Parts,
 
 	static bool Enabled( ScriptTable action ) => action.GetValueOrDefault( "enabled" ) is not false
 		&& action.Text( "enabled" ) is not "false";
+
+	/// <summary>Separate authored breakable panes with matching exported graphics/collision nodes.</summary>
+	public static HashSet<ulong> GlassObjects( XmlNode obj, UnitGeometry geometry, HashSet<ulong> selected )
+	{
+		var result = new HashSet<ulong>();
+		foreach ( var decal in obj.Element( "decal_surfaces" )?.Elements( "decal_mesh" ) ?? [] )
+		{
+			string name = decal.Attribute( "name" );
+			if ( decal.Attribute( "material" ) != "glass_breakable" || name?.StartsWith( "g_", StringComparison.Ordinal ) != true ) continue;
+			// Diesel's paired export names identify the same pane. Require both
+			// actual nodes and enabled geometry; never guess from the unit path.
+			ulong graphic = IdString.Hash( name ), collision = IdString.Hash( "c_" + name[2..] );
+			if ( selected.Contains( graphic ) && selected.Contains( collision )
+				&& geometry.Graphics.Contains( graphic ) && geometry.Collision.Contains( collision ) )
+			{
+				result.Add( graphic );
+				result.Add( collision );
+			}
+		}
+		return result;
+	}
 
 	static List<ScriptTable> Actions( ScriptTable sequence, ScriptTable[] sequences )
 	{
@@ -163,6 +184,12 @@ sealed record ArticulatedDoorDefinition( ArticulatedDoorDefinition.Part[] Parts,
 	static bool Endpoint( ScriptTable action, float duration, out float start, out float end )
 	{
 		start = end = 0;
+		if ( !Enabled( action ) )
+		{
+			if ( !Number( action.GetValueOrDefault( "time" ), out start ) || start < 0 || start > 600 ) return false;
+			end = start;
+			return true;
+		}
 		if ( !Number( action.GetValueOrDefault( "speed" ) ?? 1f, out float speed ) ) return false;
 		return Number( action.GetValueOrDefault( "from" ) ?? action.GetValueOrDefault( "time" ) ?? (speed < 0 ? duration : 0f), out start )
 			&& Number( action.GetValueOrDefault( "to" ) ?? action.GetValueOrDefault( "end_time" ) ?? (speed < 0 ? 0f : duration), out end )

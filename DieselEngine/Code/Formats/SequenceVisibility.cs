@@ -64,7 +64,7 @@ sealed class SequenceVisibility
 			if ( sequence is null ) return false;
 			var actions = Ordered( sequence ).ToArray();
 			// Serialized XML includes named aliases for the first action of each kind.
-			if ( sequence.Any( p => !Numeric( p.Key ) && p.Key is not ("name" or "editable_state" or "reset_editable_state")
+			if ( sequence.Any( p => !Numeric( p.Key ) && p.Key is not ("name" or "editable_state" or "reset_editable_state" or "triggable" or "startup" or "once")
 				&& !(p.Value is ScriptTable alias && actions.Contains( alias ) && p.Key == alias.Meta) ) ) return false;
 			foreach ( var action in actions )
 			{
@@ -75,10 +75,11 @@ sealed class SequenceVisibility
 				{
 					if ( action.Keys.Any( k => k != "name" ) || !Apply( target, depth + 1 ) ) return false;
 				}
-				else if ( action.Meta is "object" or "body" )
+				else if ( action.Meta is "object" or "body" or "decal_mesh" )
 				{
 					if ( action.Keys.Any( k => k is not ("name" or "enabled") ) || action.GetValueOrDefault( "enabled" ) is not bool enabled ) return false;
-					(action.Meta == "object" ? result.Objects : result.Bodies)[target] = enabled;
+					// Decal receivers aren't separate geometry in the mount.
+					if ( action.Meta != "decal_mesh" ) (action.Meta == "object" ? result.Objects : result.Bodies)[target] = enabled;
 				}
 				else return false;
 			}
