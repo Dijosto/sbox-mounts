@@ -26,7 +26,7 @@ Games are ordered within each engine by the share of applicable features support
 | [Deathmatch Classic](https://store.steampowered.com/app/40) | `dmc` | GoldSrc | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [DOOM + DOOM II](https://store.steampowered.com/app/2280) | `doom` | Doom | ✅ | ❌ | ❌ | ➖ | ✅ | ✅ | ✅ |
 | [Dota 2 (Source 1)](https://store.steampowered.com/app/570) | `dota` | Source | ⚠️ | ❌ | ❔ | ❔ | ❔ | ❔ | ❔ |
-| [Dungeon Keeper&nbsp;2](https://store.steampowered.com/app/2616460) | `dk2` | Bullfrog | ❔ | ❌ | ➖ | ❔ | ❔ | ❔ | ❔ |
+| [Dungeon Keeper&nbsp;2](https://store.steampowered.com/app/2616460) | `dk2` | Bullfrog | ✅ | ❌ | ➖ | ✅ | ✅ | ✅ | ✅ |
 | [Garry's Mod](https://store.steampowered.com/app/4000) | `gmod` | Source | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Half-Life](https://store.steampowered.com/app/70) | `hl1` | GoldSrc | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Half-Life&nbsp;2 (+&nbsp;Episodes)](https://store.steampowered.com/app/220) | `hl2` | Source | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
