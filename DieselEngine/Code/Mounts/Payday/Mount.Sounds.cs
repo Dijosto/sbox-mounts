@@ -6,6 +6,9 @@ public sealed partial class PaydayMount
 	internal Dictionary<string, string> SoundEventBanks { get; } = new( StringComparer.OrdinalIgnoreCase );
 	readonly Dictionary<string, WwiseBank> soundBanks = new( StringComparer.OrdinalIgnoreCase );
 	readonly Dictionary<(string Event, float Distance), List<SoundEvent>> loopLayers = [];
+	Dictionary<ulong, string> subtitleStrings;
+	internal SubtitleTrack CreateSubtitles( IEnumerable<WwiseBank.Cue> cues ) =>
+		PaydaySubtitles.Create( cues, subtitleStrings ??= StringTable.ReadAll( Database ) );
 
 	/// <summary>Native looping sounds, one per simultaneous Wwise layer. Main thread only.</summary>
 	internal List<SoundEvent> GetLoopLayers( string eventName, float distance )
@@ -84,5 +87,6 @@ public sealed partial class PaydayMount
 		SoundEventBanks.Clear();
 		soundBanks.Clear();
 		loopLayers.Clear();
+		subtitleStrings = null;
 	}
 }

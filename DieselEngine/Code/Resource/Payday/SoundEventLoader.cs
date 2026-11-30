@@ -11,7 +11,12 @@ sealed class PaydaySoundEventLoader( WwiseBank bank, uint eventId, string name )
 
 	protected override object Load()
 	{
-		var sounds = bank.Render( eventId, name ).Select( ( wav, index ) => SoundFile.FromWav( $"{Path}/event-{index}.vsnd", wav ) ).ToList();
+		var sounds = bank.RenderWithCues( eventId, name ).Select( ( audio, index ) =>
+		{
+			var sound = SoundFile.FromWav( $"{Path}/event-{index}.vsnd", audio.Wav );
+			if ( sound.IsValid() && audio.Cues.Length > 0 ) sound.Subtitles = Host.CreateSubtitles( audio.Cues );
+			return sound;
+		} ).ToList();
 		bool far = name.Contains( "emitter" ) || name.Contains( "loop" ) || name.Contains( "ambience" ) || name.Contains( "alarm" )
 			|| name.Contains( "siren" ) || name.Contains( "explo" ) || name.Contains( "helicopter" ) || name.Contains( "thunder" );
 		return new SoundEvent

@@ -103,10 +103,11 @@ sealed partial class WwiseBank
 		if ( result.Count == 0 ) throw new InvalidDataException( $"No playable media for {name}." );
 		return result.ToArray();
 	}
-	public byte[] Decode( uint id )
+	byte[] ReadMedia( uint id )
 	{
-		if ( streamed.Contains( id ) ) return WwiseAdpcm.Decode( streamReader( id ) ?? throw new InvalidDataException( $"Missing streamed media {id}." ) );
+		if ( streamed.Contains( id ) ) return streamReader( id ) ?? throw new InvalidDataException( $"Missing streamed media {id}." );
 		var entry = media[id];
-		return WwiseAdpcm.Decode( bytes.AsSpan( entry.Offset, entry.Size ).ToArray() );
+		return bytes.AsSpan( entry.Offset, entry.Size ).ToArray();
 	}
+	public byte[] Decode( uint id ) => WwiseAdpcm.Decode( ReadMedia( id ) );
 }

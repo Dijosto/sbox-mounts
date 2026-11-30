@@ -2,6 +2,8 @@ namespace Diesel;
 
 sealed partial class WwiseBank
 {
+	public sealed record Cue( float Start, float End, string Label );
+	public sealed record RenderedAudio( byte[] Wav, Cue[] Cues );
 	readonly Dictionary<uint, (uint[] Playlist, bool Sequence, int Transition)> playlists = [];
 	// Version-62 random/sequence containers end in a child table and ordered playlist.
 	(uint[] Playlist, bool Sequence, int Transition) Playlist( uint id )
@@ -29,12 +31,26 @@ sealed partial class WwiseBank
 	/// <summary>Render finite event variants, preserving sample-accurate sequences and simultaneous play actions.</summary>
 	public IEnumerable<byte[]> Render( string name ) => Render( Hash( name ), name );
 
-	public IEnumerable<byte[]> Render( uint eventId, string name )
+	public IEnumerable<byte[]> Render( uint eventId, string name ) => RenderWithCues( eventId, name ).Select( audio => audio.Wav );
+
+	public IEnumerable<RenderedAudio> RenderWithCues( uint eventId, string name )
 	{
 		var mediaIds = Resolve( eventId, name );
-		var decoded = mediaIds.ToDictionary( id => id, id => Pcm.Read( Decode( id ) ) );
+		var decoded = mediaIds.ToDictionary( id => id, ReadPcm );
 		for ( int variant = 0; variant < Math.Min( 16, mediaIds.Length ); variant++ )
-			yield return Pcm.Mix( Layers( eventId, variant, decoded ) ).Wav();
+		{
+			var pcm = Pcm.Mix( Layers( eventId, variant, decoded ) );
+			yield return new( pcm.Wav(), pcm.Cues );
+		}
+	}
+
+	Pcm ReadPcm( uint id )
+	{
+		var media = ReadMedia( id );
+		WwiseMarkers.Marker[] markers;
+		try { markers = WwiseMarkers.Read( media ); }
+		catch ( InvalidDataException ) { markers = []; } // Optional metadata must not suppress playable audio.
+		return Pcm.Read( WwiseAdpcm.Decode( media ), markers );
 	}
 
 	/// <summary>
@@ -43,7 +59,7 @@ sealed partial class WwiseBank
 	/// </summary>
 	public List<byte[]> RenderLoopLayers( uint eventId, string name )
 	{
-		var decoded = Resolve( eventId, name ).ToDictionary( id => id, id => Pcm.Read( Decode( id ) ) );
+		var decoded = Resolve( eventId, name ).ToDictionary( id => id, ReadPcm );
 		return Layers( eventId, 0, decoded ).Where( l => l.Pcm.Samples.Length > 0 ).Select( l => l.Pcm.Wav() ).ToList();
 	}
 
@@ -84,10 +100,10 @@ sealed partial class WwiseBank
 		return layers;
 	}
 
-	sealed record Pcm( float[] Samples )
+	sealed record Pcm( float[] Samples, Cue[] Cues )
 	{
 		const int Rate = 44100;
-		public static Pcm Read( byte[] wav )
+		public static Pcm Read( byte[] wav, WwiseMarkers.Marker[] markers )
 		{
 			int channels = BitConverter.ToInt16( wav, 22 ), rate = BitConverter.ToInt32( wav, 24 );
 			int frames = (wav.Length - 44) / (channels * 2);
@@ -101,16 +117,35 @@ sealed partial class WwiseBank
 					float b = BitConverter.ToInt16( wav, 44 + (hi * channels + Math.Min( ch, channels - 1 )) * 2 ) / 32768f;
 					samples[i * 2 + ch] = a + (b - a) * (source - lo);
 				}
-			return new( samples );
+			float duration = (float)samples.Length / (Rate * 2);
+			var cues = markers.Select( (m, i) => new Cue( m.Time,
+				i + 1 < markers.Length ? Math.Min( duration, markers[i + 1].Time ) : duration, m.Label ) )
+				.Where( c => c.Start >= 0 && c.End > c.Start ).ToArray();
+			return new( samples, cues );
 		}
-		public static Pcm Join( Pcm[] clips ) => new( clips.SelectMany( c => c.Samples ).ToArray() );
+		public static Pcm Join( Pcm[] clips )
+		{
+			float offset = 0;
+			var cues = new List<Cue>();
+			foreach ( var clip in clips )
+			{
+				cues.AddRange( clip.Cues.Select( c => c with { Start = c.Start + offset, End = c.End + offset } ) );
+				offset += (float)clip.Samples.Length / (Rate * 2);
+			}
+			return new( clips.SelectMany( c => c.Samples ).ToArray(), cues.ToArray() );
+		}
 		public static Pcm Mix( List<(Pcm Pcm, float Delay)> layers )
 		{
 			int Offset( float delay ) => (int)(Math.Max( 0, delay ) * Rate) * 2;
 			var result = new float[layers.Max( l => l.Pcm.Samples.Length + Offset( l.Delay ) )];
 			foreach ( var (pcm, delay) in layers )
 				for ( int i = 0, offset = Offset( delay ); i < pcm.Samples.Length; i++ ) result[offset + i] += pcm.Samples[i];
-			return new( result );
+			var cues = layers.SelectMany( l =>
+			{
+				float offset = (float)Offset( l.Delay ) / (Rate * 2);
+				return l.Pcm.Cues.Select( c => c with { Start = c.Start + offset, End = c.End + offset } );
+			} ).OrderBy( c => c.Start ).ToArray();
+			return new( result, cues );
 		}
 		public byte[] Wav()
 		{
