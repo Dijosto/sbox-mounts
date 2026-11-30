@@ -16,7 +16,6 @@ public sealed partial class PaydayDoor : Component, Component.IPressable
 	[Property] public Transform TargetPose { get; set; } = global::Transform.Zero;
 	[Property] public Transform ClosedPose { get; set; } = global::Transform.Zero;
 	[Property] public bool StartsOpen { get; set; }
-	[Property] public bool ResolveDoorway { get; set; }
 	[Property] public float InitialAmount { get; set; } = 1;
 	[Property] public List<PaydayDoor> LinkedDoors { get; set; } = [];
 	[Property] public string OpenSoundPath { get; set; }
@@ -49,7 +48,6 @@ public sealed partial class PaydayDoor : Component, Component.IPressable
 	internal void ApplyState( NetworkState state, bool audible )
 	{
 		receivedState = true;
-		ResolveDoorway = false;
 		Open = state.Open; Amount = state.Amount; Blocked = state.Blocked;
 		Direction = state.Direction; Resting = state.Resting; OpenAngle = state.OpenAngle;
 		LocalTransform = state.RootPose;
@@ -83,12 +81,6 @@ public sealed partial class PaydayDoor : Component, Component.IPressable
 			Scene.NavMesh.ExcludedBodies.Add( NavigationTag );
 			_ = LoadSounds();
 			return;
-		}
-		// Import callbacks are batched: wall collision becomes available only after scene load.
-		if ( ResolveDoorway )
-		{
-			PaydayDoorPlacement.Resolve( GameObject, this );
-			ResolveDoorway = false;
 		}
 		Scene.NavMesh.ExcludedBodies.Add( NavigationTag );
 		if ( !OpenBothWays && MathF.Abs( FixedOpenAngle ) > .01f )
