@@ -32,7 +32,7 @@ public sealed partial class PaydayMount
 		if ( !effectAnchors.TryGetValue( unit, out var anchors ) )
 		{
 			var metadata = GetUnitMetadata( unit ) ?? throw new InvalidDataException( $"Missing PAYDAY unit metadata: {unit}" );
-			var file = new ModelFile( Database.Find( "model", metadata.ObjectPath ) );
+			var file = Database.Units.Model( metadata.ObjectPath ) ?? throw new InvalidDataException( $"Missing PAYDAY model: {metadata.ObjectPath}" );
 			var pose = file.Pose( null, 0 );
 			System.Numerics.Matrix4x4.Invert( file.NodePose( pose, metadata.Object.Element( "diesel" ).Attribute( "orientation_object" ) ), out var root );
 			anchors = file.RigNodes.GroupBy( n => n.Name ).ToDictionary( n => n.Key, n => ModelFile.Convert( pose[n.First().Id] * root ) );

@@ -52,7 +52,7 @@ sealed class PaydayViewAssets
 				var draws = geometry.Draws.Where( d => d.Count > 0 ).ToArray();
 				if ( file == Gun && draws.Length > 0 && draws.All( d =>
 					definitions.TryGetValue( d.Material, out var material ) && material.ViewAngleFalloff
-					&& material.Template.Split( ':' ).Contains( "FPS" ) ) )
+					&& material.Has( "FPS" ) ) )
 					ReticleParts.Add( geometry.Name );
 			}
 		}

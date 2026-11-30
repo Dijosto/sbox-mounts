@@ -24,12 +24,11 @@ sealed partial class ModelFile
 	/// <summary>Bind-pose attachment relative to the same orientation object used for mesh import.</summary>
 	public Transform? ReadAttachment( ulong name, ulong orientation )
 	{
-		var root = nodes.FirstOrDefault( n => n.Value.Name == orientation );
-		var target = nodes.FirstOrDefault( n => n.Value.Name == name );
-		if ( root.Key == 0 || target.Key == 0 ) return null;
-		if ( !NumericsMatrix.Invert( World( root.Key, [] ), out var inverse ) )
+		uint root = NodeId( orientation ), target = NodeId( name );
+		if ( root == 0 || target == 0 ) return null;
+		if ( !NumericsMatrix.Invert( World( root, [] ), out var inverse ) )
 			throw new InvalidDataException( "Singular Diesel attachment orientation." );
-		var matrix = World( target.Key, [] ) * inverse;
+		var matrix = World( target, [] ) * inverse;
 		var p = Vec.Transform( Vec.Zero, matrix );
 		// Weapon attachment forward is Diesel +Y; +Z is up.
 		var f = Vec.TransformNormal( Vec.UnitY, matrix );

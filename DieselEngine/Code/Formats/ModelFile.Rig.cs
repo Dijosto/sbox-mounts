@@ -47,6 +47,7 @@ sealed partial class ModelFile
 		data.Float(p+32),data.Float(p+36),data.Float(p+40),data.Float(p+44),
 		data.Float(p+48),data.Float(p+52),data.Float(p+56),data.Float(p+60) );
 
+	static readonly ulong HipsHash = IdString.Hash( "Hips" ), RootPointHash = IdString.Hash( "root_point" );
 	public Dictionary<uint, Matrix> Pose( AnimationFile clip, float time, Dictionary<ulong, AnimationFile.Track> embedded = null, bool preserveBoneLengths = false )
 	{
 		var pose = new Dictionary<uint, Matrix>();
@@ -59,7 +60,7 @@ sealed partial class ModelFile
 			// Shared character clips can contain another body's proportions (notably male walk/
 			// surrender on female rigs). Retarget local offsets before composing the hierarchy.
 			// Keep root/hip travel; all child joints retain the target skeleton's segment lengths.
-			if ( preserveBoneLengths && node.Parent != 0 && node.Name != IdString.Hash( "Hips" ) && node.Name != IdString.Hash( "root_point" ) )
+			if ( preserveBoneLengths && node.Parent != 0 && node.Name != HipsHash && node.Name != RootPointHash )
 			{
 				var offset = local.Translation;
 				local.Translation = offset.LengthSquared() > 0.000001f
@@ -133,12 +134,37 @@ sealed partial class ModelFile
 		}
 		return result;
 	}
-	public Matrix NodePose( Dictionary<uint, Matrix> pose, string name ) => NodePose( pose, IdString.Hash( name ) );
+	public Matrix NodePose( Dictionary<uint, Matrix> pose, string name )
+	{
+		uint id;
+		lock ( nodes )
+		{
+			// Callers (weapon view, characters) look up the same few names every frame; skip re-hashing them.
+			if ( !idsByString.TryGetValue( name, out id ) ) idsByString[name] = id = NodeId( IdString.Hash( name ) );
+		}
+		if ( id == 0 ) throw new InvalidDataException( $"Missing rig node {name}." );
+		return pose[id];
+	}
 	public Matrix NodePose( Dictionary<uint, Matrix> pose, ulong name )
 	{
-		var node = nodes.FirstOrDefault( n => n.Value.Name == name );
-		if ( node.Key == 0 ) throw new InvalidDataException( $"Missing rig node {name:x}." );
-		return pose[node.Key];
+		uint id = NodeId( name );
+		if ( id == 0 ) throw new InvalidDataException( $"Missing rig node {name:x}." );
+		return pose[id];
+	}
+	readonly Dictionary<string, uint> idsByString = new( StringComparer.Ordinal );
+	Dictionary<ulong, uint> idsByName;
+	/// <summary>The first node id with a name hash, or 0.</summary>
+	uint NodeId( ulong name )
+	{
+		lock ( nodes )
+		{
+			if ( idsByName is null )
+			{
+				idsByName = new Dictionary<ulong, uint>( nodes.Count );
+				foreach ( var (id, node) in nodes ) idsByName.TryAdd( node.Name, id );
+			}
+			return idsByName.GetValueOrDefault( name );
+		}
 	}
 	public static Transform Convert( Matrix matrix )
 	{

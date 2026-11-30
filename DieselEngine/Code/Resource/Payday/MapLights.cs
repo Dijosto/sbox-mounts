@@ -16,10 +16,10 @@ sealed class MapLights( BundleDatabase database )
 			lights = [];
 			try
 			{
-				var unitBytes = database.Find( "unit", name );
-				string path = unitBytes is null ? null : UnitModel.Xml( unitBytes ).Element( "object" )?.Attribute( "file" );
-				if ( path is not null && database.Find( "object", path ) is { } obj && database.Find( "model", path ) is { } model )
-					lights = UnitLights.Read( UnitModel.Xml( obj ), new ModelFile( model ) );
+				var units = database.Units;
+				string path = units.ObjectPath( name );
+				if ( units.Object( path ) is { } obj && units.Model( path ) is { } model )
+					lights = UnitLights.Read( obj, model );
 			}
 			catch ( Exception e ) { Log.Warning( $"PAYDAY lights {name}: {e.Message}" ); }
 			definitions[name] = lights;

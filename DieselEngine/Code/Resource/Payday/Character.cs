@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace Diesel;
 using Matrix = System.Numerics.Matrix4x4;
 
@@ -32,9 +30,9 @@ sealed partial class PaydayCharacter
 	PaydayCharacter( BundleDatabase db, MapMaterials materials, string unitPath, string path,
 		IEnumerable<KeyValuePair<string, string>> clips, bool npcPhysics, bool scriptedRig = false, string referencePose = null )
 	{
-		var unit = UnitModel.Xml( db.Find( "unit", unitPath ) );
+		var unit = db.Units.Unit( unitPath ) ?? throw new InvalidDataException( $"Missing PAYDAY unit: {unitPath}" );
 		string objectPath = unit.Element( "object" ).Attribute( "file" );
-		var obj = UnitModel.Xml( db.Find( "object", objectPath ) );
+		var obj = db.Units.Object( objectPath ) ?? throw new InvalidDataException( $"Missing PAYDAY object: {objectPath}" );
 		animationGroups = (obj.Element( "animations" )?.Elements( "animation_group" ) ?? [])
 			.GroupBy( g => g.Attribute( "name" ), StringComparer.Ordinal )
 			.ToDictionary( g => g.Key,
@@ -46,8 +44,7 @@ sealed partial class PaydayCharacter
 		bool bulldozer = npcPhysics && unitPath == "units/characters/enemies/tank/tank";
 		if ( bulldozer ) unitGeometry.Graphics.Add( IdString.Hash( "g_glass_hole" ) );
 		var geometry = File.ReadGeometry( unitGeometry.Graphics, 0, raw: true ).ToArray();
-		var names = Encoding.Latin1.GetString( db.Find( "idstring_lookup", "idstring_lookup" ) ).Split( '\0' )
-			.Distinct().GroupBy( IdString.Hash ).ToDictionary( g => g.Key, g => g.First() );
+		var names = db.Names;
 		var nodes = File.RigNodes.ToArray();
 		var required = nodes.Select( n => n.Id ).ToHashSet();
 		if ( scripted )
@@ -55,9 +52,10 @@ sealed partial class PaydayCharacter
 			// Collision/controller helpers can sit miles from the render geometry. Keep the
 			// skin's actual bones and ancestors, avoiding irrelevant tracks and precision loss.
 			required.Clear();
+			var parents = nodes.ToDictionary( n => n.Id, n => n.Parent );
 			void Include( uint id )
 			{
-				while ( id != 0 && required.Add( id ) ) id = nodes.First( n => n.Id == id ).Parent;
+				while ( id != 0 && required.Add( id ) ) id = parents[id];
 			}
 			foreach ( var part in geometry )
 			{
@@ -75,20 +73,24 @@ sealed partial class PaydayCharacter
 		bindRoot = root;
 		Bind = pose.ToDictionary( p => p.Key, p => ModelFile.Convert( p.Value * root ) );
 		var builder = Sandbox.Model.Builder.WithName( path );
+		var boneNames = Bones.ToDictionary( b => b.Id, b => b.Name );
 		foreach ( var bone in Bones )
 		{
 			// Mesh-bearing runtime models expect model-space bind bones (same as the Source mount).
 			var local = Bind[bone.Id];
 			builder.AddBone( bone.Name, local.Position, local.Rotation, new BBox( new Vector3( -10 ), new Vector3( 10 ) ),
-				bone.Parent == 0 ? null : Bones.First( b => b.Id == bone.Parent ).Name );
+				bone.Parent == 0 ? null : boneNames[bone.Parent] );
 		}
 		var indices = Bones.Select( (b, i) => (b.Id, Index: (byte)i) ).ToDictionary( b => b.Id, b => b.Index );
 		string config = obj.Element( "diesel" ).Attribute( "materials" );
+		byte[] bi = new byte[4], bw = new byte[4];
 		foreach ( var g in geometry )
 		{
 			var positions = new Vector3[g.Positions.Length];
 			var normals = new Vector3[g.Normals.Length];
 			File.Deform( g, pose, root, positions, normals );
+			var skin = g.Skin;
+			byte rigidBone = skin is null ? indices[nodes.First( b => b.Name == g.Name ).Id] : (byte)0;
 			foreach ( var draw in g.Draws )
 			{
 				var material = materials.ResolveVariant( config, draw.Material, config );
@@ -97,11 +99,10 @@ sealed partial class PaydayCharacter
 				for ( int i = 0; i < vertices.Length; i++ )
 				{
 					int v = g.Indices[draw.Start + i];
-					var skin = g.Skin;
-					byte[] bi = new byte[4], bw = new byte[4];
+					Array.Clear( bi ); Array.Clear( bw );
 					if ( skin is null )
 					{
-						bi[0] = indices[File.RigNodes.First( b => b.Name == g.Name ).Id]; bw[0] = 255;
+						bi[0] = rigidBone; bw[0] = 255;
 					}
 					else
 					{

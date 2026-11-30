@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace Diesel;
 
 public sealed partial class PaydayMount
@@ -14,14 +12,13 @@ public sealed partial class PaydayMount
 		ulong effectType = IdString.Hash( "effect" );
 		ulong materialType = IdString.Hash( "material_config" );
 		ulong bankType = IdString.Hash( "bnk" );
-		var lookup = Database.Find( "idstring_lookup", "idstring_lookup" )
-			?? throw new InvalidDataException( "PAYDAY idstring lookup is missing." );
+		if ( !Database.Entries.ContainsKey( (IdString.Hash( "idstring_lookup" ), IdString.Hash( "idstring_lookup" )) ) )
+			throw new InvalidDataException( "PAYDAY idstring lookup is missing." );
 		int maps = 0, textures = 0, models = 0, materials = 0;
 		var banks = new List<string>();
 		var levels = new List<string>();
-		foreach ( var name in Encoding.Latin1.GetString( lookup ).Split( '\0' ).Distinct( StringComparer.Ordinal ) )
+		foreach ( var (hash, name) in Database.Names )
 		{
-			ulong hash = IdString.Hash( name );
 			bool Has( ulong type ) => Database.Entries.ContainsKey( (type, hash) );
 			if ( Has( effectType ) )
 			{
@@ -58,7 +55,7 @@ public sealed partial class PaydayMount
 			}
 			if ( Has( textureType ) )
 			{
-				context.Add( ResourceType.Texture, $"{name}.texture", new DieselTextureLoader( Database, name ) );
+				context.Add( ResourceType.Texture, $"{name}.texture", new DieselTextureLoader( Textures, name ) );
 				textures++;
 			}
 			if ( Has( unitType ) )

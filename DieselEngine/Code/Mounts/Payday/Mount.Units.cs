@@ -4,7 +4,6 @@ public sealed partial class PaydayMount
 {
 	internal sealed record UnitMetadata( XmlNode Unit, string ObjectPath, XmlNode Object );
 	readonly Dictionary<string, UnitMetadata> unitMetadata = new( StringComparer.Ordinal );
-	readonly Dictionary<string, XmlNode> objectMetadata = new( StringComparer.Ordinal );
 	readonly Dictionary<string, UnitEndurance> endurance = new( StringComparer.Ordinal );
 	readonly Dictionary<string, (ScriptTable Root, XmlNode Object)?> sequenceManagers = new( StringComparer.Ordinal );
 	readonly Dictionary<(string Unit, string Sequence), string[]> sequenceSounds = [];
@@ -14,16 +13,9 @@ public sealed partial class PaydayMount
 	{
 		if ( string.IsNullOrEmpty( unit ) || Database is null ) return null;
 		if ( unitMetadata.TryGetValue( unit, out var cached ) ) return cached;
-		if ( Database.Find( "unit", unit ) is not { } bytes ) return unitMetadata[unit] = null;
-		var definition = UnitModel.Xml( bytes );
-		string path = definition.Element( "object" )?.Attribute( "file" );
-		if ( string.IsNullOrEmpty( path ) ) return unitMetadata[unit] = null;
-		if ( !objectMetadata.TryGetValue( path, out var obj ) )
-		{
-			obj = Database.Find( "object", path ) is { } objectBytes ? UnitModel.Xml( objectBytes ) : null;
-			objectMetadata[path] = obj;
-		}
-		return unitMetadata[unit] = obj is null ? null : new( definition, path, obj );
+		var units = Database.Units;
+		if ( units.Unit( unit ) is not { } definition || units.ObjectPath( unit ) is not { } path ) return unitMetadata[unit] = null;
+		return unitMetadata[unit] = units.Object( path ) is { } obj ? new( definition, path, obj ) : null;
 	}
 
 	/// <summary>A unit's damage rules, cached per unit.</summary>
@@ -48,10 +40,8 @@ public sealed partial class PaydayMount
 		(ScriptTable, XmlNode)? result = null;
 		try
 		{
-			if ( GetUnitMetadata( unit )?.Object is { } obj
-				&& obj.Element( "sequence_manager" )?.Attribute( "file" ) is { } path
-				&& Database.Find( "sequence_manager", path ) is { } bytes )
-				result = (ScriptData.Read( bytes ), obj);
+			if ( GetUnitMetadata( unit )?.Object is { } obj && Database.Units.SequenceManager( obj ) is { } root )
+				result = (root, obj);
 		}
 		catch ( Exception e ) { Log.Warning( $"PAYDAY sequence manager {unit}: {e.Message}" ); }
 		return sequenceManagers[unit] = result;
@@ -77,7 +67,6 @@ public sealed partial class PaydayMount
 	void ClearUnits()
 	{
 		unitMetadata.Clear();
-		objectMetadata.Clear();
 		endurance.Clear();
 		sequenceManagers.Clear();
 		sequenceSounds.Clear();

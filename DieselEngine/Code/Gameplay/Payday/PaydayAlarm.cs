@@ -20,9 +20,10 @@ public sealed class PaydayAlarm : Component, Component.IPressable
 	internal void ApplyState( NetworkState state ) { Activated = state.Activated; Disabled = state.Disabled; }
 	void PublishState()
 	{
+		var state = new NetworkState( Activated, Disabled );
+		if ( published == state && publishedRelay.IsValid() ) return;
 		var relay = PaydayMapState.For( Scene );
 		if ( relay is null ) return;
-		var state = new NetworkState( Activated, Disabled );
 		if ( publishedRelay == relay && published == state ) return;
 		relay.AlarmStates[GameObject.Id] = Json.Serialize( state );
 		published = state; publishedRelay = relay;

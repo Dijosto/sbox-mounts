@@ -1,17 +1,15 @@
 namespace Diesel;
 
-/// <summary>Scene-owned caches keep shared materials and DDS textures alive for generated meshes.</summary>
-sealed class MapMaterials( BundleDatabase database, string scenePath, string mountIdent,
+/// <summary>Scene-owned material cache for generated meshes. Textures come from the mount-wide <see cref="TextureCache"/>.</summary>
+sealed class MapMaterials( BundleDatabase database, TextureCache textureCache, string scenePath, string mountIdent,
 	Func<string, string> mapSurface, Func<MaterialDefinition, float, float> adjustEmission )
 {
 	readonly Dictionary<string, Dictionary<ulong, MaterialDefinition>> configs = new( StringComparer.Ordinal );
 	readonly Dictionary<(string Config, ulong Name, string Fallback), Material> materials = [];
 	readonly Dictionary<string, Texture> textures = new( StringComparer.Ordinal );
-	readonly HashSet<string> normalRA = [];
 	readonly Dictionary<string, float> intensities = LightIntensities.Load( database );
 	public int TextureCount => textures.Values.Count( t => t is not null );
 	public string GlobalReflection { get; init; }
-	public EnvironmentSettings Environment { get; init; }
 	Dictionary<string, float> physicsDensities;
 	public IReadOnlyDictionary<string, float> PhysicsDensities
 	{
@@ -129,7 +127,7 @@ sealed class MapMaterials( BundleDatabase database, string scenePath, string mou
 		material.Set( "g_tNormalMap", normal ?? Texture.White );
 		material.Set( "g_tEmission", emission ?? Texture.White );
 		material.Set( "g_flEmissionStrength", emission is null ? 0f : emissionStrength );
-		material.Set( "g_flNormalRA", definition?.Normal is { } normalPath && normalRA.Contains( normalPath ) ? 1f : 0f );
+		material.Set( "g_flNormalRA", normal is not null && textureCache.IsNormalRA( definition.Normal ) ? 1f : 0f );
 		material.Set( "g_flHasNormal", normal is null ? 0f : 1f );
 		material.Set( "g_flHasOpacity", opacity is null ? 0f : 1f );
 		material.Set( "g_flVertexColor", definition?.VertexColor == true ? 1f : 0f );
@@ -157,20 +155,8 @@ sealed class MapMaterials( BundleDatabase database, string scenePath, string mou
 	Texture LoadTexture( string path )
 	{
 		if ( string.IsNullOrEmpty( path ) ) return null;
+		// Track what this scene uses (for TextureCount); decoding is shared mount-wide.
 		if ( textures.TryGetValue( path, out var cached ) ) return cached;
-		Texture texture = null;
-		try
-		{
-			var bytes = database.Find( "texture", path );
-			if ( bytes is null ) Log.Warning( $"{mountIdent}: missing texture {path}" );
-			else
-			{
-				if ( DdsTexture.IsNormalRA( bytes ) ) normalRA.Add( path );
-				texture = DieselTextureLoader.LoadDds( bytes );
-			}
-		}
-		catch ( Exception e ) { Log.Warning( $"{mountIdent} texture {path}: {e.Message}" ); }
-		textures[path] = texture;
-		return texture;
+		return textures[path] = textureCache.Get( path );
 	}
 }

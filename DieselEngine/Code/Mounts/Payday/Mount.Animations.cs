@@ -26,14 +26,11 @@ public sealed partial class PaydayMount
 	{
 		if ( string.IsNullOrWhiteSpace( unit ) ) throw new ArgumentException( "A unit source path is required.", nameof( unit ) );
 		if ( unitAnimationInfo.TryGetValue( unit, out var cached ) ) return cached;
-		var definition = UnitModel.Xml( Database.Find( "unit", unit )
-			?? throw new InvalidDataException( $"Missing PAYDAY unit: {unit}" ) );
-		var path = definition.Element( "object" )?.Attribute( "file" );
-		if ( string.IsNullOrEmpty( path ) ) throw new InvalidDataException( $"PAYDAY unit {unit} has no object." );
-		var obj = UnitModel.Xml( Database.Find( "object", path )
-			?? throw new InvalidDataException( $"Missing PAYDAY object: {path}" ) );
-		var file = new ModelFile( Database.Find( "model", path )
-			?? throw new InvalidDataException( $"Missing PAYDAY model: {path}" ) );
+		var units = Database.Units;
+		if ( units.Unit( unit ) is null ) throw new InvalidDataException( $"Missing PAYDAY unit: {unit}" );
+		var path = units.ObjectPath( unit ) ?? throw new InvalidDataException( $"PAYDAY unit {unit} has no object." );
+		var obj = units.Object( path ) ?? throw new InvalidDataException( $"Missing PAYDAY object: {path}" );
+		var file = units.Model( path ) ?? throw new InvalidDataException( $"Missing PAYDAY model: {path}" );
 		var tracks = file.Controllers( file.RigNodes.Select( n => n.Name ).ToHashSet() );
 		var groups = new List<PaydayAnimationGroup>();
 		foreach ( var group in obj.Element( "animations" )?.Elements( "animation_group" ) ?? [] )

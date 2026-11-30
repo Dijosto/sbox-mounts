@@ -7,19 +7,21 @@ static partial class UnitModel
 	static Result BuildArticulatedDoor( BundleDatabase database, MapMaterials materials, string unit, string resourceName,
 		string materialVariation, string variation, ArticulatedDoorDefinition definition )
 	{
-		string path = Xml( database.Find( "unit", unit ) ).Element( "object" ).Attribute( "file" );
-		var obj = Xml( database.Find( "object", path ) );
-		var file = new ModelFile( database.Find( "model", path ) );
+		var units = database.Units;
+		string path = units.ObjectPath( unit );
+		var obj = units.Object( path );
+		var file = units.Model( path );
 		var nodes = file.RigNodes.ToDictionary( n => n.Id );
 		var rest = file.Pose( null, 0 );
 		System.Numerics.Matrix4x4.Invert( file.NodePose( rest, obj.Element( "diesel" ).Attribute( "orientation_object" ) ), out var root );
 		var moving = new HashSet<ulong>();
 		var parts = new List<DoorPart>();
-		var geometry = UnitGeometry.Read( Xml( database.Find( "unit", unit ) ), obj, definition.Visibility );
+		var geometry = UnitGeometry.Read( units.Unit( unit ), obj, definition.Visibility );
 		foreach ( var motion in definition.Parts )
 		{
 			string name = motion.Root;
-			var hinge = nodes.Values.Single( n => n.Name == IdString.Hash( name ) );
+			ulong hingeName = IdString.Hash( name );
+			var hinge = nodes.Values.Single( n => n.Name == hingeName );
 			bool Descends( uint id )
 			{
 				while ( id != 0 ) { if ( id == hinge.Id ) return true; id = nodes[id].Parent; }

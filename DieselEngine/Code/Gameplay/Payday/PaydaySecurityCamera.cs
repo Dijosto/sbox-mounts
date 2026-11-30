@@ -31,9 +31,10 @@ public sealed class PaydaySecurityCamera : Component, Component.IDamageable
 	}
 	void PublishState()
 	{
+		var state = new NetworkState( Health, Disabled, Activated, Detecting );
+		if ( published == state && publishedRelay.IsValid() ) return;
 		var relay = PaydayMapState.For( Scene );
 		if ( relay is null ) return;
-		var state = new NetworkState( Health, Disabled, Activated, Detecting );
 		if ( publishedRelay == relay && published == state ) return;
 		relay.CameraStates[GameObject.Id] = Json.Serialize( state );
 		published = state; publishedRelay = relay;

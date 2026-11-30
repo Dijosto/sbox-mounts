@@ -118,8 +118,11 @@ public sealed partial class PaydayDoor
 			samples = Math.Max( samples, (int)MathF.Ceiling( MathF.Abs( next - Amount ) * ClosedPose.Rotation.Distance( TargetPose.Rotation ) / 5 ) );
 			samples = Math.Max( samples, (int)MathF.Ceiling( MathF.Abs( next - Amount ) * (TargetPose.Position - ClosedPose.Position).Length / 5 ) );
 		}
-		for ( int i = 1; i <= samples && next != Amount; i++ )
-			if ( Occupied( Amount + (next - Amount) * i / samples ) ) return true;
+		if ( next == Amount ) return false;
+		var actors = BlockingActors();
+		if ( actors.Count == 0 ) return false;
+		for ( int i = 1; i <= samples; i++ )
+			if ( Occupied( Amount + (next - Amount) * i / samples, actors ) ) return true;
 		return false;
 	}
 }

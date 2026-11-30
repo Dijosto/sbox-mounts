@@ -4,6 +4,7 @@ public sealed partial class PaydayMount
 {
 	internal DecalCatalog DecalCatalog { get; private set; }
 	readonly Dictionary<string, Texture> decalTextures = [];
+	readonly Dictionary<string, (Color32[] Pixels, int Width, int Height, bool NormalRA)> decalPixels = [];
 	readonly Dictionary<string, DecalCatalog.Entry> environmentalDecals = [];
 	void IndexEnvironmentalDecal( string config, ulong slot, MaterialDefinition material )
 	{
@@ -30,19 +31,19 @@ public sealed partial class PaydayMount
 	{
 		string key = $"{path}:{rect}:{normal}:{opacity}";
 		if ( decalTextures.TryGetValue( key, out var cached ) ) return cached;
-		var bytes = Database.Find( "texture", path ) ?? throw new InvalidDataException( $"Missing decal texture {path}" );
-		using var source = DieselTextureLoader.LoadDds( bytes );
-		var pixels = source.GetPixels();
-		int x = (int)MathF.Round( rect.x * source.Width ), y = (int)MathF.Round( rect.y * source.Height );
-		int width = Math.Max( 1, (int)MathF.Round( rect.z * source.Width ) ), height = Math.Max( 1, (int)MathF.Round( rect.w * source.Height ) );
+		var source = DecalPixels( path, "texture" );
+		var pixels = source.Pixels;
+		int x = Math.Clamp( (int)MathF.Round( rect.x * source.Width ), 0, source.Width - 1 );
+		int y = Math.Clamp( (int)MathF.Round( rect.y * source.Height ), 0, source.Height - 1 );
+		int width = Math.Clamp( (int)MathF.Round( rect.z * source.Width ), 1, source.Width - x );
+		int height = Math.Clamp( (int)MathF.Round( rect.w * source.Height ), 1, source.Height - y );
 		var output = new Color32[width * height];
 		for ( int row = 0; row < height; row++ )
 			Array.Copy( pixels, (y + row) * source.Width + x, output, row * width, width );
 		if ( !normal && !string.IsNullOrEmpty( opacity ) )
 		{
-			using var mask = DieselTextureLoader.LoadDds( Database.Find( "texture", opacity )
-				?? throw new InvalidDataException( $"Missing decal opacity {opacity}" ) );
-			var alpha = mask.GetPixels();
+			var mask = DecalPixels( opacity, "opacity" );
+			var alpha = mask.Pixels;
 			for ( int row = 0; row < height; row++ )
 				for ( int col = 0; col < width; col++ )
 				{
@@ -51,7 +52,7 @@ public sealed partial class PaydayMount
 					output[row * width + col] = ((Color)output[row * width + col]).WithAlpha( ((Color)alpha[my * mask.Width + mx]).r );
 				}
 		}
-		if ( normal && DdsTexture.IsNormalRA( bytes ) )
+		if ( normal && source.NormalRA )
 			for ( int i = 0; i < output.Length; i++ )
 			{
 				var c = (Color)output[i];
@@ -59,5 +60,14 @@ public sealed partial class PaydayMount
 				output[i] = new Color( c.r, c.a, (MathF.Sqrt( Math.Max( 0, 1 - nx * nx - ny * ny ) ) + 1) * .5f, 1 );
 			}
 		return decalTextures[key] = Texture.Create( width, height ).WithData( output ).WithMips().Finish();
+	}
+
+	/// <summary>Decoded atlas pixels, cached so each atlas variant doesn't decode and read back the whole DDS again.</summary>
+	(Color32[] Pixels, int Width, int Height, bool NormalRA) DecalPixels( string path, string kind )
+	{
+		if ( decalPixels.TryGetValue( path, out var cached ) ) return cached;
+		var bytes = Database.Find( "texture", path ) ?? throw new InvalidDataException( $"Missing decal {kind} {path}" );
+		using var texture = DieselTextureLoader.LoadDds( bytes );
+		return decalPixels[path] = (texture.GetPixels(), texture.Width, texture.Height, DdsTexture.IsNormalRA( bytes ));
 	}
 }

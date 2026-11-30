@@ -14,6 +14,21 @@ sealed class XmlNode
 	public IEnumerable<XmlNode> Elements( string name ) => children.Where( c => c.Name == name );
 	public IReadOnlyList<XmlNode> Children => children;
 
+	// Nodes are immutable after parsing, so values decoded from their attributes can be memoized per node.
+	Dictionary<(string Kind, string Key), object> decoded;
+	/// <summary>A value decoded from this node, computed once per (kind, key). Decode failures are not cached.</summary>
+	internal T Decoded<T>( string kind, string key, Func<XmlNode, string, T> decode )
+	{
+		lock ( children )
+		{
+			decoded ??= [];
+			if ( decoded.TryGetValue( (kind, key), out var value ) ) return (T)value;
+		}
+		var result = decode( this, key );
+		lock ( children ) decoded[(kind, key)] = result;
+		return result;
+	}
+
 	public static XmlNode Parse( string text )
 	{
 		text = Regex.Replace( text, @"<!--[\s\S]*?-->", "" );

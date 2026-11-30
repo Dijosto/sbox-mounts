@@ -11,9 +11,11 @@ public sealed partial class PaydayMount : BaseGameMount
 	internal BundleDatabase Database { get; private set; }
 	MapMaterials browserMaterials;
 	MapMaterials runtimeMaterials;
-	internal MapMaterials BrowserMaterials => browserMaterials ??= PaydayMaterials.Create( Database, "browser", Ident );
+	/// <summary>Decoded textures shared by every material set from this mount.</summary>
+	internal TextureCache Textures { get; private set; }
+	internal MapMaterials BrowserMaterials => browserMaterials ??= PaydayMaterials.Create( Database, Textures, "browser", Ident );
 	/// <summary>Materials for runtime geometry rebuilds, shared across maps.</summary>
-	internal MapMaterials RuntimeMaterials => runtimeMaterials ??= PaydayMaterials.Create( Database, "runtime", Ident );
+	internal MapMaterials RuntimeMaterials => runtimeMaterials ??= PaydayMaterials.Create( Database, Textures, "runtime", Ident );
 	/// <summary>Unit path for each unit IdString in the installed lookup.</summary>
 	internal Dictionary<ulong, string> UnitNames { get; } = [];
 	readonly List<string> animationPaths = [];
@@ -34,14 +36,22 @@ public sealed partial class PaydayMount : BaseGameMount
 	{
 		IsMounted = false;
 		if ( !IsInstalled || fileSystem is null ) return Task.CompletedTask;
+		var timer = System.Diagnostics.Stopwatch.StartNew();
+		double last = 0;
+		string Lap() { double now = timer.Elapsed.TotalSeconds, lap = now - last; last = now; return $"{lap:0.0}s"; }
 		ClearCaches();
 		Database = new BundleDatabase( path => fileSystem.OpenRead( path ),
 			fileSystem.FindFile( "assets", "*_h.bundle", false ).Select( name => $"assets/{name}" ) );
+		Textures = new TextureCache( Database, Ident );
+		string database = Lap();
 		var (banks, levels) = IndexResources( context );
+		string index = Lap();
 		RegisterSounds( context, banks, levels );
+		string sounds = Lap();
 		RegisterWeapons( context );
 		RegisterNpcs( context );
 		RegisterDecals( context );
+		Log.Info( $"PAYDAY: mount took {timer.Elapsed.TotalSeconds:0.0}s (bundles {database}, index {index}, sounds {sounds}, weapons/npcs/decals {Lap()})." );
 		IsMounted = true;
 		return Task.CompletedTask;
 	}
@@ -66,7 +76,10 @@ public sealed partial class PaydayMount : BaseGameMount
 		effects.Clear(); effectAnchors.Clear(); debris.Clear();
 		effectPixels.Clear(); effectSprites.Clear(); EffectTextures.Clear();
 		effectModels.Clear();
-		decalTextures.Clear(); environmentalDecals.Clear(); DecalCatalog = null;
+		decalTextures.Clear(); decalPixels.Clear(); environmentalDecals.Clear(); DecalCatalog = null;
+		Textures?.Clear();
+		Textures = null;
+		Database?.ClearCache();
 		Database = null;
 	}
 }

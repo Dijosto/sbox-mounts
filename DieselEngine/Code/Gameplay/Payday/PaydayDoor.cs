@@ -62,27 +62,37 @@ public sealed partial class PaydayDoor : Component, Component.IPressable
 
 	void PublishState()
 	{
+		var state = new NetworkState( Open, Amount, Blocked, Direction, Resting, OpenAngle, LocalTransform );
+		if ( published == state && publishedRelay.IsValid() ) return;
 		var relay = PaydayMapState.For( Scene );
 		if ( relay is null ) return;
-		var state = new NetworkState( Open, Amount, Blocked, Direction, Resting, OpenAngle, LocalTransform );
 		if ( publishedRelay == relay && published == state ) return;
 		relay.DoorStates[GameObject.Id] = Json.Serialize( state );
 		published = state;
 		publishedRelay = relay;
 	}
-	Model Model => Leaf.IsValid() ? Leaf.GetComponent<ModelRenderer>()?.Model : null;
-	Vector3 Center => Leaf.IsValid() ? Leaf.WorldTransform.PointToWorld( Model?.Bounds.Center ?? Vector3.Up * 40 ) : WorldPosition;
+	ModelRenderer leafRenderer;
+	Model Model
+	{
+		get
+		{
+			if ( !Leaf.IsValid() ) return null;
+			if ( !leafRenderer.IsValid() || leafRenderer.GameObject != Leaf ) leafRenderer = Leaf.GetComponent<ModelRenderer>();
+			return leafRenderer?.Model;
+		}
+	}
+	// Last pose written to the leaf by the non-native path, so a resting door doesn't rewrite its transform every frame.
+	(float Amount, float Direction, float OpenAngle)? leafPose;
 
 	protected override void OnStart()
 	{
 		if ( NativeMotion.IsValid() ) NativeMotion.Enabled = false;
+		Scene.NavMesh.ExcludedBodies.Add( NavigationTag );
 		if ( receivedState )
 		{
-			Scene.NavMesh.ExcludedBodies.Add( NavigationTag );
 			_ = LoadSounds();
 			return;
 		}
-		Scene.NavMesh.ExcludedBodies.Add( NavigationTag );
 		if ( !OpenBothWays && MathF.Abs( FixedOpenAngle ) > .01f )
 		{
 			OpenAngle = MathF.Abs( FixedOpenAngle );
@@ -153,8 +163,12 @@ public sealed partial class PaydayDoor : Component, Component.IPressable
 				}
 			}
 		}
-		if ( NativeMotion.IsValid() ) UpdateNativeMotion();
-		else Leaf.LocalTransform = Pose( Amount );
+		if ( NativeMotion.IsValid() ) { UpdateNativeMotion(); leafPose = null; }
+		else if ( leafPose != (Amount, Direction, OpenAngle) )
+		{
+			Leaf.LocalTransform = Pose( Amount );
+			leafPose = (Amount, Direction, OpenAngle);
+		}
 		// Observe actual movement on each peer: no spawn sound, no repeated sound while
 		// held open, and no sound until an obstructed opening can start moving.
 		if ( Open && Amount > previousAmount && !openingSoundPlayed )
@@ -204,21 +218,33 @@ public sealed partial class PaydayDoor : Component, Component.IPressable
 		foreach ( var door in LinkedDoors ) if ( door.IsValid() ) { door.Open = value; door.Resting = false; }
 	}
 
-	bool Occupied( float amount )
+	/// <summary>Positions of everything that can block this door's swing, gathered once per motion step.</summary>
+	List<Vector3> BlockingActors()
+	{
+		blockers.Clear();
+		// One-way doors can't swing away from a player, and players stand in the swing path to use them; letting players
+		// block made those doors freeze or bounce back open. Only both-way doors (which open away from the user) and NPCs block.
+		if ( OpenBothWays )
+			foreach ( var p in Scene.GetAllComponents<PlayerController>() )
+				if ( p.Active ) blockers.Add( p.WorldPosition );
+		foreach ( var n in Scene.GetAllComponents<BaseNpc>() )
+			if ( n.Active && n.Health > 0 ) blockers.Add( n.WorldPosition );
+		return blockers;
+	}
+	readonly List<Vector3> blockers = [];
+
+	bool Occupied( float amount, List<Vector3> actors )
 	{
 		var transform = WorldTransform.ToWorld( Pose( amount ) );
 		var bounds = Model.Bounds;
-		bool Intersects( GameObject actor )
+		foreach ( var position in actors )
 		{
-			var point = transform.PointToLocal( actor.WorldPosition + Vector3.Up * 36 );
-			return point.x >= bounds.Mins.x - 14 && point.x <= bounds.Maxs.x + 14
+			var point = transform.PointToLocal( position + Vector3.Up * 36 );
+			if ( point.x >= bounds.Mins.x - 14 && point.x <= bounds.Maxs.x + 14
 				&& point.y >= bounds.Mins.y - 14 && point.y <= bounds.Maxs.y + 14
-				&& point.z >= bounds.Mins.z - 30 && point.z <= bounds.Maxs.z + 30;
+				&& point.z >= bounds.Mins.z - 30 && point.z <= bounds.Maxs.z + 30 ) return true;
 		}
-		// One-way doors can't swing away from a player, and players stand in the swing path to use them; letting players
-		// block made those doors freeze or bounce back open. Only both-way doors (which open away from the user) and NPCs block.
-		return (OpenBothWays && Scene.GetAllComponents<PlayerController>().Any( p => p.Active && Intersects( p.GameObject ) ))
-			|| Scene.GetAllComponents<BaseNpc>().Any( n => n.Active && n.Health > 0 && Intersects( n.GameObject ) );
+		return false;
 	}
 
 	void OpenAway( GameObject actor )

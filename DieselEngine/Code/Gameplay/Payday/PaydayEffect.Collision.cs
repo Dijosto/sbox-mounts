@@ -4,18 +4,23 @@ public sealed partial class PaydayEffect
 {
 	public int CollisionCount { get; private set; }
 	public int CollisionTracesThisFrame { get; private set; }
+	static float sceneTraceTime = -1;
+	static int sceneTraces;
 
 	void WorldCollision( Particle p, XmlNode op, Vector3 previous )
 	{
 		if ( p.Position.DistanceSquared( previous ) < .000001f ) return;
 		// Cosmetic collision must not turn a burst into thousands of traces per frame.
-		if ( CollisionTracesThisFrame >= 64
-			|| Scene.GetAllComponents<PaydayEffect>().Sum( e => e.CollisionTracesThisFrame ) >= 256 )
+		// The global budget is a per-frame running total (Time.Now is constant within a frame), replacing a scan
+		// that summed every effect's counter per particle and depended on effect update order.
+		if ( sceneTraceTime != Time.Now ) { sceneTraceTime = Time.Now; sceneTraces = 0; }
+		if ( CollisionTracesThisFrame >= 64 || sceneTraces >= 256 )
 		{
 			p.Position = previous;
 			return;
 		}
 		CollisionTracesThisFrame++;
+		sceneTraces++;
 		var trace = Scene.Trace.Ray( previous, p.Position ).Radius( Math.Clamp( N( op, "radius" ) * Coordinates.Scale, 0, 64 ) )
 			.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" );
 		if ( Source.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( Source );

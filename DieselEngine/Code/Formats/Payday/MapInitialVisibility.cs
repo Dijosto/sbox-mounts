@@ -45,14 +45,9 @@ sealed class MapInitialVisibility
 
 		bool ReadHidden()
 		{
-			if ( database.Find( "unit", unit ) is not { } unitBytes ) return false;
-			var definition = XmlNode.Parse( System.Text.Encoding.UTF8.GetString( unitBytes ) );
-			string path = definition.Element( "object" )?.Attribute( "file" );
-			if ( path is null || database.Find( "object", path ) is not { } bytes ) return false;
-			var obj = XmlNode.Parse( System.Text.Encoding.UTF8.GetString( bytes ) );
-			if ( obj.Element( "sequence_manager" )?.Attribute( "file" ) is not { } sequencePath
-				|| database.Find( "sequence_manager", sequencePath ) is not { } sequenceBytes ) return false;
-			var manager = ScriptData.Read( sequenceBytes );
+			var units = database.Units;
+			if ( units.Unit( unit ) is not { } definition || units.Object( units.ObjectPath( unit ) ) is not { } obj
+				|| units.SequenceManager( obj ) is not { } manager ) return false;
 			var visibility = new SequenceVisibility();
 			var graphics = UnitGeometry.GraphicsObjects( obj ).Select( g => g.Attribute( "name" ) ).ToHashSet();
 			var bodies = (obj.Element( "bodies" )?.Elements( "body" ) ?? []).Select( b => b.Attribute( "name" ) ).ToHashSet();

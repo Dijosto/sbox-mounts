@@ -35,7 +35,8 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 	{
 		placed = missing = breakableUnits = 0;
 		var db = Host.Database;
-		initialVisibility = new MapInitialVisibility( db, MissionData.Read( db, path[..path.LastIndexOf( '/' )] ) );
+		var mission = MissionData.Read( db, path[..path.LastIndexOf( '/' )] );
+		initialVisibility = new MapInitialVisibility( db, mission );
 		lights = new MapLights( db );
 		var root = new GameObject( true, Title );
 		root.Scene.Enabled = false;
@@ -43,7 +44,7 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 		EnvironmentSettings environment = null;
 		try { environment = EnvironmentSettings.Read( db, world ); }
 		catch ( Exception e ) { Log.Warning( $"PAYDAY environment {path}: {e.Message}" ); }
-		materials = PaydayMaterials.Create( db, path, Host.Ident, environment );
+		materials = PaydayMaterials.Create( db, Host.Textures, path, Host.Ident, environment );
 		AddLayer( world, root );
 		string directory = path[..(path.LastIndexOf( '/' ) + 1)];
 		string continentsFile = world.Table( "world_data" )?.Text( "continents_file" );
@@ -62,7 +63,7 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 			}
 		}
 		AddBrushes( world, root, directory );
-		AddInteractionPoints( root, directory );
+		AddInteractionPoints( root, mission );
 		AddSounds( root, directory );
 		AddSky( root, environment );
 		MapEnvironment.Add( root, environment );
@@ -127,8 +128,8 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 				{
 					// An opening sequence is also used for editor mesh variations
 					// and mission-controlled scenery. It does not grant player use.
-					var definition = UnitModel.Xml( Host.Database.Find( "unit", name ) );
-					bool interactive = definition.Element( "extensions" )?.Elements( "extension" )
+					var definition = Host.Database.Units.Unit( name );
+					bool interactive = definition?.Element( "extensions" )?.Elements( "extension" )
 						.Any( e => e.Attribute( "name" ) == "interaction" ) == true;
 					if ( !interactive )
 					{
@@ -217,11 +218,8 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 		}
 	}
 
-	void AddInteractionPoints( GameObject root, string directory )
+	static void AddInteractionPoints( GameObject root, MissionData mission )
 	{
-		MissionData mission;
-		try { mission = MissionData.Read( Host.Database, directory ); }
-		catch ( Exception e ) { Log.Warning( $"PAYDAY interaction points {directory}: {e.Message}" ); return; }
 		foreach ( var point in MapInteractionDefinition.ReadPoints( mission ) )
 		{
 			var go = new GameObject( true, $"{point.Kind} point {point.Id}" ) { Parent = root };

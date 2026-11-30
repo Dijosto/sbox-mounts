@@ -6,6 +6,21 @@ sealed class BundleDatabase
 	public record Entry( ulong Type, ulong Path, string Bundle, long Offset, int Length, uint Language = 0 );
 	public Dictionary<(ulong Type, ulong Path), Entry> Entries { get; } = [];
 	readonly Func<string, Stream> open;
+	UnitResources units;
+	/// <summary>Shared parsed unit/object/sequence/model resources from this database.</summary>
+	public UnitResources Units => units ??= new UnitResources( this );
+	Dictionary<ulong, string> names;
+	/// <summary>Every name in the installed <c>idstring_lookup</c>, by IdString hash (first spelling wins).</summary>
+	public Dictionary<ulong, string> Names => names ??= ReadNames();
+
+	Dictionary<ulong, string> ReadNames()
+	{
+		var result = new Dictionary<ulong, string>();
+		if ( Find( "idstring_lookup", "idstring_lookup" ) is not { } lookup ) return result;
+		foreach ( var name in System.Text.Encoding.Latin1.GetString( lookup ).Split( '\0' ) )
+			result.TryAdd( IdString.Hash( name ), name );
+		return result;
+	}
 
 	public BundleDatabase( Func<string, Stream> open, IEnumerable<string> headers, string language = "english" )
 	{
@@ -66,6 +81,8 @@ sealed class BundleDatabase
 		return bytes;
 	}
 
+	// No byte cache here: indexing streams every resource once, and retaining recent buffers turned that
+	// into heavy GC promotion churn (mount went from ~15s to ~200s). Parsed reuse lives in UnitResources.
 	public byte[] Read( Entry entry )
 	{
 		using var stream = open( entry.Bundle );
@@ -74,6 +91,8 @@ sealed class BundleDatabase
 		stream.ReadExactly( bytes );
 		return bytes;
 	}
+
+	public void ClearCache() => units?.Clear();
 
 	public byte[] Find( string type, string path ) => Find( IdString.Hash( type ), IdString.Hash( path ) );
 	public byte[] Find( ulong type, ulong path ) => Entries.TryGetValue( (type, path), out var entry ) ? Read( entry ) : null;

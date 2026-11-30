@@ -1,14 +1,10 @@
 namespace Diesel;
 
 /// <summary>Lazy asset-browser access using the same DDS fixes as map materials.</summary>
-sealed class DieselTextureLoader( BundleDatabase database, string path ) : ResourceLoader
+sealed class DieselTextureLoader( TextureCache textures, string path ) : ResourceLoader
 {
-	protected override object Load()
-	{
-		var bytes = database.Find( "texture", path )
-			?? throw new InvalidDataException( $"Missing Diesel texture {path}." );
-		return LoadDds( bytes );
-	}
+	protected override object Load() => textures.Get( path )
+		?? throw new InvalidDataException( $"Missing or invalid Diesel texture {path}." );
 
 	internal static Texture LoadDds( byte[] bytes )
 	{

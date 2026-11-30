@@ -33,7 +33,14 @@ public sealed class PaydayMapState : Component
 	bool primed;
 
 	/// <summary>The sync object for a scene containing a PAYDAY map.</summary>
-	internal static PaydayMapState For( Scene scene ) => scene?.GetAllComponents<PaydayMapState>().FirstOrDefault();
+	internal static PaydayMapState For( Scene scene )
+	{
+		if ( scene is null ) return null;
+		// Doors, alarms and cameras ask every frame; avoid a scene-wide scan when the last relay is still valid.
+		if ( cached.IsValid() && cached.Scene == scene ) return cached;
+		return cached = scene.GetAllComponents<PaydayMapState>().FirstOrDefault();
+	}
+	static PaydayMapState cached;
 
 	/// <summary>Snapshot map objects cannot receive RPCs. Their presses use this live object instead.</summary>
 	[Rpc.Host]
@@ -89,10 +96,13 @@ public sealed class PaydayMapState : Component
 			primed = true;
 		}
 		// Clients: apply anything new from the host. The first pass is the join snapshot: restore state silently.
+		// Most entries are unchanged most frames: skip the directory lookup while the applied target is still alive
+		// and its state matches. A recreated target means the old one was destroyed, which fails IsValid.
 		foreach ( var (id, state) in UnitSequences )
 		{
-			if ( Scene.Directory.FindByGuid( id ) is not { } go || go.Components.Get<PaydayUnitState>( FindMode.EverythingInSelf ) is not { } marker ) continue;
 			bool applied = appliedLocally.TryGetValue( id, out var current );
+			if ( applied && current.Target.IsValid() && current.State == state ) continue;
+			if ( Scene.Directory.FindByGuid( id ) is not { } go || go.Components.Get<PaydayUnitState>( FindMode.EverythingInSelf ) is not { } marker ) continue;
 			if ( applied && ReferenceEquals( current.Target, marker ) && current.State == state ) continue;
 			bool silent = silentUnits.Remove( id ) || (applied && !ReferenceEquals( current.Target, marker ));
 			marker.ApplyState( state.Split( '|', StringSplitOptions.RemoveEmptyEntries ), audible: !silent );
@@ -100,8 +110,9 @@ public sealed class PaydayMapState : Component
 		}
 		foreach ( var (id, state) in DoorStates )
 		{
-			if ( Scene.Directory.FindByGuid( id )?.Components.Get<PaydayDoor>( FindMode.EverythingInSelf ) is not { } door ) continue;
 			bool applied = doorsApplied.TryGetValue( id, out var current );
+			if ( applied && current.Target.IsValid() && current.State == state ) continue;
+			if ( Scene.Directory.FindByGuid( id )?.Components.Get<PaydayDoor>( FindMode.EverythingInSelf ) is not { } door ) continue;
 			if ( applied && ReferenceEquals( current.Target, door ) && current.State == state ) continue;
 			bool silent = silentDoors.Remove( id ) || (applied && !ReferenceEquals( current.Target, door ));
 			door.ApplyState( Json.Deserialize<PaydayDoor.NetworkState>( state ), !silent );
@@ -109,20 +120,24 @@ public sealed class PaydayMapState : Component
 		}
 		foreach ( var (id, state) in AlarmStates )
 		{
+			bool applied = alarmsApplied.TryGetValue( id, out var current );
+			if ( applied && current.Target.IsValid() && current.State == state ) continue;
 			if ( Scene.Directory.FindByGuid( id )?.Components.Get<PaydayAlarm>( FindMode.EverythingInSelf ) is not { } alarm ) continue;
-			if ( alarmsApplied.TryGetValue( id, out var current ) && ReferenceEquals( current.Target, alarm ) && current.State == state ) continue;
+			if ( applied && ReferenceEquals( current.Target, alarm ) && current.State == state ) continue;
 			alarm.ApplyState( Json.Deserialize<PaydayAlarm.NetworkState>( state ) );
 			alarmsApplied[id] = (alarm, state);
 		}
 		foreach ( var (id, state) in CameraStates )
 		{
+			bool applied = camerasApplied.TryGetValue( id, out var current );
+			if ( applied && current.Target.IsValid() && current.State == state ) continue;
 			if ( Scene.Directory.FindByGuid( id )?.Components.Get<PaydaySecurityCamera>( FindMode.EverythingInSelf ) is not { } camera ) continue;
-			if ( camerasApplied.TryGetValue( id, out var current ) && ReferenceEquals( current.Target, camera ) && current.State == state ) continue;
+			if ( applied && ReferenceEquals( current.Target, camera ) && current.State == state ) continue;
 			camera.ApplyState( Json.Deserialize<PaydaySecurityCamera.NetworkState>( state ) );
 			camerasApplied[id] = (camera, state);
 		}
 		foreach ( var id in DisabledUnits )
-			if ( Scene.Directory.FindByGuid( id ) is { } go
+			if ( !(disabledLocally.TryGetValue( id, out var done ) && done.IsValid()) && Scene.Directory.FindByGuid( id ) is { } go
 				&& (!disabledLocally.TryGetValue( id, out var current ) || !ReferenceEquals( current, go )) )
 			{
 				go.Enabled = false;

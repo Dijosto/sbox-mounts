@@ -22,12 +22,17 @@ public class PaydayCombatNpc : BaseCombatNpc
 	TimeUntil radioDelay, radioRetry, reportExpiry;
 	int reportRevision;
 	TimeUntil rescueScan;
+	// Sight checks trace, so they run a few times a second rather than every frame.
+	// Each NPC starts at a random offset so a crowd doesn't trace on the same frame.
+	const float SightInterval = 0.2f;
+	TimeUntil sightScan;
 	readonly Dictionary<PaydayCivilian, float> failedRescues = [];
 
 	protected override void OnStart()
 	{
 		// This mount's delayed radio replaces the base's instant, repeated faction callout.
 		CalloutRange = -1;
+		sightScan = Game.Random.Float( 0, SightInterval );
 		base.OnStart();
 	}
 
@@ -39,15 +44,18 @@ public class PaydayCombatNpc : BaseCombatNpc
 
 	protected override void OnUpdate()
 	{
-		if ( Networking.IsHost && Health > 0 ) UpdateRadio();
+		bool sight = sightScan <= 0;
+		if ( sight ) sightScan = SightInterval;
+		if ( Networking.IsHost && Health > 0 ) UpdateRadio( sight );
 		if ( Networking.IsHost && Health > 0 && !InitiallyHostile )
 		{
-			foreach ( var player in Scene.GetAllComponents<PlayerController>() )
-			{
-				if ( !player.Active || GetDisposition( player.GameObject ) == Disposition.Hostile ) continue;
-				if ( PaydayPerception.Armed( player ) && PaydayPerception.CanSee( this, player.GameObject, player.EyePosition ) )
-					Escalate( player.GameObject );
-			}
+			if ( sight )
+				foreach ( var player in Scene.GetAllComponents<PlayerController>() )
+				{
+					if ( !player.Active || GetDisposition( player.GameObject ) == Disposition.Hostile ) continue;
+					if ( PaydayPerception.Armed( player ) && PaydayPerception.CanSee( this, player.GameObject, player.EyePosition ) )
+						Escalate( player.GameObject );
+				}
 			if ( Senses?.Disturbance is { Kind: StimulusKinds.Gunshot } sound )
 				Escalate( sound.Source );
 		}
@@ -118,39 +126,34 @@ public class PaydayCombatNpc : BaseCombatNpc
 		base.OnDeath( e );
 	}
 
-	void UpdateRadio()
+	void UpdateRadio( bool sight )
 	{
-		radioKnown.RemoveWhere( p => !p.IsValid() );
 		if ( reportExpiry <= 0 ) ReportedPosition = null;
 		if ( !UseRadio ) { CancelRadio(); return; }
 		if ( radioRetry > 0 ) return;
 		if ( !radioSuspect.IsValid() )
 		{
 			CancelRadio();
-			var suspects = Scene.GetAllComponents<BaseNpc>()
-				.Where( n => n != this && n.Active && n.Health > 0 && GetDisposition( n.GameObject ) == Disposition.Hostile )
-				.Select( n => (Object: n.GameObject, Eye: n.EyePosition) )
-				.Concat( Scene.GetAllComponents<PlayerController>()
-					.Where( p => p.Active && (PaydayPerception.Armed( p ) || GetDisposition( p.GameObject ) == Disposition.Hostile) )
-					.Select( p => (Object: p.GameObject, Eye: p.EyePosition) ) );
-			foreach ( var suspect in suspects )
+			if ( !sight ) return;
+			radioKnown.RemoveWhere( p => !p.IsValid() );
+			if ( FindRadioSuspect() is { } suspect )
 			{
-				if ( radioKnown.Contains( suspect.Object )
-					|| !PaydayPerception.CanSee( this, suspect.Object, suspect.Eye ) ) continue;
-				radioSuspect = suspect.Object;
-				radioPosition = suspect.Object.WorldPosition;
+				radioSuspect = suspect;
+				radioPosition = suspect.WorldPosition;
 				radioDelay = Math.Max( .1f, RadioDelay );
 				CallingBackup = true;
-				break;
 			}
 		}
 		if ( !radioSuspect.IsValid() ) return;
 		var npc = radioSuspect.GetComponent<BaseNpc>();
 		if ( npc.IsValid() && (!npc.Active || npc.Health <= 0) ) { CancelRadio(); return; }
-		var player = radioSuspect.GetComponent<PlayerController>();
-		var eye = npc.IsValid() ? npc.EyePosition : player.IsValid() ? player.EyePosition : radioSuspect.WorldPosition;
-		if ( PaydayPerception.CanSee( this, radioSuspect, eye ) )
-			radioPosition = radioSuspect.WorldPosition;
+		if ( sight )
+		{
+			var player = radioSuspect.GetComponent<PlayerController>();
+			var eye = npc.IsValid() ? npc.EyePosition : player.IsValid() ? player.EyePosition : radioSuspect.WorldPosition;
+			if ( PaydayPerception.CanSee( this, radioSuspect, eye ) )
+				radioPosition = radioSuspect.WorldPosition;
+		}
 		if ( radioDelay > 0 ) return;
 		radioKnown.Add( radioSuspect );
 		foreach ( var officer in Scene.GetAllComponents<PaydayCombatNpc>() )
@@ -160,6 +163,24 @@ public class PaydayCombatNpc : BaseCombatNpc
 			officer.ReceiveReport( radioSuspect, radioPosition );
 		}
 		CancelRadio();
+	}
+
+	/// <summary>The first visible hostile NPC, or armed/hostile player, this officer hasn't already reported.</summary>
+	GameObject FindRadioSuspect()
+	{
+		foreach ( var n in Scene.GetAllComponents<BaseNpc>() )
+		{
+			if ( n == this || !n.Active || n.Health <= 0 || radioKnown.Contains( n.GameObject )
+				|| GetDisposition( n.GameObject ) != Disposition.Hostile ) continue;
+			if ( PaydayPerception.CanSee( this, n.GameObject, n.EyePosition ) ) return n.GameObject;
+		}
+		foreach ( var p in Scene.GetAllComponents<PlayerController>() )
+		{
+			if ( !p.Active || radioKnown.Contains( p.GameObject )
+				|| !(PaydayPerception.Armed( p ) || GetDisposition( p.GameObject ) == Disposition.Hostile) ) continue;
+			if ( PaydayPerception.CanSee( this, p.GameObject, p.EyePosition ) ) return p.GameObject;
+		}
+		return null;
 	}
 
 	void ReceiveReport( GameObject offender, Vector3 position )

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 
 namespace Diesel;
 
@@ -10,16 +9,12 @@ sealed record ArticulatedDoorDefinition( ArticulatedDoorDefinition.Part[] Parts,
 
 	public static ArticulatedDoorDefinition Find( BundleDatabase database, string unit, string state )
 	{
-		var definition = XmlNode.Parse( Encoding.UTF8.GetString( database.Find( "unit", unit ) ) );
-		string path = definition.Element( "object" )?.Attribute( "file" );
-		if ( path is null || database.Find( "object", path ) is not { } objectBytes ) return null;
-		var obj = XmlNode.Parse( Encoding.UTF8.GetString( objectBytes ) );
-		if ( obj.Element( "animations" ) is null
-			|| obj.Element( "sequence_manager" )?.Attribute( "file" ) is not { } sequencePath
-			|| database.Find( "sequence_manager", sequencePath ) is not { } sequenceBytes ) return null;
-		var manager = ScriptData.Read( sequenceBytes );
+		var units = database.Units;
+		string path = units.ObjectPath( unit );
+		if ( units.Object( path ) is not { } obj || obj.Element( "animations" ) is null
+			|| units.SequenceManager( obj ) is not { } manager ) return null;
 		if ( !Sequences( manager ).Any( s => IsOpen( SequenceVisibility.Literal( s.Text( "name" ) ) ) ) ) return null;
-		return Read( obj, manager, new ModelFile( database.Find( "model", path ) ), state );
+		return units.Model( path ) is { } model ? Read( obj, manager, model, state ) : null;
 	}
 
 	static IEnumerable<ScriptTable> Sequences( ScriptTable manager ) =>

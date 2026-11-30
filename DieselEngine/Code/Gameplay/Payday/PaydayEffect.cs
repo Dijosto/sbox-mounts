@@ -41,7 +41,11 @@ public sealed partial class PaydayEffect : Component
 		public bool HadContact, Contact;
 		public int Cost => Math.Max( 1, Views.Count + Extras.Count );
 	}
-	sealed record View( XmlNode Visual, SpriteRenderer Renderer );
+	sealed record View( XmlNode Visual, SpriteRenderer Renderer )
+	{
+		// The sprite crop only changes with the UV frame; don't re-resolve (and re-key) it every frame.
+		public (Vector3 Uv, Vector3 Size)? SpriteUv;
+	}
 	static float N( XmlNode n, string key, float fallback = 0 ) => EffectDefinition.Number( n, key, fallback );
 	static Vector3 V( XmlNode n, string key, Vector3 fallback = default ) => EffectDefinition.Vector( n, key, fallback );
 	static Vector3 C( XmlNode n, string key, float time, Vector3 fallback ) => EffectDefinition.Curve( n, key, time, fallback );
@@ -108,17 +112,20 @@ public sealed partial class PaydayEffect : Component
 		}
 		UpdateRespawns();
 		CollisionTracesThisFrame = 0;
-		foreach ( var p in particles.ToArray() )
+		// Iterate backwards so expired particles can be removed in place without copying the list.
+		for ( int index = particles.Count - 1; index >= 0; index-- )
 		{
+			if ( index >= particles.Count ) continue; // cleared mid-update
+			var p = particles[index];
 			float atomAge = elapsed - N( p.Atom, "start_time" );
-			if ( p.Atom.Element( "simulatorstack" )?.Element( "ager" ) is not null ) p.Age += Time.Delta;
+			var sim = p.Atom.Element( "simulatorstack" );
+			if ( sim?.Element( "ager" ) is not null ) p.Age += Time.Delta;
 			if ( atomAge >= p.Life )
 			{
 				foreach ( var view in p.Views ) if ( view.Renderer.IsValid() ) view.Renderer.GameObject.Destroy();
 				foreach ( var view in p.Extras ) if ( view.Component.IsValid() ) view.Component.GameObject.Destroy();
-				particles.Remove( p ); continue;
+				particles.RemoveAt( index ); continue;
 			}
-			var sim = p.Atom.Element( "simulatorstack" );
 			var previousPosition = p.Position;
 			p.HadContact = p.Contact; p.Contact = false;
 			foreach ( var op in sim?.Children ?? [] )
@@ -265,7 +272,11 @@ public sealed partial class PaydayEffect : Component
 			int columns = Math.Max( 1, (int)MathF.Round( 1 / Math.Max( .001f, uvSize.x ) ) );
 			uv += new Vector3( frame % columns * uvSize.x, frame / columns * uvSize.y, 0 );
 		}
-		view.Renderer.Sprite = (Sandbox.Mounting.Directory.Get( "payday" ) as PaydayMount)?.EffectSprite( v.Attribute( "texture" ), uv, uvSize );
+		if ( view.SpriteUv != (uv, uvSize) )
+		{
+			view.Renderer.Sprite = (Sandbox.Mounting.Directory.Get( "payday" ) as PaydayMount)?.EffectSprite( v.Attribute( "texture" ), uv, uvSize );
+			view.SpriteUv = (uv, uvSize);
+		}
 		view.Renderer.Size = new Vector2( Math.Max( 0, size.x ), Math.Max( 0, size.y ) );
 		view.Renderer.Color = new Color( color.x / 255, color.y / 255, color.z / 255, Math.Clamp( alpha / 255, 0, 1 ) );
 		view.Renderer.WorldPosition = p.Position;

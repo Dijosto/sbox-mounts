@@ -6,34 +6,48 @@ namespace Diesel;
 /// <summary>Material names match the hashed material sections referenced by model render atoms.</summary>
 sealed record MaterialDefinition( string Name, string Template, string Diffuse, string Opacity, float AlphaReference, string Normal )
 {
+	// Render templates are ':'-separated flag lists. Many properties test flags, so split each distinct template once.
+	// (Kept out of instance state so record equality and `with` copies are unaffected.)
+	static readonly Dictionary<string, HashSet<string>> templateFlags = new( StringComparer.Ordinal );
+	/// <summary>Whether the render template contains a ':'-separated flag.</summary>
+	public bool Has( string flag )
+	{
+		HashSet<string> flags;
+		lock ( templateFlags )
+		{
+			if ( !templateFlags.TryGetValue( Template, out flags ) )
+				templateFlags[Template] = flags = new HashSet<string>( Template.Split( ':' ), StringComparer.Ordinal );
+		}
+		return flags.Contains( flag );
+	}
 	public string DecalMaterial { get; init; }
-	public bool AlphaTest => Template.Split( ':' ).Contains( "ALPHA_MASKED" );
+	public bool AlphaTest => Has( "ALPHA_MASKED" );
 	public bool Translucent => Effect || Template is "opacity" or "decal"
 		|| Template.StartsWith( "opacity:", StringComparison.Ordinal ) || Template.StartsWith( "decal:", StringComparison.Ordinal );
 	public bool Effect => Template == "effect" || Template.StartsWith( "effect:", StringComparison.Ordinal );
-	public int EffectBlend => !Effect ? 0 : Template.Split( ':' ).Contains( "BLEND_ADD" ) ? 1 : Template.Split( ':' ).Contains( "BLEND_MUL" ) ? 2 : 0;
-	public int DetailBlend => !Effect ? 0 : Template.Split( ':' ).Contains( "DIFFUSE1_BLEND_OP_RGB_ADD" ) ? 1 : Template.Split( ':' ).Contains( "DIFFUSE1_BLEND_OP_RGB_MUL" ) ? 2 : 0;
+	public int EffectBlend => !Effect ? 0 : Has( "BLEND_ADD" ) ? 1 : Has( "BLEND_MUL" ) ? 2 : 0;
+	public int DetailBlend => !Effect ? 0 : Has( "DIFFUSE1_BLEND_OP_RGB_ADD" ) ? 1 : Has( "DIFFUSE1_BLEND_OP_RGB_MUL" ) ? 2 : 0;
 	public string Detail { get; init; }
 	public string Reflection { get; init; }
 	public bool GlobalReflection { get; init; }
-	public bool CubeReflection => !Effect && !Backdrop && Template.Split( ':' ).Contains( "CUBE_ENVIRONMENT_MAPPING" );
-	public bool CubeFresnel => Template.Split( ':' ).Contains( "CUBE_FRESNEL" );
+	public bool CubeReflection => !Effect && !Backdrop && Has( "CUBE_ENVIRONMENT_MAPPING" );
+	public bool CubeFresnel => Has( "CUBE_FRESNEL" );
 	// bias, exponent, maximum, matching the shipped reflection-pass shader.
 	public Vector3 Fresnel { get; init; } = new( 0, 1, 1 );
 	public string BlendDiffuse { get; init; }
 	public string BlendMask { get; init; }
-	public bool BlendMaskInAlpha => Template.Split( ':' ).Contains( "BLEND_MASK_D_A" );
-	public bool BlendTintSecond => Template.Split( ':' ).Contains( "BLEND_TINT_SECOND" );
-	public bool PixelTile => Template.Split( ':' ).Contains( "PIXEL_TILE" );
-	public Vector2 PixelTileCells => Template.Split( ':' ).Contains( "PTS_B" ) ? new( 2, 1 )
-		: Template.Split( ':' ).Contains( "PTS_C" ) ? new( 1, 4 ) : new( 4, 4 );
-	public bool GroundBlend => Template.Split( ':' ).Contains( "BLEND_DIFFUSE" )
-		&& (BlendMaskInAlpha || Template.Split( ':' ).Contains( "BLEND_MASK_SEPERATE" ))
-		&& Template.Split( ':' ).Contains( "BLEND_SMOOTH" );
+	public bool BlendMaskInAlpha => Has( "BLEND_MASK_D_A" );
+	public bool BlendTintSecond => Has( "BLEND_TINT_SECOND" );
+	public bool PixelTile => Has( "PIXEL_TILE" );
+	public Vector2 PixelTileCells => Has( "PTS_B" ) ? new( 2, 1 )
+		: Has( "PTS_C" ) ? new( 1, 4 ) : new( 4, 4 );
+	public bool GroundBlend => Has( "BLEND_DIFFUSE" )
+		&& (BlendMaskInAlpha || Has( "BLEND_MASK_SEPERATE" ))
+		&& Has( "BLEND_SMOOTH" );
 	public string EffectIntensity { get; init; }
-	public bool ViewAngleFalloff => Effect && Template.Split( ':' ).Contains( "VIEW_ANGLE_FALLOFF_OP" );
-	public bool BlueMaskTint => Template.Split( ':' ).Contains( "BLUE_MASK_TINT" );
-	public bool SimpleTint => Template.Split( ':' ).Contains( "SIMPLE_TINT" );
+	public bool ViewAngleFalloff => Effect && Has( "VIEW_ANGLE_FALLOFF_OP" );
+	public bool BlueMaskTint => Has( "BLUE_MASK_TINT" );
+	public bool SimpleTint => Has( "SIMPLE_TINT" );
 	public Vector3 TintColor { get; init; } = Vector3.One;
 	public float FalloffExponent { get; init; } = 1;
 	public float? SpecularPower { get; init; }
@@ -42,18 +56,18 @@ sealed record MaterialDefinition( string Name, string Template, string Diffuse, 
 	public float Roughness => SpecularPower is float power ? Math.Clamp( MathF.Sqrt( 1 - power ), 0.05f, 1 ) : 0.8f;
 	public Vector2 UV0Speed { get; init; }
 	public Vector2 UV1Speed { get; init; }
-	public Vector2 DetailScroll => Effect && Template.Split( ':' ).Contains( "DIFFUSE1_UVANIM" ) ? UV1Speed : Vector2.Zero;
+	public Vector2 DetailScroll => Effect && Has( "DIFFUSE1_UVANIM" ) ? UV1Speed : Vector2.Zero;
 	public bool Hidden => Template.StartsWith( "shadow_caster_only", StringComparison.Ordinal );
-	public bool VertexColor => Template.Split( ':' ).Contains( "VERTEX_COLOR" );
-	public bool DoubleSided => Template.Split( ':' ).Contains( "DOUBLE_SIDED" );
-	public bool Backdrop => Template.Split( ':' ).Contains( "RL_BACKDROP" );
-	public bool SelfIlluminated => Template.Split( ':' ).Contains( "SELF_ILLUMINATION" );
+	public bool VertexColor => Has( "VERTEX_COLOR" );
+	public bool DoubleSided => Has( "DOUBLE_SIDED" );
+	public bool Backdrop => Has( "RL_BACKDROP" );
+	public bool SelfIlluminated => Has( "SELF_ILLUMINATION" );
 	public string Emission { get; init; }
 	public string EmissionMultiplier { get; init; }
 	public Vector2 UVSpeed { get; init; }
-	public Vector2 DiffuseScroll => Effect ? (Template.Split( ':' ).Contains( "DIFFUSE0_UVANIM" ) ? UV0Speed : Vector2.Zero) : Template.Split( ':' ).Contains( "DIFFUSE_UVANIM" ) ? UVSpeed : Vector2.Zero;
-	public Vector2 NormalScroll => Template.Split( ':' ).Contains( "NORMAL_UVANIM" ) ? UVSpeed : Vector2.Zero;
-	public Vector2 EmissionScroll => Template.Split( ':' ).Contains( "SELF_ILLUMINATION_UVANIM" ) ? UVSpeed : Vector2.Zero;
+	public Vector2 DiffuseScroll => Effect ? (Has( "DIFFUSE0_UVANIM" ) ? UV0Speed : Vector2.Zero) : Has( "DIFFUSE_UVANIM" ) ? UVSpeed : Vector2.Zero;
+	public Vector2 NormalScroll => Has( "NORMAL_UVANIM" ) ? UVSpeed : Vector2.Zero;
+	public Vector2 EmissionScroll => Has( "SELF_ILLUMINATION_UVANIM" ) ? UVSpeed : Vector2.Zero;
 }
 
 static class MaterialConfig
@@ -71,7 +85,11 @@ static class MaterialConfig
 		{
 			string name = material.Attribute( "name" );
 			if ( string.IsNullOrEmpty( name ) ) continue;
-			string alpha = material.Elements( "variable" ).FirstOrDefault( v => v.Attribute( "name" ) == "alpha_ref" )?.Attribute( "value" );
+			var variables = new Dictionary<string, string>( StringComparer.Ordinal );
+			foreach ( var variable in material.Elements( "variable" ) )
+				if ( variable.Attribute( "name" ) is { } key ) variables.TryAdd( key, variable.Attribute( "value" ) );
+			string Variable( string key ) => variables.GetValueOrDefault( key );
+			string alpha = Variable( "alpha_ref" );
 			float alphaRef = float.TryParse( alpha, NumberStyles.Float, CultureInfo.InvariantCulture, out var a ) && float.IsFinite( a ) ? Math.Clamp( a, 0, 1 ) : 0.5f;
 			result[IdString.Hash( name )] = new( name, material.Attribute( "render_template" ) ?? "",
 				material.Element( "diffuse_texture" )?.Attribute( "file" ),
@@ -81,19 +99,19 @@ static class MaterialConfig
 				DecalMaterial = material.Attribute( "decal_material" ),
 				Reflection = material.Element( "reflection_texture" )?.Attribute( "file" ),
 				GlobalReflection = material.Element( "reflection_texture" )?.Attribute( "global_texture" ) == "current_global_texture",
-				Fresnel = ReadVector( material.Elements( "variable" ).FirstOrDefault( v => v.Attribute( "name" ) == "fresnel_settings" )?.Attribute( "value" ), new Vector3( 0, 1, 1 ) ),
+				Fresnel = ReadVector( Variable( "fresnel_settings" ), new Vector3( 0, 1, 1 ) ),
 				Detail = material.Element( "detail_diffuse_texture" )?.Attribute( "file" ),
 				BlendDiffuse = material.Element( "diffuse_layer0_texture" )?.Attribute( "file" ),
 				BlendMask = material.Element( "diffuse_layer1_texture" )?.Attribute( "file" ),
-				EffectIntensity = material.Elements( "variable" ).FirstOrDefault( v => v.Attribute( "name" ) == "intensity" )?.Attribute( "value" ),
-				FalloffExponent = ReadNonnegative( material.Elements( "variable" ).FirstOrDefault( v => v.Attribute( "name" ) == "falloff_exp" )?.Attribute( "value" ), 1 ),
-				TintColor = ReadColor( material.Elements( "variable" ).FirstOrDefault( v => v.Attribute( "name" ) == "tint_color" )?.Attribute( "value" ) ),
-				SpecularPower = ReadSpecularPower( material.Elements( "variable" ).FirstOrDefault( v => v.Attribute( "name" ) == "specular_power" )?.Attribute( "value" ) ),
-				UV0Speed = ReadScroll( material.Elements( "variable" ).FirstOrDefault( v => v.Attribute( "name" ) == "uv0_speed" )?.Attribute( "value" ) ),
-				UV1Speed = ReadScroll( material.Elements( "variable" ).FirstOrDefault( v => v.Attribute( "name" ) == "uv1_speed" )?.Attribute( "value" ) ),
+				EffectIntensity = Variable( "intensity" ),
+				FalloffExponent = ReadNonnegative( Variable( "falloff_exp" ), 1 ),
+				TintColor = ReadColor( Variable( "tint_color" ) ),
+				SpecularPower = ReadSpecularPower( Variable( "specular_power" ) ),
+				UV0Speed = ReadScroll( Variable( "uv0_speed" ) ),
+				UV1Speed = ReadScroll( Variable( "uv1_speed" ) ),
 				Emission = material.Element( "self_illumination_texture" )?.Attribute( "file" ),
-				EmissionMultiplier = material.Elements( "variable" ).FirstOrDefault( v => v.Attribute( "name" ) == "il_multiplier" )?.Attribute( "value" ),
-				UVSpeed = ReadScroll( material.Elements( "variable" ).FirstOrDefault( v => v.Attribute( "name" ) == "uv_speed" )?.Attribute( "value" ) )
+				EmissionMultiplier = Variable( "il_multiplier" ),
+				UVSpeed = ReadScroll( Variable( "uv_speed" ) )
 			};
 		}
 		return result;

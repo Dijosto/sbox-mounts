@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace Diesel;
 
 static partial class UnitModel
@@ -11,31 +9,10 @@ static partial class UnitModel
 		public Dictionary<string, BBox> DamageBodies { get; init; } = [];
 		public List<DoorPart> DoorParts { get; init; }
 	}
-	public static XmlNode Xml( byte[] bytes )
-	{
-		var text = Encoding.UTF8.GetString( bytes ).TrimEnd( '\0', '\r', '\n', ' ' );
-		// The shipped first-person AMCAR object ends with this otherwise complete
-		// closing tag missing its final delimiter. Keep all other XML validation.
-		if ( text.EndsWith( "</dynamic_object", StringComparison.Ordinal ) ) text += ">";
-		// Shipped DLC weapon units close their base extension with </extensions>.
-		text = System.Text.RegularExpressions.Regex.Replace( text,
-			"""(<var name="name_id" value="(?:glock|ak47|m79)"\s*/>\s*)</extensions>""", "$1</extension>" );
-		return XmlNode.Parse( text );
-	}
+	/// <summary>Compatibility-repaired Diesel XML. Prefer <see cref="BundleDatabase.Units"/> for unit/object files.</summary>
+	public static XmlNode Xml( byte[] bytes ) => UnitResources.ParseXml( bytes );
 
 	public sealed record BrowseInfo( UnitKind Kind, bool HasCollision );
-
-	public static BrowseInfo DescribeForBrowser( BundleDatabase database, string unit )
-	{
-		var unitBytes = database.Find( "unit", unit );
-		if ( unitBytes is null ) return null;
-		var definition = Xml( unitBytes );
-		string objectPath = definition.Element( "object" )?.Attribute( "file" );
-		if ( string.IsNullOrEmpty( objectPath ) || !database.Entries.ContainsKey( (IdString.Hash( "model" ), IdString.Hash( objectPath )) ) ) return null;
-		var objectBytes = database.Find( "object", objectPath );
-		if ( objectBytes is null ) return null;
-		return DescribeForBrowser( database, unit, definition, objectPath, Xml( objectBytes ) );
-	}
 
 	internal static BrowseInfo DescribeForBrowser( BundleDatabase database, string unit, XmlNode definition, string objectPath, XmlNode obj )
 	{
@@ -43,12 +20,6 @@ static partial class UnitModel
 		var geometry = UnitGeometry.Read( definition, obj );
 		return geometry.Graphics.Count > 0 ? new( UnitClassification.Classify( unit, definition ), geometry.Collision.Count > 0 ) : null;
 	}
-
-	public static Result Build( BundleDatabase database, MapMaterials materials, string unit, string resourceName )
-		=> BuildVariant( database, materials, unit, resourceName, null );
-
-	public static Result BuildVariant( BundleDatabase database, MapMaterials materials, string unit, string resourceName, string materialVariation )
-		=> BuildPlaced( database, materials, unit, resourceName, materialVariation, null );
 
 	public static Result BuildPlaced( BundleDatabase database, MapMaterials materials, string unit, string resourceName, string materialVariation, string meshVariation )
 	{
@@ -70,13 +41,8 @@ static partial class UnitModel
 	/// </summary>
 	public static Result BuildSequenceState( BundleDatabase database, MapMaterials materials, string unit, string resourceName, string materialVariation, IReadOnlyList<string> sequences )
 	{
-		var unitBytes = database.Find( "unit", unit );
-		string objectPath = unitBytes is null ? null : Xml( unitBytes ).Element( "object" )?.Attribute( "file" );
-		var objectBytes = string.IsNullOrEmpty( objectPath ) ? null : database.Find( "object", objectPath );
-		if ( objectBytes is null || Xml( objectBytes ).Element( "sequence_manager" )?.Attribute( "file" ) is not string sequencePath
-			|| database.Find( "sequence_manager", sequencePath ) is not { } bytes ) return null;
-		var root = ScriptData.Read( bytes );
-		var obj = Xml( objectBytes );
+		var units = database.Units;
+		if ( units.Object( units.ObjectPath( unit ) ) is not { } obj || units.SequenceManager( obj ) is not { } root ) return null;
 		// UnitGeometry rejects the whole override set if any name is unknown; lenient sequences can name decals,
 		// effects or bodies this object doesn't have, so keep only real graphics objects and bodies.
 		var graphics = UnitGeometry.GraphicsObjects( obj ).Select( e => e.Attribute( "name" ) ).ToHashSet();
@@ -108,21 +74,16 @@ static partial class UnitModel
 
 	static Result BuildCore( BundleDatabase database, MapMaterials materials, string unit, string resourceName, string materialVariation, string meshVariation, bool browser, HashSet<ulong> parts = null, bool excludeParts = false, SequenceVisibility runtimeVisibility = null, bool includeChildGraphics = false )
 	{
-		var unitBytes = database.Find( "unit", unit );
-		if ( unitBytes is null ) return null;
-		var definition = Xml( unitBytes );
-		string objectPath = definition.Element( "object" )?.Attribute( "file" );
-		if ( string.IsNullOrEmpty( objectPath ) ) return null;
-		var objectBytes = database.Find( "object", objectPath );
-		if ( objectBytes is null ) return null;
-		var obj = Xml( objectBytes );
+		var units = database.Units;
+		if ( units.Unit( unit ) is not { } definition || units.ObjectPath( unit ) is not { } objectPath
+			|| units.Object( objectPath ) is not { } obj ) return null;
 		SequenceVisibility visibility = runtimeVisibility;
-		if ( runtimeVisibility is null && obj.Element( "sequence_manager" )?.Attribute( "file" ) is string sequencePath )
+		if ( runtimeVisibility is null && obj.Element( "sequence_manager" ) is not null )
 		{
 			try
 			{
-				if ( database.Find( "sequence_manager", sequencePath ) is { } bytes )
-					visibility = SequenceVisibility.Read( ScriptData.Read( bytes ), string.IsNullOrEmpty( meshVariation ) ? "default" : meshVariation );
+				if ( units.SequenceManager( obj ) is { } root )
+					visibility = SequenceVisibility.Read( root, string.IsNullOrEmpty( meshVariation ) ? "default" : meshVariation );
 			}
 			catch ( Exception e ) { Log.Warning( $"PAYDAY mesh variation {unit}/{meshVariation}: {e.Message}" ); }
 		}
@@ -130,9 +91,7 @@ static partial class UnitModel
 		bool movablePreview = browser && UnitClassification.Classify( unit, definition ) == UnitKind.Prop;
 		var graphics = geometry.Graphics;
 		var collision = geometry.Collision;
-		var modelBytes = database.Find( "model", objectPath );
-		if ( modelBytes is null ) return null;
-		var file = new ModelFile( modelBytes );
+		if ( units.Model( objectPath ) is not { } file ) return null;
 		if ( parts is not null )
 		{
 			var graphicParts = parts;
