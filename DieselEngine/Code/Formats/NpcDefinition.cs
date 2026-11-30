@@ -6,6 +6,17 @@ sealed record NpcDefinition( string Id, string Title, string Unit, string Weapon
 	public bool Civilian => Weapon is null;
 	public string Prefab => $"entities/npcs/{Id}.prefab";
 	public string Model => $"characters/{Id}.model";
+	// Original CharacterTweakData speech families. Use the first authored speaker;
+	// each event still supplies its own random line variants.
+	public string VoicePrefix => Civilian ? (Female ? "cf1" : "cm1") : Id switch
+	{
+		"bulldozer" => "bdz",
+		"taser" => "tsr",
+		"cloaker" => "clk",
+		_ when Id.StartsWith( "gangster" ) => "th1",
+		_ when Id.Contains( "swat" ) || Id.StartsWith( "murkywater" ) || Id == "shield" => "sw1",
+		_ => "po1"
+	};
 	// Recreate declarations after hotload instead of migrating old array entries by index.
 	public static NpcDefinition[] All =>
 	[

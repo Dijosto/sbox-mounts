@@ -7,6 +7,11 @@ namespace Diesel;
 public sealed class PaydayCivilian : BaseNpc, Component.IPressable
 {
 	public PaydayCivilian() { Faction = Factions.Citizen; }
+	protected override void OnDeath( IDamageable.DeathEvent e )
+	{
+		GetComponent<PaydayNpcVoice>()?.Say( 2 );
+		base.OnDeath( e );
+	}
 	[Property] public bool Wander { get; set; } = true;
 	[Property] public bool ReportAlarms { get; set; } = true;
 	[Property] public bool UseEscapePoints { get; set; } = true;
@@ -75,6 +80,7 @@ public sealed class PaydayCivilian : BaseNpc, Component.IPressable
 
 	protected override void OnDamaged( IDamageable.DamageEvent e )
 	{
+		if ( Health > 0 ) GetComponent<PaydayNpcVoice>()?.Say( 1 );
 		base.OnDamaged( e );
 		Scare( e.Instigator );
 	}

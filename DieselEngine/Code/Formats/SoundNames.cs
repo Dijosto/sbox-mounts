@@ -23,6 +23,11 @@ static class SoundNames
 	{
 		var names = new HashSet<string>( StringComparer.Ordinal );
 		void Add( string name ) { if ( !string.IsNullOrWhiteSpace( name ) ) names.Add( name.Trim().ToLowerInvariant() ); }
+		// CopSound builds these dynamically, so the full names aren't Lua literals.
+		foreach ( var prefix in new[] { "po1", "po2", "po3", "po4", "sw1", "sw2", "sw3", "sw4",
+			"th1", "th2", "th3", "bdz", "tsr", "clk", "cm1", "cm2", "cf1", "cf2", "cf3", "cf4", "cf5" } )
+			foreach ( var suffix in new[] { "_c01x_plu", "_x01a_any_3p", "_x02a_any_3p", "_a01x_any", "_a02x_any", "_a03x_any" } )
+				Add( prefix + suffix );
 
 		foreach ( var level in levelDirectories )
 		{

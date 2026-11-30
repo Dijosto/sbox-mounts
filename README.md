@@ -59,7 +59,7 @@ Games are ordered within each engine by the share of applicable features support
 
 | Game | Ident | Maps | NPCs | Weapons | Models | Anims | Sounds | Materials |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [PAYDAY: The Heist](https://store.steampowered.com/app/24240) | `payday` | Diesel | ✅ | ⚠️ | ✅ | ✅ | ⚠️ | ⚠️ | ⚠️ |
+| [PAYDAY: The Heist](https://store.steampowered.com/app/24240) | `payday` | Diesel | ✅ | ⚠️ | ✅ | ✅ | ✅ | ✅ | ⚠️ |
 
 ### Phoenix
 

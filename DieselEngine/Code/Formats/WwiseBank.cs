@@ -6,7 +6,6 @@ sealed partial class WwiseBank
 	readonly byte[] bytes;
 	readonly Dictionary<uint, (int Offset, int Size)> media = [];
 	readonly Dictionary<uint, (byte Type, byte[] Data)> objects = [];
-	readonly Dictionary<uint, List<uint>> children = [];
 	readonly HashSet<uint> streamed = [];
 	readonly Func<uint, byte[]> streamReader;
 	public WwiseBank( byte[] bytes, Func<uint, byte[]> streamReader = null )
@@ -49,19 +48,6 @@ sealed partial class WwiseBank
 				throw new InvalidDataException( "Wwise media exceeds DATA chunk." );
 			d.Check( offset, size ); media.Add( d.UInt( index + i ), (offset, size) );
 		}
-		foreach ( var (id, obj) in objects )
-		{
-			// Version 62, embedded PCM/ADPCM source followed by the common node header.
-			if ( obj.Type is not (2 or 5) ) continue;
-			var node = new BinaryData( obj.Data );
-			int fx = obj.Type == 2 ? (node.UInt( 4 ) == 1 ? 17 : 25) : 0;
-			node.Check( fx, 2 );
-			int effects = obj.Data[fx + 1];
-			int parent = fx + 6 + (effects > 0 ? 1 + effects * 7 : 0);
-			uint parentId = new BinaryData( obj.Data ).UInt( parent );
-			if ( !children.TryGetValue( parentId, out var list ) ) children[parentId] = list = [];
-			list.Add( id );
-		}
 	}
 	public static uint Hash( string name )
 	{
@@ -103,8 +89,8 @@ sealed partial class WwiseBank
 				if ( n.UInt( 4 ) != 0 ) streamed.Add( n.UInt( 8 ) );
 				result.Add( n.UInt( 8 ) );
 			}
-			else if ( node.Type == 5 && children.TryGetValue( id, out var descendants ) )
-				foreach ( uint child in descendants ) Visit( child );
+			else if ( node.Type == 5 )
+				foreach ( uint child in Playlist( id ).Playlist.Distinct() ) Visit( child );
 			else throw new InvalidDataException( $"Unsupported Wwise play target {node.Type}." );
 			visited.Remove( id );
 		}

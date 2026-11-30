@@ -14,6 +14,15 @@ sealed class PaydayNpcPrefabLoader( NpcDefinition definition ) : ResourceLoader<
 		Model shieldModel = null;
 		SoundEvent visorSound = null;
 		SoundEvent chargeSound = null, holdSound = null;
+		async Task<SoundEvent> Voice( string suffix )
+		{
+			var path = Host.SoundPath( definition.VoicePrefix + suffix );
+			return path is null ? null : await ResourceLibrary.LoadAsync<SoundEvent>( path );
+		}
+		var contact = await Voice( "_c01x_plu" );
+		var pain = await Voice( "_x01a_any_3p" );
+		var death = await Voice( "_x02a_any_3p" );
+		var panic = definition.Civilian ? await Voice( "_a01x_any" ) : null;
 		if ( definition.Id == "taser" )
 		{
 			chargeSound = await ResourceLibrary.LoadAsync<SoundEvent>( Host.SoundPath( "taser_charge" ) );
@@ -36,6 +45,8 @@ sealed class PaydayNpcPrefabLoader( NpcDefinition definition ) : ResourceLoader<
 			Game.ActiveScene.Enabled = false;
 			var root = new GameObject( true, definition.Title );
 			root.Tags.Add( "npc" );
+			var voice = root.AddComponent<PaydayNpcVoice>();
+			voice.ContactSound = contact; voice.PainSound = pain; voice.DeathSound = death; voice.PanicSound = panic;
 			var renderer = new GameObject( true, "Character" ) { Parent = root }.AddComponent<SkinnedModelRenderer>();
 			renderer.Model = model; renderer.UseAnimGraph = false; renderer.CreateBoneObjects = true;
 			root.AddComponent<ModelHitboxes>().Renderer = renderer;

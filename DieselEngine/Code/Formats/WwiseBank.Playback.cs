@@ -2,18 +2,28 @@ namespace Diesel;
 
 sealed partial class WwiseBank
 {
+	readonly Dictionary<uint, (uint[] Playlist, bool Sequence, int Transition)> playlists = [];
 	// Version-62 random/sequence containers end in a child table and ordered playlist.
 	(uint[] Playlist, bool Sequence, int Transition) Playlist( uint id )
 	{
+		if ( playlists.TryGetValue( id, out var cached ) ) return cached;
 		var bytes = objects[id].Data;
-		int count = children.GetValueOrDefault( id )?.Count ?? 0;
 		var d = new BinaryData( bytes );
-		int p = bytes.Length - 6 - count * 12;
-		if ( count == 0 || p < 24 || d.Int( p ) != count || d.UShort( p + 4 + count * 4 ) != count )
-			throw new InvalidDataException( "Unsupported Wwise playlist layout." );
-		var playlist = Enumerable.Range( 0, count ).Select( i => d.UInt( p + 6 + count * 4 + i * 8 ) ).ToArray();
-		if ( playlist.Any( child => !children[id].Contains( child ) ) ) throw new InvalidDataException( "Invalid Wwise playlist child." );
-		return (playlist, bytes[p - 6] == 1, bytes[p - 8]);
+		// Read the authored trailing tables, not inferred parent links: voice
+		// playlists can reference sounds owned by another container.
+		for ( int p = 24; p + 6 <= bytes.Length; p++ )
+		{
+			int count = d.Int( p );
+			if ( count < 0 || count > 4096 || (long)p + 6 + count * 4 > bytes.Length ) continue;
+			int entries = d.UShort( p + 4 + count * 4 );
+			if ( entries == 0 || (long)p + 6 + count * 4 + entries * 8 != bytes.Length ) continue;
+			if ( bytes[p - 6] > 1 || bytes.AsSpan( p - 5, 5 ).ContainsAnyExcept( (byte)0, (byte)1 ) ) continue;
+			var authoredChildren = Enumerable.Range( 0, count ).Select( i => d.UInt( p + 4 + i * 4 ) ).ToArray();
+			var playlist = Enumerable.Range( 0, entries ).Select( i => d.UInt( p + 6 + count * 4 + i * 8 ) ).ToArray();
+			if ( authoredChildren.Concat( playlist ).Any( child => !objects.TryGetValue( child, out var node ) || node.Type is not (2 or 5 or 6) ) ) continue;
+			return playlists[id] = (playlist, bytes[p - 6] == 1, bytes[p - 8]);
+		}
+		throw new InvalidDataException( "Unsupported Wwise playlist layout." );
 	}
 
 	/// <summary>Render finite event variants, preserving sample-accurate sequences and simultaneous play actions.</summary>

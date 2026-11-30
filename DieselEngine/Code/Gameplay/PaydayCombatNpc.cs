@@ -104,6 +104,7 @@ public class PaydayCombatNpc : BaseCombatNpc
 
 	protected override void OnDamaged( IDamageable.DamageEvent e )
 	{
+		if ( Health > 0 ) GetComponent<PaydayNpcVoice>()?.Say( 1 );
 		CancelRadio();
 		radioRetry = 5;
 		Escalate( e.Instigator );
@@ -112,6 +113,7 @@ public class PaydayCombatNpc : BaseCombatNpc
 
 	protected override void OnDeath( IDamageable.DeathEvent e )
 	{
+		GetComponent<PaydayNpcVoice>()?.Say( 2 );
 		if ( BallisticShield.IsValid() ) BallisticShield.Drop();
 		base.OnDeath( e );
 	}
