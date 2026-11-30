@@ -2,7 +2,6 @@
 .vs/*
 .vscode/*
 *.csproj
-!Tests/Diesel.Verify.csproj
 obj
 bin
 Properties/*
