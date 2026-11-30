@@ -11,6 +11,7 @@ public sealed partial class PaydayEffect
 	{
 		foreach ( var atom in started )
 		{
+			if ( definition.ParticlePlans.ContainsKey( atom ) ) continue;
 			float atomAge = elapsed - N( atom, "start_time" );
 			if ( N( atom, "lifetime", -1 ) >= 0 && atomAge >= N( atom, "lifetime" ) ) continue;
 			foreach ( var op in atom.Element( "simulatorstack" )?.Elements( "teleporter" ) ?? [] )

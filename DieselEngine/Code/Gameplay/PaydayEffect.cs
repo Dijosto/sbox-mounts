@@ -1,13 +1,13 @@
 namespace Diesel;
 
-/// <summary>Bounded, cosmetic playback of original Diesel billboard particle stacks.</summary>
+/// <summary>Source effect orchestration, native particle stacks and bounded compatibility playback.</summary>
 [Title( "PAYDAY Effect" ), Group( "PAYDAY" )]
 public sealed partial class PaydayEffect : Component
 {
 	[Property] public string EffectPath { get; set; }
 	[Property] public bool DestroyWhenFinished { get; set; } = true;
 	[Property] public int ParticleLimit { get; set; } = 512;
-	public int ParticleCount => particles.Sum( p => p.Views.Count + p.Extras.Count );
+	public int ParticleCount => NativeParticleCount + particles.Sum( p => p.Views.Count + p.Extras.Count );
 	public int RespawnCount { get; private set; }
 	public int ChildSpawnCount { get; private set; }
 	[Property] public GameObject Source { get; set; }
@@ -99,6 +99,7 @@ public sealed partial class PaydayEffect : Component
 		}
 		children.RemoveWhere( g => !g.IsValid() );
 		elapsed += Time.Delta;
+		UpdateNativeAtoms();
 		foreach ( var atom in definition.Atoms )
 		{
 			if ( started.Contains( atom ) || elapsed < N( atom, "start_time" ) ) continue;
@@ -146,20 +147,19 @@ public sealed partial class PaydayEffect : Component
 			foreach ( var view in p.Views ) if ( view.Renderer.IsValid() ) Render( p, view, atomAge );
 			foreach ( var view in p.Extras ) if ( view.Component.IsValid() ) RenderExtra( p, view, atomAge );
 		}
-		float end = definition.Atoms.Select( a => N( a, "lifetime", 1 ) < 0 ? float.PositiveInfinity
-			: N( a, "start_time" ) + N( a, "lifetime", 1 ) ).DefaultIfEmpty().Max();
-		if ( DestroyWhenFinished && elapsed >= end && particles.Count == 0 && children.Count == 0
+		if ( DestroyWhenFinished && elapsed >= definition.EndTime && particles.Count == 0 && nativeAtoms.Count == 0 && children.Count == 0
 			&& (Networking.IsHost || GameObject.NetworkMode == NetworkMode.Never) ) GameObject.Destroy();
 	}
 	void SpawnAtom( XmlNode atom )
 	{
 		if ( Application.IsDedicatedServer ) return;
+		if ( SpawnNativeAtom( atom ) ) return;
 		var initial = atom.Element( "initializerstack" );
 		var visuals = atom.Element( "visualizerstack" )?.Elements( "billboard" ).ToArray() ?? [];
 		var extras = atom.Element( "visualizerstack" )?.Children.Where( n => n.Name is "light" or "model" or "trail" ).ToArray() ?? [];
 		int count = (int)Math.Clamp( R( atom, "min_size", "max_size", 1 ), 0, 512 );
-		int available = Math.Min( Math.Clamp( ParticleLimit, 0, 2048 ) - particles.Sum( p => p.Cost ),
-			2048 - Scene.GetAllComponents<PaydayEffect>().Sum( e => e.particles.Sum( p => p.Cost ) ) );
+		int available = Math.Min( Math.Clamp( ParticleLimit, 0, 2048 ) - ParticleCost,
+			2048 - Scene.GetAllComponents<PaydayEffect>().Sum( e => e.ParticleCost ) );
 		count = Math.Min( count, available / Math.Max( 1, visuals.Length + extras.Length ) );
 		for ( int i = 0; i < count; i++ )
 		{
@@ -278,6 +278,7 @@ public sealed partial class PaydayEffect : Component
 	void Clear()
 	{
 		generation++; ready = false;
+		ClearNativeAtoms();
 		CollisionTracesThisFrame = 0;
 		foreach ( var p in particles ) foreach ( var view in p.Views )
 			if ( view.Renderer.IsValid() ) view.Renderer.GameObject.Destroy();

@@ -1,0 +1,57 @@
+namespace Diesel;
+
+/// <summary>
+/// Diesel clock/channel compatibility for pooled engine particles. The immutable
+/// stack is decoded once at resource load; each worker touches only its own state.
+/// Emission, lifetime, pooling and sprite batching belong to the engine.
+/// </summary>
+[Hide]
+public sealed class PaydayParticleStack : ParticleController
+{
+	internal EffectParticlePlan Plan { get; set; }
+	internal Vector3 InheritedVelocity { get; set; }
+	internal float AtomAge { get; set; }
+	internal float SpriteAspect { get; set; } = 1;
+	Transform transform;
+	float stepDelta, atomAge;
+	const string StateKey = "diesel.stack";
+
+	protected override void OnBeforeStep( float delta )
+	{
+		transform = WorldTransform;
+		stepDelta = delta;
+		atomAge = AtomAge;
+	}
+
+	protected override void OnParticleCreated( Sandbox.Particle particle )
+	{
+		var state = Plan.Create( WorldTransform, InheritedVelocity, () => Game.Random.Float() );
+		particle.Set( StateKey, state );
+		Apply( particle, state, AtomAge );
+	}
+
+	protected override void OnParticleStep( Sandbox.Particle particle, float lifeFraction )
+	{
+		var state = particle.Get<EffectParticlePlan.State>( StateKey );
+		if ( state is null ) return;
+		Plan.Step( state, transform, atomAge, stepDelta );
+		Apply( particle, state, atomAge );
+	}
+
+	void Apply( Sandbox.Particle particle, EffectParticlePlan.State state, float time )
+	{
+		var visual = Plan.Evaluate( state, time );
+		particle.Position = state.Position;
+		// The ordered Diesel integrators already applied velocity; the native
+		// motor must not integrate it a second time after controller callbacks.
+		particle.Velocity = Vector3.Zero;
+		// Native particle sprites apply texture aspect automatically; Diesel sizes
+		// are explicit width/height, as they were on the individual SpriteRenderer.
+		particle.Size = new Vector3( Math.Max( 0, visual.Size.x ) / SpriteAspect, Math.Max( 0, visual.Size.y ), 1 );
+		particle.Color = new Color( visual.Color.x, visual.Color.y, visual.Color.z );
+		particle.Alpha = visual.Alpha;
+		particle.Angles = new Angles( 0, 0, visual.Angle );
+		particle.Sequence = visual.Frame;
+		particle.SequenceTime = Vector3.Zero;
+	}
+}

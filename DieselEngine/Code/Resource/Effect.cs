@@ -8,6 +8,8 @@ public sealed class PaydayEffectResource : GameResource
 	public string[] TexturePaths { get; set; } = [];
 	public string[] UnsupportedOperators { get; set; } = [];
 	public string[] ChildEffectPaths { get; set; } = [];
+	public int NativeParticleAtoms { get; set; }
+	public string[] CompatibilityParticleAtoms { get; set; } = [];
 	internal EffectDefinition Definition { get; set; }
 }
 
@@ -21,6 +23,8 @@ sealed class PaydayEffectLoader( string source ) : ResourceLoader<PaydayMount>
 			SourcePath = source, SourceXml = definition.Source, Definition = definition,
 			TexturePaths = definition.Textures.Select( t => $"mount://payday/{t}.texture.vtex" ).ToArray(),
 			UnsupportedOperators = definition.Unsupported,
+			NativeParticleAtoms = definition.ParticlePlans.Count,
+			CompatibilityParticleAtoms = definition.ParticleFallbacks.Select( p => $"{p.Key.Attribute( "name" )}: {p.Value}" ).ToArray(),
 			ChildEffectPaths = definition.ChildEffects.Select( p => $"mount://payday/{p}.pdeffect" ).ToArray()
 		};
 	}

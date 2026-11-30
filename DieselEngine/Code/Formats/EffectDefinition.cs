@@ -15,6 +15,9 @@ sealed class EffectDefinition
 	public bool IsLooping => Atoms.Any( a => Number( a, "lifetime", 1 ) < 0 );
 	public bool HasPlayback => ChildEffects.Length > 0 || Atoms.Any( a => a.Element( "visualizerstack" )?.Children.Any( v => v.Name is "billboard" or "light" or "trail" or "model" ) == true );
 	public string Source { get; }
+	public float EndTime { get; }
+	public IReadOnlyDictionary<XmlNode, EffectParticlePlan> ParticlePlans { get; }
+	public IReadOnlyDictionary<XmlNode, string> ParticleFallbacks { get; }
 	public EffectDefinition( byte[] bytes )
 	{
 		Source = Encoding.UTF8.GetString( bytes );
@@ -22,6 +25,8 @@ sealed class EffectDefinition
 		if ( Root.Name != "effect" ) throw new InvalidDataException( "Expected a Diesel effect." );
 		Atoms = Root.Elements( "atom" ).ToArray();
 		if ( Atoms.Length > 256 ) throw new InvalidDataException( "Too many effect atoms." );
+		EndTime = Atoms.Select( a => Number( a, "lifetime", 1 ) < 0 ? float.PositiveInfinity
+			: Number( a, "start_time" ) + Number( a, "lifetime", 1 ) ).DefaultIfEmpty().Max();
 		Textures = Atoms.SelectMany( a => a.Element( "visualizerstack" )?.Children ?? [] )
 			.Select( n => n.Attribute( "texture" ) ).Where( n => !string.IsNullOrEmpty( n ) ).Distinct().ToArray();
 		ChildEffects = Atoms.SelectMany( a => a.Elements( "effect_spawn" ) ).Select( s => s.Attribute( "effect" ) )
@@ -29,6 +34,15 @@ sealed class EffectDefinition
 		Unsupported = Atoms.SelectMany( a => a.Children.Where( n => n.Name.EndsWith( "stack" ) )
 			.SelectMany( n => n.Children ) ).Where( n => !Supported.Contains( n.Name ) )
 			.Select( n => n.Name ).Distinct().Order().ToArray();
+		var plans = new Dictionary<XmlNode, EffectParticlePlan>();
+		var fallbacks = new Dictionary<XmlNode, string>();
+		foreach ( var atom in Atoms )
+		{
+			if ( EffectParticlePlan.Compile( atom, out var reason ) is { } plan ) plans.Add( atom, plan );
+			else fallbacks.Add( atom, reason );
+		}
+		ParticlePlans = plans;
+		ParticleFallbacks = fallbacks;
 	}
 	static readonly HashSet<string> Supported = [
 		"boxrandomposition", "localboxrandomposition", "boxrandomvelocity", "boxrandomaspectsize",

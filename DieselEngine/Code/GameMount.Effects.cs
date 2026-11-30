@@ -43,6 +43,36 @@ public sealed partial class PaydayMount
 	internal readonly Dictionary<string, Texture> EffectTextures = [];
 	readonly Dictionary<string, (Color32[] Pixels, int Width, int Height)> effectPixels = [];
 	readonly Dictionary<string, Sprite> effectSprites = [];
+	internal Sprite EffectParticleSprite( EffectParticlePlan plan )
+	{
+		if ( plan.FrameOffsets.Length == 0 ) return EffectSprite( plan.Texture, plan.Uv, plan.UvSize );
+		if ( !effectPixels.TryGetValue( plan.Texture, out var image ) )
+		{
+			var texture = EffectTextures[plan.Texture];
+			effectPixels[plan.Texture] = image = (texture.GetPixels(), texture.Width, texture.Height);
+		}
+		// Match the compatibility renderer's pixel-aligned crop, but keep all frames
+		// in one texture. One native sheet sequence per frame permits random/static
+		// selection and Diesel's two animation clocks without per-frame textures.
+		var rectangles = plan.FrameOffsets.Select( uv =>
+		{
+			int x = Math.Clamp( (int)MathF.Round( uv.x * image.Width ), 0, image.Width - 1 );
+			int y = Math.Clamp( (int)MathF.Round( uv.y * image.Height ), 0, image.Height - 1 );
+			int width = Math.Clamp( (int)MathF.Round( plan.UvSize.x * image.Width ), 1, image.Width - x );
+			int height = Math.Clamp( (int)MathF.Round( plan.UvSize.y * image.Height ), 1, image.Height - y );
+			return (x, y, width, height);
+		} ).ToArray();
+		string key = $"sheet:{plan.Texture}:{string.Join( ";", rectangles.Select( r => $"{r.x},{r.y},{r.width},{r.height}" ) )}";
+		if ( effectSprites.TryGetValue( key, out var cached ) ) return cached;
+		// AddSequence requires supplied data for every mip; this CPU readback is
+		// the base level only, so do not request an unpopulated mip chain.
+		var builder = Texture.Create( image.Width, image.Height ).WithData( image.Pixels ).WithMips( 1 ).WithStaticUsage();
+		foreach ( var r in rectangles )
+			builder = builder.AddSequence( [new Rect( (float)r.x / image.Width, (float)r.y / image.Height,
+				(float)r.width / image.Width, (float)r.height / image.Height )], 1, false );
+		return effectSprites[key] = Sprite.FromTexture( builder.Finish() );
+	}
+
 	internal Sprite EffectSprite( string path, Vector3 uv, Vector3 size )
 	{
 		if ( !effectPixels.TryGetValue( path, out var image ) )
