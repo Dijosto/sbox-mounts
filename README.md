@@ -55,11 +55,11 @@ Games are ordered within each engine by the share of applicable features support
 | [Team Fortress Classic](https://store.steampowered.com/app/20) | `tfc` | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ | ✅ |
 | [Counter-Strike Nexon](https://store.steampowered.com/app/273110) | `csnz` | ❌ | ⚠️ | ❌ | ⚠️ | ⚠️ | ⚠️ | ⚠️ |
 
-### Diesel Engine
+### Diesel
 
 | Game | Ident | Maps | NPCs | Weapons | Models | Anims | Sounds | Materials |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [PAYDAY: The Heist](https://store.steampowered.com/app/24240) | `payday` | Diesel | ✅ | ⚠️ | ✅ | ✅ | ✅ | ✅ | ⚠️ |
+| [PAYDAY: The Heist](https://store.steampowered.com/app/24240) | `payday` | Diesel | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ### Phoenix
 
