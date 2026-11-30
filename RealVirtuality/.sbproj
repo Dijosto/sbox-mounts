@@ -1,0 +1,27 @@
+{
+  "Title": "Real Virtuality",
+  "Type": "addon",
+  "Org": "local",
+  "OrgTitle": null,
+  "Ident": "real_virtuality",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": [
+    "arma2",
+    "arma2oa",
+    "arma3",
+    "dayz"
+  ],
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "ParentPackage": "facepunch.sandbox",
+    "StartupScene": "scenes/sandbox.scene"
+  }
+}
