@@ -10,6 +10,7 @@ sealed class PaydayNpcPrefabLoader( NpcDefinition definition ) : ResourceLoader<
 	{
 		var model = await ResourceLibrary.LoadAsync<Model>( $"mount://payday/{definition.Model}.vmdl" );
 		if ( model is null || model.IsError ) throw new InvalidDataException( $"Missing skeletal model for {definition.Id}." );
+		var preview = await ResourceLibrary.LoadAsync<Model>( $"mount://payday/{definition.Model}.vmdl/reference.vmdl" );
 		GameObject weapon = null;
 		Model shieldModel = null;
 		SoundEvent visorSound = null;
@@ -39,7 +40,7 @@ sealed class PaydayNpcPrefabLoader( NpcDefinition definition ) : ResourceLoader<
 			weapon = GameObject.GetPrefab( path );
 		}
 		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", definition.Title )
-			.WithMetadata( "Group", Host.Title ).WithMetadata( "PreviewModel", $"mount://payday/{definition.Model}.vmdl" );
+			.WithMetadata( "Group", Host.Title ).WithMetadata( "PreviewModel", $"mount://payday/{definition.Model}.vmdl/reference.vmdl" );
 		using ( builder.Scope() )
 		{
 			Game.ActiveScene.Enabled = false;
@@ -48,7 +49,7 @@ sealed class PaydayNpcPrefabLoader( NpcDefinition definition ) : ResourceLoader<
 			var voice = root.AddComponent<PaydayNpcVoice>();
 			voice.ContactSound = contact; voice.PainSound = pain; voice.DeathSound = death; voice.PanicSound = panic;
 			var renderer = new GameObject( true, "Character" ) { Parent = root }.AddComponent<SkinnedModelRenderer>();
-			renderer.Model = model; renderer.UseAnimGraph = false; renderer.CreateBoneObjects = true;
+			renderer.Model = preview; renderer.UseAnimGraph = false; renderer.CreateBoneObjects = true;
 			root.AddComponent<ModelHitboxes>().Renderer = renderer;
 			BaseNpc npc;
 			if ( definition.Civilian ) npc = root.AddComponent<PaydayCivilian>();
@@ -99,7 +100,10 @@ sealed class PaydayNpcPrefabLoader( NpcDefinition definition ) : ResourceLoader<
 			var agent = root.AddComponent<NavMeshAgent>(); agent.Radius = 12; agent.Height = 70;
 			var capsule = root.AddComponent<CapsuleCollider>(); capsule.Radius = 12; capsule.Start = new Vector3( 0, 0, 12 ); capsule.End = new Vector3( 0, 0, 58 );
 			var body = root.AddComponent<Rigidbody>(); body.MotionEnabled = false;
+			body.Locking = new PhysicsLock { Pitch = true, Roll = true };
+			body.AngularDamping = 2;
 			var animation = root.AddComponent<PaydayNpcAnimator>(); animation.CharacterId = definition.Id; animation.Renderer = renderer;
+			animation.Model = model;
 		}
 		return prefab = builder.Create();
 	}

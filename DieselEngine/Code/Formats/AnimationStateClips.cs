@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Diesel;
 
-/// <summary>Resolves representative clips through a unit's authored states and animation subsets.</summary>
+/// <summary>Resolves NPC playback plans and representative clips through authored states and animation subsets.</summary>
 sealed class AnimationStateClips( Func<string, string, byte[]> find )
 {
 	readonly Dictionary<(string Type, string Path), XmlNode> documents = [];
@@ -18,6 +18,9 @@ sealed class AnimationStateClips( Func<string, string, byte[]> find )
 	}
 
 	public Dictionary<string, string> ForNpc( NpcDefinition npc )
+		=> PlansForNpc( npc ).ToDictionary( p => p.Key, p => p.Value.Source );
+
+	public Dictionary<string, NpcAnimationPlan> PlansForNpc( NpcDefinition npc )
 	{
 		var unit = Read( "unit", npc.Unit );
 		var machine = Read( "animation_state_machine", unit.Element( "anim_state_machine" )?.Attribute( "name" ) );
@@ -52,12 +55,18 @@ sealed class AnimationStateClips( Func<string, string, byte[]> find )
 			foreach ( var state in Read( "animation_states", include.Attribute( "file" ) ).Elements( "state" ) )
 				states[state.Attribute( "name" )] = state;
 		var animations = new Dictionary<string, string>( StringComparer.Ordinal );
+		var animationNodes = new Dictionary<string, XmlNode>( StringComparer.Ordinal );
+		var masks = new Dictionary<string, IReadOnlyDictionary<string, float>>( StringComparer.Ordinal );
 		var visited = new HashSet<string>( StringComparer.Ordinal );
 		void Subset( XmlNode node, int depth )
 		{
 			if ( depth > 32 ) throw new InvalidDataException( "Animation subset nesting exceeds limit." );
 			foreach ( var anim in node.Elements( "anim" ) )
-				if ( anim.Attribute( "name" ) is { } name && anim.Attribute( "file" ) is { } file ) animations[name] = file;
+				if ( anim.Attribute( "name" ) is { } name && anim.Attribute( "file" ) is { } file )
+				{
+					animations[name] = file;
+					animationNodes[name] = anim;
+				}
 			foreach ( var include in node.Elements( "subset" ) )
 			{
 				string path = include.Attribute( "file" );
@@ -68,7 +77,22 @@ sealed class AnimationStateClips( Func<string, string, byte[]> find )
 		}
 		foreach ( var dependency in unit.Element( "dependencies" )?.Elements( "depends_on" ) ?? [] )
 			if ( dependency.Attribute( "animation_def" ) is { } path )
-				foreach ( var set in Read( "animation_def", path ).Elements( "animation_set" ) ) Subset( set, 0 );
+			{
+				var document = Read( "animation_def", path );
+				foreach ( var set in document.Elements( "blend_set" ) )
+				{
+					var bones = document.Elements( "animatable_set" ).First( a => a.Attribute( "name" ) == set.Attribute( "animatable_set" ) )
+						.Elements( "bone" ).ToArray();
+					var mask = bones.ToDictionary( b => b.Attribute( "name" ), _ => 0f, StringComparer.Ordinal );
+					foreach ( var entry in set.Elements( "blend" ) )
+						foreach ( var bone in bones )
+							if ( entry.Attribute( "name" ) == bone.Attribute( "name" )
+								|| (entry.Attribute( "alias" ) is { } alias && (bone.Attribute( "alias" ) ?? "").Split( ' ' ).Contains( alias )) )
+								mask[bone.Attribute( "name" )] = Weight( entry.Attribute( "weight" ), globals );
+					masks[set.Attribute( "name" )] = mask;
+				}
+				foreach ( var set in document.Elements( "animation_set" ) ) Subset( set, 0 );
+			}
 
 		string pose = shield ? "crouch" : "stand";
 		var actions = npc.Civilian ? new Dictionary<string, string>
@@ -85,20 +109,33 @@ sealed class AnimationStateClips( Func<string, string, byte[]> find )
 			["reload"] = $"upper_body/{pose}_reload"
 		};
 		if ( Variable( "base", "_tweak_table" ) == "spooc" ) actions["special"] = "std/stand/still/spooc_strike";
+		actions["reference"] = "civilian/idle/so_debug_tpose";
+		foreach ( string gait in new[] { "walk", "run" } )
+			foreach ( string direction in new[] { "bwd", "l", "r" } )
+			{
+				string state = actions[gait][..^3] + direction;
+				if ( states.ContainsKey( state ) ) actions[$"{gait}_{direction}"] = state;
+			}
 		return actions.ToDictionary( a => a.Key, a =>
 		{
-			string file = Resolve( a.Value, states, animations, globals );
+			var selection = ResolveState( a.Value, states, animations, globals );
+			string file = selection.File;
 			if ( find( "animation", file ) is null ) throw new InvalidDataException( $"Missing NPC animation {npc.Id}/{a.Key}: {file}" );
-			return file;
+			return NpcAnimationPlan.Read( selection.State, file, states, animationNodes, masks, selection.Values,
+				machine.Attribute( "timebase" ) );
 		} );
 	}
 
 	/// <summary>
-	/// Choose the highest-weight branch deterministically. For simultaneous animation layers,
-	/// later equally weighted layers win (the authored upper-body clip contains a full pose).
-	/// This is a single-clip adapter, not execution of callbacks, transitions or bone masks.
+	/// Choose a representative file for clip metadata and browser consumers. Runtime NPC
+	/// playback uses all active layers and masks from PlansForNpc. Template selection remains
+	/// deterministic; this does not execute the original game's Lua callbacks.
 	/// </summary>
 	internal static string Resolve( string stateName, IReadOnlyDictionary<string, XmlNode> states,
+		IReadOnlyDictionary<string, string> animations, IReadOnlyDictionary<string, float> globals )
+		=> ResolveState( stateName, states, animations, globals ).File;
+
+	static (string File, string State, Dictionary<string, float> Values) ResolveState( string stateName, IReadOnlyDictionary<string, XmlNode> states,
 		IReadOnlyDictionary<string, string> animations, IReadOnlyDictionary<string, float> globals )
 	{
 		var visited = new HashSet<string>( StringComparer.Ordinal );
@@ -118,7 +155,7 @@ sealed class AnimationStateClips( Func<string, string, byte[]> find )
 			if ( anims.Length > 0 )
 			{
 				string name = anims[^1].Node.Attribute( "name" );
-				return animations.TryGetValue( name, out var file ) ? file
+				return animations.TryGetValue( name, out var file ) ? (file, stateName, values)
 					: throw new InvalidDataException( $"Missing animation alias {name} in {stateName}." );
 			}
 			// Only template/selection states delegate to an exit. Never substitute a

@@ -16,6 +16,9 @@ partial class PaydayCharacter
 			var local = bone.Parent == 0 ? Bind[bone.Id] : Bind[bone.Parent].ToLocal( Bind[bone.Id] );
 			builder.AddBone( bone.Name, local, parent );
 		}
+		if ( AnimationPlans is not null )
+			foreach ( var (action, masks) in NpcMasks() )
+				for ( int i = 0; i < masks.Length; i++ ) builder.AddBoneMask( $"{action}_{i}", masks[i] );
 		return skeleton = builder.Create( $"{modelPath}/rig.skel" );
 	}
 
@@ -39,7 +42,7 @@ partial class PaydayCharacter
 		{
 			var sourcePose = File.Pose( animation, i * animation.Duration / intervals, preserveBoneLengths: !scripted );
 			// Diesel root_point carries the authored world orientation as well as travel.
-			// Normalize it like the NPC sampler, rather than tipping the whole character.
+			// Normalize it before native graph playback, rather than tipping the whole character.
 			System.Numerics.Matrix4x4.Invert( File.NodePose( sourcePose, orientation ), out var root );
 			var pose = sourcePose.ToDictionary( p => p.Key, p => ModelFile.Convert( p.Value * root ) );
 			foreach ( var bone in target.Bones )

@@ -113,7 +113,9 @@ sealed class AnimationFile
 	}
 	static float Q( ushort value ) => value * (2000f / 65535f) - 1000f;
 	// Smallest-three quaternion: low two bits select the omitted (positive) largest component,
-	// followed by the next three components in cyclic xyzw order, spanning +/- 1/sqrt(2).
+	// followed by the next three components in cyclic xyzw order. Diesel uses
+	// +/- 0.75 (see Cpone's io_scene_dieselanim/animation_format.py), not the
+	// theoretical +/- 1/sqrt(2) range; that substitution tilts roots and joints.
 	internal static Quaternion PackedRotation( uint packed )
 	{
 		int omitted = (int)(packed & 3);
@@ -123,7 +125,7 @@ sealed class AnimationFile
 		{
 			int i = (omitted + 1 + part) & 3;
 			int shift = 2 + part * 10;
-			q[i] = ((packed >> shift) & 1023) * (1.41421356237f / 1023) - .70710678118f;
+			q[i] = ((packed >> shift) & 1023) * (1.5f / 1023) - .75f;
 			length += q[i] * q[i];
 		}
 		if ( length > 1.001f ) throw new InvalidDataException( "Invalid packed quaternion." );

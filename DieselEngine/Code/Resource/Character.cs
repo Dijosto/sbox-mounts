@@ -8,6 +8,7 @@ sealed partial class PaydayCharacter
 {
 	public ModelFile File { get; }
 	public Dictionary<string, AnimationFile> Clips { get; }
+	public IReadOnlyDictionary<string, NpcAnimationPlan> AnimationPlans { get; private set; }
 	public (uint Id, string Name, uint Parent)[] Bones { get; }
 	public Dictionary<uint, Transform> Bind { get; }
 	public Model Model { get; }
@@ -18,14 +19,18 @@ sealed partial class PaydayCharacter
 	readonly Dictionary<string, HashSet<ulong>> animationGroups;
 
 	public PaydayCharacter( BundleDatabase db, MapMaterials materials, NpcDefinition definition, string path,
-		IEnumerable<KeyValuePair<string, string>> clips )
-		: this( db, materials, definition.Unit, path, clips, true ) { }
+		IReadOnlyDictionary<string, NpcAnimationPlan> plans, bool preview = false )
+		: this( db, materials, definition.Unit, path, plans.Where( p => !preview || p.Key == "reference" ).Select( p => new KeyValuePair<string, string>( p.Key, p.Value.Source ) ),
+			!preview, referencePose: preview ? plans["reference"].Source : null )
+	{
+		if ( !preview ) AnimationPlans = plans;
+	}
 
 	public PaydayCharacter( BundleDatabase db, MapMaterials materials, string unitPath, string path, bool scripted = false )
 		: this( db, materials, unitPath, path, [], false, scripted ) { }
 
 	PaydayCharacter( BundleDatabase db, MapMaterials materials, string unitPath, string path,
-		IEnumerable<KeyValuePair<string, string>> clips, bool npcPhysics, bool scriptedRig = false )
+		IEnumerable<KeyValuePair<string, string>> clips, bool npcPhysics, bool scriptedRig = false, string referencePose = null )
 	{
 		var unit = UnitModel.Xml( db.Find( "unit", unitPath ) );
 		string objectPath = unit.Element( "object" ).Attribute( "file" );
@@ -64,7 +69,8 @@ sealed partial class PaydayCharacter
 		if ( Bones.Length > 255 ) throw new InvalidDataException( "Character exceeds byte skin index limit." );
 		Clips = clips.ToDictionary( c => c.Key, c => new AnimationFile( db.Find( "animation", c.Value )
 			?? throw new InvalidDataException( $"Missing character animation: {c.Value}" ) ) );
-		var pose = File.Pose( null, 0 );
+		var pose = File.Pose( referencePose is null ? null : new AnimationFile( db.Find( "animation", referencePose ) ), 0,
+			preserveBoneLengths: referencePose is not null );
 		Matrix.Invert( File.NodePose( pose, orientation ), out var root );
 		bindRoot = root;
 		Bind = pose.ToDictionary( p => p.Key, p => ModelFile.Convert( p.Value * root ) );
@@ -128,7 +134,7 @@ sealed partial class PaydayCharacter
 		if ( Bones.Any( b => b.Name == "a_weapon_right_front" ) )
 			builder.AddAttachment( "hold_r", Vector3.Zero, Rotation.Identity, "a_weapon_right_front" );
 		if ( npcPhysics ) AddPhysics( builder, bulldozer );
-		if ( !scripted ) AddAuthoredRagdoll( builder, obj );
+		if ( !scripted && referencePose is null ) AddAuthoredRagdoll( builder, obj );
 		Model = builder.Create();
 	}
 
@@ -175,14 +181,6 @@ sealed partial class PaydayCharacter
 		}
 	}
 
-	public Dictionary<uint, Transform> Sample( string clip, float time )
-	{
-		var pose = File.Pose( Clips[clip], time, preserveBoneLengths: true );
-		// Strip authored root travel: navigation owns world movement.
-		Matrix.Invert( File.NodePose( pose, "root_point" ), out var root );
-		return pose.ToDictionary( p => p.Key, p => ModelFile.Convert( p.Value * root ) );
-	}
-
 	[System.Runtime.InteropServices.StructLayout( System.Runtime.InteropServices.LayoutKind.Sequential )]
 	struct SkinnedVertex( Vector3 position, Vector3 normal, Vector4 tangent, Vector2 uv, Color32 indices, Color32 weights )
 	{
@@ -199,16 +197,23 @@ sealed partial class PaydayCharacter
 sealed class PaydayCharacterLoader : ResourceLoader<PaydayMount>
 {
 	readonly NpcDefinition definition;
-	public PaydayCharacterLoader( NpcDefinition definition )
+	readonly bool preview;
+	public PaydayCharacterLoader( NpcDefinition definition, bool preview = false )
 	{
 		this.definition = definition;
+		this.preview = preview;
 		Tags.Add( "character" );
 		Flags = ResourceFlags.DeveloperOnly;
 	}
+	protected override ResourceLoader ResolveChild( string name, out ResourceType type )
+	{
+		type = ResourceType.Model;
+		return !preview && name is "preview.vmdl" or "reference.vmdl" ? new PaydayCharacterLoader( definition, true ) : null;
+	}
 	protected override object Load()
 	{
-		var character = new PaydayCharacter( Host.Database, Host.BrowserMaterials, definition, Path, Host.NpcClips( definition ) );
-		Host.Characters[definition.Id] = character;
+		var character = new PaydayCharacter( Host.Database, Host.BrowserMaterials, definition, Path, Host.NpcAnimationPlans( definition ), preview );
+		if ( !preview ) Host.Characters[definition.Id] = character;
 		return character.Model;
 	}
 }

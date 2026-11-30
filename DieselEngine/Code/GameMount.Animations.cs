@@ -7,6 +7,8 @@ public sealed partial class PaydayMount
 	AnimationStateClips npcAnimationStates;
 	internal Dictionary<string, string> NpcClips( NpcDefinition definition ) =>
 		(npcAnimationStates ??= new AnimationStateClips( Database.Find )).ForNpc( definition );
+	internal Dictionary<string, NpcAnimationPlan> NpcAnimationPlans( NpcDefinition definition ) =>
+		(npcAnimationStates ??= new AnimationStateClips( Database.Find )).PlansForNpc( definition );
 
 	/// <summary>Inspect a source path from AnimationPaths. Cues retain source names and times in seconds.</summary>
 	public PaydayAnimationInfo GetAnimationInfo( string source )
