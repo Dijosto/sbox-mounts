@@ -8,11 +8,27 @@ namespace Diesel;
 [Hide]
 public sealed class PaydayNavigation : Component
 {
+	[Property] public BBox? NavigationBounds { get; set; }
 	Task<bool> generation;
 
 	protected override void OnStart()
 	{
 		Scene.NavMesh.ExcludedBodies.Add( PaydayDoor.NavigationTag );
+		ConfigureBounds();
+	}
+
+	bool ConfigureBounds()
+	{
+		var bounds = Scene.GetAllComponents<PaydayNavigation>()
+			.Where( n => n.Active && n.NavigationBounds.HasValue )
+			.Select( n => n.NavigationBounds.Value.Transform( n.WorldTransform ) ).ToArray();
+		if ( bounds.Length == 0 ) return Scene.NavMesh.CustomBounds;
+		var area = BBox.FromPoints( bounds.SelectMany( b => new[] { b.Mins, b.Maxs } ) );
+		// Include agent clearance above the source floor heights and a boundary
+		// margin for rasterization. Never expand to off-map physics staging areas.
+		Scene.NavMesh.Bounds = area.Grow( 128 );
+		Scene.NavMesh.CustomBounds = true;
+		return true;
 	}
 
 	protected override void OnFixedUpdate()
@@ -21,6 +37,12 @@ public sealed class PaydayNavigation : Component
 		// Inside the sandbox map flow the heist is loaded through a MapInstance; wait for its
 		// collision to exist. Opened directly as a scene, there's nothing to wait for.
 		if ( GetComponentInParent<MapInstance>() is { IsLoaded: false } ) return;
+		if ( !ConfigureBounds() )
+		{
+			Log.Warning( "PAYDAY: no authored navigation bounds; automatic navmesh generation skipped." );
+			generation = Task.FromResult( false );
+			return;
+		}
 		Scene.NavMesh.ExcludedBodies.Add( PaydayDoor.NavigationTag );
 		generation = Generate();
 	}

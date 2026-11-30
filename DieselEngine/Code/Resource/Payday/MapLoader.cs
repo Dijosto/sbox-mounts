@@ -66,7 +66,9 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 		AddSounds( root, directory );
 		AddSky( root, environment );
 		MapEnvironment.Add( root, environment );
-		root.AddComponent<PaydayNavigation>();
+		var navigation = root.AddComponent<PaydayNavigation>();
+		if ( PaydayNavigationBounds.Read( db, world, directory ) is { } bounds )
+			navigation.NavigationBounds = bounds;
 		// Map content is snapshot-networked (sent once at join); runtime unit state needs a live
 		// networked object. The nested relay explicitly spawns itself when the host is active.
 		new GameObject( true, "PAYDAY map state" ) { Parent = root, NetworkMode = NetworkMode.Object }.AddComponent<PaydayMapState>();
