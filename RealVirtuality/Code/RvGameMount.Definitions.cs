@@ -272,7 +272,8 @@ public abstract partial class RvGameMount
 				: model.StartsWith( "a3/soft_f", StringComparison.OrdinalIgnoreCase );
 			bool armor = isArma2 && model.StartsWith( "ca/tracked", StringComparison.OrdinalIgnoreCase )
 				|| isArma3 && model.StartsWith( "a3/armor_f", StringComparison.OrdinalIgnoreCase );
-			if ( !match && !(armor && vehicles.Hierarchy.Lineage( name ).Any( c => c.Equals( "Car", StringComparison.OrdinalIgnoreCase ) )) )
+			bool helicopter = isArma3 && vehicles.Hierarchy.Lineage( name ).Any( c => c.Equals( "Helicopter", StringComparison.OrdinalIgnoreCase ) );
+			if ( !helicopter && !match && !(armor && vehicles.Hierarchy.Lineage( name ).Any( c => c.Equals( "Car", StringComparison.OrdinalIgnoreCase ) )) )
 				continue;
 
 			string lowerName = name.ToLowerInvariant();
@@ -294,12 +295,14 @@ public abstract partial class RvGameMount
 				|| vehicles.Hierarchy.Lineage( name ).Any( c => c.Equals( "Tank", StringComparison.OrdinalIgnoreCase ) ) )
 				continue;
 
-			if ( !registeredModels.Add( model ) )
+			// Helicopter variants may share a P3D but have different flight coefficients and skins.
+			if ( !helicopter && !registeredModels.Add( model ) )
 				continue;
 
 			if ( FindContent( model ) is not { } p3dAsset )
 				continue;
 
+			if ( helicopter && config.Number( "isUav", 0 ) != 0 ) continue;
 			string displayName = vehicles.Hierarchy.Inherited( vehicles.DisplayNames, name );
 
 			Dictionary<string, string> skins = null;
@@ -320,7 +323,22 @@ public abstract partial class RvGameMount
 			}
 
 			var drivable = DrivableVehicle.FromConfig( name, displayName, model, config, skins );
-			drivable.Sounds = ResolveVehicleSounds( context, name, model, config );
+			if ( helicopter )
+			{
+				drivable.FlightConfig = config;
+				string FlightSound( MountContext ctx, object[] sample, bool loop )
+				{
+					if ( sample?.FirstOrDefault() is not string file ) return null;
+					return RegisterVehicleSound( ctx, SoundPath( file ), loop, sample.Length > 1 ? RvConfig.ToNumber( sample[1], 1 ) : 1,
+						sample.Length > 3 ? RvConfig.ToNumber( sample[3], 400 ) : 400 );
+				}
+				var motor = config.Classes.GetValueOrDefault( "Sounds" );
+				drivable.EngineSound = FlightSound( context, motor?.Classes.GetValueOrDefault( "EngineExt" )?.OptionalArray( "sound" ), true );
+				drivable.RotorSound = FlightSound( context, motor?.Classes.GetValueOrDefault( "RotorExt" )?.OptionalArray( "sound" ), true );
+				drivable.EngineStartSound = FlightSound( context, config.OptionalArray( "soundEngineOnExt" ), false );
+				drivable.EngineStopSound = FlightSound( context, config.OptionalArray( "soundEngineOffExt" ), false );
+			}
+			else drivable.Sounds = ResolveVehicleSounds( context, name, model, config );
 			Definitions.DrivableVehicles[name] = drivable;
 
 			string key = name.ToLowerInvariant();

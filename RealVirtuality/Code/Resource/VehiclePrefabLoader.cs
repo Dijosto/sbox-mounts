@@ -48,7 +48,23 @@ internal sealed class VehiclePrefabLoader( DrivableVehicle vehicle, VehicleModel
 			body.AngularDamping = 0.05f;
 
 			// Driver seat (BaseChair is in Sandbox.Engine)
-			var driverSeat = CreateSeat( root, "Driver Seat", layout.DriverSeat, layout.Bounds, "Drive", "directions_car", isDriver: true );
+			var driverSeat = CreateSeat( root, "Driver Seat", layout.DriverSeat, layout.Bounds, vehicle.FlightConfig is null ? "Drive" : "Pilot", vehicle.FlightConfig is null ? "directions_car" : "flight", isDriver: true, helicopterPilot: vehicle.FlightConfig is not null );
+
+			if ( layout.PilotEye is { } eye ) driverSeat.EyePosition.LocalPosition = eye;
+			if ( driverSeat is RvHelicopterPilotSeat pilotSeat )
+			{
+				var flightView = vehicle.FlightConfig;
+				pilotSeat.ChasePivot = layout.MassCenter;
+				pilotSeat.ChaseOffset = flightView.ArrayValue( "extCameraPosition" ) is [var right, var up, var forward]
+					? new Vector3( RvConfig.ToNumber( forward ), -RvConfig.ToNumber( right ), RvConfig.ToNumber( up ) ) * RvUtility.Inches
+					: new Vector3( -layout.Bounds.Size.Length, 0, layout.Bounds.Size.z * 0.5f );
+				if ( flightView.Classes.GetValueOrDefault( "ViewPilot" ) is { } view )
+				{
+					pilotSeat.PilotFov = view.Number( "initFov", 0.75f );
+					pilotSeat.PitchRange = new( -view.Number( "maxAngleX", 85 ), -view.Number( "minAngleX", -65 ) );
+					pilotSeat.YawRange = new( -view.Number( "maxAngleY", 150 ), -view.Number( "minAngleY", -150 ) );
+				}
+			}
 
 			// Passenger seats
 			for ( int i = 0; i < layout.PassengerSeats.Count; i++ )
@@ -59,22 +75,80 @@ internal sealed class VehiclePrefabLoader( DrivableVehicle vehicle, VehicleModel
 
 			// Sandbox's FourWheelVehicle, VehicleCamera, VehicleLights, and VehicleSounds live in the sandbox addon
 			// assembly and are discovered via TypeLibrary when running in Sandbox.
-			var vehicleComp = CreateFourWheelVehicle( root, driverSeat, layout );
-			CreateVehicleCamera( root );
-			if ( vehicleComp is not null )
+			if ( vehicle.FlightConfig is { } flight )
 			{
-				CreateVehicleLights( root, vehicleComp, layout );
-				CreateVehicleSounds( root, vehicleComp, layout );
-
-				var fx = root.AddComponent<RvVehicleEffects>();
-				fx.LeftTaillightPos = layout.LeftTaillightPos;
-				fx.RightTaillightPos = layout.RightTaillightPos;
-				fx.LeftHeadlightPos = layout.LeftHeadlightPos;
-				fx.RightHeadlightPos = layout.RightHeadlightPos;
-				if ( layout.WheelPositions.Length >= 4 )
+				var heli = root.AddComponent<RvHelicopter>();
+				body.LinearDamping = 0;
+				body.OverrideMassCenter = true;
+				body.MassCenterOverride = layout.MassCenter;
+				heli.PilotSeat = driverSeat;
+				if ( layout.PitchAcceleration.y > 0 && layout.RollAcceleration.x > 0 )
 				{
-					fx.RearLeftWheelPos = layout.WheelPositions[2];
-					fx.RearRightWheelPos = layout.WheelPositions[3];
+					heli.SlipYawResponse = layout.SlipYawResponse;
+					if ( layout.PedalAcceleration.z > 0 ) heli.PedalAcceleration = layout.PedalAcceleration;
+					heli.PitchAcceleration = layout.PitchAcceleration;
+					heli.RollAcceleration = layout.RollAcceleration;
+				}
+				heli.EngineStartSound = vehicle.EngineStartSound;
+				heli.EngineStopSound = vehicle.EngineStopSound;
+				heli.SlowRotorMask = layout.SlowRotorMask;
+				heli.CockpitMask = layout.CockpitMask;
+				heli.ExteriorMask = layout.ExteriorMask;
+				heli.FastRotorMask = layout.FastRotorMask;
+				prop.BodyGroups = layout.SlowRotorMask;
+				renderer.BodyGroups = layout.SlowRotorMask;
+				if ( layout.ShadowRotorMask != 0 && layout.FastRotorMask != layout.SlowRotorMask )
+				{
+					var blades = new GameObject( root, true, "Rotor shadows" ).AddComponent<SkinnedModelRenderer>();
+					blades.Model = model;
+					blades.BoneMergeTarget = renderer;
+					blades.BodyGroups = layout.ShadowRotorMask;
+					blades.RenderType = ModelRenderer.ShadowRenderType.ShadowsOnly;
+					blades.Enabled = false;
+					heli.RotorShadows = blades;
+				}
+				heli.RotorAxes = layout.RotorAxes;
+				heli.GearContacts = layout.GearContacts;
+				heli.GearCompressed = layout.GearCompressed;
+				heli.GearExtended = layout.GearExtended;
+				heli.RotorDegrees = layout.RotorDegrees;
+				heli.TailRotors = layout.TailRotors;
+				heli.MainRotorSpeed = flight.Number( "mainRotorSpeed", 1 );
+				heli.TailRotorSpeed = flight.Number( "backRotorSpeed", 1.5f );
+				heli.StartDuration = flight.Number( "startDuration", 20 );
+				heli.FullForceAltitude = flight.Number( "altFullForce", 1000 );
+				heli.NoForceAltitude = flight.Number( "altNoForce", 3000 );
+				heli.GroundEffectRadius = layout.GroundEffectRadius;
+				heli.ModelOriginHeight = layout.ModelOriginHeight;
+				heli.Lift = flight.Number( "liftForceCoef", 1 );
+				heli.LiftEnvelope = flight.ArrayValue( "envelope" ).Select( value => RvConfig.ToNumber( value ) ).ToArray();
+				heli.Cyclic = new( flight.Number( "cyclicForwardForceCoef", 1 ), flight.Number( "cyclicAsideForceCoef", 1 ) );
+				heli.Pedal = flight.Number( "backRotorForceCoef", 1 );
+				heli.TiltingRotor = flight.Number( "maxMainRotorDive", 0 ) * MathF.PI / 180f > 0.01f;
+				heli.Drag = flight.Number( "bodyFrictionCoef", 1 );
+				heli.SpeedKmh = flight.Number( "maxSpeed", 245 );
+				heli.EngineSound = vehicle.EngineSound;
+				heli.RotorSound = vehicle.RotorSound;
+			}
+			else
+			{
+				var vehicleComp = CreateFourWheelVehicle( root, driverSeat, layout );
+				CreateVehicleCamera( root );
+				if ( vehicleComp is not null )
+				{
+					CreateVehicleLights( root, vehicleComp, layout );
+					CreateVehicleSounds( root, vehicleComp, layout );
+
+					var fx = root.AddComponent<RvVehicleEffects>();
+					fx.LeftTaillightPos = layout.LeftTaillightPos;
+					fx.RightTaillightPos = layout.RightTaillightPos;
+					fx.LeftHeadlightPos = layout.LeftHeadlightPos;
+					fx.RightHeadlightPos = layout.RightHeadlightPos;
+					if ( layout.WheelPositions.Length >= 4 )
+					{
+						fx.RearLeftWheelPos = layout.WheelPositions[2];
+						fx.RearRightWheelPos = layout.WheelPositions[3];
+					}
 				}
 			}
 		}
@@ -83,7 +157,7 @@ internal sealed class VehiclePrefabLoader( DrivableVehicle vehicle, VehicleModel
 	}
 
 
-	static BaseChair CreateSeat( GameObject owner, string label, Transform seatTx, BBox bounds, string tooltip, string icon, bool isDriver )
+	static BaseChair CreateSeat( GameObject owner, string label, Transform seatTx, BBox bounds, string tooltip, string icon, bool isDriver, bool helicopterPilot = false )
 	{
 		var seatPos = new GameObject( owner, true, $"{label} Position" );
 		seatPos.LocalPosition = seatTx.Position;
@@ -109,7 +183,7 @@ internal sealed class VehiclePrefabLoader( DrivableVehicle vehicle, VehicleModel
 		topExit.LocalPosition = new Vector3( seatTx.Position.x, seatTx.Position.y, bounds.Maxs.z + 24f );
 		exits.Add( topExit );
 
-		BaseChair chair = owner.AddComponent<BaseChair>();
+		BaseChair chair = helicopterPilot ? owner.AddComponent<RvHelicopterPilotSeat>() : owner.AddComponent<BaseChair>();
 		chair.SeatPosition = seatPos;
 		chair.EyePosition = eyePos;
 		chair.ExitPoints = exits.ToArray();
@@ -118,6 +192,11 @@ internal sealed class VehiclePrefabLoader( DrivableVehicle vehicle, VehicleModel
 		chair.TooltipIcon = icon;
 		chair.PitchRange = new Vector2( -60f, 60f );
 		chair.YawRange = isDriver ? new Vector2( -120f, 120f ) : new Vector2( -110f, 110f );
+		if ( helicopterPilot )
+		{
+			chair.PitchRange = new( -89, 89 );
+			chair.YawRange = new( -180, 180 );
+		}
 		return chair;
 	}
 

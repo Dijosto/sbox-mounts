@@ -29,6 +29,11 @@ internal sealed record VehicleSoundSet(
 /// </summary>
 internal sealed class DrivableVehicle
 {
+	public RvConfig FlightConfig { get; set; }
+	public string EngineSound { get; set; }
+	public string RotorSound { get; set; }
+	public string EngineStartSound { get; set; }
+	public string EngineStopSound { get; set; }
 	public string ClassName { get; init; }
 	public string Title { get; init; }
 	public string ModelPath { get; init; }

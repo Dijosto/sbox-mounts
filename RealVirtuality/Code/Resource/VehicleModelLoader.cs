@@ -8,6 +8,22 @@ namespace RealVirtuality;
 /// </summary>
 internal sealed class VehicleLayout
 {
+	public float GroundEffectRadius, ModelOriginHeight;
+	public Vector3[] RotorAxes { get; init; } = [];
+	public Vector3[] GearContacts { get; init; } = [];
+	public Vector3[] GearCompressed { get; init; } = [];
+	public Vector3[] GearExtended { get; init; } = [];
+	public ulong ShadowRotorMask { get; init; }
+	public ulong SlowRotorMask { get; init; }
+	public ulong CockpitMask { get; init; }
+	public ulong ExteriorMask { get; init; }
+	public ulong FastRotorMask { get; init; }
+	public float[] RotorDegrees { get; init; } = [];
+	public bool[] TailRotors { get; init; } = [];
+	public float SlipYawResponse { get; init; }
+	public Vector3 PedalAcceleration { get; init; }
+	public Vector3 PitchAcceleration { get; init; }
+	public Vector3 RollAcceleration { get; init; }
 	public Vector3 MassCenter { get; init; }
 	public float MassKg { get; init; } = 1000f;
 	public float FrontWheelRadius { get; init; } = 15f;
@@ -15,6 +31,7 @@ internal sealed class VehicleLayout
 	public float RearWheelRadius { get; init; } = 15f;
 	public float RearTyreWidth { get; init; } = 8.5f;
 	public Transform DriverSeat { get; init; } = new( new Vector3( 0, 14, 24 ), Rotation.Identity );
+	public Vector3? PilotEye { get; init; }
 	public List<Transform> PassengerSeats { get; init; } = [];
 	public Vector3 SteeringWheelPos { get; init; } = new( 18, 14, 38 );
 	/// <summary>
@@ -128,8 +145,15 @@ internal sealed class VehicleModelLoader( ArchiveAsset asset, DrivableVehicle ve
 		if ( visuals.Length == 0 )
 			return null;
 
+		if ( vehicle.FlightConfig is { } flight )
+		{
+			string[] fields = ["selectionHRotorStill", "selectionHRotorMove", "selectionVRotorStill", "selectionVRotorMove"];
+			for ( int i = 0; i < fields.Length; i++ )
+				if ( flight.Text( fields[i] ) is { Length: > 0 } selection ) source.RotorSelections[selection] = i;
+		}
 		var lod0 = source.ReadVisualLod( visuals[0], skinned: true );
 		zShift = 0f;
+		if ( vehicle.FlightConfig is not null ) return BuildAircraft( source, lod0, visuals );
 		var rawMemory = ReadMemoryPoints( source, flip180: false );
 		bool flip180 = ShouldFlip180( lod0, rawMemory );
 
@@ -278,6 +302,200 @@ internal sealed class VehicleModelLoader( ArchiveAsset asset, DrivableVehicle ve
 		return builder.Create();
 	}
 
+	Model BuildAircraft( OdolModel source, OdolModel.MeshData first, int[] visuals )
+	{
+		rotorGroupBits.Clear();
+		var crew = first.Proxies.Where( p => IsCrewProxy( p.Path )
+			|| p.Path.Contains( "/pilot", StringComparison.OrdinalIgnoreCase )
+			|| p.Path.Contains( "/passenger", StringComparison.OrdinalIgnoreCase ) ).ToArray();
+		var pilot = crew.FirstOrDefault( p => p.Path.EndsWith( "/pilot", StringComparison.OrdinalIgnoreCase ) );
+		if ( pilot.Path is null )
+			pilot = crew.FirstOrDefault( p => p.Path.Contains( "pilot", StringComparison.OrdinalIgnoreCase ) && !p.Path.Contains( "copilot", StringComparison.OrdinalIgnoreCase ) );
+		if ( pilot.Path is null ) pilot = crew.FirstOrDefault( p => p.Path.Contains( "driver", StringComparison.OrdinalIgnoreCase ) );
+		bool flip = pilot.Path is null || pilot.Origin.Z < 0;
+		int ground = source.FindLod( LodResolution.LandContact );
+		if ( ground >= 0 && source.ReadLod( ground ).Positions is { Length: > 0 } contacts )
+			zShift = -contacts.Min( p => ToCarPoint( p, flip ).z );
+		var builder = Model.Builder.WithName( Path );
+		float mass = source.Mass > 0 ? source.Mass : 1800;
+		builder.WithMass( mass );
+		// Standard flight spins the blades, hinges and blur geometry together about the
+		// shaft. Some models also animate individual hinges from the same rotor source.
+		var indexes = source.BoneNames.Select( (name, i) => (name, i) ).ToDictionary( b => b.name, b => b.i, StringComparer.OrdinalIgnoreCase );
+		var parents = source.BoneParents.Select( parent => indexes.GetValueOrDefault( parent, -1 ) ).ToArray();
+		var animated = source.Rotors.ToDictionary( rotor => rotor.Bone );
+		int Shaft( int bone )
+		{
+			int shaft = -1;
+			for ( int depth = 0; (uint)bone < parents.Length && depth < parents.Length; depth++, bone = parents[bone] )
+			{
+				if ( !animated.TryGetValue( bone, out var rotor ) ) continue;
+				if ( shaft >= 0 && !rotor.Source.Equals( animated[shaft].Source, StringComparison.OrdinalIgnoreCase ) ) break;
+				shaft = bone;
+			}
+			return shaft;
+		}
+		var shafts = source.Rotors.Where( r => Shaft( r.Bone ) == r.Bone ).ToArray();
+		var targets = new Dictionary<int, int>();
+		for ( int i = 0; i < shafts.Length; i++ )
+		{
+			targets[shafts[i].Bone] = i + 1;
+		}
+		var bindings = new Dictionary<int, int>();
+		for ( int i = 0; i < parents.Length; i++ )
+			if ( targets.TryGetValue( Shaft( i ), out int target ) ) bindings[i] = target;
+		// Tandem aircraft can drive both shafts from rotorH. Their named solid-blade
+		// selections identify which blur proxy belongs to each group.
+		var tailByShaft = shafts.Select( r => r.Source.Equals( "rotorV", StringComparison.OrdinalIgnoreCase ) ).ToArray();
+		foreach ( var section in first.Sections.Where( s => s.RotorChoice is 0 or 2 ) )
+		{
+			for ( int i = section.First; first.Skin is not null && i < section.End; i++ )
+			{
+				int v = first.Indices[i];
+				if ( first.Weighted[v] && bindings.TryGetValue( DominantBone( first.Skin[v] ), out int target ) )
+					tailByShaft[target - 1] = section.RotorChoice == 2;
+			}
+		}
+		bool DescendsFrom( int bone, int parent )
+		{
+			for ( int depth = 0; (uint)bone < parents.Length && depth < parents.Length; depth++, bone = parents[bone] )
+				if ( bone == parent ) return true;
+			return false;
+		}
+		var contactsByWheel = new List<Vector3>();
+		var compressed = new List<Vector3>();
+		var extended = new List<Vector3>();
+		var tireBounds = new List<BBox>();
+		foreach ( var gear in source.GearSliders )
+		{
+			var wheels = source.WheelSpinBones.Where( b => DescendsFrom( b, gear.Bone ) ).ToArray();
+			if ( wheels.Length == 0 || first.Skin is null ) continue;
+			var points = Enumerable.Range( 0, first.Positions.Length ).Where( v => first.Weighted[v]
+				&& wheels.Any( b => DescendsFrom( DominantBone( first.Skin[v] ), b ) ) )
+				.Select( v => ToCarPoint( first.Positions[v], flip ) ).ToArray();
+			if ( points.Length == 0 ) continue;
+			var axis = ToCarDir( gear.Axis, flip ) * RvUtility.Inches;
+			if ( axis.z * (gear.Start - gear.End) <= 0.1f ) continue;
+			var tire = BBox.FromPoints( points );
+			int index = tireBounds.Count;
+			for ( int i = 0; i < parents.Length; i++ )
+				if ( DescendsFrom( i, gear.Bone ) ) bindings[i] = shafts.Length + 1 + index;
+			contactsByWheel.Add( tire.Center.WithZ( tire.Mins.z ) );
+			compressed.Add( axis * gear.Start );
+			extended.Add( axis * gear.End );
+			tireBounds.Add( tire );
+		}
+		var cache = new Dictionary<string, OdolModel>( StringComparer.OrdinalIgnoreCase );
+		BBox bounds = default;
+		int[] levels = visuals.Where( (_, i) => i == 0 || i == visuals.Length / 2 || i == visuals.Length - 1 ).ToArray();
+		for ( int slot = 0; slot < levels.Length; slot++ )
+		{
+			var geometry = slot == 0 ? first : source.ReadVisualLod( levels[slot], skinned: true );
+			foreach ( var group in geometry.Sections.Where( s => s.IsDrawable ).GroupBy( s => (s.Texture, s.Multi, s.RotorChoice) ) )
+			{
+				if ( IsDamagedGlassSection( group.Key.Texture, group.Key.Multi ) ) continue;
+				var mesh = BuildSkinnedMesh( geometry, group, VehicleSurface( group.Key.Texture, group.Key.Multi ), flip,
+					-1, null, 0, 0, bindings, null, null, out var extents );
+				AddAircraftMesh( builder, mesh, slot, group.Key.RotorChoice );
+				if ( slot == 0 ) bounds = bounds.AddBBox( extents );
+			}
+			foreach ( var proxy in geometry.Proxies )
+			{
+				if ( !bindings.TryGetValue( proxy.Bone, out int shaft ) || shaft > shafts.Length || IsCrewProxy( proxy.Path )
+					|| proxy.Path.Contains( "damaged", StringComparison.OrdinalIgnoreCase ) ) continue;
+				AppendProxyMeshes( builder, proxy, source.Resolutions[levels[slot]], Matrix4x4.Identity, shaft, slot, flip, cache, ref bounds, tailRotor: tailByShaft[shaft - 1] );
+			}
+			builder.WithLodDistance( slot, slot * 2500f );
+		}
+		int pilotView = source.FindLod( LodResolution.PilotView );
+		if ( pilotView < 0 ) pilotView = source.FindLod( LodResolution.CargoView );
+		if ( pilotView >= 0 )
+		{
+			var cabin = source.ReadLod( pilotView, skinned: true );
+			foreach ( var group in cabin.Sections.Where( s => s.IsDrawable && s.RotorChoice < 0 ).GroupBy( s => (s.Texture, s.Multi) ) )
+			{
+				if ( IsDamagedGlassSection( group.Key.Texture, group.Key.Multi ) ) continue;
+				var mesh = BuildSkinnedMesh( cabin, group, VehicleSurface( group.Key.Texture, group.Key.Multi ), flip,
+					-1, null, 0, 0, bindings, null, null, out _ );
+				for ( int slot = 0; slot < levels.Length; slot++ ) AddAircraftMesh( builder, mesh, slot, 5 );
+			}
+			foreach ( var part in cabin.Proxies )
+			{
+				string file = part.Path[(part.Path.LastIndexOf( '/' ) + 1)..];
+				if ( !file.Contains( "interior", StringComparison.OrdinalIgnoreCase ) && !file.Contains( "cockpit", StringComparison.OrdinalIgnoreCase )
+					&& !file.StartsWith( "view_", StringComparison.OrdinalIgnoreCase ) ) continue;
+				AppendProxyMeshes( builder, part, source.Resolutions[pilotView], Matrix4x4.Identity, 0, 0, flip, cache, ref bounds, cockpitLevels: levels.Length );
+			}
+		}
+		AddChassisCollision( builder, source, bounds, bounds.Mins.z - 4, flip, tireBounds, compressed );
+		// Animated scene bounds come from bone-local boxes. The rotor hubs alone exclude the cockpit.
+		builder.AddBone( "root", Vector3.Zero, Rotation.Identity, bounds );
+		for ( int i = 0; i < shafts.Length; i++ )
+			builder.AddBone( $"rotor_{i}", ToCarPoint( shafts[i].Pivot, flip ), Rotation.Identity, "root" );
+		for ( int i = 0; i < tireBounds.Count; i++ )
+			builder.AddBone( $"gear_damper_{i}", Vector3.Zero, Rotation.Identity, tireBounds[i], "root" );
+		var seat = pilot.Path is null ? bounds.Center : ToCarPoint( pilot.Origin, flip ) - Vector3.Up * CrewHipHeight;
+		// The generated model stores one bit per choice. Meshes shared by both poses use all bits.
+		ulong common = rotorGroupBits.GetValueOrDefault( 4 );
+		ulong slowMask = common, fastMask = common;
+		for ( int i = 0; i < 4; i += 2 )
+		{
+			ulong solid = rotorGroupBits.GetValueOrDefault( i );
+			slowMask |= solid;
+			fastMask |= rotorGroupBits.GetValueOrDefault( i + 1, solid );
+		}
+		// Convert the two horizontal inverse-inertia columns into rotations about local Left and Forward.
+		float moment = mass * source.ModelRadius * 2.11f;
+		float direction = flip ? -1f : 1f;
+		Layout = new VehicleLayout { GroundEffectRadius = source.ModelRadius * RvUtility.Inches, ModelOriginHeight = zShift,
+			SlipYawResponse = mass * source.ModelRadius * 0.95f * source.InverseInertiaY.Y,
+			PedalAcceleration = ToCarDir( source.InverseInertiaY, flip ) * (mass * source.ModelRadius * source.ModelRadius * 0.95f * (1.9f / 3)),
+			CockpitMask = rotorGroupBits.GetValueOrDefault( 5 ), ExteriorMask = common,
+			PilotEye = PilotCameraOrigin( vehicle.ModelPath ) is { } eye ? ToCarPoint( eye, false ) : null,
+			GearContacts = contactsByWheel.ToArray(), GearCompressed = compressed.ToArray(), GearExtended = extended.ToArray(),
+			PitchAcceleration = ToCarDir( source.InverseInertiaX, flip ) * (-direction * moment * 1.6f),
+			RollAcceleration = ToCarDir( source.InverseInertiaZ, flip ) * (direction * moment * 0.6f),
+			SlowRotorMask = slowMask, FastRotorMask = fastMask, ShadowRotorMask = slowMask & ~common, Bounds = bounds, MassKg = mass, MassCenter = source.CenterOfMass is { } center ? ToCarPoint( center, flip ) : bounds.Center, DriverSeat = new( seat, Rotation.Identity ),
+			PassengerSeats = crew.Where( p => p != pilot ).Select( p => new Transform( ToCarPoint( p.Origin, flip ) - Vector3.Up * CrewHipHeight,
+				Rotation.LookAt( ToCarDir( p.Forward, flip ), ToCarDir( p.Up, flip ) ) ) ).ToList(),
+			RotorAxes = shafts.Select( r => ToCarDir( r.Axis, flip ).Normal ).ToArray(),
+			RotorDegrees = shafts.Select( r => (r.End - r.Start) * (180f / MathF.PI) ).ToArray(),
+			TailRotors = shafts.Select( r => r.Source.Equals( "rotorV", StringComparison.OrdinalIgnoreCase ) ).ToArray() };
+		return builder.Create();
+	}
+
+	// Stock internal camera positions measured with a seated pilot in level, stationary aircraft.
+	// SQF reports aircraft-relative right/forward/up. These constants are reordered to right/up/forward.
+	// They already follow the nose, independently of the raw P3D mesh's facing.
+	static Vec3? PilotCameraOrigin( string path ) => path.ToLowerInvariant().Split( '/' )[^1].Split( '.' )[0] switch
+	{
+		"heli_light_01_f" => new( -0.271f, 0.224f, 1.428f ),
+		"heli_light_01_civil_f" => new( -0.271f, 1.400f, 2.275f ),
+		"heli_light_02_f" => new( 0.399f, -0.379f, 3.417f ),
+		"heli_attack_01_f" => new( 0.004f, 0.123f, 3.879f ),
+		"heli_attack_02_f" => new( -0.043f, 0.333f, 3.050f ),
+		"heli_transport_01_f" => new( -0.530f, -0.233f, 5.181f ),
+		"heli_transport_02_f" => new( 0.737f, -1.095f, 6.377f ),
+		"heli_light_03_f" => new( 0.475f, 0.315f, 3.202f ),
+		"heli_light_03_unarmed_f" => new( 0.475f, 0.129f, 3.202f ),
+		"heli_transport_03_f" => new( 0.384f, -0.393f, 6.814f ),
+		"heli_transport_04_f" or "heli_transport_04_bench_f" => new( -0.674438f, -0.397278f, 4.33936f ),
+		"heli_transport_04_ammo_f" or "heli_transport_04_box_f" or "heli_transport_04_covered_f"
+			or "heli_transport_04_medevac_f" or "heli_transport_04_repair_f" => new( -0.674438f, -0.161285f, 4.33936f ),
+		"heli_transport_04_fuel_f" => new( -0.674438f, -0.0148621f, 4.33936f ),
+		_ => null
+	};
+
+	readonly Dictionary<int, ulong> rotorGroupBits = new();
+
+	void AddAircraftMesh( ModelBuilder builder, Mesh mesh, int slot, int choice )
+	{
+		if ( choice < 0 ) choice = 4;
+		rotorGroupBits.TryAdd( choice, 1UL << rotorGroupBits.Count );
+		string group = choice >= 4 ? "airframe" : choice < 2 ? "main_rotor" : "tail_rotor";
+		builder.AddMesh( mesh, slot, group, choice % 2 );
+	}
+
 	OdolModel LoadProxyModel( string path, Dictionary<string, OdolModel> cache )
 	{
 		if ( !cache.TryGetValue( path, out var model ) )
@@ -354,13 +572,14 @@ internal sealed class VehicleModelLoader( ArchiveAsset asset, DrivableVehicle ve
 		int lodSlot,
 		bool flip180,
 		Dictionary<string, OdolModel> cache,
-		ref BBox bounds )
+		ref BBox bounds, bool? tailRotor = null, int cockpitLevels = 0 )
 	{
 		var partModel = LoadProxyModel( proxy.Path, cache );
 		if ( partModel is null )
 			return;
 
-		int idx = partModel.VisualLods.OrderBy( i => Math.Abs( partModel.Resolutions[i] - resolution) ).FirstOrDefault( -1 );
+		int idx = cockpitLevels > 0 ? partModel.FindLod( resolution ) : -1;
+		if ( idx < 0 ) idx = partModel.VisualLods.OrderBy( i => Math.Abs( partModel.Resolutions[i] - (cockpitLevels > 0 ? 0 : resolution)) ).FirstOrDefault( -1 );
 		if ( idx < 0 )
 			return;
 
@@ -398,8 +617,15 @@ internal sealed class VehicleModelLoader( ArchiveAsset asset, DrivableVehicle ve
 				continue;
 			var surface = VehicleSurface( group.Key.Texture, group.Key.Multi );
 			var mesh = BuildSkinnedMesh( transformed, group, surface, flip180, -1, null, boneIndex, boneIndex, null, null, null, out var meshBounds );
-			builder.AddMesh( mesh, lodSlot );
-			if ( lodSlot == 0 && meshBounds.Mins.z >= -2f )
+			if ( cockpitLevels > 0 )
+			{
+				for ( int slot = 0; slot < cockpitLevels; slot++ ) AddAircraftMesh( builder, mesh, slot, 5 );
+			}
+			else if ( tailRotor.HasValue && group.Key.Texture.Contains( "blur", StringComparison.OrdinalIgnoreCase ) )
+				AddAircraftMesh( builder, mesh, lodSlot, tailRotor.Value ? 3 : 1 );
+			else if ( tailRotor.HasValue ) AddAircraftMesh( builder, mesh, lodSlot, -1 );
+			else builder.AddMesh( mesh, lodSlot );
+			if ( cockpitLevels == 0 && lodSlot == 0 && meshBounds.Mins.z >= -2f )
 				bounds = bounds.AddBBox( meshBounds );
 		}
 	}
