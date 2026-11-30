@@ -7,10 +7,16 @@ namespace DungeonKeeper2;
 /// A little endian cursor over a file held in memory. Reading past the end throws, which the loaders
 /// report as a broken file.
 /// </summary>
-sealed class ByteReader( byte[] data, int position = 0 )
+sealed class ByteReader
 {
-	public byte[] Data { get; } = data;
-	public int Position { get; set; } = position;
+	public byte[] Data { get; }
+	public int Position { get; set; }
+
+	public ByteReader( byte[] data )
+	{
+		Data = data;
+	}
+
 	public int Length => Data.Length;
 	public bool AtEnd => Position >= Data.Length;
 
