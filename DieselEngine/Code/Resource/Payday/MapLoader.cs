@@ -18,6 +18,7 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 	readonly Dictionary<(string Unit, string Material, string Mesh), UnitModel.Result> models = [];
 	MapMaterials materials;
 	MapLights lights;
+	MapInitialVisibility initialVisibility;
 	Material sky;
 	int placed, missing, breakableUnits;
 
@@ -27,12 +28,14 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 		sky = null;
 		materials = null;
 		lights = null;
+		initialVisibility = null;
 	}
 
 	protected override void BuildScene()
 	{
 		placed = missing = breakableUnits = 0;
 		var db = Host.Database;
+		initialVisibility = new MapInitialVisibility( db, MissionData.Read( db, path[..path.LastIndexOf( '/' )] ) );
 		lights = new MapLights( db );
 		var root = new GameObject( true, Title );
 		root.Scene.Enabled = false;
@@ -79,6 +82,8 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 			{
 				var unit = entry.Table( "unit_data" );
 				if ( unit?.Text( "name" ) is not string name ) continue;
+				try { if ( initialVisibility?.IsHidden( unit ) == true ) continue; }
+				catch ( Exception e ) { Log.Warning( $"PAYDAY initial visibility {name}: {e.Message}" ); }
 				lights.Add( unit, parent );
 				string variation = unit.Text( "material_variation" );
 				if ( string.IsNullOrEmpty( variation ) || variation == "default" ) variation = "";

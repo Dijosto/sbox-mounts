@@ -19,7 +19,7 @@ sealed class SequenceVisibility
 	/// anything conditional) instead of rejecting the whole sequence. Timing is ignored (final state). Null if nothing applied.
 	/// The default strict mode is for placed mesh variations, where a partial state must never be shown.
 	/// </param>
-	public static SequenceVisibility Read( ScriptTable root, string variation, bool lenient = false )
+	public static SequenceVisibility Read( ScriptTable root, string variation, bool lenient = false, bool immediateOnly = false )
 	{
 		var unit = root.Table( "unit" );
 		if ( unit is null ) return null;
@@ -38,7 +38,9 @@ sealed class SequenceVisibility
 			foreach ( var action in Ordered( sequence ) )
 			{
 				if ( --budget < 0 ) break;
+				if ( immediateOnly && action.ContainsKey( "delay" ) && action.GetValueOrDefault( "delay" ) is not (float and 0f) ) continue;
 				// Conditional actions can't be evaluated; anything else with an expression target is skipped.
+				if ( action.GetValueOrDefault( "condition" ) is false ) continue;
 				if ( action.GetValueOrDefault( "condition" ) is string condition && condition.Trim() != "true" ) continue;
 				if ( Literal( action.Text( "name" ) ) is not { } target ) continue;
 				if ( action.Meta == "run_sequence" ) ApplyLenient( target, depth + 1 );
