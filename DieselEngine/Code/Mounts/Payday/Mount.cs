@@ -11,9 +11,9 @@ public sealed partial class PaydayMount : BaseGameMount
 	internal BundleDatabase Database { get; private set; }
 	MapMaterials browserMaterials;
 	MapMaterials runtimeMaterials;
-	internal MapMaterials BrowserMaterials => browserMaterials ??= new MapMaterials( Database, "browser" );
+	internal MapMaterials BrowserMaterials => browserMaterials ??= PaydayMaterials.Create( Database, "browser", Ident );
 	/// <summary>Materials for runtime geometry rebuilds, shared across maps.</summary>
-	internal MapMaterials RuntimeMaterials => runtimeMaterials ??= new MapMaterials( Database, "runtime" );
+	internal MapMaterials RuntimeMaterials => runtimeMaterials ??= PaydayMaterials.Create( Database, "runtime", Ident );
 	/// <summary>Unit path for each unit IdString in the installed lookup.</summary>
 	internal Dictionary<ulong, string> UnitNames { get; } = [];
 	readonly List<string> animationPaths = [];

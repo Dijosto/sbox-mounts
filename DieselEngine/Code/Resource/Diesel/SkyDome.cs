@@ -16,7 +16,7 @@ static class SkyDome
 
 	public static Material Build( EnvironmentSettings environment, string materialName )
 	{
-		if ( environment?.SkyGradient is not { } gradient ) { Log.Warning( $"PAYDAY sky {materialName}: environment has no underlay_effect/sky colours." ); return null; }
+		if ( environment?.SkyGradient is not { } gradient ) { Log.Warning( $"Diesel sky {materialName}: environment has no underlay_effect/sky colours." ); return null; }
 		var data = new byte[6 * FaceSize * FaceSize * 8];
 		int at = 0;
 		for ( int face = 0; face < 6; face++ )

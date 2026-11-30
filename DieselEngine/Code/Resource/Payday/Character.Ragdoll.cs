@@ -48,7 +48,7 @@ partial class PaydayCharacter
 		foreach ( var body in definition.Bodies )
 		{
 			var bind = Bone( body.Bone );
-			var target = builder.AddBody( body.Shapes.Sum( s => s.Mass ), PaydaySurfaces.Get( "flesh" ), body.Bone )
+			var target = builder.AddBody( body.Shapes.Sum( s => s.Mass ), DieselSurfaces.Get( "flesh" ), body.Bone )
 				.SetBindPose( bind ).SetDamping( body.LinearDamping, body.AngularDamping );
 			foreach ( var shape in body.Shapes )
 			{

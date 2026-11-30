@@ -1,7 +1,7 @@
 namespace Diesel;
 
 /// <summary>Browser unit models retaining character and scripted-prop rigs independently of gameplay.</summary>
-sealed class DieselModelLoader : ResourceLoader<PaydayMount>
+sealed class PaydayModelLoader : ResourceLoader<PaydayMount>
 {
 	readonly string unit;
 	readonly bool character;
@@ -16,7 +16,7 @@ sealed class DieselModelLoader : ResourceLoader<PaydayMount>
 		{
 			if ( Host.GetUnitAnimationInfo( unit )?.EndTime is not > 0 ) return null;
 			type = ResourceType.Model;
-			return new DieselModelLoader( unit, new( UnitKind.Scripted, hasCollision ) );
+			return new PaydayModelLoader( unit, new( UnitKind.Scripted, hasCollision ) );
 		}
 		if ( !character && !scripted ) return null;
 		if ( name == "rig.skel" )
@@ -43,7 +43,7 @@ sealed class DieselModelLoader : ResourceLoader<PaydayMount>
 	{
 		protected override object Load()
 		{
-			var parent = (DieselModelLoader)Parent;
+			var parent = (PaydayModelLoader)Parent;
 			var assets = parent.GetCharacter();
 			if ( embedded ) return assets.BuildEmbeddedClip( parent.Path, Path, source );
 			return source is null ? assets.GetSkeleton( parent.Path )
@@ -53,7 +53,7 @@ sealed class DieselModelLoader : ResourceLoader<PaydayMount>
 
 	internal PaydayCharacter GetCharacter() => assets ??= new PaydayCharacter( Host.Database, Host.BrowserMaterials, unit, Path, scripted );
 
-	public DieselModelLoader( string unit, UnitModel.BrowseInfo info, bool ragdoll = false )
+	public PaydayModelLoader( string unit, UnitModel.BrowseInfo info, bool ragdoll = false )
 	{
 		this.unit = unit;
 		character = info.Kind == UnitKind.Character;

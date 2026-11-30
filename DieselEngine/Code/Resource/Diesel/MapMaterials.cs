@@ -1,7 +1,8 @@
 namespace Diesel;
 
 /// <summary>Scene-owned caches keep shared materials and DDS textures alive for generated meshes.</summary>
-sealed class MapMaterials( BundleDatabase database, string scenePath )
+sealed class MapMaterials( BundleDatabase database, string scenePath, string mountIdent,
+	Func<string, string> mapSurface, Func<MaterialDefinition, float, float> adjustEmission )
 {
 	readonly Dictionary<string, Dictionary<ulong, MaterialDefinition>> configs = new( StringComparer.Ordinal );
 	readonly Dictionary<(string Config, ulong Name, string Fallback), Material> materials = [];
@@ -20,7 +21,7 @@ sealed class MapMaterials( BundleDatabase database, string scenePath )
 			try { physicsDensities = PhysicsMaterials.Read( database.Find( "physics_settings", "settings/physics_settings" ) ); }
 			catch ( Exception e )
 			{
-				Log.Warning( $"PAYDAY physics materials: {e.Message}" );
+				Log.Warning( $"{mountIdent} physics materials: {e.Message}" );
 				physicsDensities = [];
 			}
 			return physicsDensities;
@@ -40,9 +41,9 @@ sealed class MapMaterials( BundleDatabase database, string scenePath )
 		try
 		{
 			if ( database.Find( "material_config", config ) is { } bytes ) definitions = MaterialConfig.Read( bytes );
-			else Log.Warning( $"PAYDAY: missing material config {config}" );
+			else Log.Warning( $"{mountIdent}: missing material config {config}" );
 		}
-		catch ( Exception e ) { Log.Warning( $"PAYDAY material config {config}: {e.Message}" ); }
+		catch ( Exception e ) { Log.Warning( $"{mountIdent} material config {config}: {e.Message}" ); }
 		configs[config] = definitions;
 		return definitions;
 	}
@@ -52,7 +53,7 @@ sealed class MapMaterials( BundleDatabase database, string scenePath )
 	public Material Resolve( string config, ulong name ) => ResolveVariant( config, name, null );
 
 	public string SurfaceName( string config, ulong name, string fallbackConfig = null ) =>
-		SurfaceMapping.Resolve( AuthoredSurface( config, name, fallbackConfig ) );
+		mapSurface( AuthoredSurface( config, name, fallbackConfig ) );
 
 	public string AuthoredSurface( string config, ulong name, string fallbackConfig = null )
 	{
@@ -75,11 +76,11 @@ sealed class MapMaterials( BundleDatabase database, string scenePath )
 		if ( definition?.Hidden == true ) { materials[key] = null; return null; }
 
 		string fallbackSuffix = string.IsNullOrEmpty( fallbackConfig ) || fallbackConfig == config ? "" : $"_{IdString.Hash( fallbackConfig ):x16}";
-		string materialPath = $"mount://payday/{scenePath}/materials/{IdString.Hash( config ):x16}_{name:x16}{fallbackSuffix}.vmat";
+		string materialPath = $"mount://{mountIdent}/{scenePath}/materials/{IdString.Hash( config ):x16}_{name:x16}{fallbackSuffix}.vmat";
 		// Packaged mount shaders use native search paths, which FileSystem.Mounted does not
 		// necessarily expose in game scope. Let the renderer resolve the shader.
 		var material = Material.Create( materialPath, SurfaceShader );
-		material.Attributes.Set( "PhysicsSurfaceProperties", PaydaySurfaces.Get( SurfaceMapping.Resolve( definition?.DecalMaterial ) ).ResourceName );
+		material.Attributes.Set( "PhysicsSurfaceProperties", DieselSurfaces.Get( mapSurface( definition?.DecalMaterial ) ).ResourceName );
 		var diffuse = LoadTexture( definition?.Diffuse );
 		var opacity = LoadTexture( definition?.Opacity );
 		var normal = LoadTexture( definition?.Normal );
@@ -91,7 +92,7 @@ sealed class MapMaterials( BundleDatabase database, string scenePath )
 			reflection = LoadTexture( reflectionPath );
 			if ( reflection is not null && reflection.Depth != 6 )
 			{
-				Log.Warning( $"PAYDAY: reflection texture is not a cubemap: {reflectionPath}" );
+				Log.Warning( $"{mountIdent}: reflection texture is not a cubemap: {reflectionPath}" );
 				reflection = null;
 			}
 		}
@@ -121,13 +122,7 @@ sealed class MapMaterials( BundleDatabase database, string scenePath )
 		material.SetFeature( "F_EFFECT_BLEND", definition?.EffectBlend ?? 0 );
 		float emissionStrength = definition?.SelfIlluminated == true
 			? LightIntensities.Resolve( intensities, definition.EmissionMultiplier ) : 0;
-		// This LCD uses the shipped "sun" preset (1000). Directly treating that as
-		// s&box radiance burns out even its dark standby panel. Calibrate this
-		// particular display for our renderer; retain the source preset for lights
-		// and other materials, and leave explicit off/numeric states intact.
-		if ( emissionStrength > 0 && definition?.Emission == "units/world/props/bank/ticket_dispenser/ticket_dispenser_01_il"
-			&& definition.EmissionMultiplier == "sun" )
-			emissionStrength = 4;
+		if ( adjustEmission is not null ) emissionStrength = adjustEmission( definition, emissionStrength );
 		var emission = emissionStrength > 0 ? LoadTexture( definition.Emission ) : null;
 		material.Set( "g_tDiffuse", diffuse ?? Texture.White );
 		material.Set( "g_tOpacity", opacity ?? Texture.White );
@@ -167,14 +162,14 @@ sealed class MapMaterials( BundleDatabase database, string scenePath )
 		try
 		{
 			var bytes = database.Find( "texture", path );
-			if ( bytes is null ) Log.Warning( $"PAYDAY: missing texture {path}" );
+			if ( bytes is null ) Log.Warning( $"{mountIdent}: missing texture {path}" );
 			else
 			{
 				if ( DdsTexture.IsNormalRA( bytes ) ) normalRA.Add( path );
 				texture = DieselTextureLoader.LoadDds( bytes );
 			}
 		}
-		catch ( Exception e ) { Log.Warning( $"PAYDAY texture {path}: {e.Message}" ); }
+		catch ( Exception e ) { Log.Warning( $"{mountIdent} texture {path}: {e.Message}" ); }
 		textures[path] = texture;
 		return texture;
 	}

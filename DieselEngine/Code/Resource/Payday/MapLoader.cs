@@ -40,7 +40,7 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 		EnvironmentSettings environment = null;
 		try { environment = EnvironmentSettings.Read( db, world ); }
 		catch ( Exception e ) { Log.Warning( $"PAYDAY environment {path}: {e.Message}" ); }
-		materials = new MapMaterials( db, path ) { GlobalReflection = environment?.Reflection, Environment = environment };
+		materials = PaydayMaterials.Create( db, path, Host.Ident, environment );
 		AddLayer( world, root );
 		string directory = path[..(path.LastIndexOf( '/' ) + 1)];
 		string continentsFile = world.Table( "world_data" )?.Text( "continents_file" );

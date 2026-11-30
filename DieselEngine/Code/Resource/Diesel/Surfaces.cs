@@ -1,6 +1,6 @@
 namespace Diesel;
 
-static class PaydaySurfaces
+static class DieselSurfaces
 {
 	public static Surface Get( string name )
 	{

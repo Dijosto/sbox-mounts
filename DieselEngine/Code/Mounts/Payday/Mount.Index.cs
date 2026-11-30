@@ -50,7 +50,7 @@ public sealed partial class PaydayMount
 						if ( definition.Hidden ) continue;
 						IndexEnvironmentalDecal( name, slot, definition );
 						context.Add( ResourceType.Material, $"{name}.material_config/{slot:x16}",
-							new DieselMaterialLoader( name, slot, definition.Name ) );
+							new DieselMaterialLoader( BrowserMaterials, name, slot, definition.Name ) );
 						materials++;
 					}
 				}
@@ -58,7 +58,7 @@ public sealed partial class PaydayMount
 			}
 			if ( Has( textureType ) )
 			{
-				context.Add( ResourceType.Texture, $"{name}.texture", new DieselTextureLoader( name ) );
+				context.Add( ResourceType.Texture, $"{name}.texture", new DieselTextureLoader( Database, name ) );
 				textures++;
 			}
 			if ( Has( unitType ) )
@@ -75,7 +75,7 @@ public sealed partial class PaydayMount
 						if ( UnitModel.DescribeForBrowser( Database, name, metadata.Unit, metadata.ObjectPath, metadata.Object ) is { } info )
 						{
 							bool ragdoll = info.Kind == UnitKind.Character && new RagdollDefinition( metadata.Object ).Validate() is null;
-							context.Add( ResourceType.Model, $"{name}.unit", new DieselModelLoader( name, info, ragdoll ) );
+							context.Add( ResourceType.Model, $"{name}.unit", new PaydayModelLoader( name, info, ragdoll ) );
 							models++;
 						}
 					}

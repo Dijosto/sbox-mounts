@@ -262,7 +262,7 @@ static partial class UnitModel
 		// physical prop; do not turn mixed-material hulls into disconnected rigid bodies.
 		string bodySurface = surfaceWeights.OrderByDescending( p => p.Value ).Select( p => p.Key ).FirstOrDefault();
 		bodySurface ??= graphicSurfaceWeights.OrderByDescending( p => p.Value ).Select( p => p.Key ).FirstOrDefault() ?? "default";
-		builder.WithSurface( PaydaySurfaces.Get( bodySurface ).ResourceName );
+		builder.WithSurface( DieselSurfaces.Get( bodySurface ).ResourceName );
 		if ( movablePreview )
 		{
 			foreach ( var primitive in primitives ) massShapes[primitive.Name] = primitive.Points;
@@ -282,7 +282,7 @@ static partial class UnitModel
 		{
 			for ( int i = 0; i < collisionSurfaces.Count; i++ ) collisionSurfaces[i] ??= bodySurface;
 			var surfaces = collisionSurfaces.Distinct().ToList();
-			foreach ( var surface in surfaces ) builder.AddSurface( PaydaySurfaces.Get( surface ) );
+			foreach ( var surface in surfaces ) builder.AddSurface( DieselSurfaces.Get( surface ) );
 			builder.AddCollisionMesh( collisionVertices.ToArray(), collisionIndices.ToArray(),
 				collisionSurfaces.Select( s => (byte)surfaces.IndexOf( s ) ).ToArray() );
 		}

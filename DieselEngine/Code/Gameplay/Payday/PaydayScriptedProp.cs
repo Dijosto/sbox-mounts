@@ -61,7 +61,7 @@ public sealed class PaydayScriptedProp : Component
 	{
 		Release();
 		var path = Renderer.Model.ResourcePath;
-		if ( Sandbox.Mounting.MountUtility.FindLoader( path ) is not DieselModelLoader loader )
+		if ( Sandbox.Mounting.MountUtility.FindLoader( path ) is not PaydayModelLoader loader )
 			throw new InvalidOperationException( "PAYDAY Scripted Prop requires a mounted scripted unit model." );
 		assets = loader.GetCharacter();
 		var parts = assets.GetScriptedCollision( path );
