@@ -2,30 +2,26 @@ namespace Diesel;
 
 public sealed partial class PaydayMount
 {
-	void RegisterDebris( MountContext context, string unit )
+	void RegisterDebris( MountContext context, string unit, XmlNode obj )
 	{
 		try
 		{
-			var path = UnitModel.Xml( Database.Find( "unit", unit ) ).Element( "object" )?.Attribute( "file" );
-			if ( path is null || Database.Find( "object", path ) is not { } bytes ) return;
-			var bodies = DebrisDefinition.Read( UnitModel.Xml( bytes ) );
+			var bodies = DebrisDefinition.Read( obj );
 			if ( bodies.Length == 0 ) return;
 			foreach ( var body in bodies )
 				context.Add( ResourceType.Model, $"{unit}.unit/debris/{body.Name}", new PaydayDebrisModelLoader( unit, body.Name ) );
 			var prefab = new PaydayEffectPrefabLoader( unit, debris: true ); prefab.Tags.Add( "entity" );
 			context.Add( ResourceType.PrefabFile, $"entities/debris/{unit}.prefab", prefab );
 		}
-		catch ( Exception e ) { Log.Warning( $"PAYDAY debris index {unit}: {e.Message}" ); }
+		catch ( Exception e ) { IndexError( context, $"debris {unit}", e ); }
 	}
 	readonly Dictionary<string, EffectDefinition> effects = [];
 	readonly Dictionary<string, (DebrisDefinition.Body Body, UnitModel.Result Geometry)[]> debris = [];
 	internal (DebrisDefinition.Body Body, UnitModel.Result Geometry)[] GetDebris( string unit )
 	{
 		if ( debris.TryGetValue( unit, out var cached ) ) return cached;
-		if ( Database.Find( "unit", unit ) is not { } bytes ) return [];
-		var path = UnitModel.Xml( bytes ).Element( "object" )?.Attribute( "file" );
-		if ( path is null || Database.Find( "object", path ) is not { } obj ) return [];
-		return debris[unit] = DebrisDefinition.Read( UnitModel.Xml( obj ) ).Select( b => (b,
+		if ( GetUnitMetadata( unit ) is not { } metadata ) return [];
+		return debris[unit] = DebrisDefinition.Read( metadata.Object ).Select( b => (b,
 			UnitModel.BuildDebris( Database, RuntimeMaterials, unit,
 				$"mount://payday/{unit}.unit/debris/{b.Name}.vmdl", b.Objects )) ).ToArray();
 	}
@@ -35,12 +31,10 @@ public sealed partial class PaydayMount
 		if ( name is null ) return Transform.Zero;
 		if ( !effectAnchors.TryGetValue( unit, out var anchors ) )
 		{
-			var definition = UnitModel.Xml( Database.Find( "unit", unit ) );
-			var path = definition.Element( "object" )?.Attribute( "file" );
-			var obj = UnitModel.Xml( Database.Find( "object", path ) );
-			var file = new ModelFile( Database.Find( "model", path ) );
+			var metadata = GetUnitMetadata( unit ) ?? throw new InvalidDataException( $"Missing PAYDAY unit metadata: {unit}" );
+			var file = new ModelFile( Database.Find( "model", metadata.ObjectPath ) );
 			var pose = file.Pose( null, 0 );
-			System.Numerics.Matrix4x4.Invert( file.NodePose( pose, obj.Element( "diesel" ).Attribute( "orientation_object" ) ), out var root );
+			System.Numerics.Matrix4x4.Invert( file.NodePose( pose, metadata.Object.Element( "diesel" ).Attribute( "orientation_object" ) ), out var root );
 			anchors = file.RigNodes.GroupBy( n => n.Name ).ToDictionary( n => n.Key, n => ModelFile.Convert( pose[n.First().Id] * root ) );
 			effectAnchors[unit] = anchors;
 		}

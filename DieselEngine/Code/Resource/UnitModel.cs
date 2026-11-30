@@ -34,7 +34,13 @@ static partial class UnitModel
 		if ( string.IsNullOrEmpty( objectPath ) || !database.Entries.ContainsKey( (IdString.Hash( "model" ), IdString.Hash( objectPath )) ) ) return null;
 		var objectBytes = database.Find( "object", objectPath );
 		if ( objectBytes is null ) return null;
-		var geometry = UnitGeometry.Read( definition, Xml( objectBytes ) );
+		return DescribeForBrowser( database, unit, definition, objectPath, Xml( objectBytes ) );
+	}
+
+	internal static BrowseInfo DescribeForBrowser( BundleDatabase database, string unit, XmlNode definition, string objectPath, XmlNode obj )
+	{
+		if ( !database.Entries.ContainsKey( (IdString.Hash( "model" ), IdString.Hash( objectPath )) ) ) return null;
+		var geometry = UnitGeometry.Read( definition, obj );
 		return geometry.Graphics.Count > 0 ? new( UnitClassification.Classify( unit, definition ), geometry.Collision.Count > 0 ) : null;
 	}
 
