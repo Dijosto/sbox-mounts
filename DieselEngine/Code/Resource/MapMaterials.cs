@@ -77,8 +77,7 @@ sealed class MapMaterials( BundleDatabase database, string scenePath )
 		string fallbackSuffix = string.IsNullOrEmpty( fallbackConfig ) || fallbackConfig == config ? "" : $"_{IdString.Hash( fallbackConfig ):x16}";
 		string materialPath = $"mount://payday/{scenePath}/materials/{IdString.Hash( config ):x16}_{name:x16}{fallbackSuffix}.vmat";
 		// Packaged mount shaders use native search paths, which FileSystem.Mounted does not
-		// necessarily expose in game scope. Let the renderer resolve the shader; package
-		// completeness is checked by Tests/VerifyPackage.ps1.
+		// necessarily expose in game scope. Let the renderer resolve the shader.
 		var material = Material.Create( materialPath, SurfaceShader );
 		material.Attributes.Set( "PhysicsSurfaceProperties", PaydaySurfaces.Get( SurfaceMapping.Resolve( definition?.DecalMaterial ) ).ResourceName );
 		var diffuse = LoadTexture( definition?.Diffuse );
@@ -147,7 +146,12 @@ sealed class MapMaterials( BundleDatabase database, string scenePath )
 		material.Set( "g_vNormalScroll", definition?.NormalScroll ?? Vector2.Zero );
 		material.Set( "g_vEmissionScroll", definition?.EmissionScroll ?? Vector2.Zero );
 		material.Set( "g_flAlphaReference", definition?.AlphaReference ?? 0.5f );
-		material.Set( "g_vTint", diffuse is null && emission is null ? new Vector3( 0.55f, 0.58f, 0.62f ) : Vector3.One );
+		// Textureless vertex-colour materials are authored surfaces too, not missing
+		// assets. Only genuinely unresolved definitions/textures get the grey fallback.
+		var tint = definition?.SimpleTint == true ? definition.TintColor : Vector3.One;
+		if ( definition is null || (definition.Diffuse is not null && diffuse is null && emission is null) )
+			tint *= new Vector3( 0.55f, 0.58f, 0.62f );
+		material.Set( "g_vTint", tint );
 		material.SetFeature( "F_ALPHA_TEST", definition?.AlphaTest == true ? 1 : 0 );
 		material.SetFeature( "F_TRANSLUCENT", definition?.Translucent == true ? 1 : 0 );
 		material.SetFeature( "F_RENDER_BACKFACES", definition?.DoubleSided == true ? 1 : 0 );

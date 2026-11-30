@@ -8,8 +8,9 @@ sealed record MaterialDefinition( string Name, string Template, string Diffuse, 
 {
 	public string DecalMaterial { get; init; }
 	public bool AlphaTest => Template.Split( ':' ).Contains( "ALPHA_MASKED" );
-	public bool Translucent => Effect || Template.StartsWith( "opacity:", StringComparison.Ordinal ) || Template.StartsWith( "decal:", StringComparison.Ordinal );
-	public bool Effect => Template.StartsWith( "effect:", StringComparison.Ordinal );
+	public bool Translucent => Effect || Template is "opacity" or "decal"
+		|| Template.StartsWith( "opacity:", StringComparison.Ordinal ) || Template.StartsWith( "decal:", StringComparison.Ordinal );
+	public bool Effect => Template == "effect" || Template.StartsWith( "effect:", StringComparison.Ordinal );
 	public int EffectBlend => !Effect ? 0 : Template.Split( ':' ).Contains( "BLEND_ADD" ) ? 1 : Template.Split( ':' ).Contains( "BLEND_MUL" ) ? 2 : 0;
 	public int DetailBlend => !Effect ? 0 : Template.Split( ':' ).Contains( "DIFFUSE1_BLEND_OP_RGB_ADD" ) ? 1 : Template.Split( ':' ).Contains( "DIFFUSE1_BLEND_OP_RGB_MUL" ) ? 2 : 0;
 	public string Detail { get; init; }
@@ -32,6 +33,7 @@ sealed record MaterialDefinition( string Name, string Template, string Diffuse, 
 	public string EffectIntensity { get; init; }
 	public bool ViewAngleFalloff => Effect && Template.Split( ':' ).Contains( "VIEW_ANGLE_FALLOFF_OP" );
 	public bool BlueMaskTint => Template.Split( ':' ).Contains( "BLUE_MASK_TINT" );
+	public bool SimpleTint => Template.Split( ':' ).Contains( "SIMPLE_TINT" );
 	public Vector3 TintColor { get; init; } = Vector3.One;
 	public float FalloffExponent { get; init; } = 1;
 	public float? SpecularPower { get; init; }
@@ -58,7 +60,12 @@ static class MaterialConfig
 {
 	public static Dictionary<ulong, MaterialDefinition> Read( byte[] bytes )
 	{
-		var root = XmlNode.Parse( Encoding.UTF8.GetString( bytes ).TrimEnd( '\0' ) );
+		var text = Encoding.UTF8.GetString( bytes ).TrimEnd( '\0' ).Trim();
+		// The shipped office_visitorchair config closes its plural root with
+		// </material>. Repair only that final tag; keep the XML reader strict.
+		if ( text.StartsWith( "<materials ", StringComparison.Ordinal ) && text.EndsWith( "</material>", StringComparison.Ordinal ) )
+			text = text[..^"</material>".Length] + "</materials>";
+		var root = XmlNode.Parse( text );
 		var result = new Dictionary<ulong, MaterialDefinition>();
 		foreach ( var material in root.Elements( "material" ) )
 		{
