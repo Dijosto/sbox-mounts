@@ -58,12 +58,14 @@ static partial class UnitModel
 			var trimLeaf = BuildCore( database, materials, unit, resourceName + ".leaf", materialVariation, meshVariation, false, bankTrimFrame: false );
 			return trimFrame with { DoorLeaf = trimLeaf.Model, DoorSwingAngle = -95 };
 		}
-		if ( ArticulatedDoorDefinition.Find( unit, meshVariation ) is { } articulated )
-			return BuildArticulatedDoor( database, materials, unit, resourceName, materialVariation, meshVariation, articulated );
 		if ( MapInteractionDefinition.IsApartmentDoor( unit, meshVariation ) )
 			return BuildApartmentDoor( database, materials, unit, resourceName, materialVariation, meshVariation );
 		if ( !MapInteractionDefinition.IsFramedDoor( unit, meshVariation ) )
+		{
+			if ( ArticulatedDoorDefinition.Find( database, unit, meshVariation ) is { } articulated )
+				return BuildArticulatedDoor( database, materials, unit, resourceName, materialVariation, meshVariation, articulated );
 			return BuildCore( database, materials, unit, resourceName, materialVariation, meshVariation, false );
+		}
 		string panel = meshVariation[..1];
 		var leafParts = new HashSet<ulong> { IdString.Hash( $"g_door_{panel}" ), IdString.Hash( $"c_door_{panel}" ) };
 		var glassParts = new HashSet<ulong>();
