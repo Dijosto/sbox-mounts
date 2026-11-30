@@ -301,6 +301,7 @@ public sealed partial class PaydayMount : BaseGameMount
 		animationPaths.Clear();
 		animationInfo.Clear();
 		unitAnimationInfo.Clear();
+		npcAnimationStates = null;
 		endurance.Clear();
 		sequenceManagers.Clear();
 		sequenceSounds.Clear();

@@ -17,8 +17,9 @@ sealed partial class PaydayCharacter
 	readonly UnitGeometry unitGeometry;
 	readonly Dictionary<string, HashSet<ulong>> animationGroups;
 
-	public PaydayCharacter( BundleDatabase db, MapMaterials materials, NpcDefinition definition, string path )
-		: this( db, materials, definition.Unit, path, definition.Clips(), true ) { }
+	public PaydayCharacter( BundleDatabase db, MapMaterials materials, NpcDefinition definition, string path,
+		IEnumerable<KeyValuePair<string, string>> clips )
+		: this( db, materials, definition.Unit, path, clips, true ) { }
 
 	public PaydayCharacter( BundleDatabase db, MapMaterials materials, string unitPath, string path, bool scripted = false )
 		: this( db, materials, unitPath, path, [], false, scripted ) { }
@@ -206,7 +207,7 @@ sealed class PaydayCharacterLoader : ResourceLoader<PaydayMount>
 	}
 	protected override object Load()
 	{
-		var character = new PaydayCharacter( Host.Database, Host.BrowserMaterials, definition, Path );
+		var character = new PaydayCharacter( Host.Database, Host.BrowserMaterials, definition, Path, Host.NpcClips( definition ) );
 		Host.Characters[definition.Id] = character;
 		return character.Model;
 	}

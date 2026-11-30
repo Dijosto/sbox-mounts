@@ -4,6 +4,9 @@ public sealed partial class PaydayMount
 {
 	readonly Dictionary<string, PaydayAnimationInfo> animationInfo = new( StringComparer.Ordinal );
 	readonly Dictionary<string, PaydayUnitAnimationInfo> unitAnimationInfo = new( StringComparer.Ordinal );
+	AnimationStateClips npcAnimationStates;
+	internal Dictionary<string, string> NpcClips( NpcDefinition definition ) =>
+		(npcAnimationStates ??= new AnimationStateClips( Database.Find )).ForNpc( definition );
 
 	/// <summary>Inspect a source path from AnimationPaths. Cues retain source names and times in seconds.</summary>
 	public PaydayAnimationInfo GetAnimationInfo( string source )

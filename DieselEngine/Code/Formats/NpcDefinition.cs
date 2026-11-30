@@ -83,38 +83,4 @@ sealed record NpcDefinition( string Id, string Title, string Unit, string Weapon
 		};
 		return Get( id );
 	}
-	public Dictionary<string, string> Clips()
-	{
-		if ( Id == "shield" ) return new()
-		{
-			["idle"] = "anims/shared/boss/shield/cbt_crh_idle",
-			["reload"] = "anims/shared/boss/shield/cbt_crh_reload",
-			["walk"] = "anims/shared/boss/shield/cbt_crh_walk_fwd",
-			["run"] = "anims/shared/boss/shield/cbt_crh_run_fwd"
-		};
-		if ( Id == "bulldozer" ) return new()
-		{
-			["idle"] = "anims/shared/boss/tank/cbt_std_idle",
-			["reload"] = "anims/shared/boss/tank/cbt_std_shotgun_reload",
-			["walk"] = "anims/shared/boss/tank/cbt_std_walk_fwd_slow",
-			["run"] = "anims/shared/boss/tank/cbt_std_run_fwd"
-		};
-		if ( Civilian ) return new()
-		{
-			["idle"] = "anims/shared/unarmed/neutral/" + (Female ? "ntl_irp_5_idle_b1_var1" : "ntl_irp_4_idle_b1_var1"),
-			["walk"] = "anims/shared/unarmed/neutral/ntl_std_walk_fwd",
-			["run"] = "anims/shared/unarmed/neutral/" + (Female ? "pnc_std_fe_run_fwd_var2" : "pnc_std_run_fwd"),
-			["surrender"] = "anims/shared/unarmed/neutral/pnc_drop_tied_idle_1_var1"
-		};
-		string kind = WeaponDefinition.Get( Weapon ).Slot == 1 ? "pistol" : "rifle";
-		var clips = new Dictionary<string, string>()
-		{
-			["idle"] = $"anims/shared/{kind}/combat/cbt_std_idle",
-			["reload"] = $"anims/shared/{kind}/combat/cbt_std_reload",
-			["walk"] = $"anims/shared/{kind}/combat/cbt_std_walk_fwd_fast",
-			["run"] = $"anims/shared/{kind}/combat/cbt_std_run_fwd"
-		};
-		if ( Id == "cloaker" ) clips["special"] = "anims/shared/special/special_std_kick_fwd";
-		return clips;
-	}
 }
