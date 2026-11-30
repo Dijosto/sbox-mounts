@@ -34,6 +34,7 @@ public sealed class BrushDoor : MovingDoor, Component.IPressable, Component.ICol
 
 	protected override void OnStart()
 	{
+		GameObject.Tags.Add( "npc_door" );
 		if ( !Networking.IsHost ) return;
 		_colliders = GetComponentsInChildren<PhysicsCollider>( true ).ToArray();
 		_closedPosition = LocalPosition;
@@ -119,14 +120,32 @@ public sealed class BrushDoor : MovingDoor, Component.IPressable, Component.ICol
 	}
 
 	bool CanUse => State == DoorState.Closed || (ToggleUse && State == DoorState.Open);
-	bool IPressable.CanPress( IPressable.Event e ) => IsUsable && CanUse;
+	bool IPressable.CanPress( IPressable.Event e ) => e.Source is Sandbox.Npcs.BaseNpc
+		? (IsUsable || TouchOpens) && !IsLocked && Speed > 0 && State != DoorState.Open : IsUsable && CanUse;
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e ) => GetUseHint( IsUsable && CanUse, State == DoorState.Open );
 
 	bool IPressable.Press( IPressable.Event e )
 	{
+		if ( e.Source is Sandbox.Npcs.BaseNpc npc )
+		{
+			if ( !Networking.IsHost || !npc.Active || npc.Health <= 0 || npc.Scene != Scene
+				|| !(IsUsable || TouchOpens) || IsLocked || Speed <= 0 ) return false;
+			if ( !string.IsNullOrEmpty( ChainTarget ) )
+				foreach ( var target in Scene.Directory.FindByName( ChainTarget ) )
+					if ( target != GameObject ) target.GetComponent<BrushDoor>()?.OpenForNpc( npc.GameObject );
+			OpenForNpc( npc.GameObject );
+			return true;
+		}
 		if ( !IsUsable || !CanUse ) return false;
 		Use( e.Source.GameObject );
 		return true;
+	}
+
+	void OpenForNpc( GameObject npc )
+	{
+		if ( !(IsUsable || TouchOpens) || IsLocked || Speed <= 0 ) return;
+		_activator = npc;
+		Open( npc );
 	}
 
 	void ICollisionListener.OnCollisionStart( Collision collision )

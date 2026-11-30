@@ -31,7 +31,8 @@ public sealed partial class PropDoor : MovingDoor, Component.IPressable
 
 	PropDoor UseTarget => Master.IsValid() ? Master : this;
 
-	bool IPressable.CanPress( IPressable.Event e ) => UseTarget.CanUse;
+	bool IPressable.CanPress( IPressable.Event e ) => e.Source is Sandbox.Npcs.BaseNpc
+		? !UseTarget.IsLocked && UseTarget.Speed > 0 && UseTarget.State != DoorState.Open : UseTarget.CanUse;
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e )
 	{
@@ -41,6 +42,9 @@ public sealed partial class PropDoor : MovingDoor, Component.IPressable
 
 	bool IPressable.Press( IPressable.Event e )
 	{
+		// Shared mounted-door contract: NPC presses open, never toggle closed.
+		if ( e.Source is Sandbox.Npcs.BaseNpc npc )
+			return Networking.IsHost && npc.Active && npc.Health > 0 && npc.Scene == Scene && OpenForNpc( npc.GameObject ).HasValue;
 		var target = UseTarget;
 		if ( !target.CanUse ) return false;
 		target.Use( e.Source.GameObject );
@@ -58,7 +62,7 @@ public sealed partial class PropDoor : MovingDoor, Component.IPressable
 	{
 		var door = UseTarget;
 		if ( door.IsLocked || door.Speed <= 0 ) return null;
-		if ( door.State != DoorState.Closed || door._latch.HasValue ) return 0;
+		if ( door.State is DoorState.Open or DoorState.Opening || door._latch.HasValue ) return 0;
 		door.Activate( npc );
 		return System.MathF.Abs( door.TargetAngle ) / door.Speed;
 	}

@@ -231,10 +231,28 @@ public sealed class BrushMover : MapEntity, Component.IPressable, Component.ICol
 		_sound = null;
 	}
 
-	bool IPressable.CanPress( IPressable.Event e ) => UseEnabled && CanTrigger && CanActivate();
+	bool CanNpcOpen( Sandbox.Npcs.BaseNpc npc ) => Networking.IsHost && npc.Active && npc.Health > 0 && npc.Scene == Scene
+		&& GameObject.Tags.Has( "npc_door" ) && !IsButton && CanTrigger && Speed > 0
+		&& (UseEnabled || TouchEnabled && string.IsNullOrEmpty( TargetName )) && IsMasterTriggered( npc.GameObject )
+		&& (StartOpen ? _state != MoveState.Bottom : _state != MoveState.Top);
+
+	bool IPressable.CanPress( IPressable.Event e ) => e.Source is Sandbox.Npcs.BaseNpc npc
+		? CanNpcOpen( npc ) : UseEnabled && CanTrigger && CanActivate();
 
 	bool IPressable.Press( IPressable.Event e )
 	{
+		if ( e.Source is Sandbox.Npcs.BaseNpc npc )
+		{
+			if ( !CanNpcOpen( npc ) ) return false;
+			_activator = npc.GameObject;
+			if ( StartOpen )
+			{
+				if ( _state != MoveState.GoingDown ) Begin( false );
+			}
+			else if ( _state == MoveState.Bottom ) Activate( npc.GameObject );
+			else if ( _state == MoveState.GoingDown ) Begin( true );
+			return true;
+		}
 		if ( !UseEnabled || !CanTrigger || !CanActivate() ) return false;
 		Trigger( e.Source.GameObject );
 		return true;

@@ -148,6 +148,7 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 							pane.Collider.Model = part.Glass;
 						}
 						door.Leaf.LocalTransform = part.StartsOpen ? part.Target : part.Closed;
+						door.ConfigureNativeMotion();
 						doors.Add( door );
 					}
 					for ( int i = 0; i < doors.Count; i++ )

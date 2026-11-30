@@ -127,6 +127,7 @@ partial class MapBuilder
 		{
 			case "func_door" or "func_water" or "func_door_rotating" or "func_button" or "func_rot_button":
 				AddBrushMover( go, entity, bspModel, rotating );
+				if ( className is "func_door" or "func_door_rotating" ) go.Tags.Add( "npc_door" );
 				break;
 
 			case "func_healthcharger" or "func_recharge":

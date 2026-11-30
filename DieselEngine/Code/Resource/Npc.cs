@@ -95,7 +95,7 @@ sealed class PaydayNpcPrefabLoader( NpcDefinition definition ) : ResourceLoader<
 			npc.Renderer = renderer; npc.DisplayName = definition.Title; npc.Health = definition.Health; npc.MaxHealth = definition.Health;
 			root.AddComponent<AnimationLayer>();
 			var senses = root.AddComponent<SensesLayer>(); senses.SightRange = 1600; senses.HearingRange = 1200; senses.FieldOfView = 140;
-			root.AddComponent<NavigationLayer>();
+			root.AddComponent<PaydayDoorNavigation>();
 			var agent = root.AddComponent<NavMeshAgent>(); agent.Radius = 12; agent.Height = 70;
 			var capsule = root.AddComponent<CapsuleCollider>(); capsule.Radius = 12; capsule.Start = new Vector3( 0, 0, 12 ); capsule.End = new Vector3( 0, 0, 58 );
 			var body = root.AddComponent<Rigidbody>(); body.MotionEnabled = false;
