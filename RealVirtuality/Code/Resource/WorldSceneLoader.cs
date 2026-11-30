@@ -38,6 +38,7 @@ internal sealed class WorldSceneLoader( WorldSource source, string name, string 
 	protected override void BuildScene()
 	{
 		var field = source.Read();
+		var placements = source.Placements( Host, field );
 		var roads = source.Roads( Host, field );
 
 		float lowest = field.Heights.Min();
@@ -46,6 +47,7 @@ internal sealed class WorldSceneLoader( WorldSource source, string name, string 
 
 		var spawn = CreateSpawn( field, ground.WorldPosition, lowest );
 		CreatePreview( spawn.WorldPosition );
+		var stream = PlaceObjects( placements, spawn.WorldPosition );
 
 	}
 
@@ -191,6 +193,44 @@ internal sealed class WorldSceneLoader( WorldSource source, string name, string 
 		}
 
 		return ((int)(best % n * field.CellMetres), (int)(best / n * field.CellMetres));
+	}
+
+	/// <summary>
+	/// The streamer manages individual game objects for buildings with detailed shells
+	/// and lamp posts that can be knocked over.
+	/// </summary>
+	RvWorldStreaming PlaceObjects( WorldPlacements placements, Vector3 spawn )
+	{
+		var root = new GameObject( false, "World objects" );
+		var stream = root.AddComponent<RvWorldStreaming>();
+		stream.ScenePath = Path;
+		stream.Spawn = spawn;
+
+		var field = placements.Field;
+		stream.WorldWidthMetres = field.Resolution * field.CellMetres;
+		foreach ( int index in placements.StreamedProps )
+		{
+			var placed = field.Objects[index];
+			string model = field.Models[placed.Model];
+			string url = Url( $"{model}.vmdl" );
+
+			var frame = new GameObject( root, false, model );
+			frame.LocalTransform = placements.TransformOf( placed );
+
+			if ( placements.Shapes[placed.Model].Knockable )
+			{
+				frame.AddComponent<RvKnockablePost>().StreamModel = url;
+				frame.Enabled = true;
+				continue;
+			}
+
+			frame.IsStatic = true;
+			frame.AddComponent<RvStaticBuilding>().StreamModel = url + "/building.vmdl";
+			frame.Enabled = true;
+		}
+
+		root.Enabled = true;
+		return stream;
 	}
 
 }
