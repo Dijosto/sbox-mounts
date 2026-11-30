@@ -11,8 +11,15 @@ internal sealed class PlacementBatch : SceneCustomObject
 	readonly Model model;
 	internal Model InstanceModel => model;
 	readonly VegetationLods vegetation;
+	// Small lists are cheaper to submit directly. Hysteresis avoids reallocating
+	// buffers when the camera crosses a cell boundary near the cutoff.
+	const int EnterGpuCount = 4096;
+	const int LeaveGpuCount = 3072;
+	readonly object gpuLock = new();
+	GpuPlacementBatch gpuBatch;
+	int residentCount;
 	readonly RvWorldStreaming stream;
-	readonly float groundCoverDistance;
+	readonly float groundCoverDistance, windMargin;
 
 	/// <summary>
 	/// The length of a placed prop, which decides how far away it is still worth drawing.
@@ -58,7 +65,9 @@ internal sealed class PlacementBatch : SceneCustomObject
 		this.model = model;
 		stream = placed;
 		if ( isVegetation )
+		{
 			vegetation = new VegetationLods( model, detail: Math.Clamp( RvWorldStreaming.TreeDetail, 0.1f, 4 ) );
+		}
 		else
 			propSize = model.Bounds.Size.Length;
 		var info = model.MeshInfo;
@@ -72,11 +81,12 @@ internal sealed class PlacementBatch : SceneCustomObject
 		Flags.CastShadows = true;
 	}
 
-	public PlacementBatch( SceneWorld world, Model model, VegetationLods groundCover, float distance )
+	public PlacementBatch( SceneWorld world, Model model, VegetationLods groundCover, float distance, float windMargin )
 		: this( world, model, null, false )
 	{
 		vegetation = groundCover;
 		groundCoverDistance = distance;
+		this.windMargin = windMargin;
 		Flags.CastShadows = false;
 	}
 
@@ -106,7 +116,40 @@ internal sealed class PlacementBatch : SceneCustomObject
 				combined = combined.AddBBox( snapshot[i].Bounds );
 			Bounds = combined;
 		}
+		lock ( gpuLock )
+		{
+			if ( gpuBatch is null && residentCount >= EnterGpuCount )
+			{
+				if ( vegetation is not null ) gpuBatch = vegetation.CreateGpuBatch();
+				else
+				{
+					var lods = Enumerable.Range( 0, Math.Max( switches.Length, 1 ) ).Where( i => i == 0 || switches[i] > 0 ).ToArray();
+					gpuBatch = GpuPlacementBatch.Create( model, lods, lods.Select( i => i == 0 ? 0f : switches[i] ).ToArray(), 1, null );
+				}
+			}
+			if ( gpuBatch is not null && residentCount < LeaveGpuCount )
+			{
+				gpuBatch.Dispose();
+				gpuBatch = null;
+			}
+			if ( gpuBatch is not null )
+			{
+				var cells = snapshot.SelectMany( region => region.Cells ).Where( cell => cell is not null )
+					.Select( cell => cell.Instances ).ToArray();
+				gpuBatch.Upload( cells );
+			}
+		}
 		resident = snapshot;
+	}
+
+	public void Release()
+	{
+		lock ( gpuLock )
+		{
+			gpuBatch?.Dispose();
+			gpuBatch = null;
+		}
+		Delete();
 	}
 
 	// Render jobs retain their snapshot. Copy only the edited 4x4 region's cells.
@@ -116,7 +159,9 @@ internal sealed class PlacementBatch : SceneCustomObject
 		var cells = new Cell[16];
 		if ( regions.TryGetValue( regionKey, out var region ) )
 			Array.Copy( region.Cells, cells, cells.Length );
-		cells[(key.y & 3) * 4 + (key.x & 3)] = replacement;
+		int slot = (key.y & 3) * 4 + (key.x & 3);
+		residentCount += (replacement?.Instances.Length ?? 0) - (cells[slot]?.Instances.Length ?? 0);
+		cells[slot] = replacement;
 		BBox? bounds = null;
 		foreach ( var cell in cells )
 		{
@@ -166,6 +211,14 @@ internal sealed class PlacementBatch : SceneCustomObject
 
 		var view = vegetation is null && switches.Length <= 1 && stream is null ? default
 			: new LodView( viewport, eye, metric, orthographic, groundCover ? eye : stream?.ViewPosition ?? default, range, shadow );
+		lock ( gpuLock )
+		{
+			if ( gpuBatch is not null && HasDenseView( snapshot, frustum, view ) )
+			{
+				gpuBatch.Draw( frustum, new( eye, orthographic ? -metric : metric ), new( view.RangeEye, groundCover ? range : -range ), shadow, windMargin );
+				return;
+			}
+		}
 		var cache = layer == SceneLayerType.Shadow ? shadowViews : perspectiveViews;
 		if ( layer != SceneLayerType.Shadow && (orthographic || layer is not (SceneLayerType.DepthPrepass or SceneLayerType.Opaque)) )
 		{
@@ -197,6 +250,29 @@ internal sealed class PlacementBatch : SceneCustomObject
 			else
 				SubmitOpaque( recent.List.Instances, recent.List.Counts );
 		}
+	}
+
+	// A crowded island can still have a sparse camera view or shadow cascade.
+	// Reject blocks first so a handful of visible cells can use the direct draw path.
+	static bool HasDenseView( Region[] snapshot, in Frustum frustum, in LodView view )
+	{
+		ReadOnlySpan<Plane> planes = [frustum.LeftPlane, frustum.RightPlane, frustum.TopPlane,
+			frustum.BottomPlane, frustum.NearPlane, frustum.FarPlane];
+		int candidates = 0;
+		foreach ( var region in snapshot )
+		{
+			int mask = IntersectingPlanes( planes, 63, region.Bounds );
+			if ( mask < 0 ) continue;
+			foreach ( var cell in region.Cells )
+			{
+				if ( cell is null || !MayBeVisible( planes, mask, cell.Bounds ) ) continue;
+				var delta = (cell.Bounds.ClosestPoint( view.RangeEye ) - view.RangeEye).WithZ( 0 );
+				if ( delta.LengthSquared >= view.Range * view.Range ) continue;
+				candidates += cell.Instances.Length;
+				if ( candidates >= EnterGpuCount ) return true;
+			}
+		}
+		return false;
 	}
 
 	static bool Matches( CachedList list, Region[] snapshot, in Frustum frustum, in LodView view )

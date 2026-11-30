@@ -13,6 +13,13 @@ internal sealed class VegetationLods
 	readonly int[] levels;
 	readonly float[] thresholds;
 
+	internal GpuPlacementBatch CreateGpuBatch()
+	{
+		var attributes = createAttributes?.Invoke();
+		attributes?.Set( "RvGrassHeight", new Vector2( model.Bounds.Mins.z, 1f / Math.Max( model.Bounds.Size.z, 0.001f ) ) );
+		return GpuPlacementBatch.Create( model, levels, thresholds, FadeStart, shadowBuffer, attributes );
+	}
+
 	readonly Func<RenderAttributes> createAttributes;
 	readonly List<ViewBindings> views = [];
 

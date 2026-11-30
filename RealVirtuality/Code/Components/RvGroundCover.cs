@@ -142,7 +142,7 @@ public sealed class RvGroundCover : Component
 						continue;
 					}
 					dirtyBatches.Remove( batch );
-					batch.Delete();
+					batch.Release();
 					batches.Remove( id );
 				}
 				visible.Remove( key );
@@ -240,7 +240,8 @@ public sealed class RvGroundCover : Component
 			{
 				if ( !lods.TryGetValue( plant, out var levels ) )
 					lods[plant] = levels = new VegetationLods( model, plantAttributes[plant] );
-				batches[id] = batch = new PlacementBatch( Scene.SceneWorld, model, levels, DistanceMetres * RvUtility.Inches );
+				batches[id] = batch = new PlacementBatch( Scene.SceneWorld, model, levels, DistanceMetres * RvUtility.Inches,
+					Math.Max( 0, model.Bounds.Maxs.z + plant.ModelCenter.z ) * plant.AffectedByWind );
 			}
 			var local = model.Bounds;
 			var bounds = local.Transform( instances[0] );
@@ -266,7 +267,7 @@ public sealed class RvGroundCover : Component
 	protected override void OnDisabled()
 	{
 		foreach ( var batch in batches.Values )
-			batch.Delete();
+			batch.Release();
 		batches.Clear();
 		// Rebuilt on demand. Each level holds render attributes that bind the terrain's textures.
 		lods.Clear();

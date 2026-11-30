@@ -384,7 +384,7 @@ public sealed partial class RvWorldStreaming
 			{
 				// That was the batch's last cell.
 				dirtyBatches.Remove( batch );
-				batch.Delete();
+				batch.Release();
 				batches.Remove( id );
 			}
 			else
@@ -425,7 +425,7 @@ public sealed partial class RvWorldStreaming
 		}
 
 		foreach ( var batch in batches.Values )
-			batch.Delete();
+			batch.Release();
 
 		batches.Clear();
 		work?.Dispose();

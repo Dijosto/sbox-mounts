@@ -62,6 +62,12 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 	internal sealed record ShadowBuffer( Model Model, int Levels );
 	internal static readonly ConditionalWeakTable<Model, ShadowBuffer> ShadowBuffers = new();
 
+	// Indirect draws take one argument table per render mesh. Keep single-mesh views
+	// of the same runtime meshes so bark, leaves and proxies each use their own indices.
+	internal static readonly ConditionalWeakTable<Model, List<Mesh>[]> PlacementDrawMeshes = new();
+	static readonly ConditionalWeakTable<Mesh, Model> indirectParts = new();
+	internal static Model IndirectPart( Mesh mesh ) => indirectParts.GetValue( mesh, m => Model.Builder.AddMesh( m, 0 ).Create() );
+
 	readonly ModelOptions options = options ?? new();
 
 	bool Placed => options.Placed;
@@ -186,7 +192,8 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 
 		var levels = new LevelCache( source, skinned );
 		var attachments = new AttachedModelParts( Host );
-		var lods = AddVisualLods( builder, source, levels, visuals, attachments, skinned, foliage );
+		var placementMeshes = Placed && !options.BuildingShell && IsExterior ? new List<Mesh>[MaxLods] : null;
+		var lods = AddVisualLods( builder, source, levels, visuals, attachments, skinned, foliage, placementMeshes );
 
 		if ( options.AnimatedStructure )
 			return builder.Create();
@@ -197,8 +204,11 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 		if ( (Placed && !options.BuildingShell) || foliage )
 		{
 			var model = builder.Create();
-			if ( Placed && foliage && IsExterior )
-				AddShadowBuffer( model, source, levels, lods );
+			if ( placementMeshes is not null )
+			{
+				PlacementDrawMeshes.Add( model, placementMeshes );
+				if ( foliage ) AddShadowBuffer( model, source, levels, lods );
+			}
 
 			return model;
 		}
@@ -233,8 +243,15 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 	/// Picks up to <see cref="MaxLods"/> of the authored levels, spread evenly from nearest to farthest.
 	/// Returns the source level for each engine LOD.
 	/// </summary>
-	int[] AddVisualLods( ModelBuilder builder, OdolModel source, LevelCache levels, int[] visuals, AttachedModelParts attachments, bool skinned, bool foliage )
+	int[] AddVisualLods( ModelBuilder builder, OdolModel source, LevelCache levels, int[] visuals, AttachedModelParts attachments, bool skinned, bool foliage, List<Mesh>[] placementMeshes )
 	{
+		void AddMesh( Mesh mesh, int lod )
+		{
+			builder.AddMesh( mesh, lod );
+			if ( placementMeshes is not null )
+				(placementMeshes[lod] ??= []).Add( mesh );
+		}
+
 		int last = visuals.Length - 1;
 		int count = Math.Min( visuals.Length, MaxLods );
 		var choices = Enumerable.Range( 0, count ).Select( i => (int)MathF.Round( i * last / (float)Math.Max( count - 1, 1 ) ) ).ToArray();
@@ -278,7 +295,7 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 					? ObjectSurface.FoliageCard( Host, texture, silhouette )
 					: MaterialFor( SkinTexture( texture, skin ), material );
 
-				builder.AddMesh( BuildMesh( geometry, group, surface, layeredShell: options.BuildingShell && material?.Kind == OdolModel.MaterialKind.Layered ), lod );
+				AddMesh( BuildMesh( geometry, group, surface, layeredShell: options.BuildingShell && material?.Kind == OdolModel.MaterialKind.Layered ), lod );
 			}
 
 			if ( geometry.Proxies.Length != 0 )
@@ -286,7 +303,7 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 				foreach ( var part in attachments.Parts( geometry, resolution, modelPath ) )
 				{
 					foreach ( var group in part.DrawGroups() )
-						builder.AddMesh( BuildMesh( part, group, MaterialFor( group.Key.Texture, group.Key.Multi ) ), lod );
+						AddMesh( BuildMesh( part, group, MaterialFor( group.Key.Texture, group.Key.Multi ) ), lod );
 				}
 			}
 
@@ -298,10 +315,10 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 			foreach ( var proxy in levels[index].Proxies )
 			{
 				foreach ( var mesh in backpack?.MeshesFor( proxy, resolution ) ?? [] )
-					builder.AddMesh( mesh, lod );
+					AddMesh( mesh, lod );
 
 				foreach ( var mesh in head?.MeshesFor( proxy, resolution ) ?? [] )
-					builder.AddMesh( mesh, lod );
+					AddMesh( mesh, lod );
 			}
 		}
 
@@ -358,10 +375,16 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 			return;
 
 		var caster = Model.Builder.WithName( $"{Path}/shadow-buffer" );
+		var parts = new List<Mesh>();
 		foreach ( var group in sections.GroupBy( section => section.Texture ) )
-			caster.AddMesh( BuildMesh( geometry, group, ObjectSurface.FoliageCard( Host, group.Key, true ) ), 0 );
-
-		ShadowBuffers.Add( model, new ShadowBuffer( caster.Create(), replaced ) );
+		{
+			var mesh = BuildMesh( geometry, group, ObjectSurface.FoliageCard( Host, group.Key, true ) );
+			caster.AddMesh( mesh, 0 );
+			parts.Add( mesh );
+		}
+		var shadowModel = caster.Create();
+		PlacementDrawMeshes.Add( shadowModel, [parts] );
+		ShadowBuffers.Add( model, new ShadowBuffer( shadowModel, replaced ) );
 	}
 
 	/// <summary>
