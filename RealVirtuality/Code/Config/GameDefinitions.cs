@@ -49,6 +49,7 @@ internal sealed class GameDefinitions
 
 	public HashSet<string> AnimalModels { get; } = new( StringComparer.OrdinalIgnoreCase );
 	public Dictionary<string, FlyingAnimal> FlyingAnimals { get; } = new( StringComparer.OrdinalIgnoreCase );
+	public Dictionary<string, DrivableVehicle> DrivableVehicles { get; } = new( StringComparer.OrdinalIgnoreCase );
 
 	/// <summary>
 	/// Memory points the model loader has to keep as attachments.

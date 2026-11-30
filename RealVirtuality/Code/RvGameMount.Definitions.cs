@@ -104,6 +104,260 @@ public abstract partial class RvGameMount
 
 		var animals = RegisterAmbientAnimals( context, ambient );
 		RegisterClassModels( context, vehicles, animals );
+		RegisterDrivableVehicles( context, vehicles );
+	}
+
+	/// <summary>
+	/// Registers drivable four-wheel vehicles (DayZ, Arma 2/OA, Arma 3) as rigged models and spawnable
+	/// Sandbox prefabs tagged "item" so they appear under Entities → Games in Sandbox's spawn menu.
+	/// </summary>
+	void RegisterDrivableVehicles( MountContext context, VehicleClasses vehicles )
+	{
+		bool isDayZ = Ident.Equals( "dayz", StringComparison.OrdinalIgnoreCase );
+		bool isArma2 = Ident.Equals( "arma2", StringComparison.OrdinalIgnoreCase ) || Ident.Equals( "arma2oa", StringComparison.OrdinalIgnoreCase );
+		bool isArma3 = Ident.Equals( "arma3", StringComparison.OrdinalIgnoreCase );
+		if ( !isDayZ && !isArma2 && !isArma3 )
+			return;
+
+		var registeredModels = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+		var registeredSounds = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+
+		string RegisterVehicleSound( MountContext ctx, string soundPath, bool loop, float volume = 0.85f, float distance = 60f )
+		{
+			if ( string.IsNullOrEmpty( soundPath ) )
+				return null;
+
+			string key = $"{(loop ? "loop" : "one")}/{soundPath}";
+			if ( registeredSounds.TryGetValue( key, out var existing ) )
+				return existing;
+
+			if ( FindContent( soundPath ) is not { } asset )
+				return null;
+
+			string soundKey = $"vehicles/sounds/{(loop ? "loop_" : "")}{Path.ChangeExtension( soundPath, null ).Replace( '/', '_' )}";
+			bool isWss = soundPath.EndsWith( ".wss", StringComparison.OrdinalIgnoreCase );
+			if ( loop )
+			{
+				// ResourceType.Sound automatically appends .vsnd, so register without extension and load with .vsnd.
+				ctx.Add( ResourceType.Sound, soundKey, isWss ? new WssLoopSoundLoader( asset ) : new VehicleLoopSoundLoader( asset ) );
+				string eventKey = $"{soundKey}.sound";
+				ctx.Add( ResourceType.GameResource, eventKey, new VehicleSoundEventLoader( $"mount://{Ident}/{soundKey}.vsnd", volume, distance ) );
+				return registeredSounds[key] = $"mount://{Ident}/{eventKey}";
+			}
+			else
+			{
+				string eventKey = $"{soundKey}.sound";
+				ctx.Add( ResourceType.GameResource, eventKey, new SoundEventLoader( [soundPath], volume, 1f, distance ) );
+				return registeredSounds[key] = $"mount://{Ident}/{eventKey}";
+			}
+		}
+
+		string FirstExisting( params string[] candidates ) =>
+			candidates.FirstOrDefault( c => !string.IsNullOrEmpty( c ) && FindContent( c ) is not null );
+
+		VehicleSoundSet ResolveVehicleSounds( MountContext ctx, string className, string model, RvConfig config )
+		{
+			if ( !isDayZ )
+				return ResolveArmaVehicleSounds( ctx, model, config );
+
+			string lower = className.ToLowerInvariant();
+			string folder = lower.Contains( "truck_01" ) ? "truck_01"
+				: lower.Contains( "offroad_02" ) ? "offroad_02"
+				: "offroad";
+
+			string prefix = folder switch
+			{
+				"truck_01" => "truck_01",
+				"offroad_02" => "offroad_02",
+				_ => "offroad"
+			};
+
+			string hornFolder = lower.Contains( "civiliansedan" ) ? "civiliansedan"
+				: lower.Contains( "hatchback_02" ) ? "hatchback_02"
+				: lower.Contains( "sedan_02" ) ? "sedan_02"
+				: folder;
+
+			string hornPrefix = hornFolder switch
+			{
+				"offroad" => "offroadhatchback",
+				_ => hornFolder
+			};
+
+			string basePath = $"dz/sounds/vehicles/{folder}";
+			string sharedCol = "dz/sounds/vehicles/shared/collisions";
+			string colPrefix = folder == "offroad_02" ? "offroad_02" : "offroad";
+
+			string hornPath = FirstExisting(
+				$"dz/sounds/vehicles/{hornFolder}/{hornPrefix}_horn_loop.ogg",
+				$"dz/sounds/vehicles/{hornFolder}/{hornPrefix}_horn_short.ogg",
+				"dz/sounds/vehicles/civiliansedan/civiliansedan_horn_loop.ogg" );
+
+			return new VehicleSoundSet(
+				Start: RegisterVehicleSound( ctx, FirstExisting( $"{basePath}/engine_start.ogg", "dz/sounds/vehicles/offroad/engine_start.ogg" ), loop: false, 0.9f, 50f ),
+				Stop: RegisterVehicleSound( ctx, FirstExisting( $"{basePath}/engine_stop.ogg", "dz/sounds/vehicles/offroad/engine_stop.ogg" ), loop: false, 0.9f, 50f ),
+				Idle: RegisterVehicleSound( ctx, FirstExisting( $"{basePath}/{prefix}_engine_ext_rpm0.ogg", "dz/sounds/vehicles/offroad/offroad_engine_ext_rpm0.ogg" ), loop: true, 0.7f, 65f ),
+				Rpm1: RegisterVehicleSound( ctx, FirstExisting( $"{basePath}/{prefix}_engine_ext_rpm1.ogg", "dz/sounds/vehicles/offroad/offroad_engine_ext_rpm1.ogg" ), loop: true, 0.78f, 80f ),
+				Rpm2: RegisterVehicleSound( ctx, FirstExisting( $"{basePath}/{prefix}_engine_ext_rpm2.ogg", "dz/sounds/vehicles/offroad/offroad_engine_ext_rpm2.ogg" ), loop: true, 0.82f, 90f ),
+				Rpm3: RegisterVehicleSound( ctx, FirstExisting( $"{basePath}/{prefix}_engine_ext_rpm3.ogg", "dz/sounds/vehicles/offroad/offroad_engine_ext_rpm3.ogg" ), loop: true, 0.86f, 100f ),
+				Rpm4: RegisterVehicleSound( ctx, FirstExisting( $"{basePath}/{prefix}_engine_ext_rpm4.ogg", $"{basePath}/{prefix}_engine_ext_rpm3.ogg", "dz/sounds/vehicles/offroad/offroad_engine_ext_rpm4.ogg" ), loop: true, 0.9f, 110f ),
+				Rpm5: RegisterVehicleSound( ctx, FirstExisting( $"{basePath}/{prefix}_engine_ext_rpm5.ogg", $"{basePath}/{prefix}_engine_ext_rpm4.ogg", "dz/sounds/vehicles/offroad/offroad_engine_ext_rpm5.ogg" ), loop: true, 0.95f, 120f ),
+				OffloadLow: RegisterVehicleSound( ctx, FirstExisting( $"{basePath}/{prefix}_engine_ext_offload_rpm1.ogg", "dz/sounds/vehicles/offroad/offroad_engine_ext_offload_rpm1.ogg" ), loop: true, 0.75f, 75f ),
+				OffloadHigh: RegisterVehicleSound( ctx, FirstExisting( $"{basePath}/{prefix}_engine_ext_offload_rpm3.ogg", $"{basePath}/{prefix}_engine_ext_offload_rpm2.ogg", "dz/sounds/vehicles/offroad/offroad_engine_ext_offload_rpm3.ogg" ), loop: true, 0.8f, 85f ),
+				Horn: RegisterVehicleSound( ctx, hornPath, loop: true, 0.9f, 110f ),
+				CrashLight: RegisterVehicleSound( ctx, FirstExisting( $"{sharedCol}/{colPrefix}_hit_debris_1.ogg", $"{sharedCol}/offroad_hit_debris_1.ogg" ), loop: false, 0.85f, 65f ),
+				CrashMedium: RegisterVehicleSound( ctx, FirstExisting( $"{sharedCol}/{colPrefix}_hit_debris_heavy_1.ogg", $"{sharedCol}/offroad_hit_debris_heavy_1.ogg" ), loop: false, 0.95f, 75f ),
+				CrashHeavy: RegisterVehicleSound( ctx, FirstExisting( $"{sharedCol}/{colPrefix}_hit_heavy_1.ogg", $"{sharedCol}/offroad_hit_heavy_1.ogg" ), loop: false, 1.0f, 95f ),
+				Suspension: RegisterVehicleSound( ctx, FirstExisting( $"{sharedCol}/{colPrefix}_damper_metal_1.ogg", $"{sharedCol}/offroad_damper_metal_1.ogg" ), loop: false, 0.65f, 45f ),
+				Skid: RegisterVehicleSound( ctx, FirstExisting( $"dz/sounds/vehicles/shared/tires/{colPrefix}_skid_dirt_ext.ogg", "dz/sounds/vehicles/shared/tires/offroad_skid_dirt_ext.ogg" ), loop: true, 0.65f, 65f ),
+				LightOn: RegisterVehicleSound( ctx, FirstExisting( "dz/sounds/vehicles/shared/lights/lights_1.ogg" ), loop: false, 0.7f, 20f ),
+				LightOff: RegisterVehicleSound( ctx, FirstExisting( "dz/sounds/vehicles/shared/lights/lights_2.ogg" ), loop: false, 0.7f, 20f ) );
+		}
+
+		VehicleSoundSet ResolveArmaVehicleSounds( MountContext ctx, string model, RvConfig config )
+		{
+			if ( isArma3 )
+			{
+				var parts = model.Split( '/' );
+				string family = parts[^2].ToLowerInvariant();
+				string Sample( string vehicleFamily, string band ) =>
+					$"a3/sounds_f/vehicles2/soft/{vehicleFamily}/{vehicleFamily}_engine_ext_{band}.wss";
+				if ( FindContent( Sample( family, "rpm0" ) ) is null )
+					family = family.StartsWith( "truck" ) ? "truck_01" : family.StartsWith( "mrap" ) ? "mrap_01" : "offroad_01";
+
+				string Engine( MountContext context, string band, bool loop, float volume, float distance ) =>
+					RegisterVehicleSound( context, Sample( family, band ), loop, volume, distance );
+				string horn = family.StartsWith( "truck" ) ? "truck_horn_1" : "car_horn_1";
+				return new VehicleSoundSet(
+					Start: Engine( ctx, "start", false, 0.85f, 50f ), Stop: Engine( ctx, "stop", false, 0.85f, 50f ),
+					Idle: Engine( ctx, "rpm0", true, 0.72f, 65f ), Rpm1: Engine( ctx, "rpm1", true, 0.78f, 80f ),
+					Rpm2: Engine( ctx, "rpm2", true, 0.82f, 90f ), Rpm3: Engine( ctx, "rpm3", true, 0.86f, 100f ),
+					Rpm4: Engine( ctx, "rpm4", true, 0.9f, 110f ), Rpm5: Engine( ctx, "rpm5", true, 0.94f, 120f ),
+					OffloadLow: null, OffloadHigh: null,
+					Horn: RegisterVehicleSound( ctx, $"a3/sounds_f/weapons/horns/{horn}.wss", true, 0.9f, 110f ),
+					CrashLight: null, CrashMedium: null, CrashHeavy: null, Suspension: null, Skid: null, LightOn: null, LightOff: null );
+			}
+
+			var motor = config.Classes.GetValueOrDefault( "Sounds" );
+			string SamplePath( object[] sample )
+			{
+				if ( sample?.FirstOrDefault() is not string file || string.IsNullOrWhiteSpace( file ) )
+					return null;
+				string path = SoundPath( file );
+				return FindContent( path ) is not null ? path : null;
+			}
+			string LoopPath( string name ) => SamplePath( motor?.Classes.GetValueOrDefault( name )?.OptionalArray( "sound" ) );
+			const string humvee = "ca/sounds/vehicles/wheeled/hmmwv/ext/";
+			string low = LoopPath( "Engine" ) ?? LoopPath( "EngineLowOut" ) ?? SamplePath( config.OptionalArray( "soundEngine" ) );
+			string idle = LoopPath( "IdleOut" ) ?? low ?? humvee + "idle_2.wss";
+			string high = LoopPath( "EngineHighOut" ) ?? low ?? humvee + "engine_loop_high_1b.wss";
+			return new VehicleSoundSet(
+				Start: RegisterVehicleSound( ctx, SamplePath( config.OptionalArray( "soundEngineOnExt" ) ) ?? humvee + "engine_on1.wss", false, 0.85f, 50f ),
+				Stop: RegisterVehicleSound( ctx, SamplePath( config.OptionalArray( "soundEngineOffExt" ) ) ?? humvee + "engine_off2.wss", false, 0.85f, 50f ),
+				Idle: RegisterVehicleSound( ctx, idle, true, 0.72f, 65f ),
+				Rpm1: RegisterVehicleSound( ctx, low ?? idle, true, 0.78f, 80f ),
+				Rpm2: null, Rpm3: RegisterVehicleSound( ctx, high, true, 0.86f, 100f ), Rpm4: null, Rpm5: null,
+				OffloadLow: null, OffloadHigh: null, Horn: RegisterVehicleSound( ctx, humvee + "horn.wss", true, 0.9f, 110f ),
+				CrashLight: null, CrashMedium: null, CrashHeavy: null, Suspension: null, Skid: null, LightOn: null, LightOff: null );
+		}
+
+		// Collect every concrete wheeled vehicle class, resolving the model it inherits from its bases.
+		foreach ( var name in vehicles.Scopes.Keys.Union( vehicles.Models.Keys, StringComparer.OrdinalIgnoreCase ).ToArray() )
+		{
+			string model = vehicles.Hierarchy.Inherited( vehicles.Models, name );
+			if ( string.IsNullOrEmpty( model ) )
+				continue;
+
+			bool match = isDayZ ? model.StartsWith( "dz/vehicles/wheeled/", StringComparison.OrdinalIgnoreCase )
+				: isArma2 ? model.StartsWith( "ca/wheeled", StringComparison.OrdinalIgnoreCase )
+				: model.StartsWith( "a3/soft_f", StringComparison.OrdinalIgnoreCase );
+			bool armor = isArma2 && model.StartsWith( "ca/tracked", StringComparison.OrdinalIgnoreCase )
+				|| isArma3 && model.StartsWith( "a3/armor_f", StringComparison.OrdinalIgnoreCase );
+			if ( !match && !(armor && vehicles.Hierarchy.Lineage( name ).Any( c => c.Equals( "Car", StringComparison.OrdinalIgnoreCase ) )) )
+				continue;
+
+			string lowerName = name.ToLowerInvariant();
+			if ( lowerName.Contains( "wreck" ) || lowerName.Contains( "ruined" ) || lowerName.Contains( "debug" ) || lowerName.Contains( "base" ) || lowerName.Contains( "ugv" )
+				|| lowerName.Contains( "bicycle" ) || lowerName.Contains( "moto" ) || lowerName.Contains( "tractor" ) || lowerName.Contains( "kart" ) )
+				continue;
+
+			string lowerModel = model.ToLowerInvariant();
+			if ( lowerModel.Contains( "/proxy/" ) || lowerModel.Contains( "/wreck/" ) || lowerModel.Contains( "wreck" ) || lowerModel.Contains( "bicycle" ) || lowerModel.Contains( "motorcycle" )
+				|| lowerModel.Contains( "kart" ) )
+				continue;
+
+			float scope = vehicles.Hierarchy.Inherited( vehicles.Scopes, name );
+			if ( scope < 2 )
+				continue;
+
+			var config = vehicles.DrivingConfig( name );
+			if ( config.Text( "simulation" )?.StartsWith( "tank", StringComparison.OrdinalIgnoreCase ) == true
+				|| vehicles.Hierarchy.Lineage( name ).Any( c => c.Equals( "Tank", StringComparison.OrdinalIgnoreCase ) ) )
+				continue;
+
+			if ( !registeredModels.Add( model ) )
+				continue;
+
+			if ( FindContent( model ) is not { } p3dAsset )
+				continue;
+
+			string displayName = vehicles.Hierarchy.Inherited( vehicles.DisplayNames, name );
+
+			Dictionary<string, string> skins = null;
+			var selections = vehicles.Hierarchy.Inherited( vehicles.HiddenSelections, name );
+			var textures = vehicles.Hierarchy.Inherited( vehicles.HiddenTextures, name );
+			if ( selections is { Length: > 0 } && textures is { Length: > 0 } )
+			{
+				skins = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+				for ( int i = 0; i < selections.Length && i < textures.Length; i++ )
+				{
+					if ( selections[i] is string sel && textures[i] is string tex && tex.Length > 0 && !tex.StartsWith( '#' ) )
+					{
+						var norm = RvUtility.NormalizePath( tex );
+						if ( Find( norm ) is not null )
+							skins[sel] = norm;
+					}
+				}
+			}
+
+			var drivable = DrivableVehicle.FromConfig( name, displayName, model, config, skins );
+			drivable.Sounds = ResolveVehicleSounds( context, name, model, config );
+			Definitions.DrivableVehicles[name] = drivable;
+
+			string key = name.ToLowerInvariant();
+			string vehicleModelKey = $"vehicles/models/{key}";
+			var modelLoader = new VehicleModelLoader( p3dAsset, drivable );
+			context.Add( ResourceType.Model, vehicleModelKey, modelLoader );
+
+			var prefabLoader = new VehiclePrefabLoader( drivable, modelLoader, $"mount://{Ident}/{vehicleModelKey}.vmdl" );
+			prefabLoader.Tags.Add( "item" );
+			context.Add( ResourceType.PrefabFile, $"entities/vehicles/{key}.prefab", prefabLoader );
+		}
+	}
+
+	sealed class VehicleLoopSoundLoader( ArchiveAsset asset ) : ResourceLoader<RvGameMount>
+	{
+		protected override object Load() => SoundFile.FromOgg( Path, asset.Read(), new SoundFile.LoadOptions { Loop = true } );
+	}
+
+	sealed class WssLoopSoundLoader( ArchiveAsset asset ) : ResourceLoader<RvGameMount>
+	{
+		protected override object Load()
+		{
+			var sound = WssSound.Decode( asset.Read(), Path );
+			var options = new SoundFile.PcmOptions { Channels = sound.Channels, Rate = sound.Rate, Bits = sound.Bits, Loop = true };
+			return SoundFile.FromPcm( Path, sound.Pcm, options );
+		}
+	}
+
+	sealed class VehicleSoundEventLoader( string samplePath, float volume, float distance ) : ResourceLoader<RvGameMount>
+	{
+		protected override object Load() => new SoundEvent
+		{
+			Sounds = [SoundFile.Load( samplePath )],
+			Volume = volume,
+			Distance = distance * RvUtility.Inches,
+			DistanceAttenuation = true
+		};
 	}
 
 	void RegisterBlastEffects( MountContext context, EffectClasses effects )
