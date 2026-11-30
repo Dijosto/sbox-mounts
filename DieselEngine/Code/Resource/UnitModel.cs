@@ -61,7 +61,7 @@ static partial class UnitModel
 		=> BuildCore( database, materials, unit, resourceName, null, null, true );
 
 	internal static Result BuildDebris( BundleDatabase database, MapMaterials materials, string unit, string resourceName, HashSet<ulong> objects )
-		=> BuildCore( database, materials, unit, resourceName, null, null, false, objects );
+		=> BuildCore( database, materials, unit, resourceName, null, null, false, objects, includeChildGraphics: true );
 
 	/// <summary>
 	/// Runtime geometry after every sequence the mission has run on a placed unit, in order (later toggles win).
@@ -106,7 +106,7 @@ static partial class UnitModel
 		return shows || removesBody || !hides;
 	}
 
-	static Result BuildCore( BundleDatabase database, MapMaterials materials, string unit, string resourceName, string materialVariation, string meshVariation, bool browser, HashSet<ulong> parts = null, bool excludeParts = false, SequenceVisibility runtimeVisibility = null )
+	static Result BuildCore( BundleDatabase database, MapMaterials materials, string unit, string resourceName, string materialVariation, string meshVariation, bool browser, HashSet<ulong> parts = null, bool excludeParts = false, SequenceVisibility runtimeVisibility = null, bool includeChildGraphics = false )
 	{
 		var unitBytes = database.Find( "unit", unit );
 		if ( unitBytes is null ) return null;
@@ -130,21 +130,39 @@ static partial class UnitModel
 		bool movablePreview = browser && UnitClassification.Classify( unit, definition ) == UnitKind.Prop;
 		var graphics = geometry.Graphics;
 		var collision = geometry.Collision;
+		var modelBytes = database.Find( "model", objectPath );
+		if ( modelBytes is null ) return null;
+		var file = new ModelFile( modelBytes );
 		if ( parts is not null )
 		{
-			graphics.RemoveWhere( id => parts.Contains( id ) == excludeParts );
+			var graphicParts = parts;
+			if ( includeChildGraphics )
+			{
+				// Diesel bodies name their collision objects; visible meshes are
+				// attached beneath those objects in the authored model hierarchy.
+				graphicParts = new HashSet<ulong>( parts );
+				var nodes = file.RigNodes.ToDictionary( n => n.Id );
+				foreach ( var node in nodes.Values )
+				{
+					var current = node;
+					var visited = new HashSet<uint>();
+					while ( visited.Add( current.Id ) )
+					{
+						if ( parts.Contains( current.Name ) ) { graphicParts.Add( node.Name ); break; }
+						if ( !nodes.TryGetValue( current.Parent, out current ) ) break;
+					}
+				}
+			}
+			graphics.RemoveWhere( id => graphicParts.Contains( id ) == excludeParts );
 			collision.RemoveWhere( id => parts.Contains( id ) == excludeParts );
 		}
 		var selected = new HashSet<ulong>( graphics );
 		selected.UnionWith( collision );
 		if ( selected.Count == 0 ) return Result.Empty;
-		var modelBytes = database.Find( "model", objectPath );
-		if ( modelBytes is null ) return null;
 		string orientation = (string)obj.Element( "diesel" )?.Attribute( "orientation_object" );
 		string materialConfig = obj.Element( "diesel" )?.Attribute( "materials" );
 		string defaultConfig = materialConfig;
 		materialConfig = materials.SelectConfig( materialConfig, materialVariation );
-		var file = new ModelFile( modelBytes );
 		var batches = new Dictionary<Material, List<Vertex>>();
 		var collisionVertices = new List<Vector3>();
 		var collisionIndices = new List<int>();
