@@ -135,7 +135,7 @@ sealed class AnimationStateClips( Func<string, string, byte[]> find )
 		IReadOnlyDictionary<string, string> animations, IReadOnlyDictionary<string, float> globals )
 		=> ResolveState( stateName, states, animations, globals ).File;
 
-	static (string File, string State, Dictionary<string, float> Values) ResolveState( string stateName, IReadOnlyDictionary<string, XmlNode> states,
+	internal static (string File, string State, Dictionary<string, float> Values) ResolveState( string stateName, IReadOnlyDictionary<string, XmlNode> states,
 		IReadOnlyDictionary<string, string> animations, IReadOnlyDictionary<string, float> globals )
 	{
 		var visited = new HashSet<string>( StringComparer.Ordinal );

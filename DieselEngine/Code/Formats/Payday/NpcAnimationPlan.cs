@@ -42,6 +42,16 @@ sealed class NpcAnimationPlan
 					throw new InvalidDataException( $"Missing animation blend set: {stateName}/{mask}" );
 				return new Layer( animation.Attribute( "file" ), a.Weight, weights );
 			} ).ToArray();
+		// One-shot variants can inherit an exit back through their parent's
+		// selection state. The adapter keeps a deterministic variant, so a return
+		// to that same variant is a loop rather than a held final pose.
+		var exits = hierarchy.Reverse().Select( s => s.Elements( "exit" ).ToArray() ).FirstOrDefault( e => e.Length > 0 ) ?? [];
+		var repeat = exits.Select( e => (Node: e, Weight: AnimationStateClips.Weight( e.Attribute( "weight" ), values )) )
+			.Where( e => e.Weight > 0 ).OrderByDescending( e => e.Weight ).FirstOrDefault();
+		string exitState = repeat.Node?.Attribute( "name" );
+		bool returnsToSelf = exitState is not null && (stateName == exitState || stateName.StartsWith( exitState + "/", StringComparison.Ordinal ))
+			&& AnimationStateClips.ResolveState( exitState,
+			states, animations.ToDictionary( a => a.Key, a => a.Value.Attribute( "file" ) ), values ).State == stateName;
 		float exitBlend = 0;
 		if ( states[stateName].Element( "exit" )?.Attribute( "name" ) is { } exit && states.TryGetValue( exit, out var target ) )
 		{
@@ -51,7 +61,7 @@ sealed class NpcAnimationPlan
 		}
 		return new()
 		{
-			State = stateName, Source = source, Loop = type is "loop" or "mixloop", Layers = layers, DefaultBlend = duration, ExitBlend = exitBlend,
+			State = stateName, Source = source, Loop = type is "loop" or "mixloop" || returnsToSelf, Layers = layers, DefaultBlend = duration, ExitBlend = exitBlend,
 			Transitions = hierarchy.Reverse().SelectMany( s => s.Elements( "from_group" ) )
 				.Select( t => (t.Attribute( "name" ), AnimationStateClips.Weight( t.Attribute( "blend" ), values ) * seconds) ).ToArray()
 		};
