@@ -244,7 +244,7 @@ public sealed class GameMount : BaseGameMount
 			material.Set( "Color", LoadTexture( texture ) );
 			material.Set( "Opacity", opacity );
 			material.SetFeature( "F_ADDITIVE", flags.HasFlag( KmfMaterialFlags.Additive ) ? 1 : 0 );
-			material.SetFeature( "F_TRANSLUCENT", flags.HasFlag( KmfMaterialFlags.Translucent ) ? 1 : 0 );
+			material.SetFeature( "F_BLEND", flags.HasFlag( KmfMaterialFlags.Translucent ) ? 1 : 0 );
 			material.SetFeature( "F_FULLBRIGHT", flags.HasFlag( KmfMaterialFlags.Bright ) ? 1 : 0 );
 			material.SetFeature( "F_RENDER_BACKFACES", flags.HasFlag( KmfMaterialFlags.DoubleSided ) ? 1 : 0 );
 

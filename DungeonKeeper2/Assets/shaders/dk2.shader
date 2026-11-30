@@ -10,7 +10,7 @@ FEATURES
 
 	Feature( F_FULLBRIGHT, 0..1, "Fullbright" );
 	Feature( F_ADDITIVE, 0..1, "Additive" );
-	Feature( F_TRANSLUCENT, 0..1, "Translucent" );
+	Feature( F_BLEND, 0..1, "Translucent" );
 }
 
 MODES
@@ -57,7 +57,7 @@ PS
 
 	StaticCombo( S_FULLBRIGHT, F_FULLBRIGHT, Sys( ALL ) );
 	StaticCombo( S_ADDITIVE, F_ADDITIVE, Sys( ALL ) );
-	StaticCombo( S_TRANSLUCENT, F_TRANSLUCENT, Sys( ALL ) );
+	StaticCombo( S_BLEND, F_BLEND, Sys( ALL ) );
 
 	// Opacity of translucent surfaces, on top of the texture's own alpha.
 	float g_flOpacity < Attribute( "Opacity" ); Default( 1 ); >;
@@ -69,7 +69,7 @@ PS
 		RenderState( DstBlend, ONE );
 		RenderState( BlendOp, ADD );
 		RenderState( DepthWriteEnable, false );
-	#elif S_TRANSLUCENT
+	#elif S_BLEND
 		BoolAttribute( translucent, true );
 		RenderState( BlendEnable, true );
 		RenderState( SrcBlend, SRC_ALPHA );
@@ -89,7 +89,7 @@ PS
 		#if S_ADDITIVE
 			// Additive textures are drawn on black, their alpha says nothing about coverage.
 			color.rgb *= color.a;
-		#elif S_TRANSLUCENT
+		#elif S_BLEND
 			clip( color.a - 0.02 );
 		#else
 			clip( color.a - 0.5 );
@@ -102,7 +102,7 @@ PS
 		m.Metalness = 0;
 		m.AmbientOcclusion = 1;
 		m.TintMask = 1;
-		m.Opacity = S_TRANSLUCENT ? color.a * g_flOpacity : 1;
+		m.Opacity = S_BLEND ? color.a * g_flOpacity : 1;
 		m.Emission = 0;
 		m.Transmission = 0;
 

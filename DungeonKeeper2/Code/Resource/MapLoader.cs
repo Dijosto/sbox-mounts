@@ -195,7 +195,7 @@ sealed partial class MapLoader( string name ) : SceneLoader<GameMount>
 			if ( block.Meshes.Count == 0 )
 				continue;
 
-			var builder = Model.Builder.WithName( $"{Path}/block_{key.X}_{key.Y}" );
+			var builder = Model.Builder.WithName( $"dk2/maps/{name.ToLowerInvariant()}/block_{key.X}_{key.Y}" );
 
 			foreach ( var (material, data) in block.Meshes )
 			{
