@@ -26,8 +26,9 @@ internal sealed record WorldLighting( Angles Sun, Color SunColor, Color AmbientC
 /// <param name="SpecularPower">The sun highlight's Phong exponent under a clear sky.</param>
 /// <param name="ReflectionStrength">ssReflectionStrength: how much of the reflection is seen.</param>
 internal sealed record SeaConfig( float WaveHeight, float WaveLength, float WaveWidth, float DetailScale,
-	Vector3 FogColor, float FogDensity, Vector3 Extinction, Vector3 UnderwaterColor,
-	Vector2 Refraction, float RefractionMaxDist, float SpecularPower, float ReflectionStrength );
+	Vector3 FogColor, float FogDensity, Vector3 Extinction, Vector3 DiffuseExtinction, Vector3 UnderwaterColor,
+	Vector3 SurfaceColor, Vector3 DeepWaterColor, float DeepWaterDepth, float WaterFogNear, float WaterFogDistance,
+	Vector2 Refraction, float RefractionMaxDist, float SpecularPower, float OvercastSpecularPower, float SpecularNormalModify, float SpecularMaxIntensity, float ReflectionStrength, float ReflectionRippleInfluence, Vector2 ReflectionFade, float ShoreFoamIntensity );
 
 /// <summary>
 /// Procedural infinite border terrain parsed from a CfgWorlds OutsideTerrain block.
@@ -359,11 +360,23 @@ internal sealed class WorldClasses
 			FogColor: Vector( "WaterExPars", "fogColor" ),
 			FogDensity: Number( "WaterExPars", "fogDensity", 0.07f ),
 			Extinction: Vector( "WaterExPars", "ligtExtinctionSpeed" ),
+			DiffuseExtinction: Vector( "WaterExPars", "diffuseLigtExtinctionSpeed" ),
 			UnderwaterColor: Vector( "Underwater", "waterColor" ),
+			SurfaceColor: Vector( "Underwater", "surfaceColor" ),
+			DeepWaterColor: Vector( "Underwater", "deepWaterColor" ),
+			DeepWaterDepth: Number( "Underwater", "deepWaterFog", 200 ),
+			WaterFogNear: Number( "Underwater", "waterFogDistanceNear", 10 ),
+			WaterFogDistance: Number( "Underwater", "waterFogDistance", 40 ),
 			Refraction: new Vector2( Number( "WaterExPars", "refractionMinCoef", 0.03f ), Number( "WaterExPars", "refractionMaxCoef", 0.14f ) ),
 			RefractionMaxDist: Number( "WaterExPars", "refractionMaxDist", 5 ),
 			SpecularPower: Number( "WaterExPars", "specularPowerOvercast0", 750 ),
-			ReflectionStrength: Number( "WaterExPars", "ssReflectionStrength", 0.85f ) );
+			OvercastSpecularPower: Number( "WaterExPars", "specularPowerOvercast1", 50 ),
+			SpecularNormalModify: Number( "WaterExPars", "specularNormalModifyCoef", 0 ),
+			SpecularMaxIntensity: Number( "WaterExPars", "specularMaxIntensity", 100 ),
+			ReflectionStrength: Number( "WaterExPars", "ssReflectionStrength", 0.85f ),
+			ReflectionRippleInfluence: Number( "WaterExPars", "ssReflectionRippleInfluence", 0.2f ),
+			ReflectionFade: new Vector2( Number( "WaterExPars", "ssReflectionEdgeFadingCoef", 10f ), Number( "WaterExPars", "ssReflectionDistFadingCoef", 4f ) ),
+			ShoreFoamIntensity: Number( "WaterExPars", "shoreFoamIntensity", 0.25f ) );
 	}
 
 	/// <summary>

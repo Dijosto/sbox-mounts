@@ -25,6 +25,10 @@ internal sealed class ReflectionLoader( string panorama, WorldSource source ) : 
 
 	Texture cube;
 
+	// Reference skylight in the baked panorama. The sea uses it to relight the
+	// captured detail against the current sky without reading the cube back from the GPU.
+	internal Vector3 UpperSky { get; private set; }
+
 	protected override object Load()
 	{
 		// Six square faces per mip, smallest first, each texel stored as four half floats.
@@ -35,6 +39,10 @@ internal sealed class ReflectionLoader( string panorama, WorldSource source ) : 
 		else
 			WriteSkyAndGround( data );
 
+		// The first mip is one RGBA16F texel per face; face 4 looks up.
+		const int up = 4 * 8;
+		float Channel( int offset ) => (float)BitConverter.UInt16BitsToHalf( BinaryPrimitives.ReadUInt16LittleEndian( data.AsSpan( up + offset ) ) );
+		UpperSky = new Vector3( Channel( 0 ), Channel( 2 ), Channel( 4 ) );
 		cube = Texture.CreateCube( Side, Side, ImageFormat.RGBA16161616F ).WithMips( Mips )
 			.WithData( data ).WithStaticUsage().Finish();
 		return cube;
@@ -47,9 +55,9 @@ internal sealed class ReflectionLoader( string panorama, WorldSource source ) : 
 		// Only the pixels are kept, so the upload is released once read.
 		using var owned = TextureLoader.Transient( Host, panorama );
 		var texture = owned ?? Host.TextureFor( panorama );
-		Span<ulong> linear = stackalloc ulong[256];
+		Span<float> linear = stackalloc float[256];
 		for ( int i = 0; i < linear.Length; i++ )
-			linear[i] = Half( ObjectSurface.ToLinear( i / 255f ) );
+			linear[i] = ObjectSurface.ToLinear( i / 255f );
 
 		int offset = 0, previousMip = -1;
 		Color32[] pixels = null;
@@ -71,13 +79,33 @@ internal sealed class ReflectionLoader( string panorama, WorldSource source ) : 
 						var ray = RvUtility.CubeDirection( face, x, y, size );
 						float longitude = MathF.Atan2( ray.y, ray.x ) / MathF.Tau + 0.5f;
 						float latitude = MathF.Acos( Math.Clamp( ray.Normal.z, -1, 1 ) ) / MathF.PI;
-						var pixel = pixels[Math.Min( (int)(latitude * h), h - 1 ) * w + (int)(longitude * w) % w];
-
-						ulong rgba = linear[pixel.r] | (linear[pixel.g] << 16) | (linear[pixel.b] << 32) | Opaque;
+						var row = pixels.AsSpan( Math.Min( (int)(latitude * h), h - 1 ) * w, w );
+						var color = SampleLongitude( row, longitude, linear );
+						ulong rgba = Half( color.x ) | (Half( color.y ) << 16) | (Half( color.z ) << 32) | Opaque;
 						BinaryPrimitives.WriteUInt64LittleEndian( data.AsSpan( offset ), rgba );
 						offset += 8;
 					}
 		}
+	}
+
+	// The weather photographs have different scenery at their left and right edges.
+	// Overlap their ends in linear light before wrapping the photograph around the cube.
+	static Vector3 SampleLongitude( ReadOnlySpan<Color32> row, float longitude, ReadOnlySpan<float> linear )
+	{
+		int overlap = row.Length / 16;
+		int period = row.Length - overlap;
+		float x = longitude * period + overlap * 0.5f;
+		x -= MathF.Floor( x / period ) * period;
+		int column = Math.Min( (int)x, period - 1 );
+		var pixel = row[column];
+		var color = new Vector3( linear[pixel.r], linear[pixel.g], linear[pixel.b] );
+		if ( column >= overlap )
+			return color;
+
+		var end = row[column + period];
+		var endColor = new Vector3( linear[end.r], linear[end.g], linear[end.b] );
+		float blend = x / overlap;
+		return Vector3.Lerp( endColor, color, blend * blend * (3f - 2f * blend) );
 	}
 
 	/// <summary>

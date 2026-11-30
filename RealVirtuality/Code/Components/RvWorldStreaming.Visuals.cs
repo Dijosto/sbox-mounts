@@ -30,7 +30,6 @@ public sealed partial class RvWorldStreaming
 
 	sealed class VisualCell
 	{
-		public bool Ready;
 		public readonly List<SceneObject> Objects = [];
 		public readonly List<int> Batches = [];
 	}
@@ -41,14 +40,16 @@ public sealed partial class RvWorldStreaming
 	readonly Queue<Vector2Int> pending = [];
 	readonly Queue<Vector2Int> removals = [];
 
-	void FlushDirtyBatches()
+	void FlushDirtyBatches( long? frameStart = null )
 	{
-		if ( dirtyBatches.Count == 0 )
-			return;
-
-		foreach ( var batch in dirtyBatches )
+		while ( dirtyBatches.Count > 0 )
+		{
+			if ( frameStart.HasValue && Stopwatch.GetElapsedTime( frameStart.Value ).TotalMilliseconds >= FrameBudgetMilliseconds )
+				return;
+			var batch = dirtyBatches.First();
+			dirtyBatches.Remove( batch );
 			batch.Publish();
-		dirtyBatches.Clear();
+		}
 	}
 
 	// The cell being filled or emptied, resumed across frames.
@@ -133,6 +134,11 @@ public sealed partial class RvWorldStreaming
 			PlanVisuals( position, range );
 		}
 
+		// Finish last frame's deferred publications before producing more edits.
+		FlushDirtyBatches( start );
+		if ( Stopwatch.GetElapsedTime( start ).TotalMilliseconds < FrameBudgetMilliseconds )
+			AdvanceBuildingPrefetch();
+
 		// The same deadline covers queue planning, activation, retirement and batch publication.
 		while ( Stopwatch.GetElapsedTime( start ).TotalMilliseconds < FrameBudgetMilliseconds )
 		{
@@ -159,7 +165,7 @@ public sealed partial class RvWorldStreaming
 				pending.Enqueue( workKey );
 		}
 
-		FlushDirtyBatches();
+		FlushDirtyBatches( start );
 	}
 
 	/// <summary>
@@ -192,7 +198,9 @@ public sealed partial class RvWorldStreaming
 		pending.Clear();
 		nearby.Clear();
 		var center = CellAt( position );
-		int radius = (int)Math.Ceiling( range / CellSize );
+		int radius = (int)Math.Ceiling( range / CellSize ) + 1;
+		var warmRange = range + CellSize;
+		buildingCandidates.Clear();
 
 		for ( int y = center.y - radius; y <= center.y + radius; y++ )
 			for ( int x = center.x - radius; x <= center.x + radius; x++ )
@@ -202,9 +210,16 @@ public sealed partial class RvWorldStreaming
 					continue;
 
 				float distance = DistanceSquared( key, position );
+				if ( !immediate && distance <= warmRange * warmRange && buildingPaths.ContainsKey( key ) && !preparedBuildingCells.Contains( key ) )
+					buildingCandidates.Add( (distance, key) );
 				if ( distance <= range * range )
 					nearby.Add( (distance, key) );
 			}
+
+		buildingCandidates.Sort( ( a, b ) => a.Distance.CompareTo( b.Distance ) );
+		upcomingBuildings.Clear();
+		foreach ( var cell in buildingCandidates )
+			upcomingBuildings.Enqueue( cell.Key );
 
 		nearby.Sort( ( a, b ) => a.Distance.CompareTo( b.Distance ) );
 		foreach ( var item in nearby )
@@ -260,34 +275,16 @@ public sealed partial class RvWorldStreaming
 		if ( !world.Cells.TryGetValue( (key.x, key.y), out var cell ) )
 			return;
 
-		foreach ( int index in cell.Objects )
-		{
-			int modelIndex = world.Field.Objects[index].Model;
-			if ( world.Shapes[modelIndex].Visible && warmed.Add( modelIndex ) )
+		foreach ( var (modelIndex, _) in cell.VisualGroups )
+			if ( warmed.Add( modelIndex ) )
 				loader.WarmModel( world.Field.Models[modelIndex] );
-		}
 	}
 
 	IEnumerable<bool> AddVisuals( Vector2Int key, VisualCell cell )
 	{
-		var groups = new Dictionary<int, List<int>>();
-		int scanned = 0;
-		foreach ( int index in world.Cells[(key.x, key.y)].Objects )
-		{
-			int modelIndex = world.Field.Objects[index].Model;
-			if ( !groups.TryGetValue( modelIndex, out var members ) )
-				groups[modelIndex] = members = [];
-
-			members.Add( index );
-			if ( ++scanned % InstanceChunk == 0 )
-				yield return true;
-		}
-
-		foreach ( var (modelIndex, members) in groups )
+		foreach ( var (modelIndex, members) in world.Cells[(key.x, key.y)].VisualGroups )
 		{
 			var shape = world.Shapes[modelIndex];
-			if ( !shape.Visible )
-				continue;
 
 			batches.TryGetValue( modelIndex, out var batch );
 
@@ -307,18 +304,18 @@ public sealed partial class RvWorldStreaming
 
 			// Vegetation is always batched. Other models are batched where they repeat,
 			// as long as nothing in them needs sorting for alpha blending.
-			bool repeats = members.Count >= MinBatchInstances || world.RepeatsInRegion( key, modelIndex );
+			bool repeats = members.Length >= MinBatchInstances || world.RepeatsInRegion( key, modelIndex );
 			bool instanced = shape.Vegetation || (repeats
 				&& (batch is not null || model.MeshInfo.Meshes.All( mesh => mesh.DrawCalls.All( draw => !draw.AlphaBlended ) )));
 
-			var instances = instanced ? new Transform[members.Count] : null;
-			var instanceBounds = instanced ? new BBox[members.Count] : null;
+			var instances = instanced ? new Transform[members.Length] : null;
+			var instanceBounds = instanced ? new BBox[members.Length] : null;
 			var local = model.Bounds;
 			BBox bounds = default;
 			BBox origins = default;
-			bool collectOrigins = instanced && shape.Vegetation && members.Count >= PlacementBatch.MinRangeCullInstances;
+			bool collectOrigins = instanced && shape.Vegetation && members.Length >= PlacementBatch.MinRangeCullInstances;
 
-			for ( int i = 0; i < members.Count; i++ )
+			for ( int i = 0; i < members.Length; i++ )
 			{
 				var transform = WorldTransform.ToWorld( world.TransformOf( world.Field.Objects[members[i]] ) );
 				if ( instanced )
@@ -356,7 +353,6 @@ public sealed partial class RvWorldStreaming
 			yield return true;
 		}
 
-		cell.Ready = true;
 		foreach ( var step in RefreshVisualResidents( key, true ) )
 			yield return step;
 	}
@@ -364,7 +360,6 @@ public sealed partial class RvWorldStreaming
 	IEnumerable<bool> RemoveVisuals( Vector2Int key )
 	{
 		var cell = visible[key];
-		cell.Ready = false;
 		foreach ( var step in RefreshVisualResidents( key, false ) )
 			yield return step;
 
@@ -399,8 +394,8 @@ public sealed partial class RvWorldStreaming
 	}
 
 	/// <summary>
-	/// Show or hide a cell's props one per step. Fixed updates can change collision residency
-	/// and prune dead entries between steps, so work from a copy and look collision up each time.
+	/// Show or hide a cell's props one per step. A prop may disappear while the iterator
+	/// is waiting for its model to finish preparing.
 	/// </summary>
 	IEnumerable<bool> RefreshVisualResidents( Vector2Int key, bool draw )
 	{
@@ -409,8 +404,13 @@ public sealed partial class RvWorldStreaming
 
 		foreach ( var prop in props.ToArray() )
 		{
+			if ( draw && !immediate && prop.IsValid() && prop is RvStaticBuilding )
+			{
+				while ( !AdvanceBuilding( prop.StreamModel ) )
+					yield return false;
+			}
 			if ( prop.IsValid() )
-				prop.SetResident( draw, collision.ContainsKey( key ) );
+				prop.SetVisual( draw );
 
 			yield return true;
 		}
@@ -434,6 +434,13 @@ public sealed partial class RvWorldStreaming
 		pending.Clear();
 		visible.Clear();
 		warmed.Clear();
+		foreach ( var job in buildingJobs.Values )
+			job.Dispose();
+		buildingJobs.Clear();
+		finishedBuildings.Clear();
+		preparedBuildingCells.Clear();
+		upcomingBuildings.Clear();
+		backgroundBuilding = null;
 		lastEye = null;
 	}
 }

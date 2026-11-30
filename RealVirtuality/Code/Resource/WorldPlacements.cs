@@ -77,6 +77,7 @@ internal sealed class WorldPlacements
 	internal sealed class Cell
 	{
 		public List<int> Objects { get; } = [];
+		public (int Model, int[] Members)[] VisualGroups { get; set; } = [];
 		public bool MayHaveCollision { get; set; }
 	}
 
@@ -172,6 +173,11 @@ internal sealed class WorldPlacements
 			if ( shape.Visible && !shape.Vegetation )
 				CountRepeat( counts, (key.Item1 >> 2, key.Item2 >> 2, placed.Model) );
 		}
+		// Streaming and prefetch share these immutable model groups on every visit.
+		foreach ( var cell in Cells.Values )
+			cell.VisualGroups = cell.Objects.Where( i => Shapes[world.Objects[i].Model].Visible )
+				.GroupBy( i => world.Objects[i].Model ).Select( group => (group.Key, group.ToArray()) ).ToArray();
+
 	}
 
 	void CountRepeat( Dictionary<(int, int, int), byte> counts, (int, int, int) group )

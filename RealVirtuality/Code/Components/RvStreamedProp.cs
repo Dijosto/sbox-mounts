@@ -18,6 +18,12 @@ public abstract class RvStreamedProp : Component
 	/// </summary>
 	internal virtual Vector3 StreamPosition => WorldPosition;
 
+	bool draw, collide;
+
+	internal void SetVisual( bool value ) => SetResident( draw = value, collide );
+	internal void SetSolid( bool value ) => SetResident( draw, collide = value );
+	internal void ClearResidency() => SetResident( draw = false, collide = false );
+
 	/// <param name="visible">The cell's visuals are loaded.</param>
 	/// <param name="solid">The cell's collision is loaded.</param>
 	internal abstract void SetResident( bool visible, bool solid );

@@ -8,6 +8,7 @@ internal sealed class SeaLoader( string normalPath ) : ResourceLoader<RvGameMoun
 	const int MaxSize = 1024;
 
 	Texture normal;
+	Texture fineNormal;
 	Texture shoreFoam;
 
 	protected override object Load()
@@ -38,14 +39,35 @@ internal sealed class SeaLoader( string normalPath ) : ResourceLoader<RvGameMoun
 			material.Set( "g_flShoreFoamStrength", 1.0f );
 		}
 
-		var paa = new PaaTexture( Host.Read( normalPath ) );
+		bool nativeNormals = Host is Arma3Mount && Host.FindContent( "a3/map_data/water_nofhq.paa" ) is not null
+			&& Host.FindContent( "a3/map_data/water2_nohq.paa" ) is not null;
+		normal = LoadNormal( nativeNormals ? "a3/map_data/water_nofhq.paa" : normalPath, nativeNormals );
+		if ( normal is not null )
+			material.Set( "g_tDetailNormal", normal );
+		if ( nativeNormals )
+		{
+			fineNormal = LoadNormal( "a3/map_data/water2_nohq.paa", true );
+			if ( fineNormal is not null )
+			{
+				material.Set( "g_tFineNormal", fineNormal );
+				material.Set( "g_bPackedWaterNormals", 1 );
+				material.Set( "g_bArma3Ripples", 1 );
+				material.Set( "g_flDetailStrength", 0.30f );
+			}
+		}
+		return material;
+	}
+
+	Texture LoadNormal( string path, bool preserveChannels )
+	{
+		var paa = new PaaTexture( Host.Read( path ) );
 		int width = Math.Min( paa.Width, MaxSize );
 
 		// The conversion below rewrites square BC3 blocks. Anything else keeps the shader's default flat normal.
 		if ( paa.BlockBytes != 16 || paa.Width != paa.Height || !paa.HasLevel( width ) )
 		{
-			Log.Warning( $"Sea normal {normalPath} is not a square BC3 texture with a {width}px level." );
-			return material;
+			Log.Warning( $"Sea normal {path} is not a square BC3 texture with a {width}px level." );
+			return null;
 		}
 
 		// The longest unbroken chain of mips below the top level.
@@ -58,21 +80,22 @@ internal sealed class SeaLoader( string normalPath ) : ResourceLoader<RvGameMoun
 		for ( int size = smallest; size <= width; size *= 2 )
 		{
 			var level = paa.ReadLevel( size );
-			for ( int offset = 0; offset < level.Length; offset += 16 )
-				ConvertBlock( level.AsSpan( offset, 16 ), paa.InvertedRedInAlpha );
+			if ( !preserveChannels )
+				for ( int offset = 0; offset < level.Length; offset += 16 )
+					ConvertBlock( level.AsSpan( offset, 16 ), paa.InvertedRedInAlpha );
 
 			buffer.Write( level );
 			mips++;
 		}
 
-		normal = Texture.Create( width, width, ImageFormat.ATI2N ).WithData( buffer.ToArray() ).WithMips( mips ).WithStaticUsage().Finish();
-		material.Set( "g_tDetailNormal", normal );
-		return material;
+		return Texture.Create( width, width, preserveChannels ? ImageFormat.DXT5 : ImageFormat.ATI2N )
+			.WithData( buffer.ToArray() ).WithMips( mips ).WithStaticUsage().Finish();
 	}
 
 	protected override void Shutdown()
 	{
 		normal?.Dispose();
+		fineNormal?.Dispose();
 		shoreFoam?.Dispose();
 	}
 
@@ -199,7 +222,7 @@ internal sealed class SeaLoader( string normalPath ) : ResourceLoader<RvGameMoun
 /// </summary>
 internal sealed class WorldSeaLoader( WorldSource source ) : ResourceLoader<RvGameMount>
 {
-	const float RippleStrength = 1.4f;
+	const float RippleStrength = 0.55f;
 
 	protected override object Load()
 	{
@@ -210,23 +233,53 @@ internal sealed class WorldSeaLoader( WorldSource source ) : ResourceLoader<RvGa
 		var sea = Material.Create( Path, "shaders/rv_sea.shader" );
 		if ( shared.GetTexture( "g_tDetailNormal" ) is { } detail )
 			sea.Set( "g_tDetailNormal", detail );
+		if ( shared.GetFeature( "g_bPackedWaterNormals" ) != 0 && shared.GetTexture( "g_tFineNormal" ) is { } fine )
+		{
+			sea.Set( "g_tFineNormal", fine );
+			sea.Set( "g_bPackedWaterNormals", 1 );
+		}
 		if ( shared.GetTexture( "g_tShoreFoam" ) is { } foam )
 		{
 			sea.Set( "g_tShoreFoam", foam );
-			sea.Set( "g_flShoreFoamStrength", 1.0f );
+			sea.Set( "g_flShoreFoamStrength", config.ShoreFoamIntensity );
 		}
 
-		sea.Set( "g_flDetailScale", config.DetailScale * RvUtility.Inches );
-		sea.Set( "g_flDetailStrength", RippleStrength );
+		// The three rotated ripple layers sample progressively smaller parts of this tile.
+		sea.Set( "g_flDetailScale", 2f * config.DetailScale * RvUtility.Inches );
+		bool arma3Ripples = Host is Arma3Mount;
+		const string seaFoam = "a3/data_f/sea_foam_lco.paa";
+		if ( arma3Ripples && Host.FindContent( seaFoam ) is not null )
+		{
+			sea.Set( "g_tSeaFoam", Host.TextureFor( seaFoam ) );
+			sea.Set( "g_bSeaFoam", 1 );
+		}
+		sea.Set( "g_bArma3Ripples", arma3Ripples ? 1 : 0 );
+		sea.Set( "g_flDetailStrength", arma3Ripples ? 0.30f : RippleStrength );
+		sea.Set( "g_flSunRippleInfluence", 0.65f );
+		sea.Set( "g_flSpecularNormalModify", config.SpecularNormalModify );
+		sea.Set( "g_vSunSpecularPower", new Vector2( config.SpecularPower, config.OvercastSpecularPower ) );
+		sea.Set( "g_flSunSpecularIntensity", config.SpecularMaxIntensity );
 
 		sea.Set( "g_vScatterColor", config.FogColor );
+		// Sunlit water scatters with the volume's hue at the authored surface luminance.
+		var luma = new Vector3( 0.2126f, 0.7152f, 0.0722f );
+		float scatterLuma = Vector3.Dot( config.FogColor, luma );
+		var litWater = scatterLuma > 0f
+			? config.FogColor * (Vector3.Dot( config.SurfaceColor, luma ) / scatterLuma)
+			: config.SurfaceColor;
+		sea.Set( "g_vLitWaterColor", litWater );
 		sea.Set( "g_flScatterDensity", config.FogDensity );
 		sea.Set( "g_vExtinction", config.Extinction );
+		sea.Set( "g_vDiffuseExtinction", config.DiffuseExtinction );
 		sea.Set( "g_vRefraction", config.Refraction );
 		sea.Set( "g_flRefractionMaxDist", config.RefractionMaxDist );
 		// A Phong exponent as GGX roughness: alpha = sqrt( 2 / (n + 2) ), roughness = sqrt( alpha ).
 		sea.Set( "g_flRoughness", MathF.Pow( 2f / (config.SpecularPower + 2f), 0.25f ) );
+		sea.Set( "g_flOvercastRoughness", MathF.Pow( 2f / (config.OvercastSpecularPower + 2f), 0.25f ) );
 		sea.Set( "g_flReflectionStrength", config.ReflectionStrength );
+		sea.Set( "g_flReflectionRippleInfluence", config.ReflectionRippleInfluence );
+		if ( arma3Ripples )
+			sea.Set( "g_vSeaReflectionFade", config.ReflectionFade );
 		sea.Set( "g_vUnderwaterColor", config.UnderwaterColor );
 		return sea;
 	}

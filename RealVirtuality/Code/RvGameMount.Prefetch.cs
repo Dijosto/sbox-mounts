@@ -75,16 +75,29 @@ public abstract partial class RvGameMount
 	/// </summary>
 	HashSet<string> ModelTextures( string path )
 	{
-		var textures = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 		if ( Find( path ) is not { } asset )
-			return textures;
-
+			return [];
 		var model = new OdolModel( asset.Read() );
-		var parts = new AttachedModelParts( this );
+		return ModelTextures( model, path, index => model.ReadVisualLod( index ), new AttachedModelParts( this ) );
+	}
+
+	internal async Task<T> PrepareBuilding<T>( Func<(T Geometry, HashSet<string> Textures)> prepare )
+	{
+		var token = lifetime.Token;
+		EvictUnclaimed();
+		var (geometry, textures) = await OnWorker( prepare, token );
+		await GameTask.WhenAll( textures.Select( path => PrefetchTexture( path, token ) ) );
+		token.ThrowIfCancellationRequested();
+		return geometry;
+	}
+
+	internal HashSet<string> ModelTextures( OdolModel model, string path, Func<int, OdolModel.MeshData> read, AttachedModelParts parts )
+	{
+		var textures = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 
 		foreach ( int lod in model.VisualLods )
 		{
-			var mesh = model.ReadVisualLod( lod );
+			var mesh = read( lod );
 			foreach ( var part in parts.Parts( mesh, model.Resolutions[lod], path ).Prepend( mesh ) )
 			{
 				foreach ( var section in part.Sections )

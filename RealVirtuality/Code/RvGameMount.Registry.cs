@@ -25,8 +25,6 @@ public abstract partial class RvGameMount
 		if ( HasSea )
 			context.Add( ResourceType.Material, "environment/sea", new SeaLoader( Profile.WaterNormal ) );
 
-		var worldNames = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
-
 		foreach ( var (path, asset) in assets.OrderBy( entry => entry.Key, StringComparer.Ordinal ) )
 		{
 			switch ( Path.GetExtension( path ) )
@@ -53,11 +51,15 @@ public abstract partial class RvGameMount
 						context.Add( ResourceType.Model, path, new ModelLoader( asset, path ) { Flags = asset.ModelFlags } );
 					break;
 
-				case ".wrp":
-					RegisterWorld( context, path, asset, worldNames );
-					break;
 			}
 		}
+	}
+
+	void RegisterWorlds( MountContext context )
+	{
+		var names = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+		foreach ( var (path, asset) in assets.Where( entry => entry.Key.EndsWith( ".wrp", StringComparison.OrdinalIgnoreCase ) ).OrderBy( entry => entry.Key, StringComparer.Ordinal ) )
+			RegisterWorld( context, path, asset, names );
 	}
 
 	void RegisterWorld( MountContext context, string path, ArchiveAsset asset, HashSet<string> names )
@@ -69,15 +71,24 @@ public abstract partial class RvGameMount
 			name = path[..^4];
 
 		var source = new WorldSource( asset, path, profile );
+		var weatherMaps = Definitions.Worlds.Class( path, "EnvMaps" )?.Classes.Values
+			.Where( row => row.Text( "texture" ) is { Length: > 0 } && row.Field( "overcast" ) is not null )
+			.Select( row => (Path: RvUtility.RelativePath( row.Text( "texture" ) ), Cover: row.Number( "overcast", 0f )) )
+			.Where( row => Find( row.Path ) is not null ).OrderBy( row => row.Cover )
+			.DistinctBy( row => row.Cover ).ToArray() ?? [];
 
 		string environment = RvUtility.PathFolder( path ) + "data/env_land_clearsky_ca.paa";
 		if ( Find( environment ) is null && Profile.FallbackEnvironment is not null )
 			environment = Profile.FallbackEnvironment;
+		if ( weatherMaps.Length > 0 )
+			environment = weatherMaps[0].Path;
 
 		// An island with no panorama of its own is lit by its sky and its ground instead.
 		bool hasEnvironment = Find( environment ) is not null;
 		if ( hasEnvironment || HasSky )
 			context.Add( ResourceType.Texture, $"environment/{name}_reflection", new ReflectionLoader( hasEnvironment ? environment : null, source ) );
+		for ( int i = 1; i < weatherMaps.Length; i++ )
+			context.Add( ResourceType.Texture, $"environment/{name}_reflection_{i}", new ReflectionLoader( weatherMaps[i].Path, source ) );
 
 		string material = $"terrain/{name}";
 		context.Add( ResourceType.Material, material, new WorldMaterialLoader( source ) );
@@ -85,7 +96,7 @@ public abstract partial class RvGameMount
 		if ( HasSea )
 			context.Add( ResourceType.Material, $"environment/{name}_sea", new WorldSeaLoader( source ) );
 
-		context.Add( ResourceType.Scene, $"maps/{name}", new WorldSceneLoader( source, name, material, hasEnvironment ) );
+		context.Add( ResourceType.Scene, $"maps/{name}", new WorldSceneLoader( source, name, material, hasEnvironment, weatherMaps.Select( row => row.Cover ).ToArray() ) );
 	}
 
 	/// <summary>

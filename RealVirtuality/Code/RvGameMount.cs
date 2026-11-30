@@ -63,6 +63,7 @@ public abstract partial class RvGameMount : BaseGameMount
 		var configs = IndexArchives();
 		RegisterAssets( context );
 		RegisterDefinitions( context, configs );
+		RegisterWorlds( context );
 
 		IsMounted = true;
 		return Task.CompletedTask;

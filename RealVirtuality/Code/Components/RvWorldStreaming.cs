@@ -147,6 +147,12 @@ public sealed partial class RvWorldStreaming : Component, Component.ExecuteInEdi
 				residents[key] = list = [];
 
 			list.Add( prop );
+			if ( prop is RvStaticBuilding )
+			{
+				if ( !buildingPaths.TryGetValue( key, out var paths ) )
+					buildingPaths[key] = paths = [];
+				paths.Add( prop.StreamModel );
+			}
 		}
 
 		return true;
@@ -185,7 +191,7 @@ public sealed partial class RvWorldStreaming : Component, Component.ExecuteInEdi
 			if ( !Application.IsDedicatedServer )
 				UpdateVisuals( eye );
 
-			if ( !collisionWindow.HasPendingNeighbors && work is null && pending.Count == 0 && removals.Count == 0 )
+			if ( !collisionWindow.HasPendingNeighbors && work is null && pending.Count == 0 && removals.Count == 0 && dirtyBatches.Count == 0 )
 				return;
 
 			// Scene updates can be paused during loading. Yield to the engine between slices.
@@ -234,7 +240,7 @@ public sealed partial class RvWorldStreaming : Component, Component.ExecuteInEdi
 			foreach ( var prop in list )
 			{
 				if ( prop.IsValid() )
-					prop.SetResident( false, false );
+					prop.ClearResidency();
 			}
 		}
 	}
@@ -258,19 +264,4 @@ public sealed partial class RvWorldStreaming : Component, Component.ExecuteInEdi
 		return dx * dx + dy * dy;
 	}
 
-	/// <summary>
-	/// Tell a cell's props whether they are currently drawn and solid.
-	/// </summary>
-	void UpdateResidents( Vector2Int key )
-	{
-		if ( !residents.TryGetValue( key, out var props ) )
-			return;
-
-		bool draw = visible.TryGetValue( key, out var visual ) && visual.Ready;
-		bool solid = collision.ContainsKey( key );
-
-		props.RemoveAll( prop => !prop.IsValid() );
-		foreach ( var prop in props )
-			prop.SetResident( draw, solid );
-	}
 }

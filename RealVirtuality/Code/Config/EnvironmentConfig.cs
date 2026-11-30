@@ -20,9 +20,13 @@ internal readonly record struct EnvironmentSample(
 	CelestialState Celestial,
 	Rotation LightRotation,
 	Color SunColor,
+	Color LightColor,
 	float SunIntensity,
+	float SceneLightIntensity,
 	Color AmbientColor,
 	Color SkyLightColor,
+	Vector3 WaterAmbientLight,
+	Vector3 WaterSunIrradiance,
 	Color SkyColor,
 	Color HorizonColor,
 	Color SunAroundColor,
@@ -147,6 +151,7 @@ internal sealed class EnvironmentConfig
 	/// Lighting bands sorted by overcast level, each containing keyframes sorted by sunAngle.
 	/// </summary>
 	readonly OvercastBand[] bands = [];
+	readonly bool useIslandExposure;
 
 	readonly record struct ColorEv( Vector3 Color, float? Ev );
 
@@ -156,23 +161,28 @@ internal sealed class EnvironmentConfig
 		ColorEv Ambient,
 		ColorEv Sky,
 		ColorEv SkyAroundSun,
-		ColorEv Sun );
+		ColorEv Sun,
+		Vector3? Horizon = null,
+		Vector3? ExposedAmbient = null,
+		Vector3? ExposedDiffuse = null );
 
 	readonly record struct OvercastBand( float Overcast, LightingKeyframe[] Keyframes );
 
 	public EnvironmentConfig() { }
 
-	EnvironmentConfig( OvercastBand[] bands )
+	EnvironmentConfig( OvercastBand[] bands, bool useIslandExposure )
 	{
 		this.bands = bands;
+		this.useIslandExposure = useIslandExposure;
 	}
 
 	/// <summary>
 	/// Builds an EnvironmentConfig from CfgWorlds for <paramref name="worldPath"/>, or returns null
 	/// when no CfgWorlds entry exists for that WRP.
 	/// </summary>
-	public static EnvironmentConfig From( WorldClasses worlds, string worldPath )
+	public static EnvironmentConfig From( RvGameMount mount, string worldPath )
 	{
+		var worlds = mount?.Definitions.Worlds;
 		if ( worlds is null || string.IsNullOrWhiteSpace( worldPath ) )
 			return null;
 
@@ -226,7 +236,7 @@ internal sealed class EnvironmentConfig
 		if ( !HasUsableLight( bands ) )
 			bands = ReadDayLighting( worlds.Class( worldPath, "DayLightingBrightAlmost" ) );
 
-		return new EnvironmentConfig( bands )
+		return new EnvironmentConfig( bands, mount is Arma3Mount )
 		{
 			Latitude = latitude,
 			Longitude = longitude,
@@ -331,6 +341,9 @@ internal sealed class EnvironmentConfig
 		// Sample authored lighting tables if present; otherwise use procedural atmospheric lighting.
 		Vector3 diffuseHue, ambientHue, skyHue, sunAroundHue, sunDiscHue;
 		float? tableSunEv = null, tableAmbEv = null;
+		Vector3? tableHorizon = null;
+		Vector3? tableAmbient = null;
+		Vector3? tableDiffuse = null;
 
 		if ( bands.Length > 0 )
 		{
@@ -342,6 +355,9 @@ internal sealed class EnvironmentConfig
 			sunDiscHue = Brightest( sampled.Sun.Color ) > 0f ? sampled.Sun.Color : diffuseHue;
 			tableSunEv = sampled.Diffuse.Ev;
 			tableAmbEv = sampled.Ambient.Ev;
+			tableHorizon = sampled.Horizon;
+			tableAmbient = sampled.ExposedAmbient;
+			tableDiffuse = useIslandExposure ? sampled.ExposedDiffuse : null;
 		}
 		else
 		{
@@ -388,6 +404,12 @@ internal sealed class EnvironmentConfig
 			lightRotation = DirectionToLightRotation( clampedElev, celestial.SunAzimuth );
 			lightColor = new Color( normDiffuse.x, normDiffuse.y, normDiffuse.z );
 			lightIntensity = sunIntensity;
+			if ( tableDiffuse is { } direct )
+			{
+				var hue = Normalize3( direct );
+				lightColor = new Color( hue.x, hue.y, hue.z );
+				lightIntensity = Brightest( direct ) * SmoothStep( -1.5f, 0f, sunElev );
+			}
 		}
 
 		// Sky / shadow ambient light: drops to true dark starlight floor (0.0025) on moonless nights.
@@ -396,7 +418,26 @@ internal sealed class EnvironmentConfig
 		targetAmbLuma *= MathX.Lerp( 1f, 0.72f, overcast );
 		float ambLuma = MathF.Max( Luminance( normAmbient ), 0.001f );
 		var skyLightVec = normAmbient * (targetAmbLuma / ambLuma);
-		var skyLightColor = new Color( skyLightVec.x, skyLightVec.y, skyLightVec.z );
+		float twilight = SmoothStep( -12f, -6f, sunElev );
+		var groundAmbient = useIslandExposure && tableAmbient is { } ambient
+			? Vector3.Lerp( skyLightVec, ambient, twilight ) : skyLightVec;
+		// Apply the same daylight gain to direct and ambient light to preserve the shadow balance.
+		float sceneExposure = tableDiffuse.HasValue && !useMoonLight
+			? 1f + 0.65f * Math.Clamp( celestial.SunDirection.z * 2f, 0f, 1f ) : 1f;
+		// At low sun angles the coastal shadows are lit predominantly by the coloured sky.
+		// Calibrated against Stratis at sunset; only apply to exposed island lighting tables.
+		float lowSunFill = tableAmbient.HasValue && tableDiffuse.HasValue && !useMoonLight
+			? SmoothStep( -8f, 0f, sunElev ) * (1f - SmoothStep( 1f, 18f, sunElev )) : 0f;
+		if ( lowSunFill > 0f )
+		{
+			var ambientTint = groundAmbient / MathF.Max( Luminance( groundAmbient ), 0.001f );
+			groundAmbient = Vector3.Lerp( groundAmbient, groundAmbient * ambientTint * 7f, lowSunFill );
+		}
+		var skyLightColor = new Color( groundAmbient.x, groundAmbient.y, groundAmbient.z ) * sceneExposure;
+		// Use the exposed sky to fill the light lost as direct sun grazes the surface.
+		// Below twilight, the shadow lighting already accounts for moon phase and elevation.
+		float skyFill = twilight * (1f - Math.Clamp( celestial.SunDirection.z, 0f, 1f ));
+		var waterAmbient = Vector3.Lerp( skyLightVec, tableAmbient * MathF.PI ?? skyLightVec, skyFill );
 
 		// Sky dome colors (linear-friendly values for rv_sky.shader).
 		// Blend smoothly into a deep midnight navy hue at night so auto-exposure doesn't lift grey into mud.
@@ -416,7 +457,18 @@ internal sealed class EnvironmentConfig
 		var horizonHue = Vector3.Lerp( clearHorizon, normSunAround, goldenHour * 0.60f * (1f - overcast * 0.7f) );
 		horizonHue = Vector3.Lerp( horizonHue, nightHorizonHue, nightBlend * 0.85f );
 		horizonHue = Vector3.Lerp( horizonHue, new Vector3( 0.48f, 0.52f, 0.58f ), overcastGrey );
-		var horizonVec = horizonHue * horizonBrightness;
+		var horizonVec = tableHorizon ?? horizonHue * horizonBrightness;
+		var waterSunIrradiance = new Vector3( lightColor.r, lightColor.g, lightColor.b )
+			* (useMoonLight ? lightIntensity : sunIntensity) * MathF.Max( 0f, -lightRotation.Forward.z );
+		if ( tableDiffuse.HasValue && tableHorizon is { } haze && Brightest( haze ) > 0f && !useMoonLight )
+		{
+			// Approximate daylight scattered along the sky-view path using the island's fog hue.
+			// Near the horizon the longer path contributes more airlight to both sky and reflections.
+			var airlight = Normalize3( haze ) * (0.75f * Brightest( waterSunIrradiance ) * sunAboveHorizon);
+			airlight += waterAmbient * (0.36f * lowSunFill);
+			zenithVec += airlight;
+			horizonVec += airlight * 2f;
+		}
 
 		var sunAroundVec = Vector3.Lerp( normSunAround, normSunDisc, 0.35f ) * MathX.Lerp( 0.0f, 1.35f, SmoothStep( -10f, 12f, sunElev ) );
 		var groundVec = Vector3.Lerp( skyLightVec, horizonVec * 0.30f, 0.5f );
@@ -463,9 +515,15 @@ internal sealed class EnvironmentConfig
 			Celestial: celestial,
 			LightRotation: lightRotation,
 			SunColor: useMoonLight ? lightColor : sunColor,
+			LightColor: useMoonLight || tableDiffuse.HasValue ? lightColor : sunColor,
 			SunIntensity: lightIntensity,
+			SceneLightIntensity: lightIntensity * sceneExposure,
 			AmbientColor: new Color( normAmbient.x, normAmbient.y, normAmbient.z ),
 			SkyLightColor: skyLightColor,
+			WaterAmbientLight: waterAmbient,
+			// The scattering coefficients were calibrated to this sun range. Geometry and
+			// specular highlights receive the island's exposed directional light separately.
+			WaterSunIrradiance: waterSunIrradiance,
 			SkyColor: skyColor,
 			HorizonColor: horizonColor,
 			SunAroundColor: sunAroundColor,
@@ -506,11 +564,16 @@ internal sealed class EnvironmentConfig
 			var sky = ReadColorEv( row.OptionalArray( "sky" ) );
 			var skyAroundSun = ReadColorEv( row.OptionalArray( "skyAroundSun" ) );
 			var sun = ReadColorEv( row.OptionalArray( "sun" ) );
+			var fog = ReadColorEv( row.OptionalArray( "fogColor" ) );
+			float aperture = RvConfig.ToNumber( row.Field( "apertureStandard" ) );
+			var horizon = ExposedLight( fog, aperture );
+			var exposedAmbient = ExposedLight( ambient, aperture );
+			var exposedDiffuse = ExposedLight( diffuse, aperture );
 
 			if ( !grouped.TryGetValue( overcast, out var list ) )
 				grouped[overcast] = list = [];
 
-			list.Add( new LightingKeyframe( angle, diffuse, ambient, sky, skyAroundSun, sun ) );
+			list.Add( new LightingKeyframe( angle, diffuse, ambient, sky, skyAroundSun, sun, horizon, exposedAmbient, exposedDiffuse ) );
 		}
 
 		return grouped
@@ -614,7 +677,17 @@ internal sealed class EnvironmentConfig
 		LerpColorEv( a.Ambient, b.Ambient, t ),
 		LerpColorEv( a.Sky, b.Sky, t ),
 		LerpColorEv( a.SkyAroundSun, b.SkyAroundSun, t ),
-		LerpColorEv( a.Sun, b.Sun, t ) );
+		LerpColorEv( a.Sun, b.Sun, t ),
+		LerpOptionalLight( a.Horizon, b.Horizon, t ),
+		LerpOptionalLight( a.ExposedAmbient, b.ExposedAmbient, t ),
+		LerpOptionalLight( a.ExposedDiffuse, b.ExposedDiffuse, t ) );
+
+	static Vector3? LerpOptionalLight( Vector3? a, Vector3? b, float t ) =>
+		a is { } first && b is { } second ? Vector3.Lerp( first, second, t ) : a ?? b;
+
+	// Convert RV radiance and standard aperture together, before interpolating lighting keys.
+	static Vector3? ExposedLight( ColorEv light, float aperture ) =>
+		light.Ev is { } ev && aperture > 0 ? light.Color * (MathF.Pow( 2f, ev ) / (aperture * aperture) ) : null;
 
 	static ColorEv LerpColorEv( ColorEv a, ColorEv b, float t )
 	{

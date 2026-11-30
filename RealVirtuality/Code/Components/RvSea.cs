@@ -35,12 +35,23 @@ public sealed class RvSea : Component, Component.ExecuteInEditor
 	[Property] public float WaveDirection { get; set; }
 	[Property] public float DetailSpeed { get; set; } = 0.8f;
 	[Property] public Color UnderwaterFogColor { get; set; } = new( 0.03015f, 0.07155f, 0.09045f );
+	[Property] public Color DeepWaterColor { get; set; }
+	[Property] public float DeepWaterDepth { get; set; }
+	[Property] public float UnderwaterFogStart { get; set; }
 	[Property] public float UnderwaterFogDistance { get; set; } = 562f;
 
 	/// <summary>
 	/// Optional island landscape reflection cubemap set at runtime by RvLandscapeReflection.
 	/// </summary>
 	internal Texture ReflectionCube { get; set; }
+	internal Texture WeatherReflectionCube { get; set; }
+	internal float ReflectionBlend { get; set; }
+	internal Vector3 ProbeSkyColor { get; set; }
+	internal Vector3 SkyColor { get; set; }
+	internal Vector3 HorizonColor { get; set; }
+	internal float Overcast { get; set; }
+	internal Vector3 SunIrradiance { get; set; }
+	internal Vector3 AmbientIrradiance { get; set; }
 
 	/// <summary>
 	/// Dynamic time-of-day tint/scale applied to the reflection cubemap by RvEnvironment.
@@ -70,7 +81,6 @@ public sealed class RvSea : Component, Component.ExecuteInEditor
 	BoxCollider volume;
 	GameObject underwaterObject;
 	Fog underwaterFog;
-	Vignette underwaterVignette;
 
 	// Conservative terrain dry-land mask used for both coarse CPU culling and GPU clipmap vertex culling.
 	bool terrainCullBuilt;
@@ -148,7 +158,6 @@ public sealed class RvSea : Component, Component.ExecuteInEditor
 
 		DestroyChild( ref underwaterObject );
 		underwaterFog = null;
-		underwaterVignette = null;
 
 		terrainCullTexture?.Dispose();
 		terrainCullTexture = null;
@@ -268,6 +277,15 @@ public sealed class RvSea : Component, Component.ExecuteInEditor
 		attrs.Set( "DetailTime", (float)(Time.NowDouble * DetailSpeed) );
 		bool hasCube = ReflectionCube.IsValid();
 		attrs.Set( "HasReflectionCube", hasCube );
+		attrs.Set( "SeaReflectionBlend", ReflectionBlend );
+		if ( WeatherReflectionCube.IsValid() )
+			attrs.Set( "WeatherReflectionCube", WeatherReflectionCube );
+		attrs.Set( "SeaProbeSky", ProbeSkyColor );
+		attrs.Set( "SeaSky", SkyColor );
+		attrs.Set( "SeaHorizon", HorizonColor );
+		attrs.Set( "SeaOvercast", Overcast );
+		attrs.Set( "SeaSunLight", SunIrradiance );
+		attrs.Set( "SeaAmbientLight", AmbientIrradiance );
 		if ( hasCube )
 			attrs.Set( "ReflectionCube", ReflectionCube );
 		attrs.Set( "ReflectionTint", new Vector3( ReflectionTint.r, ReflectionTint.g, ReflectionTint.b ) );
@@ -465,24 +483,18 @@ public sealed class RvSea : Component, Component.ExecuteInEditor
 			underwaterFog = underwaterObject.Components.Create<Fog>();
 			underwaterFog.Mode = FogMode.Exponential;
 			underwaterFog.SunLightingEnabled = false;
+			// Air seen through the surface travels through water only as far as that surface.
+			underwaterFog.SkyAffect = 0f;
 			underwaterFog.StartDistance = 0;
 			underwaterFog.MaximumOpacity = 1;
-
-			underwaterVignette = underwaterObject.Components.Create<Vignette>();
-			underwaterVignette.Intensity = 0.45f;
-			underwaterVignette.Smoothness = 1;
-			underwaterVignette.Roundness = 0.35f;
-
-			var grade = underwaterObject.Components.Create<ColorAdjustments>();
-			grade.Saturation = 0.72f;
-			grade.Brightness = 0.85f;
-			grade.Contrast = 1.05f;
 		}
 
-		var color = UnderwaterFogColor.WithAlpha( 1 );
+		float depth = MathF.Max( 0f, WorldPosition.z - pos.z );
+		float deep = DeepWaterDepth > 0f ? Math.Clamp( depth / DeepWaterDepth, 0f, 1f ) : 0f;
+		var color = Color.Lerp( UnderwaterFogColor, DeepWaterColor, deep ).WithAlpha( 1 );
+		underwaterFog.StartDistance = UnderwaterFogStart;
 		underwaterFog.Color = color;
 		underwaterFog.AttenuationDistance = MathF.Max( 32f, UnderwaterFogDistance );
-		underwaterVignette.Color = color;
 		underwaterObject.Enabled = true;
 	}
 

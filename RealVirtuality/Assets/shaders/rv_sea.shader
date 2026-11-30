@@ -113,6 +113,7 @@ struct PixelInput
 	#include "common/pixelinput.hlsl"
 	float2 waterPoint : TEXCOORD8;
 	float2 waterRest : TEXCOORD9;
+	float2 rippleFade : TEXCOORD10;
 };
 
 VS
@@ -162,6 +163,7 @@ VS
 						o.vNormalWs = float3( 0, 0, 1 );
 						o.waterPoint = p;
 						o.waterRest = p;
+						o.rippleFade = 0;
 						return FinalizeVertex( o );
 					}
 				}
@@ -183,6 +185,11 @@ VS
 			o.waterRest = o.waterPoint;
 		}
 
+		// VSWater fades each band by the eye-to-vertex distance before wave displacement.
+		float height = (g_vCameraPositionWs.z - g_flSeaLevel) * 0.0254;
+		float distanceMetres = length( float3( (o.waterRest - g_vCameraPositionWs.xy) * 0.0254, height ) );
+		float2 range = distanceMetres / (1.0 + abs( height ) * float2( 0.02, 1.0 / 30.0 ));
+		o.rippleFade = saturate( (float2( 1000, 35 ) - range) / float2( 700, 20 ) );
 		return FinalizeVertex( o );
 	}
 }
@@ -204,6 +211,8 @@ PS
 
 	#include "common/pixel.hlsl"
 	#include "common/classes/Depth.hlsl"
+	#include "common/classes/ScreenSpaceTrace.hlsl"
+	#include "common/classes/DynamicReflections.hlsl"
 	#include "common/classes/Fog.hlsl"
 
 	// Single clipmap mesh draws both top surface and underside; SV_IsFrontFace picks the side.
@@ -226,21 +235,40 @@ PS
 	// Ripple normal map (water2_nohq.paa converted to BC5 RG).
 	CreateInputTexture2D( DetailNormal, Linear, 8, "", "_normal", "Detail,10/10", Default3( 0.5, 0.5, 1 ) );
 	Texture2D g_tDetailNormal < Channel( RGB, Box( DetailNormal ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( FineNormal, Linear, 8, "", "_fine", "Detail,10/11", Default4( 0.5, 0.5, 1, 0.5 ) );
+	Texture2D g_tFineNormal < Channel( RGBA, Box( FineNormal ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	bool g_bPackedWaterNormals < Default( 0 ); >;
 	float g_flDetailScale < Default( 787.4 ); Range( 1, 8192 ); UiGroup( "Detail,10/20" ); >;
 	float g_flDetailStrength < Default( 1.2 ); Range( 0, 4 ); UiGroup( "Detail,10/30" ); >;
 	float g_flDetailTime < Attribute( "DetailTime" ); Default( 0 ); >;
+	bool g_bArma3Ripples < Default( 0 ); >;
 
 	// Shoreline foam texture (edgefoam_dxt1.paa on Arma 3).
 	CreateInputTexture2D( ShoreFoam, Srgb, 8, "", "", "Foam,15/10", Default4( 0, 0, 0, 0 ) );
 	Texture2D g_tShoreFoam < Channel( RGBA, Box( ShoreFoam ), Srgb ); OutputFormat( RGBA8888 ); SrgbRead( true ); >;
 	float g_flShoreFoamStrength < Default( 0 ); Range( 0, 2 ); UiGroup( "Foam,15/20" ); >;
+	CreateInputTexture2D( SeaFoam, Linear, 8, "", "_seafoam", "Foam,15/30", Default4( 0, 0, 0, 0 ) );
+	Texture2D g_tSeaFoam < Channel( RGBA, Box( SeaFoam ), Linear ); OutputFormat( RGBA8888 ); SrgbRead( false ); >;
+	bool g_bSeaFoam < Default( 0 ); >;
 
 	// Optional island landscape reflection cubemap bound by RvSea.
+	bool g_bSeaSSR < Attribute( "SeaSSR" ); Default( 1 ); >;
 	bool g_bHasReflectionCube < Attribute( "HasReflectionCube" ); Default( 0 ); >;
 
 	// Whether the eye is below the waves over it, from RvSea's own wave evaluation.
 	bool g_bCameraUnderwater < Attribute( "CameraUnderwater" ); Default( 0 ); >;
 	TextureCube g_tReflectionCube < Attribute( "ReflectionCube" ); SrgbRead( false ); >;
+	TextureCube g_tWeatherReflectionCube < Attribute( "WeatherReflectionCube" ); SrgbRead( false ); >;
+	float g_flSeaReflectionBlend < Attribute( "SeaReflectionBlend" ); Default( 0 ); >;
+	float3 g_vSeaProbeSky < Attribute( "SeaProbeSky" ); Default3( 0, 0, 0 ); >;
+	float3 g_vSeaSky < Attribute( "SeaSky" ); Default3( 0, 0, 0 ); >;
+	float3 g_vSeaHorizon < Attribute( "SeaHorizon" ); Default3( 0, 0, 0 ); >;
+	float3 g_vLitWaterColor < Default3( 0, 0, 0 ); >;
+	float3 g_vDiffuseExtinction < Default3( 0, 0, 0 ); >;
+	float3 g_vSeaSunLight < Attribute( "SeaSunLight" ); Default3( 0, 0, 0 ); >;
+	float3 g_vSeaAmbientLight < Attribute( "SeaAmbientLight" ); Default3( 0, 0, 0 ); >;
+	float g_flSeaOvercast < Attribute( "SeaOvercast" ); Default( 0 ); >;
+	float g_flOvercastRoughness < Default( 0 ); >;
 	float3 g_vReflectionTint < Attribute( "ReflectionTint" ); Default3( 1, 1, 1 ); >;
 
 	// WaterExPars: volume scattering color & density, and per-channel RGB extinction per metre.
@@ -254,10 +282,59 @@ PS
 
 	// Sun specular roughness (from specularPowerOvercast0) and reflection strength (ssReflectionStrength).
 	float g_flRoughness < Default( 0.226 ); Range( 0, 1 ); UiGroup( "Surface,40/10" ); >;
+	float g_flReflectionRippleInfluence < Default( 1 ); Range( 0, 1 ); >;
+	float2 g_vSeaReflectionFade < Default2( 0, 0 ); >;
+	float g_flSunRippleInfluence < Default( 1 ); Range( 0, 1 ); >;
+	float g_flSpecularNormalModify < Default( 0 ); >;
+	float2 g_vSunSpecularPower < Default2( 750, 50 ); >;
+	float g_flSunSpecularIntensity < Default( 100 ); >;
 	float g_flReflectionStrength < Default( 0.85 ); Range( 0, 1 ); UiGroup( "Surface,40/20" ); >;
 
 	// Underwater.waterColor: color reflected outside Snell's window when looking up from underwater.
 	float3 g_vUnderwaterColor < UiType( Color ); Default3( 0.04, 0.16, 0.22 ); UiGroup( "Surface,40/30" ); >;
+
+	float2 WaterNormalXY( float2 uv )
+	{
+		float4 texel = g_tDetailNormal.Sample( SeaSampler, uv );
+		return (g_bPackedWaterNormals ? texel.ga : texel.rg) * 2.0 - 1.0;
+	}
+
+	// Arma 3's water vertex shader scrolls three aligned UV sets in island metres.
+	float2 Arma3RippleSlope( float2 point, float2 fade, out float crestFoam )
+	{
+		// The packed ripple tiles and their normal channels have separate orientations.
+		float2 metres = point * 0.0254;
+		float2 coarseUV = metres / 500.0 + g_flWaveTime * 0.004;
+		float2 middleUV = metres / 50.0 + g_flWaveTime * 0.003;
+		float2 fineUV = metres / 15.0 + g_flWaveTime * 0.002;
+		float2 broad = WaterNormalXY( coarseUV ) + WaterNormalXY( middleUV );
+		crestFoam = 0;
+		if ( g_bSeaFoam )
+		{
+			float flatness = rsqrt( 1.0 + 4.0 * dot( broad, broad ) );
+			float flat = saturate( (flatness - 0.7) * 5.0 );
+			float mask = g_tSeaFoam.Sample( SeaSampler, coarseUV * 50.1 ).r
+				+ g_tSeaFoam.Sample( SeaSampler, middleUV * 10.2 ).r
+				+ g_tSeaFoam.Sample( SeaSampler, fineUV * 0.11 ).r;
+			crestFoam = saturate( mask - 2.4 ) * (1.0 - flat) * (1.5 - flat);
+		}
+		float2 middle = 0;
+		float2 fine = 0;
+		// Approximate the animated shader constants with a normalized four-phase blend.
+		[unroll]
+		for ( int i = 0; i < 4; ++i )
+		{
+			float offset = i * 0.25;
+			float weight = 0.25 * (1.0 - cos( (g_flWaveTime * 0.25 + offset) * 6.2831853 ));
+			middle += WaterNormalXY( middleUV + offset ) * weight;
+			float2 fineSlope = g_bPackedWaterNormals
+				? g_tFineNormal.Sample( SeaSampler, fineUV + offset ).ga * 2.0 - 1.0
+				: WaterNormalXY( fineUV + offset );
+			fine += fineSlope * weight;
+		}
+		float2 slope = broad * 1.8 + middle * (fade.x * 1.6) + fine * (fade.y * 1.2);
+		return float2( -slope.y, slope.x ) * g_flDetailStrength;
+	}
 
 	// 3-octave opposing-scroll ripple normal slope with SampleGrad for shimmer-free distance filtering.
 	float2 SampleRippleSlope( float2 point )
@@ -276,30 +353,35 @@ PS
 
 		float2 dx = ddx( point );
 		float2 dy = ddy( point );
-		float scale = clamp( g_flDetailScale, 1.0, 8192.0 );
-		float2 phaseOffset = 0;
+		float scale = clamp( g_flDetailScale, 1.0, 8192.0 ) * 2.0;
 		float2 slope = 0;
 
 		[unroll]
 		for ( int layer = 0; layer < 3; layer++ )
 		{
-			float w = weights[layer];
-			float2 uv = (point + phaseOffset) / scale;
-			float2 travel = dirs[layer] * g_flDetailTime / sqrt( scale );
-			float2 first = g_tDetailNormal.SampleGrad( SeaSampler, uv + travel, dx / scale, dy / scale ).rg - 0.5;
-			float2 warp = first * (0.035 * w);
-			float2 second = g_tDetailNormal.SampleGrad( SeaSampler, uv - travel + float2( 0.37, 0.61 ) + warp, dx / scale, dy / scale ).rg - 0.5;
-			slope += (first + second) * w;
-			phaseOffset += warp * scale * w * 0.4;
+			// Rotate the sample footprint with the tile, then rotate its normal back
+			// into the common wave plane before adding the next frequency band.
+			float2 u = dirs[layer];
+			float2 v = float2( -u.y, u.x );
+			float2 uv = float2( dot( point, u ), dot( point, v ) ) / scale;
+			float2 du = float2( dot( dx, u ), dot( dx, v ) ) / scale;
+			float2 dv = float2( dot( dy, u ), dot( dy, v ) ) / scale;
+			uv += float2( g_flDetailTime / sqrt( scale ), layer * 0.37 );
+			float2 xy = g_tDetailNormal.SampleGrad( SeaSampler, uv, du, dv ).rg * 2.0 - 1.0;
+			float nz = sqrt( max( 1.0 - dot( xy, xy ), 0.0625 ) );
+			slope -= (u * xy.x + v * xy.y) * (weights[layer] / nz);
 			scale *= 0.4;
 		}
-
-		return slope * (strength * 0.3 / 1.1);
+		return slope * strength;
 	}
 
 	// Exact dielectric Fresnel for air -> water (eta = 1 / 1.333).
 	float AirToWaterFresnel( float cosine )
 	{
+		// PSWater uses Schlick's fifth-power curve for the above-water view.
+		if ( g_bArma3Ripples )
+			return 0.02 + 0.98 * pow( 1.0 - cosine, 5.0 );
+
 		float eta = 1.0 / 1.333;
 		float sinT2 = eta * eta * (1.0 - cosine * cosine);
 		float cosT = sqrt( max( 1.0 - sinT2, 0.0 ) );
@@ -322,6 +404,18 @@ PS
 		return saturate( (rs * rs + rp * rp) * 0.5 );
 	}
 
+	float3 WaterBodyRadiance()
+	{
+		float3 body = g_vLitWaterColor * g_vSeaSunLight + g_vScatterColor * g_vSeaAmbientLight;
+		if ( g_bArma3Ripples )
+		{
+			// Broad daylight scattered near the surface also carries the brightness of the sky.
+			const float3 luma = float3( 0.2126, 0.7152, 0.0722 );
+			body += 0.18 * dot( g_vScatterColor, luma ) * dot( g_vSeaSky + g_vSeaHorizon, luma );
+		}
+		return body;
+	}
+
 	float3 SampleSeaEnvironment( Material m, float3 view, float3 normal, float roughness )
 	{
 		if ( g_bHasReflectionCube )
@@ -330,7 +424,31 @@ PS
 			uint w, h, levels;
 			g_tReflectionCube.GetDimensions( 0, w, h, levels );
 			float mip = sqrt( saturate( roughness ) ) * max( levels - 1.0, 0.0 );
-			return max( g_tReflectionCube.SampleLevel( g_sTrilinearClamp, ray, mip ).rgb * g_vReflectionTint, 0.0 );
+			// The landscape probe contains terrain around its horizon even out at sea.
+			// Use its sky for an Arma 3 screen-space miss. Nearby land comes from SSR.
+			float3 cubeRay = ray;
+			if ( g_bArma3Ripples )
+				cubeRay.z = max( abs( ray.z ), 0.4 );
+			float3 probe = g_tReflectionCube.SampleLevel( g_sTrilinearClamp, cubeRay, mip ).rgb;
+			if ( g_flSeaReflectionBlend > 0.0 )
+				probe = lerp( probe, g_tWeatherReflectionCube.SampleLevel( g_sTrilinearClamp, cubeRay, mip ).rgb, g_flSeaReflectionBlend );
+			float3 lighting = g_vReflectionTint;
+			if ( max( g_vSeaProbeSky.r, max( g_vSeaProbeSky.g, g_vSeaProbeSky.b ) ) > 0.001 && any( g_vSeaHorizon > 0 ) )
+			{
+				float3 sky = lerp( g_vSeaSky, g_vSeaHorizon, pow( 1.0 - saturate( ray.z ), 3.2 ) );
+				float skyWeight = g_bArma3Ripples ? 1.0 : smoothstep( -0.08, 0.04, ray.z );
+				lighting = lerp( lighting, sky / max( g_vSeaProbeSky, 0.01 ), skyWeight );
+			}
+			float3 radiance = max( probe * lighting, 0.0 );
+			if ( g_bArma3Ripples )
+			{
+				float width = max( roughness, 0.001 );
+				// A downward reflection sees another sky-lit wave face. Approximate that
+				// second bounce on a probe miss, using the current weather's sky.
+				float skyFraction = lerp( 0.25, 1.0, smoothstep( -width, width, ray.z ) );
+				radiance = lerp( WaterBodyRadiance(), radiance, skyFraction );
+			}
+			return radiance;
 		}
 
 		return EnvMap::From( m.WorldPosition, m.ScreenPosition, normal, float2( roughness, roughness ) );
@@ -392,10 +510,26 @@ PS
 		float3 waveOffset;
 		float2 gradient;
 		RvEvaluateWaves( i.waterRest, length( fwidth( i.waterRest ) ), RV_WATER_PIXEL_FADE, waveOffset, gradient );
-		gradient += SampleRippleSlope( i.waterPoint );
-		float3 normal = normalize( float3( -gradient.x, -gradient.y, 1.0 ) );
+		float crestFoam = 0;
+		float2 ripple;
+		if ( g_bArma3Ripples )
+			ripple = Arma3RippleSlope( i.waterRest, i.rippleFade, crestFoam );
+		else
+			ripple = SampleRippleSlope( i.waterPoint );
+		float2 sunSlope = gradient + ripple * g_flSunRippleInfluence;
+		float3 swell = float3( -gradient, 1.0 );
+		float3 perturbation = float3( -ripple, 0.0 );
+		if ( g_bArma3Ripples )
+		{
+			// PSWater orients the packed normal in the displaced mesh's local frame.
+			swell = normalize( i.vNormalWs );
+			float3 tangentY = normalize( float3( 0.0, swell.z, -swell.y ) );
+			float3 tangentX = cross( tangentY, swell );
+			perturbation = -ripple.x * tangentX - ripple.y * tangentY;
+		}
+		float3 normal = normalize( swell + perturbation );
 		m.Normal = underwater ? -normal : normal;
-		m.Roughness = max( 0.001, g_flRoughness );
+		m.Roughness = max( 0.001, lerp( g_flRoughness, max( g_flRoughness, g_flOvercastRoughness ), saturate( g_flSeaOvercast ) ) );
 
 		float2 pixel = i.vPositionSs.xy;
 		float rayCosine = max( dot( -view, g_vCameraDirWs.xyz ), 0.05 );
@@ -405,7 +539,8 @@ PS
 
 		// Smoothly feather the first ~10cm of water so the shoreline never shows a hard seam.
 		float shoreEdge = saturate( path / 0.10 );
-		float foamAlpha = underwater ? 0.0 : SampleShoreFoam( i.waterPoint, verticalDepth, surfaceDepth );
+		// PSWater retains a small fraction of the crest mask away from the shore.
+		float foamAlpha = underwater ? 0.0 : max( 0.05 * crestFoam, SampleShoreFoam( i.waterPoint, verticalDepth, surfaceDepth ) );
 
 		// Ripples refract what lies behind more strongly through deeper water.
 		// Reject bent samples that would pick up geometry in front of the water surface.
@@ -427,7 +562,7 @@ PS
 			// grazing angles undergo total internal reflection into the deep water color.
 			float cosine = saturate( dot( m.Normal, view ) );
 			float tir = WaterToAirFresnel( cosine );
-			float3 color = lerp( behind, g_vUnderwaterColor * 0.25, tir );
+			float3 color = lerp( behind, g_vUnderwaterColor, tir );
 			if ( g_bFogEnabled )
 			{
 				float3 scatter = Fog::Apply( m.WorldPosition, 0 );
@@ -438,11 +573,28 @@ PS
 		}
 
 		float cosine = saturate( dot( m.Normal, view ) );
-		float fresnel = AirToWaterFresnel( cosine ) * saturate( g_flReflectionStrength ) * shoreEdge;
+		// In PSWater ssReflectionStrength weights the screen hit against its fallback.
+		float strength = saturate( g_flReflectionStrength );
+		float fresnel = AirToWaterFresnel( cosine ) * shoreEdge * (g_bArma3Ripples ? 1.0 : strength);
 		float uncovered = (1.0 - fresnel) * (1.0 - foamAlpha);
 
 		// Beer-Lambert RGB absorption and volume back-scatter from WaterExPars.
-		float3 throughput = exp( -g_vExtinction * path );
+		// Over a visible shallow bottom the submerged ray bends toward the surface normal.
+		// The opaque buffer supplies the bed height but only along the original sight line.
+		float bedDepth = 0.0;
+		if ( Depth::GetNormalized( pixel ) > 0.0 )
+		{
+			bedDepth = max( 0.0, (m.WorldPosition.z - Depth::GetWorldPosition( pixel ).z) * 0.0254 );
+			if ( bedDepth > 0.0 )
+			{
+				float cosSubmerged = sqrt( 1.0 - (1.0 - cosine * cosine) / (1.333 * 1.333) );
+				float shallow = 1.0 - smoothstep( g_flRefractionMaxDist, 2.0 * g_flRefractionMaxDist, bedDepth );
+				path = lerp( path, min( path, bedDepth / cosSubmerged ), shallow );
+			}
+		}
+		// The opaque pass lights the bed in air. Attenuate the incident diffuse light
+		// over the bed's immersion depth and the returning light over the view path.
+		float3 throughput = exp( -g_vExtinction * path - g_vDiffuseExtinction * bedDepth );
 		float scattered = 1.0 - exp( -g_flScatterDensity * path );
 		float3 transmitted = behind * throughput * (1.0 - scattered) * uncovered;
 		float transmittedCoverage = dot( throughput, 1.0 / 3.0 ) * (1.0 - scattered) * uncovered;
@@ -455,6 +607,13 @@ PS
 		if ( DepthNormals::WantsDepthNormals() )
 			return DepthNormals::Output( m.Normal, m.Roughness, 1.0 );
 
+		m.Normal = normalize( float3( -sunSlope, 1.0 ) );
+		if ( g_bArma3Ripples )
+		{
+			// PSWater blends the full surface normal toward one with a fixed up component for sun glints.
+			float3 glintNormal = normalize( float3( normal.xy, 0.6 ) );
+			m.Normal = normalize( lerp( normal, glintNormal, g_flSpecularNormalModify ) );
+		}
 		CombinerInput input = ShadingModelStandard::MaterialToCombinerInput( m );
 		input.vSpecularColor = float3( 0.02037, 0.02037, 0.02037 );
 
@@ -463,17 +622,72 @@ PS
 		CalculateIndirectLighting( lighting, input );
 
 		float3 diffuse = (lighting.vDiffuse.rgb + lighting.vIndirectDiffuse.rgb) * input.vDiffuseColor.rgb;
-		float3 directSpecular = lighting.vSpecular.rgb * shoreEdge * (1.0 - foamAlpha);
+		// Light scattered by the water column responds to light crossing the horizontal
+		// surface. Individual ripple facets redirect specular light, not the whole column.
+		if ( any( g_vLitWaterColor > 0 ) && any( g_vSeaSunLight + g_vSeaAmbientLight > 0 ) )
+		{
+			float3 foam = (lighting.vDiffuse.rgb + lighting.vIndirectDiffuse.rgb) * 0.92 * foamAlpha;
+			diffuse = WaterBodyRadiance() * scattered * uncovered + foam;
+		}
+		float3 directSpecular = lighting.vSpecular.rgb;
+		if ( g_bArma3Ripples && g_DirectionalLightEnabled && !LightmappedLight::UsesLightmaps() && !ProbeLight::UsesProbes() )
+		{
+			// Replace only the sun lobe; clustered lights still contribute their own highlights.
+			float3 sunDiffuse = 0, sunSpecular = 0, sunTransmission = 0;
+			ComputeDirectionalLight( input, input.vGeometricNormalWs, sunDiffuse, sunSpecular, sunTransmission );
+			float3 reflectedSun = reflect( g_DirectionalLightDirection.xyz, m.Normal );
+			float power = lerp( g_vSunSpecularPower.x, g_vSunSpecularPower.y, saturate( g_flSeaOvercast ) );
+			float glint = pow( saturate( dot( reflectedSun, view ) ), max( 1.0, power ) );
+			float3 sun = g_DirectionalLightColor.rgb;
+			if ( LightModulators::Active() )
+				sun *= LightModulators::EvaluateSun( input.vPositionWs.xyz, -g_DirectionalLightDirection.xyz );
+			float shadow = g_DirectionalLightCascadeCount > 0
+				? DirectionalLightShadow::GetVisibilityWithOffset( input.vPositionWithOffsetWs.xyz, input.vGeometricNormalWs, input.vPositionSs ) : 1.0;
+			// Bound the fraction of incident sunlight reflected by a wave. Preserve the
+			// sun's HDR radiance so that the camera can expose individual glints.
+			float reflectedFraction = saturate( glint * AirToWaterFresnel( cosine ) * g_flSunSpecularIntensity );
+			directSpecular = max( directSpecular - sunSpecular, 0.0 ) + shadow * sun * reflectedFraction;
+		}
+		directSpecular *= shoreEdge * (1.0 - foamAlpha);
 
-		// Dielectric Fresnel reflection with roughness-dependent GGX BRDF factor.
-		float grazing = pow( 1.0 - cosine, 5.0 );
-		float waterSchlick = 0.02037 + (1.0 - 0.02037) * grazing;
-		float fresnelCorrection = fresnel / max( waterSchlick, 0.0001 );
-		uint brdfW, brdfH;
-		BRDFLookup.GetDimensions( brdfW, brdfH );
-		float lookupCosine = max( cosine, 1.5 / max( (float)brdfW, 1.0 ) );
-		float3 reflectionFactor = CalcBRDFReflectionFactor( lookupCosine, IsotropicRoughnessFromAnisotropicRoughness( input.vRoughness ), input.vSpecularColor ) * fresnelCorrection;
-		float3 envReflection = SampleSeaEnvironment( m, view, m.Normal, m.Roughness ) * reflectionFactor * (1.0 - foamAlpha);
+		// Reflection receives exactly the fraction removed from the water column above.
+		// Roughness already filters the cubemap and the direct specular lobe.
+		float reflectionFactor = fresnel * (1.0 - foamAlpha);
+		float3 reflectionNormal = normalize( g_bArma3Ripples
+			? lerp( swell, normal, g_flReflectionRippleInfluence )
+			: swell + perturbation * g_flReflectionRippleInfluence );
+		float3 environment = SampleSeaEnvironment( m, view, g_bArma3Ripples ? normal : reflectionNormal, m.Roughness );
+		// Water renders after opaque depth and normals. Start the trace at the displaced
+		// wave surface; the renderer-wide SSR texture was traced from the surface behind it.
+		float3 ray = reflect( -view, reflectionNormal );
+		// Arma 3 fades rays traveling across the view, where screen depth has little coverage.
+		float forwardWeight = g_bArma3Ripples ? strength * saturate( (dot( ray, g_vCameraDirWs.xyz ) - 0.2) * 5.0 ) : 1.0;
+		if ( g_bSeaSSR && DynamicReflections::IsEnabled() && ray.z > 0 && fresnel > 0.001 && forwardWeight > 0.0 )
+		{
+			TraceResult hit = ScreenSpace::Trace( m.WorldPosition, ray, 64 );
+			if ( hit.Confidence > 0 )
+			{
+				hit.Confidence *= forwardWeight;
+				float2 hitPixel = g_vViewportOffset + hit.HitUv * g_vViewportSize;
+				if ( g_vSeaReflectionFade.x > 0.0 )
+				{
+					float2 edge = abs( 2.0 * hit.HitUv - 1.0 );
+					hit.Confidence *= 1.0 - pow( max( edge.x, edge.y ), g_vSeaReflectionFade.x );
+				}
+				if ( g_vSeaReflectionFade.y > 0.0 )
+				{
+					// The mount's 300 m SSR range fades to the weather probe from 100 m.
+					float hitMetres = Depth::GetLinear( hitPixel ) * 0.0254;
+					hit.Confidence *= pow( saturate( (300.0 - hitMetres) / 200.0 ), g_vSeaReflectionFade.y );
+				}
+				float3 reflected = SampleFrameBufferCopy( hitPixel );
+				// Like refracted scene color, this radiance has already been fogged.
+				transmitted += reflected * reflectionFactor * hit.Confidence;
+				transmittedCoverage += reflectionFactor * hit.Confidence;
+				environment *= 1.0 - hit.Confidence;
+			}
+		}
+		float3 envReflection = environment * reflectionFactor;
 
 		float4 color = float4( diffuse + directSpecular + envReflection + transmitted, 1.0 );
 		if ( g_bWireframeMode )

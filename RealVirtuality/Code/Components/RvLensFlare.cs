@@ -119,14 +119,18 @@ public sealed class RvLensFlare : Component, Component.ExecuteInEditor
 		return mat;
 	}
 
-	protected override void OnUpdate()
+	protected override void OnPreRender()
 	{
 		if ( Application.IsDedicatedServer )
 			return;
 
 		var camera = Scene?.Camera;
 		if ( !camera.IsValid() )
+		{
+			DetachCommandList();
+			visibility = 0f;
 			return;
+		}
 
 		EnsureLoaded();
 
@@ -168,22 +172,21 @@ public sealed class RvLensFlare : Component, Component.ExecuteInEditor
 			return;
 		}
 
-		// Project far sun point to screen pixels.
-		var screenPos = camera.PointToScreenPixels( camera.WorldPosition + sunDir * 50000f );
-		var screenSize = Screen.Size;
-		if ( screenSize.x <= 1f || screenSize.y <= 1f )
-			return;
-
-		// Smooth edge fade as the sun leaves the viewport.
-		float margin = MathF.Min( screenSize.x, screenSize.y ) * 0.25f;
-		float edgeX = Math.Clamp( MathF.Min( screenPos.x + margin, screenSize.x + margin - screenPos.x ) / margin, 0f, 1f );
-		float edgeY = Math.Clamp( MathF.Min( screenPos.y + margin, screenSize.y + margin - screenPos.y ) / margin, 0f, 1f );
-		float edgeFade = edgeX * edgeY;
-		if ( edgeFade <= 0.001f )
+		// The direction-aware projection preserves off-screen coordinates.
+		var uv = camera.PointToScreenNormal( camera.WorldPosition + sunDir * 50000f, out var behind );
+		var viewport = camera.ScreenRect;
+		var screenSize = viewport.Size;
+		if ( behind || !(uv.x > 0f && uv.x < 1f && uv.y > 0f && uv.y < 1f) || screenSize.x <= 1f || screenSize.y <= 1f )
 		{
 			visibility = 0f;
 			return;
 		}
+
+		var local = uv * screenSize;
+		var screenPos = viewport.Position + local;
+		float minDim = MathF.Min( screenSize.x, screenSize.y );
+		float edgeDistance = MathF.Min( MathF.Min( local.x, screenSize.x - local.x ), MathF.Min( local.y, screenSize.y - local.y ) );
+		float edgeFade = Math.Clamp( edgeDistance / (minDim * 0.05f), 0f, 1f );
 
 		// 5-ray occlusion probe against terrain, buildings, and solid props.
 		float targetVis = SampleOcclusion( camera.WorldPosition, sunDir );
@@ -191,7 +194,7 @@ public sealed class RvLensFlare : Component, Component.ExecuteInEditor
 		float overcast = Environment.IsValid() ? Environment.CurrentOvercast : 0.2f;
 		float fog = Environment.IsValid() ? Environment.CurrentFog : 0f;
 		float weatherFade = Math.Clamp( (1f - overcast * 0.85f) * (1f - fog * 0.75f), 0f, 1f );
-		targetVis *= edgeFade * horizonFade * weatherFade;
+		targetVis *= horizonFade * weatherFade;
 
 		float dt = MathF.Max( Time.Delta, 0.001f );
 		visibility = MathX.Lerp( visibility, targetVis, Math.Clamp( dt * 14f, 0f, 1f ) );
@@ -203,8 +206,7 @@ public sealed class RvLensFlare : Component, Component.ExecuteInEditor
 		bool isDayZ = string.Equals( MountIdent, "dayz", StringComparison.OrdinalIgnoreCase );
 		var ghosts = isArma3 ? Arma3Ghosts : isDayZ ? DayZGhosts : Arma2Ghosts;
 
-		float minDim = MathF.Min( screenSize.x, screenSize.y );
-		float sunPower = Math.Clamp( Sun.Intensity * 0.5f, 0.2f, 2.2f ) * visibility;
+		float sunPower = Math.Clamp( Sun.Intensity * 0.5f, 0.2f, 2.2f ) * visibility * edgeFade;
 		float lowSun = 1f - Math.Clamp( sunDir.z / 0.25f, 0f, 1f );
 		var sunColor = Color.Lerp( Sun.LightColor, new Color( 1.0f, 0.68f, 0.34f ), lowSun * 0.65f );
 
@@ -218,7 +220,7 @@ public sealed class RvLensFlare : Component, Component.ExecuteInEditor
 		}
 
 		// 2. Optical ghosts along the line from the sun through the screen center.
-		var center = screenSize * 0.5f;
+		var center = viewport.Center;
 		var axis = center - screenPos;
 		float angleFade = MathF.Pow( Math.Clamp( (viewDot - 0.35f) / 0.65f, 0f, 1f ), 1.4f );
 		if ( angleFade <= 0.002f || ghostMaterials.Length == 0 )

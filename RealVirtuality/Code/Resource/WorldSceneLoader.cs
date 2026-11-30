@@ -7,7 +7,7 @@ namespace RealVirtuality;
 /// An island as a scene: native terrain from the WRP's elevation grid, a streamer for its
 /// placed objects, and the sea, sky and lighting around them.
 /// </summary>
-internal sealed class WorldSceneLoader( WorldSource source, string name, string material, bool hasEnvironment ) : SceneLoader<RvGameMount>
+internal sealed class WorldSceneLoader( WorldSource source, string name, string material, bool hasEnvironment, float[] reflectionOvercast ) : SceneLoader<RvGameMount>
 {
 	const float Metre = RvUtility.Inches;
 
@@ -62,7 +62,7 @@ internal sealed class WorldSceneLoader( WorldSource source, string name, string 
 		var env = sun.GameObject.AddComponent<RvEnvironment>();
 		env.WorldPath = source.WorldPath;
 		env.MountIdent = Host.Ident;
-		env.ConfigureFrom( EnvironmentConfig.From( Host.Definitions.Worlds, source.WorldPath ) );
+		env.ConfigureFrom( EnvironmentConfig.From( Host, source.WorldPath ) );
 		env.Sun = sun;
 		env.Sky = sky;
 		env.DistanceFog = fog;
@@ -297,8 +297,11 @@ internal sealed class WorldSceneLoader( WorldSource source, string name, string 
 			sea.WaveWidth = config.WaveWidth * Metre;
 			sea.WaveSteepness = 0.45f;
 			sea.DetailSpeed = 0.8f;
-			sea.UnderwaterFogColor = new Color( config.FogColor.x, config.FogColor.y, config.FogColor.z );
-			sea.UnderwaterFogDistance = Metre / Math.Max( config.FogDensity, 0.0001f );
+			sea.UnderwaterFogColor = new Color( config.UnderwaterColor.x, config.UnderwaterColor.y, config.UnderwaterColor.z );
+			sea.DeepWaterColor = new Color( config.DeepWaterColor.x, config.DeepWaterColor.y, config.DeepWaterColor.z );
+			sea.DeepWaterDepth = config.DeepWaterDepth * Metre;
+			sea.UnderwaterFogStart = config.WaterFogNear * Metre;
+			sea.UnderwaterFogDistance = config.WaterFogDistance * Metre;
 		}
 		else
 		{
@@ -335,6 +338,8 @@ internal sealed class WorldSceneLoader( WorldSource source, string name, string 
 		probe.Bounds = BBox.FromPositionAndSize( Vector3.Zero, terrainSize * 2 );
 
 		reflection.CubePath = Url( $"environment/{name}_reflection.vtex" );
+		reflection.OvercastLevels = reflectionOvercast;
+		reflection.WeatherCubePaths = reflectionOvercast.Select( (_, i) => i == 0 ? reflection.CubePath : Url( $"environment/{name}_reflection_{i}.vtex" ) ).ToArray();
 		reflection.Probe = probe;
 		reflection.Sky = sky;
 	}

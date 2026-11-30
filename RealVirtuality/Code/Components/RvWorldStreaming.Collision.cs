@@ -21,6 +21,9 @@ public sealed partial class RvWorldStreaming
 	readonly HashSet<CollisionWindow.Interest> interests = [];
 	readonly Dictionary<Vector2Int, long> failedAt = [];
 	CollisionWindow collisionWindow;
+	readonly HashSet<Vector2Int> solidCells = [];
+	Vector2Int? partialCell;
+	int nextResident;
 
 	// The one cell being prepared on a worker.
 	Task<(WorldCollisionLoader.Prepared Mesh, Exception Error)> preparing;
@@ -60,8 +63,10 @@ public sealed partial class RvWorldStreaming
 
 		(lastMotion, currentMotion) = (currentMotion, lastMotion);
 
-		collisionWindow ??= new CollisionWindow( collision.Keys, HasCollision, ActivateCollision, RetireCollision );
+		collisionWindow ??= new CollisionWindow( solidCells, HasCollision, ActivateCollision, RetireCollision );
 		collisionWindow.Tick( interests );
+		if ( partialCell is { } stale && !collisionWindow.Wants( stale ) )
+			RetireCollision( stale );
 
 		if ( preparing is not null && !collisionWindow.Wants( preparingKey ) )
 		{
@@ -109,6 +114,13 @@ public sealed partial class RvWorldStreaming
 	{
 		if ( failedAt.TryGetValue( key, out var stamp ) && Stopwatch.GetElapsedTime( stamp ).TotalSeconds < RetrySeconds )
 			return CollisionWindow.Activation.RetryLater;
+
+		if ( partialCell is { } previous )
+		{
+			if ( previous == key )
+				return ActivateResidentSlice( key );
+			RetireCollision( previous );
+		}
 
 		Model model = null;
 		if ( HasStaticCollision( key ) )
@@ -166,7 +178,36 @@ public sealed partial class RvWorldStreaming
 
 		collision.Add( key, piece );
 		failedAt.Remove( key );
-		UpdateResidents( key );
+		partialCell = key;
+		nextResident = 0;
+		return ActivateResidentSlice( key );
+	}
+
+	CollisionWindow.Activation ActivateResidentSlice( Vector2Int key )
+	{
+		var start = Stopwatch.GetTimestamp();
+		int count = 0;
+		if ( residents.TryGetValue( key, out var props ) )
+		{
+			while ( nextResident < props.Count )
+			{
+				var prop = props[nextResident];
+				if ( prop.IsValid() )
+				{
+					if ( prop is RvStaticBuilding && !AdvanceBuilding( prop.StreamModel ) )
+						return CollisionWindow.Activation.Pending;
+					prop.SetSolid( true );
+				}
+				nextResident++;
+				if ( ++count >= 3 || Stopwatch.GetElapsedTime( start ).TotalMilliseconds >= 2 )
+					break;
+			}
+			if ( nextResident < props.Count )
+				return CollisionWindow.Activation.Pending;
+		}
+
+		solidCells.Add( key );
+		partialCell = null;
 		return CollisionWindow.Activation.Ready;
 	}
 
@@ -254,7 +295,12 @@ public sealed partial class RvWorldStreaming
 	{
 		collision[key]?.Destroy();
 		collision.Remove( key );
-		UpdateResidents( key );
+		solidCells.Remove( key );
+		if ( partialCell == key )
+			partialCell = null;
+		if ( residents.TryGetValue( key, out var props ) )
+			foreach ( var prop in props )
+				if ( prop.IsValid() ) prop.SetSolid( false );
 	}
 
 	void ReleaseCollision()
@@ -263,6 +309,8 @@ public sealed partial class RvWorldStreaming
 			piece?.Destroy();
 
 		collision.Clear();
+		solidCells.Clear();
+		partialCell = null;
 		collisionWindow = null;
 		preparationCancel?.Cancel();
 		ClearPreparation();

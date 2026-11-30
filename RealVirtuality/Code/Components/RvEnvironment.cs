@@ -115,7 +115,12 @@ public sealed class RvEnvironment : Component, Component.ExecuteInEditor
 
 		currentHour = SyncedHour;
 		cloudTime = SyncedCloudTime;
-		EnsureSkyMaterial();
+	}
+
+	protected override void OnStart()
+	{
+		// SceneLoader enables components in a temporary scene before serializing it.
+		// Install the per-scene procedural sky only once the loaded scene starts ticking.
 		ApplyEnvironment();
 	}
 
@@ -170,7 +175,7 @@ public sealed class RvEnvironment : Component, Component.ExecuteInEditor
 			triedMountLookup = true;
 			if ( Sandbox.Mounting.Directory.Get( MountIdent ) is RvGameMount mount )
 			{
-				resolvedConfig = EnvironmentConfig.From( mount.Definitions.Worlds, WorldPath );
+				resolvedConfig = EnvironmentConfig.From( mount, WorldPath );
 				if ( resolvedConfig is not null )
 					return resolvedConfig;
 			}
@@ -328,7 +333,14 @@ public sealed class RvEnvironment : Component, Component.ExecuteInEditor
 		if ( !cachedSea.IsValid() )
 			cachedSea = Scene.GetAll<RvSea>().FirstOrDefault();
 		if ( cachedSea.IsValid() )
+		{
 			cachedSea.ReflectionTint = sample.ReflectionTint;
+			cachedSea.SkyColor = new Vector3( sample.SkyColor.r, sample.SkyColor.g, sample.SkyColor.b );
+			cachedSea.HorizonColor = new Vector3( sample.HorizonColor.r, sample.HorizonColor.g, sample.HorizonColor.b );
+			cachedSea.Overcast = CurrentOvercast;
+			cachedSea.SunIrradiance = sample.WaterSunIrradiance;
+			cachedSea.AmbientIrradiance = sample.WaterAmbientLight;
+		}
 	}
 
 	void ApplySun( in EnvironmentSample sample )
@@ -337,8 +349,8 @@ public sealed class RvEnvironment : Component, Component.ExecuteInEditor
 			return;
 
 		Sun.WorldRotation = sample.LightRotation;
-		Sun.LightColor = sample.SunColor;
-		Sun.Intensity = sample.SunIntensity;
+		Sun.LightColor = sample.LightColor;
+		Sun.Intensity = sample.SceneLightIntensity;
 		Sun.SkyColor = sample.SkyLightColor;
 	}
 

@@ -159,15 +159,59 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 		return motion is not null && Host.FindContent( motion.Path ) is not null ? motion : null;
 	}
 
+	Model builtBuilding;
+	internal bool BuildingReady => builtBuilding.IsValid();
+
 	protected override object Load()
 	{
-		var source = new OdolModel( asset.Read(), options.TextureOverrides );
+		if ( BuildingReady )
+			return builtBuilding;
+
+		Model model = null;
+		foreach ( var _ in Build( new OdolModel( asset.Read(), options.TextureOverrides ), null, null, result => model = result ) ) { }
+		if ( options.BuildingShell )
+			builtBuilding = model;
+		return model;
+	}
+
+	// Workers read the archive and unpack the authored levels. Engine mesh, material and
+	// physics creation stays on the main thread, with a scheduling point after each mesh.
+	internal IEnumerable<bool> PrefetchBuilding()
+	{
+		var preparation = Host.PrepareBuilding( () =>
+		{
+			var source = new OdolModel( asset.Read(), options.TextureOverrides );
+			var levels = new LevelCache( source, false );
+			var parts = new AttachedModelParts( Host );
+			var textures = Host.ModelTextures( source, modelPath, index => levels[index], parts );
+			foreach ( var resolution in new[] { LodResolution.Geometry, LodResolution.FireGeometry, LodResolution.Roadway } )
+			{
+				int index = source.FindLod( resolution );
+				if ( index >= 0 )
+					_ = levels[index];
+			}
+			return ((source, levels, parts), textures);
+		} );
+
+		while ( !preparation.IsCompleted )
+			yield return false;
+
+		if ( BuildingReady || preparation.IsCanceled )
+			yield break;
+
+		var (source, levels, parts) = preparation.Result;
+		foreach ( var step in Build( source, levels, parts, result => builtBuilding = result ) )
+			yield return step;
+	}
+
+	IEnumerable<bool> Build( OdolModel source, LevelCache prepared, AttachedModelParts attachments, Action<Model> finish )
+	{
 		var visuals = Enumerable.Range( 0, source.Resolutions.Length )
 			.Where( i => IsExterior ? LodResolution.IsVisual( source.Resolutions[i] ) : source.Resolutions[i] == options.CrewView )
 			.OrderBy( i => source.Resolutions[i] ).ToArray();
 
 		if ( visuals.Length == 0 )
-			return null;
+			yield break;
 
 		var builder = Model.Builder.WithName( Path );
 
@@ -190,16 +234,24 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 		if ( !skinned && !foliage && (!Placed || options.BuildingShell) )
 			AddMemoryAttachments( builder, source );
 
-		var levels = new LevelCache( source, skinned );
-		var attachments = new AttachedModelParts( Host );
+		var levels = prepared ?? new LevelCache( source, skinned );
+		attachments ??= new AttachedModelParts( Host );
 		var placementMeshes = Placed && !options.BuildingShell && IsExterior ? new List<Mesh>[MaxLods] : null;
-		var lods = AddVisualLods( builder, source, levels, visuals, attachments, skinned, foliage, placementMeshes );
+		var lods = new List<int>();
+		foreach ( var step in AddVisualLods( builder, source, levels, visuals, attachments, skinned, foliage, placementMeshes, lods ) )
+			yield return step;
 
 		if ( options.AnimatedStructure )
-			return builder.Create();
+		{
+			finish( builder.Create() );
+			yield break;
+		}
 
 		if ( skinned && AddCharacterPhysics( builder, source, pivots, BodyRoot( source ) ) )
-			return builder.Create();
+		{
+			finish( builder.Create() );
+			yield break;
+		}
 
 		if ( (Placed && !options.BuildingShell) || foliage )
 		{
@@ -207,14 +259,16 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 			if ( placementMeshes is not null )
 			{
 				PlacementDrawMeshes.Add( model, placementMeshes );
-				if ( foliage ) AddShadowBuffer( model, source, levels, lods );
+				if ( foliage ) AddShadowBuffer( model, source, levels, lods.ToArray() );
 			}
 
-			return model;
+			finish( model );
+			yield break;
 		}
 
 		AddCollision( builder, source, levels, attachments );
-		return builder.Create();
+		yield return true;
+		finish( builder.Create() );
 	}
 
 	/// <summary>
@@ -243,7 +297,7 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 	/// Picks up to <see cref="MaxLods"/> of the authored levels, spread evenly from nearest to farthest.
 	/// Returns the source level for each engine LOD.
 	/// </summary>
-	int[] AddVisualLods( ModelBuilder builder, OdolModel source, LevelCache levels, int[] visuals, AttachedModelParts attachments, bool skinned, bool foliage, List<Mesh>[] placementMeshes )
+	IEnumerable<bool> AddVisualLods( ModelBuilder builder, OdolModel source, LevelCache levels, int[] visuals, AttachedModelParts attachments, bool skinned, bool foliage, List<Mesh>[] placementMeshes, List<int> lods )
 	{
 		void AddMesh( Mesh mesh, int lod )
 		{
@@ -296,6 +350,7 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 					: MaterialFor( SkinTexture( texture, skin ), material );
 
 				AddMesh( BuildMesh( geometry, group, surface, layeredShell: options.BuildingShell && material?.Kind == OdolModel.MaterialKind.Layered ), lod );
+				yield return true;
 			}
 
 			if ( geometry.Proxies.Length != 0 )
@@ -303,7 +358,10 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 				foreach ( var part in attachments.Parts( geometry, resolution, modelPath ) )
 				{
 					foreach ( var group in part.DrawGroups() )
+					{
 						AddMesh( BuildMesh( part, group, MaterialFor( group.Key.Texture, group.Key.Multi ) ), lod );
+						yield return true;
+					}
 				}
 			}
 
@@ -322,7 +380,7 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 			}
 		}
 
-		return slots.Select( slot => visuals[choices[slot]] ).ToArray();
+		lods.AddRange( slots.Select( slot => visuals[choices[slot]] ) );
 	}
 
 	/// <summary>
@@ -433,7 +491,7 @@ internal sealed partial class ModelLoader( ArchiveAsset asset, string modelPath,
 
 			// Standalone props can simulate the convex pieces authored in the Geometry LOD.
 			var components = !Placed && resolution == LodResolution.Geometry ? new List<int[]>() : null;
-			var collision = source.ReadLod( index, components );
+			var collision = Placed ? levels[index] : source.ReadLod( index, components );
 
 			foreach ( var part in attachments.Parts( collision, resolution ).Where( part => part.Indices.Length > 0 ) )
 			{
