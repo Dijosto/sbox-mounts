@@ -48,10 +48,12 @@ public sealed class PaydayWeaponModel : BaseWeaponModel
 				renderer.Model = model;
 				renderer.RenderOptions.Game = false;
 				renderer.RenderOptions.Overlay = true;
+				child.Enabled = !assets.ReticleParts.Contains( name ) || ReticleVisible;
 				rigid.Add( name, child );
 			}
 		}
 	}
+	bool ReticleVisible => weapon is { IsAiming: true, AimFraction: >= 1 };
 	SoundHandle PlaySound( string name )
 	{
 		int index = SoundNames.IndexOf( name );
@@ -122,7 +124,11 @@ public sealed class PaydayWeaponModel : BaseWeaponModel
 		var animation = assets.Clips[clip];
 		float time = duration > 0 ? Math.Clamp( seconds / duration, 0, 1 ) * animation.Duration : seconds % animation.Duration;
 		mesh.Update( clip, time );
-		foreach ( var (name, child) in rigid ) child.LocalTransform = mesh.RigidTransforms[name];
+		foreach ( var (name, child) in rigid )
+		{
+			child.LocalTransform = mesh.RigidTransforms[name];
+			child.Enabled = !assets.ReticleParts.Contains( name ) || ReticleVisible;
+		}
 		if ( MuzzleGameObject.IsValid() ) MuzzleGameObject.LocalTransform = mesh.Muzzle;
 	}
 	protected override void OnUpdate()

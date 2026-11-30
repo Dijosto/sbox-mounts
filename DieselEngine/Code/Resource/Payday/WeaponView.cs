@@ -13,6 +13,7 @@ sealed class PaydayViewAssets
 	public record Part( ModelFile File, ModelFile.Geometry Geometry, Material[] Materials );
 	public List<Part> Parts { get; } = [];
 	public Dictionary<ulong, Model> RigidModels { get; } = [];
+	public HashSet<ulong> ReticleParts { get; } = [];
 	public Matrix GunRoot { get; }
 	public PaydayViewAssets( BundleDatabase database, MapMaterials materials, WeaponDefinition definition )
 	{
@@ -42,8 +43,18 @@ sealed class PaydayViewAssets
 
 		void Add( ModelFile file, string config, HashSet<ulong> selected )
 		{
+			var definitions = MaterialConfig.Read( database.Find( "material_config", config ) );
 			foreach ( var geometry in file.ReadGeometry( selected, 0, raw: true ) )
+			{
 				Parts.Add( new( file, geometry, geometry.Draws.Select( d => materials.ResolveVariant( config, d.Material, config ) ).ToArray() ) );
+				// First-person angle-faded effect cards are optical reticles. Keep
+				// this presentation rule here, not in shared material visibility.
+				var draws = geometry.Draws.Where( d => d.Count > 0 ).ToArray();
+				if ( file == Gun && draws.Length > 0 && draws.All( d =>
+					definitions.TryGetValue( d.Material, out var material ) && material.ViewAngleFalloff
+					&& material.Template.Split( ':' ).Contains( "FPS" ) ) )
+					ReticleParts.Add( geometry.Name );
+			}
 		}
 	}
 }
