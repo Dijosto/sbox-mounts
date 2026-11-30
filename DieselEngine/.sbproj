@@ -1,6 +1,6 @@
 {
   "Title": "DieselEngine",
-  "Type": "addon",
+  "Type": "mount",
   "Org": "local",
   "OrgTitle": null,
   "Ident": "dieselengine",
