@@ -75,8 +75,6 @@ sequence has not been reconstructed. Two-client replication remains unverified.
   Combine, 8 PAYDAY civilians), 30 simulated seconds, damage across all three mounts
   and civilian reactions. Reports simulation tick timing; this is not a rendered-FPS benchmark.
 - `PreviewSpecialNpcs.csx`: disposable-scene visual inspection.
-- `InspectSpecialNpcs.csx`: original installed unit declarations, collision bodies,
-  sequence data and animation paths.
 - `VerifyNpcDisablers.csx`: Taser/Cloaker against both HL1 grunt and HL2 Combine;
   acquisition, no attacks while restrained, damage, interruption and resumed combat.
 - `VerifyDisablerCleanup.csx`: 14 lifecycle cases covering timeout, attacker death,

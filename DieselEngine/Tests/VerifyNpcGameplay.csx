@@ -96,7 +96,7 @@ try
 	using ( var bitmap = new Bitmap( 512, 512 ) )
 	{
 		camera.RenderToBitmap( bitmap );
-		System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", "npc-corpse.png" ), bitmap.ToPng() );
+		System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, "npc-corpse.png" ), bitmap.ToPng() );
 	}
 	results.Add( "Fatal damage creates an articulated corpse" );
 	phone.Destroy();

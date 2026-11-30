@@ -42,7 +42,7 @@ foreach ( var path in new[] { "effects/particles/equipment/vault_drill/drill_act
 		using ( var bitmap = new Bitmap( 900, 700 ) )
 		{
 			camera.RenderToBitmap( bitmap );
-			System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"payday-loop-{path.Split('/').Last()}.png" ), bitmap.ToPng() );
+			System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"payday-loop-{path.Split('/').Last()}.png" ), bitmap.ToPng() );
 		}
 		// Explicit stop owns the whole child hierarchy; restarting reinitializes emission.
 		type.GetMethod( "Stop" ).Invoke( effect, null );

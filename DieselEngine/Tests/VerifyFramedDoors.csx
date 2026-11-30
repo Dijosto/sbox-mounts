@@ -88,7 +88,7 @@ try
 				light.WorldPosition = view.WorldPosition;
 				using var bitmap = new Bitmap( 600, 600 );
 				view.RenderToBitmap( bitmap );
-				System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"framed-door-{results.Count}-{state}.png" ), bitmap.ToPng() );
+				System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"framed-door-{results.Count}-{state}.png" ), bitmap.ToPng() );
 			}
 			Screenshot( "closed" );
 			Use();

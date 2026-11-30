@@ -88,7 +88,7 @@ foreach ( bool interrupt in new[] { false, true } )
 			{
 				using var bitmap = new Bitmap( 1000, 700 );
 				camera.RenderToBitmap( bitmap );
-				System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"payday-kick-{captures}.png" ), bitmap.ToPng() );
+				System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"payday-kick-{captures}.png" ), bitmap.ToPng() );
 				captures++;
 			}
 			if ( time > duration + .1f ) break;

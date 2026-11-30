@@ -70,7 +70,7 @@ try
 		light.WorldPosition = view.WorldPosition;
 		using var bitmap = new Bitmap( 512, 512 );
 		view.RenderToBitmap( bitmap );
-		System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"door-{unit.Split('/')[0]}-{state}.png" ), bitmap.ToPng() );
+		System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"door-{unit.Split('/')[0]}-{state}.png" ), bitmap.ToPng() );
 	}
 	Tick( 1 ); Screenshot( "closed" );
 	Toggle(); Tick( 15 );

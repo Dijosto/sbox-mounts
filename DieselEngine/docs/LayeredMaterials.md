@@ -37,9 +37,7 @@ the following operations; no original shader binaries or textures are included h
   both tint encodings, layer-alpha selection and all three atlas layouts.
 - Five original material resources load and render: Diamond Heist roof, Bank plaza,
   street facade and both specialized Slaughterhouse tile layouts. Captures inspected.
-- Mount/shader packaging and installed artifact checks pass. Previous package backed up;
-  installed DLL SHA-256:
-  `DC1B8816C30A4C5F7E99FF22124A1765A9C44B2F19949EFB9F12D67F3356F110`.
+- Mount/shader packaging and installed artifact checks pass.
   Fresh installed-client GPU assertions and all five original material previews pass;
   the client capture was inspected.
 

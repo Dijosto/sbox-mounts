@@ -52,7 +52,7 @@ try
 	using ( var bitmap = new Bitmap( 900, 700 ) )
 	{
 		camera.RenderToBitmap( bitmap );
-		System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", "payday-decals.png" ), bitmap.ToPng() );
+		System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, "payday-decals.png" ), bitmap.ToPng() );
 	}
 	for ( int i = 0; i < 700; i++ ) scene.GameTick( .05 );
 	if ( scene.GetAllComponents<Decal>().Any() || scene.GetAllObjects( true ).SelectMany( g=>g.Components.GetAll() ).Any( c=>c.GetType().Name=="PaydayDecal" ) )

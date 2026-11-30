@@ -62,7 +62,7 @@ foreach ( var (level, expected, expectedCameras) in new[] { ("bank", 16, 21), ("
 				preview.GameTick( .02 );
 				using var bitmap = new Bitmap( 512, 512 );
 				view.RenderToBitmap( bitmap );
-				System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"camera-{level}.png" ), bitmap.ToPng() );
+				System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"camera-{level}.png" ), bitmap.ToPng() );
 			}
 			finally { preview.Destroy(); }
 		}

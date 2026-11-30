@@ -27,7 +27,7 @@ try
 	scene.GameTick( .02 );
 	using var bitmap = new Bitmap( 512, 512 );
 	camera.RenderToBitmap( bitmap );
-	var path = System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", "browser-builder-walk.png" );
+	var path = System.IO.Path.Combine( exchangeDirectory, "browser-builder-walk.png" );
 	System.IO.File.WriteAllBytes( path, bitmap.ToPng() );
 	var poses = new Transform[clip.Skeleton.BoneCount];
 	foreach ( var bone in clip.Skeleton.Bones )

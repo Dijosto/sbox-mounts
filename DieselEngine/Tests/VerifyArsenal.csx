@@ -20,7 +20,7 @@ foreach ( var id in ids )
 		if ( weapon.PreferredSlot != expectedSlot ) throw new Exception( $"{id}: incorrect inventory bucket." );
 		if ( weapon.DisplayIcon is not { Width: 512, Height: 256 } ) throw new Exception( $"{id}: inventory icon missing." );
 		using ( var icon = weapon.DisplayIcon.GetBitmap() )
-			System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"icon-{id}.png" ), icon.ToPng() );
+			System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"icon-{id}.png" ), icon.ToPng() );
 		var player = new GameObject( true, "Arsenal test holder" );
 		var controller = player.AddComponent<PlayerController>();
 		var body = new GameObject( true, "Body" ) { Parent = player }.AddComponent<SkinnedModelRenderer>();
@@ -124,7 +124,7 @@ foreach ( var id in ids )
 				camera.RenderToBitmap( bitmap );
 				await Task.Yield();
 			}
-			System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"arsenal-{id}.png" ), bitmap.ToPng() );
+			System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"arsenal-{id}.png" ), bitmap.ToPng() );
 			var hipPosition = weapon.ViewModel.WorldPosition;
 			for ( int frame = 0; frame < 60; frame++ )
 				weapon.GetType().GetMethod( "SetAim" ).Invoke( weapon, new object[] { true } );
@@ -138,7 +138,7 @@ foreach ( var id in ids )
 				.Invoke( weapon, new object[] { camera, new CameraView { Position = camera.WorldPosition, Rotation = camera.WorldRotation } } );
 			if ( hipPosition.Distance( weapon.ViewModel.WorldPosition ) < 1 ) throw new Exception( $"{id}: ADS did not change shoulder placement." );
 			camera.RenderToBitmap( bitmap );
-			System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"arsenal-{id}-ads.png" ), bitmap.ToPng() );
+			System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"arsenal-{id}-ads.png" ), bitmap.ToPng() );
 			for ( int frame = 0; frame < 60; frame++ )
 				weapon.GetType().GetMethod( "SetAim" ).Invoke( weapon, new object[] { false } );
 			weapon.Clip1 = 0;
@@ -146,7 +146,7 @@ foreach ( var id in ids )
 			presentation.GetType().GetMethod( "SamplePose" ).Invoke( presentation, new object[] { weapon.ReloadTime * .5f } );
 			scene.EditorTick( RealTime.Now, 1f / 60 );
 			camera.RenderToBitmap( bitmap );
-			System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"arsenal-{id}-reload.png" ), bitmap.ToPng() );
+			System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"arsenal-{id}-reload.png" ), bitmap.ToPng() );
 		}
 		weapon.Clip1 = startClip - 1;
 		if ( weapon.IncrementalReloading )

@@ -52,7 +52,7 @@ foreach ( var prefab in prefabs )
 			camera.BackgroundColor=new Color(.08f,.1f,.13f);
 			new GameObject(true,"Light").AddComponent<DirectionalLight>().WorldRotation=Rotation.From(50,20,0);
 			using var bitmap=new Bitmap(900,700); camera.RenderToBitmap(bitmap);
-			System.IO.File.WriteAllBytes(System.IO.Path.Combine(System.IO.Path.GetTempPath(),"opencode","payday-ragdoll-swat.png"),bitmap.ToPng());
+			System.IO.File.WriteAllBytes(System.IO.Path.Combine(exchangeDirectory,"payday-ragdoll-swat.png"),bitmap.ToPng());
 		}
 		results.Add(new { prefab.Path, Bodies=bodies.Length, Joints=ragdoll.Joints.Count, Result="PASS" });
 	}

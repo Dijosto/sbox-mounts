@@ -45,7 +45,7 @@ try
 		scene.GameTick(.02);
 		using var image=new Bitmap(256,256);
 		camera.RenderToBitmap(image);
-		System.IO.File.WriteAllBytes(System.IO.Path.Combine(System.IO.Path.GetTempPath(),"opencode",$"payday-layer-{label}.png"),image.ToPng());
+		System.IO.File.WriteAllBytes(System.IO.Path.Combine(exchangeDirectory,$"payday-layer-{label}.png"),image.ToPng());
 		return image.GetPixel(128,128);
 	}
 	material.Set("g_flBlendTintSecond",1f);

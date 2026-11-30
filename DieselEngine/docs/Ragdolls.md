@@ -30,4 +30,6 @@ positive masses, six-second falls, impulses, floor contact and bounded articulat
 against the pre-death skeleton, then checks falling and stability. The SWAT corpse
 render is captured for inspection. Fixtures use disposable scenes.
 
-Editor verification passes. Installed-package verification is pending.
+Editor, offline and packaged-client checks pass for all 79 browser models and all
+33 NPC deaths, including pose handoff, falling and stability. The client SWAT corpse
+capture was inspected.

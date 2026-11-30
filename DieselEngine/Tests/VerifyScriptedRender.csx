@@ -30,7 +30,7 @@ try
 	camera.WorldRotation = Rotation.LookAt( center - camera.WorldPosition );
 	using var bitmap = new Bitmap( 768, 512 );
 	camera.RenderToBitmap( bitmap );
-	var output = System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", "scripted-truck.png" );
+	var output = System.IO.Path.Combine( exchangeDirectory, "scripted-truck.png" );
 	System.IO.File.WriteAllBytes( output, bitmap.ToPng() );
 	var poses = new Transform[clip.Skeleton.BoneCount];
 	foreach ( var bone in clip.Skeleton.Bones )

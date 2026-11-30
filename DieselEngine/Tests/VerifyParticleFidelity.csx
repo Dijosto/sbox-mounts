@@ -59,7 +59,7 @@ foreach(var path in new[]{
 					camera.WorldRotation=Rotation.LookAt(center-camera.WorldPosition,Vector3.Forward);
 				}
 				using var image=new Bitmap(900,700); camera.RenderToBitmap(image);
-				System.IO.File.WriteAllBytes(System.IO.Path.Combine(System.IO.Path.GetTempPath(),"opencode",$"payday-particle-{path.Split('/').Last()}.png"),image.ToPng());
+				System.IO.File.WriteAllBytes(System.IO.Path.Combine(exchangeDirectory,$"payday-particle-{path.Split('/').Last()}.png"),image.ToPng());
 				captured=true;
 			}
 		}

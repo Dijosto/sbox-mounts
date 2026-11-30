@@ -110,7 +110,7 @@ try
 			scene.EditorTick( RealTime.Now, 1f / 60 );
 			camera.RenderToBitmap( bitmap );
 		}
-		System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", "amcar4-firstperson.png" ), bitmap.ToPng() );
+		System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, "amcar4-firstperson.png" ), bitmap.ToPng() );
 		weapon.Clip1 = 0;
 		weapon.ReloadTime = 1.9f;
 		presentation.OnReloadStart();
@@ -121,7 +121,7 @@ try
 			presentation.GetType().GetMethod( "SamplePose" ).Invoke( presentation, new object[] { sample } );
 			scene.EditorTick( RealTime.Now, 1f / 60 );
 			camera.RenderToBitmap( bitmap );
-			System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"amcar4-reload-{sample:0.0}.png" ), bitmap.ToPng() );
+			System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"amcar4-reload-{sample:0.0}.png" ), bitmap.ToPng() );
 		}
 		weapon.Clip1 = 19;
 		weapon.ReloadTime = 1.4f;

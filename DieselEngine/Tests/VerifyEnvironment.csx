@@ -1,7 +1,7 @@
 // Rebuild and render isolated map scenes. The user's active scene is not replaced.
 await Sandbox.Mounting.Directory.Mount( "payday" );
 var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-var output = System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode" );
+var output = exchangeDirectory;
 System.IO.Directory.CreateDirectory( output );
 var results = new System.Collections.Generic.List<object>();
 foreach ( var level in new[] { "bank", "diamondheist" } )

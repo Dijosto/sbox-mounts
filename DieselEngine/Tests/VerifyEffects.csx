@@ -30,7 +30,7 @@ try
 					throw new Exception( "Effect has missing sprite textures." );
 				using var bitmap = new Bitmap( 900, 700 );
 				camera.RenderToBitmap( bitmap );
-				System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"payday-effect-{path.Split('/').Last()}.png" ), bitmap.ToPng() );
+				System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"payday-effect-{path.Split('/').Last()}.png" ), bitmap.ToPng() );
 			}
 		}
 		if ( peak == 0 || peak > 512 ) throw new Exception( $"Invalid particle count for {path}: {peak}" );

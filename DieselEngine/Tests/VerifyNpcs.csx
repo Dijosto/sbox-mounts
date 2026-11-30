@@ -40,14 +40,14 @@ foreach ( var definition in definitions )
 		using var bitmap = new Bitmap( 512, 512 );
 		scene.GameTick( .02 );
 		camera.RenderToBitmap( bitmap );
-		System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"npc-{id}.png" ), bitmap.ToPng() );
+		System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"npc-{id}.png" ), bitmap.ToPng() );
 		animation.Enabled = false;
 		foreach ( var clip in new[] { "walk", "run", isCivilian ? "surrender" : "reload" } )
 		{
 			animation.GetType().GetMethod( "SamplePose" ).Invoke( animation, new object[] { clip, .5f } );
 			scene.GameTick( .02 );
 			camera.RenderToBitmap( bitmap );
-			System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"npc-{id}-{clip}.png" ), bitmap.ToPng() );
+			System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"npc-{id}-{clip}.png" ), bitmap.ToPng() );
 		}
 		results.Add( $"{id}: {npc.Renderer.Model.Bones.AllBones.Count} bones, health {npc.Health}, animation sampled" );
 	}

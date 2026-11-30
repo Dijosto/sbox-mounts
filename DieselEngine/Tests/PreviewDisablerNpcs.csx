@@ -36,7 +36,7 @@ foreach ( var kind in new[] { "taser", "cloaker" } )
 			if ( kind == "taser" ? phase != "Holding" : windupTicks != 6 ) continue;
 			using var bitmap = new Bitmap( 1000, 700 );
 			camera.RenderToBitmap( bitmap );
-			var file = System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"payday-{kind}.png" );
+			var file = System.IO.Path.Combine( exchangeDirectory, $"payday-{kind}.png" );
 			System.IO.File.WriteAllBytes( file, bitmap.ToPng() );
 			paths.Add( file ); break;
 		}

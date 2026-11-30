@@ -20,7 +20,7 @@ try
 		using var bitmap = new Bitmap( 960, 540 );
 		using ( var painter = camera.BeginHud() ) weapon.DrawCrosshair( painter, new Vector2( 480, 270 ) );
 		camera.RenderToBitmap( bitmap );
-		var path = System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"crosshair-{id}.png" );
+		var path = System.IO.Path.Combine( exchangeDirectory, $"crosshair-{id}.png" );
 		System.IO.File.WriteAllBytes( path, bitmap.ToPng() );
 		results.Add( path );
 		gun.Destroy();

@@ -78,7 +78,7 @@ foreach ( var (level, count) in new[] { ("bank", 12), ("diamondheist", 10), ("st
 					view.WorldRotation = Rotation.LookAt( target - view.WorldPosition );
 					light.WorldPosition = view.WorldPosition;
 					using var bitmap = new Bitmap( 600, 600 ); view.RenderToBitmap( bitmap );
-					System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"apartment-door-{source.GameObject.Name}-{state}.png" ), bitmap.ToPng() );
+					System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"apartment-door-{source.GameObject.Name}-{state}.png" ), bitmap.ToPng() );
 				}
 				Screenshot( "closed" );
 				foreach ( float side in new[] { 1f, -1f } )

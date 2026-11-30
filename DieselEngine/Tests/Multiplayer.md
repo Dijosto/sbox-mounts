@@ -1,4 +1,27 @@
-# Packaged multiplayer checks
+# Verification
+
+Run the installed-source regression from the repository root:
+
+```powershell
+dotnet run --project DieselEngine/Tests/Diesel.Verify.csproj -p:FACEPUNCH_ENGINE="<sbox install>" -- "<PAYDAY The Heist install>"
+```
+
+This reads the installed game without copying its content into the repository.
+`BuildMounts.bat` builds the mounts using `FACEPUNCH_ENGINE`; the engine's
+`SboxBuild build-mount --project <DieselEngine/.sbproj>` builds only this mount.
+Check the resulting package with:
+
+```powershell
+./DieselEngine/Tests/VerifyPackage.ps1 -EngineRoot "<sbox install>"
+```
+
+Runtime `.csx` checks run through `sbox-cli --connect <pid> --call run_csharp
+'{"path":"<absolute script path>"}'` after the game has initialized. Render captures go
+to the CLI's `exchangeDirectory`. `Preview*` scripts provide visual inspection fixtures;
+`Verify*` scripts assert behavior. Mixed-game NPC checks also require Half-Life/Half-Life 2.
+Use disposable scenes/clients: some checks move players or create network fixtures.
+
+## Packaged multiplayer checks
 
 Use disposable game clients, with no DieselEngine source project loaded. Keep the editor's
 scene intact. Install a freshly built package before launching either process.

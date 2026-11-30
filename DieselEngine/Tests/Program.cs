@@ -2,86 +2,11 @@ using Diesel;
 using System.Text;
 
 // Integration verification against a locally installed game; no game data is copied into this repository.
-if ( args.Length < 1 || (args.Length > 1 && args[1] is not ("--dump-sun" or "--dump-underlay" or "--dump-sky" or "--dump-brush" or "--dump-env" or "--dump-mission" or "--dump-sequence" or "--dump-strings" or "--dump-sound" or "--dump-door")) || args.Length > 4 )
-	throw new ArgumentException( "Usage: Diesel.Verify <PAYDAY The Heist install directory> [--dump-sun|--dump-underlay [output.txt] | --dump-sky|--dump-brush|--dump-env|--dump-mission [level] [output.txt] | --dump-sequence [units] [output.txt]]" );
+if ( args.Length != 1 )
+	throw new ArgumentException( "Usage: Diesel.Verify <PAYDAY The Heist install directory>" );
 string root = args[0];
 var db = new BundleDatabase( p => File.OpenRead( Path.Combine( root, p ) ),
 	Directory.EnumerateFiles( Path.Combine( root, "assets" ), "*_h.bundle" ).Select( p => Path.GetRelativePath( root, p ).Replace( '\\', '/' ) ) );
-if ( args.Length > 1 )
-{
-	if ( args[1] == "--dump-door" )
-	{
-		string level = args.Length > 2 ? args[2] : "apartment";
-		string doorOutput = args.Length > 3 ? args[3] : $"door_{level}.txt";
-		using ( var doorWriter = new StreamWriter( doorOutput ) ) DoorDump.Run( db, level, doorWriter );
-		Console.WriteLine( $"Wrote {Path.GetFullPath( doorOutput )}" );
-		return;
-	}
-	if ( args[1] == "--dump-sound" )
-	{
-		string level = args.Length > 2 ? args[2] : "bank";
-		string soundOutput = args.Length > 3 ? args[3] : $"sound_{level}.txt";
-		using ( var soundWriter = new StreamWriter( soundOutput ) ) SoundDump.Run( db, level, soundWriter );
-		Console.WriteLine( $"Wrote {Path.GetFullPath( soundOutput )}" );
-		return;
-	}
-	if ( args[1] == "--dump-strings" )
-	{
-		string stringsOutput = args.Length > 2 ? args[2] : "strings_dump.txt";
-		using ( var stringsWriter = new StreamWriter( stringsOutput ) ) StringsDump.Run( db, stringsWriter );
-		Console.WriteLine( $"Wrote {Path.GetFullPath( stringsOutput )}" );
-		return;
-	}
-	if ( args[1] == "--dump-sequence" )
-	{
-		string wantedUnits = args.Length > 2 ? args[2] : "bank_window_large,diamondheist_rooftop_window,slaughterhouse_glass_tall,hanging_lightbulb,diamond_stand";
-		string sequenceOutput = args.Length > 3 ? args[3] : "sequence_dump.txt";
-		using ( var sequenceWriter = new StreamWriter( sequenceOutput ) ) SequenceDump.Run( db, wantedUnits, sequenceWriter );
-		Console.WriteLine( $"Wrote {Path.GetFullPath( sequenceOutput )}" );
-		return;
-	}
-	if ( args[1] == "--dump-mission" )
-	{
-		string level = args.Length > 2 ? args[2] : "bank";
-		string missionOutput = args.Length > 3 ? args[3] : $"mission_{level}.txt";
-		using ( var missionWriter = new StreamWriter( missionOutput ) ) MissionDump.Run( db, level, missionWriter );
-		Console.WriteLine( $"Wrote {Path.GetFullPath( missionOutput )}" );
-		return;
-	}
-	if ( args[1] == "--dump-env" )
-	{
-		string level = args.Length > 2 ? args[2] : "bank";
-		string envOutput = args.Length > 3 ? args[3] : $"env_{level}.txt";
-		using ( var envWriter = new StreamWriter( envOutput ) ) EnvDump.Run( db, level, envWriter );
-		Console.WriteLine( $"Wrote {Path.GetFullPath( envOutput )}" );
-		return;
-	}
-	if ( args[1] == "--dump-brush" )
-	{
-		string level = args.Length > 2 ? args[2] : "bank";
-		string brushOutput = args.Length > 3 ? args[3] : $"brush_{level}.txt";
-		using ( var brushWriter = new StreamWriter( brushOutput ) ) BrushDump.Run( db, level, brushWriter );
-		Console.WriteLine( $"Wrote {Path.GetFullPath( brushOutput )}" );
-		return;
-	}
-	if ( args[1] == "--dump-sky" )
-	{
-		string level = args.Length > 2 ? args[2] : "suburbia";
-		string skyOutput = args.Length > 3 ? args[3] : $"sky_{level}.txt";
-		using ( var skyWriter = new StreamWriter( skyOutput ) ) SkyDump.Run( db, level, skyWriter );
-		Console.WriteLine( $"Wrote {Path.GetFullPath( skyOutput )}" );
-		return;
-	}
-	bool underlay = args[1] == "--dump-underlay";
-	string output = args.Length > 2 ? args[2] : underlay ? "underlay_dump.txt" : "sun_dump.txt";
-	using ( var writer = new StreamWriter( output ) )
-	{
-		if ( underlay ) SunDump.RunUnderlay( db, writer );
-		else SunDump.Run( db, writer );
-	}
-	Console.WriteLine( $"Wrote {Path.GetFullPath( output )}" );
-	return;
-}
 if ( IdString.Hash( "levels/bank/world" ) != 0x8b050fc653c8f5e6UL ) throw new Exception( "IdString hash mismatch." );
 if ( IdString.Hash( "world" ) != 0x69bb6b38986b3104UL ) throw new Exception( "Short IdString hash mismatch." );
 void Reject( Action action )

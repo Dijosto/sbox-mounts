@@ -19,12 +19,12 @@ try
 	for ( int i = 0; i < 10; i++ ) scene.GameTick( .05 );
 	using var bitmap = new Bitmap( 1000, 700 );
 	camera.RenderToBitmap( bitmap );
-	var path = System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", "payday-specials.png" );
+	var path = System.IO.Path.Combine( exchangeDirectory, "payday-specials.png" );
 	System.IO.File.WriteAllBytes( path, bitmap.ToPng() );
 	((Component.IDamageable)tank.GetComponent<Sandbox.Npcs.BaseNpc>()).OnDamage(
 		new DamageInfo { Damage = 200, Tags = new TagSet( ["bullet", "payday_visor"] ) } );
 	camera.RenderToBitmap( bitmap );
-	var brokenPath = System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", "payday-specials-broken.png" );
+	var brokenPath = System.IO.Path.Combine( exchangeDirectory, "payday-specials-broken.png" );
 	System.IO.File.WriteAllBytes( brokenPath, bitmap.ToPng() );
 	return new { Intact = path, Broken = brokenPath };
 }

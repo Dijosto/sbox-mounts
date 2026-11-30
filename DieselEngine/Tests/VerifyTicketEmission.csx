@@ -32,7 +32,7 @@ try
 		{
 			material.Set( "g_flEmissionStrength", strength );
 			scene.GameTick( .02 ); camera.RenderToBitmap( bitmap );
-			System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"ticket-{name}.png" ), bitmap.ToPng() );
+			System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"ticket-{name}.png" ), bitmap.ToPng() );
 		}
 	}
 	finally { material.Set( "g_flEmissionStrength", calibrated ); }

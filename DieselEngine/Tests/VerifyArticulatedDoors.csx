@@ -65,7 +65,7 @@ foreach ( var level in new[] { "bank", "suburbia", "diamondheist", "l4d", "stree
 				var light = new GameObject( true, "Light" ).AddComponent<PointLight>();
 				light.WorldPosition = view.WorldPosition; light.Radius = 1200; light.LightColor = Color.White * 3;
 				using var bitmap = new Bitmap( 600, 600 ); view.RenderToBitmap( bitmap );
-				System.IO.File.WriteAllBytes( System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode", $"articulated-{family}.png" ), bitmap.ToPng() );
+				System.IO.File.WriteAllBytes( System.IO.Path.Combine( exchangeDirectory, $"articulated-{family}.png" ), bitmap.ToPng() );
 				if ( family is "sliding_security_door_suburbia" or "hospital_elevator_doors" )
 				{
 					SetOpen( false ); Tick();

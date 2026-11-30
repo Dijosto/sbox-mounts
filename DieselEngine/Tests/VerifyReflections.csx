@@ -1,5 +1,5 @@
 // Isolated renders; does not change the user's scene. Pass an existing output directory below.
-var output = System.IO.Path.Combine( System.IO.Path.GetTempPath(), "opencode" );
+var output = exchangeDirectory;
 System.IO.Directory.CreateDirectory( output );
 var mount = await Sandbox.Mounting.Directory.Mount( "payday" );
 var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
