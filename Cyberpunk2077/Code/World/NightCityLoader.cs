@@ -110,13 +110,14 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		var volume = go.AddComponent<PostProcessVolume>();
 		volume.SceneVolume = new SceneVolume { Type = SceneVolume.VolumeTypes.Infinite };
 
-		// AgX rolls highlights off gently and keeps shade open, a cleaner, more modern response than ACES's crushed
-		// filmic curve
+		// A soft, neutral curve: shade stays open and bright surfaces keep their colour rather than washing out to white.
+		// The exposure puts sunlit desert at its own colour, as the game shows it (the baked terrain colour and the
+		// game's sand in daylight agree to within a few levels).
 		var tonemapping = go.AddComponent<Tonemapping>();
-		tonemapping.Mode = Tonemapping.TonemappingMode.AgX;
+		tonemapping.Mode = Tonemapping.TonemappingMode.ReinhardJodie;
 		tonemapping.MinimumExposure = 0.5f;
 		tonemapping.MaximumExposure = 2.5f;
-		tonemapping.ExposureCompensation = -0.3f;
+		tonemapping.ExposureCompensation = -1.4f;
 
 		// Contact shading, not blackened corners
 		var occlusion = go.AddComponent<AmbientOcclusion>();
@@ -126,11 +127,6 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		var bloom = go.AddComponent<Bloom>();
 		bloom.Threshold = 1.1f;
 		bloom.Strength = 1.0f;
-
-		// AgX's look already carries the contrast; ease it back so shade keeps its detail
-		var grade = go.AddComponent<ColorAdjustments>();
-		grade.Saturation = 1.05f;
-		grade.Contrast = 0.95f;
 
 		var vignette = go.AddComponent<Vignette>();
 		vignette.Intensity = 0.05f;
