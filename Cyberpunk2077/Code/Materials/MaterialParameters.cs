@@ -67,7 +67,12 @@ internal sealed class MaterialParameters
 	/// <summary>
 	/// A Color parameter, converted from the stored sRGB bytes to linear.
 	/// </summary>
-	public Vector3? Color( string key ) => this[key] is RedObject { Type: "Color" } color ? RedColor.ToLinear( color ) : null;
+	public Vector3? Color( string key ) => this[key] switch
+	{
+		RedObject { Type: "Color" } color => RedColor.ToLinear( color ),
+		Vector3 value => value,
+		_ => null,
+	};
 
 	public Vector4? Vector( string key ) => this[key] is RedObject { Type: "Vector4" or "Vector3" } vector
 		? new Vector4( vector.Float( "X" ), vector.Float( "Y" ), vector.Float( "Z" ), vector.Float( "W" ) )
@@ -129,10 +134,15 @@ internal sealed class MaterialParameters
 		return new MaterialParameters( resource?.Path?.ToLowerInvariant(), new( StringComparer.OrdinalIgnoreCase ), defaults );
 	}
 
+	/// <summary>
+	/// A template parameter's default. A Color's channels are each omitted when 0, so an EmissiveColor without any is
+	/// black: emissive templates (metal_base_proxy) leave it that way, and an emissive mask alone doesn't glow until an
+	/// instance colours it. Other colours left out keep falling back to whatever their mapping assumes.
+	/// </summary>
 	static object DefaultValue( RedObject parameter ) => parameter.Type switch
 	{
 		"CMaterialParameterTexture" or "CMaterialParameterTextureArray" or "CMaterialParameterDynamicTexture" => parameter.Ref( "texture" ),
-		"CMaterialParameterColor" => parameter.Object( "color" ),
+		"CMaterialParameterColor" => (object)parameter.Object( "color" ) ?? (parameter.String( "parameterName" ) == "EmissiveColor" ? Vector3.Zero : null),
 		"CMaterialParameterVector" => parameter.Object( "vector" ),
 		"CMaterialParameterScalar" => parameter.Float( "scalar" ),
 		"CMaterialParameterMultilayerSetup" => parameter.Ref( "setup" ),
