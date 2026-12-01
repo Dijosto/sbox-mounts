@@ -135,6 +135,7 @@ internal static class MeshConverter
 	static MeshDescription Describe( GameMount mount, RedResourceRef resource )
 	{
 		var file = mount.OpenCr2w( resource ) ?? throw new FileNotFoundException( $"Mesh {resource} isn't in the archives." );
+		mount.RegisterEmbedded( file );
 		var name = resource.Path is null ? $"cyberpunk2077/0x{resource.Hash:x16}" : ResourcePath.ToMountPath( resource.Path );
 		return Describe( mount, file.Root, name, resource.ToString(), null, null );
 	}

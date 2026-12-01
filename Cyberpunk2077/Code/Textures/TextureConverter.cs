@@ -143,8 +143,7 @@ internal static class TextureConverter
 
 	static Decoded Decode( GameMount mount, RedResourceRef resource )
 	{
-		var file = mount.OpenCr2w( resource ) ?? throw new FileNotFoundException( $"Texture {resource} not found" );
-		var root = file.Root ?? throw new InvalidDataException( $"{resource} has no root object" );
+		var root = mount.OpenResource( resource ) ?? throw new FileNotFoundException( $"Texture {resource} not found" );
 
 		if ( root.Type is not ("CBitmapTexture" or "CTextureArray" or "CCubeTexture") )
 			throw new InvalidDataException( $"{resource} is a {root.Type}, not a texture" );

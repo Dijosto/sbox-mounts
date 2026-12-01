@@ -15,6 +15,12 @@ public sealed partial class GameMount
 	readonly ConcurrentDictionary<ulong, Lazy<Model>> _models = new();
 
 	/// <summary>
+	/// Resources stored inside another file rather than in the archives, by path hash: proxy meshes carry their own
+	/// baked textures. Registered when their container is read, since nothing else can find them.
+	/// </summary>
+	readonly ConcurrentDictionary<ulong, RedObject> _embedded = new();
+
+	/// <summary>
 	/// Parse a CR2W resource from the archives. Null if it doesn't exist.
 	/// </summary>
 	internal Cr2wFile OpenCr2w( RedResourceRef resource )
@@ -25,6 +31,21 @@ public sealed partial class GameMount
 	}
 
 	internal Cr2wFile OpenCr2w( string depotPath ) => OpenCr2w( RedResourceRef.FromPath( depotPath ) );
+
+	/// <summary>
+	/// The root object of a resource, from the archives or embedded in a file read earlier. Null if neither has it.
+	/// </summary>
+	internal RedObject OpenResource( RedResourceRef resource ) =>
+		OpenCr2w( resource )?.Root ?? (resource is null ? null : _embedded.GetValueOrDefault( resource.Hash ));
+
+	/// <summary>
+	/// Make the resources embedded in <paramref name="file"/> available to <see cref="OpenResource"/>.
+	/// </summary>
+	internal void RegisterEmbedded( Cr2wFile file )
+	{
+		foreach ( var (hash, root) in file.EmbeddedFiles )
+			_embedded.TryAdd( hash, root );
+	}
 
 	internal Texture GetTexture( RedResourceRef resource ) => Get( _textures, resource, r => TextureConverter.Load( this, r ) );
 
@@ -59,7 +80,8 @@ public sealed partial class GameMount
 	/// </summary>
 	T Get<T>( ConcurrentDictionary<ulong, Lazy<T>> cache, RedResourceRef resource, Func<RedResourceRef, T> convert ) where T : class
 	{
-		if ( resource is null || resource.IsEmpty || Archives is null || !Archives.Contains( resource.Hash ) ) return null;
+		if ( resource is null || resource.IsEmpty || Archives is null ) return null;
+		if ( !Archives.Contains( resource.Hash ) && !_embedded.ContainsKey( resource.Hash ) ) return null;
 
 		return cache.GetOrAdd( resource.Hash, _ => new Lazy<T>( () =>
 		{
@@ -80,6 +102,7 @@ public sealed partial class GameMount
 		_textures.Clear();
 		_materials.Clear();
 		_models.Clear();
+		_embedded.Clear();
 		MeshConverter.ClearPrefetched( this );
 		TextureConverter.ClearPrefetched( this );
 		MaterialConverter.ClearCache();
