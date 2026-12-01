@@ -116,6 +116,8 @@ PS
 	Texture2DArray g_tMasks < Channel( RGBA, Box( TextureMasks ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
 	CreateInputTexture2D( TextureGlobalNormal, Linear, 8, "None", "_normal", ",0/,0/0", Default4( 0.5, 0.5, 1, 1 ) );
 	Texture2D g_tGlobalNormal < Channel( RGBA, Box( TextureGlobalNormal ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureMacroColor, Linear, 8, "None", "_color", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tMacroColor < Channel( RGBA, Box( TextureMacroColor ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
 
 	#include "common/pixel.hlsl"
 
@@ -127,6 +129,10 @@ PS
 	// 1 breaks up visible tiling (terrain): each layer is sampled under two random rotations and offsets, crossfaded
 	// by smooth noise over its tile grid.
 	float g_flAntiTile < Default( 0 ); >;
+
+	// Terrain's colour baked from above: 1 when bound. It sets the surface's colour, the layers only its detail (their
+	// brightness over their average's), so terrain is the game's colour near and far: tiled layers average out grey.
+	float g_flMacroColor < Default( 0 ); >;
 	float4 g_vLayerUv0 < Default4( 1, 1, 0, 0 ); >;
 	float4 g_vLayerTint0 < Default4( 1, 1, 1, 1 ); >;
 	float4 g_vLayerRoughness0 < Default4( 0, 1, 0, 1 ); >;
@@ -171,6 +177,7 @@ PS
 	struct Surface
 	{
 		float3 Color;
+		float3 Average;
 		float3 Normal;
 		float Roughness;
 		float Metalness;
@@ -278,10 +285,15 @@ PS
 			l = SampleLayer( layerUv, layerDx, layerDy, color, normal, roughness, metalness );
 
 		float3 albedo = l.Albedo;
+		float3 average = color.SampleLevel( g_sWrap, layerUv, 16 ).rgb;
 		if ( tint.a > 0.5 )
+		{
 			albedo = SrgbGammaToLinear( albedo );
+			average = SrgbGammaToLinear( average );
+		}
 
 		s.Color = lerp( s.Color, albedo * tint.rgb, weight );
+		s.Average = lerp( s.Average, average * tint.rgb, weight );
 		s.Normal = lerp( s.Normal, UnpackNormal( l.NormalXy, normalStrength ), weight );
 		s.Roughness = lerp( s.Roughness, Levels( l.Roughness, roughnessLevels ), weight );
 		s.Metalness = lerp( s.Metalness, Levels( l.Metalness, metalnessLevels ), weight );
@@ -295,6 +307,7 @@ PS
 
 		Surface s;
 		s.Color = float3( 0.5, 0.5, 0.5 );
+		s.Average = s.Color;
 		s.Normal = float3( 0, 0, 1 );
 		s.Roughness = 0.5;
 		s.Metalness = 0.0;
@@ -308,13 +321,36 @@ PS
 		BlendLayer( s, ( g_flLayerCount > 6.5 ) ? g_tMasks.Sample( g_sMask, float3( uv, 5 ) ).r * g_vLayerParams6.y : 0.0, uv, dx, dy, g_vLayerUv6, g_tLayerColor6, g_tLayerNormal6, g_tLayerRoughness6, g_tLayerMetalness6, g_vLayerTint6, g_vLayerRoughness6, g_vLayerMetalness6, g_vLayerParams6.x );
 		BlendLayer( s, ( g_flLayerCount > 7.5 ) ? g_tMasks.Sample( g_sMask, float3( uv, 6 ) ).r * g_vLayerParams7.y : 0.0, uv, dx, dy, g_vLayerUv7, g_tLayerColor7, g_tLayerNormal7, g_tLayerRoughness7, g_tLayerMetalness7, g_vLayerTint7, g_vLayerRoughness7, g_vLayerMetalness7, g_vLayerParams7.x );
 
+		// Terrain cells' global normal (they're the meshes with a baked colour) is the height field's own normal (east,
+		// north up the image, up), not detail on the mesh's: read relative to the surface's frame, it would tilt every
+		// slope a second time.
+		float3 meshNormal;
+		float2 globalXy = g_tGlobalNormal.Sample( g_sWrap, uv ).rg * 2.0 - 1.0;
+		if ( g_flMacroColor > 0.5 )
+		{
+			float3 geometric = normalize( i.vNormalWs );
+			float3 east = normalize( float3( i.vTangentUWs.xy, 0.0 ) + float3( 1e-5, 0, 0 ) );
+			float3 north = cross( float3( 0, 0, 1 ), east );
+			float3 world = normalize( east * globalXy.x - north * globalXy.y + float3( 0, 0, 1 ) * sqrt( saturate( 1.0 - dot( globalXy, globalXy ) ) ) );
+			meshNormal = normalize( float3( dot( world, i.vTangentUWs.xyz ), dot( world, i.vTangentVWs.xyz ), dot( world, geometric ) ) );
+		}
+		else
+		{
+			meshNormal = UnpackNormal( globalXy * float2( 1, -1 ), 1.0 );
+		}
+
 		// Whiteout blend: the mesh's own normal map carries the shape, the layers add surface detail.
-		float3 meshNormal = UnpackNormal( ( g_tGlobalNormal.Sample( g_sWrap, uv ).rg * 2.0 - 1.0 ) * float2( 1, -1 ), 1.0 );
 		float3 detail = normalize( s.Normal );
 		float3 normalTs = normalize( float3( meshNormal.xy + detail.xy, meshNormal.z * detail.z ) );
 
 		Material m = Material::Init( i );
 		m.Albedo = s.Color;
+		if ( g_flMacroColor > 0.5 )
+		{
+			float3 macro = SrgbGammaToLinear( g_tMacroColor.Sample( g_sMask, uv ).rgb );
+			float3 luma = float3( 0.2126, 0.7152, 0.0722 );
+			m.Albedo = macro * clamp( dot( s.Color, luma ) / max( dot( s.Average, luma ), 0.01 ), 0.0, 3.0 );
+		}
 		m.Normal = Vec3TsToWsNormalized( normalTs, i.vNormalWs, i.vTangentUWs, i.vTangentVWs );
 		m.Roughness = saturate( s.Roughness );
 		m.Metalness = saturate( s.Metalness );

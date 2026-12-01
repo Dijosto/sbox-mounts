@@ -76,7 +76,8 @@ internal static class MaterialMapping
 		if ( parameters.Ref( "MultilayerSetup" ) is { } setup && !IsBakedTerrain( parameters ) )
 		{
 			var globalNormal = Real( parameters.Ref( "GlobalNormal", "BakedNormal" ) );
-			description.Multilayer = Multilayer.Describe( mount, setup, parameters.Ref( "MultilayerMask" ), globalNormal );
+			var macroColor = template.Contains( "terrain" ) ? Real( parameters.Ref( "BaseColor" ) ) : null;
+			description.Multilayer = Multilayer.Describe( mount, setup, parameters.Ref( "MultilayerMask" ), globalNormal, macroColor );
 			if ( description.Multilayer is not null )
 			{
 				description.TwoSided = IsTwoSided( template );

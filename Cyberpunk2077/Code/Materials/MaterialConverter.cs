@@ -112,6 +112,11 @@ internal static class MaterialConverter
 		material.Set( "g_tMasks", multilayer.Mask?.Texture ?? EmptyMasks );
 		material.Set( "g_tGlobalNormal", LoadTexture( mount, multilayer.GlobalNormal ) ?? FlatNormal );
 
+		// Baked terrain colour holds sRGB colour though it carries no isGamma flag (see MaterialMapping.Describe)
+		var macroColor = LoadTexture( mount, multilayer.MacroColor );
+		material.Set( "g_tMacroColor", macroColor ?? Texture.White );
+		material.Set( "g_flMacroColor", macroColor is null ? 0f : 1f );
+
 		for ( var i = 0; i < Multilayer.MaxLayers; i++ )
 		{
 			var layer = i < multilayer.Layers.Count ? multilayer.Layers[i] : null;

@@ -12,9 +12,10 @@ internal sealed record LayerDefinition( RedResourceRef Color, RedResourceRef Nor
 
 /// <summary>
 /// What <c>shaders/cyberpunk2077_multilayer.shader</c> draws: the layers kept, base first, the mask array holding
-/// layer k's coverage in slice k - 1, and the mesh's own normal map.
+/// layer k's coverage in slice k - 1, and the mesh's own normal map. Terrain also has <paramref name="MacroColor"/>,
+/// the cell's colour baked from above, which it fades to away from the camera.
 /// </summary>
-internal sealed record MultilayerDescription( IReadOnlyList<LayerDefinition> Layers, MultilayerMaskTexture Mask, RedResourceRef GlobalNormal );
+internal sealed record MultilayerDescription( IReadOnlyList<LayerDefinition> Layers, MultilayerMaskTexture Mask, RedResourceRef GlobalNormal, RedResourceRef MacroColor );
 
 /// <summary>
 /// Reads multilayered materials: a setup (.mlsetup) listing layers bottom to top, each a layer template
@@ -51,13 +52,13 @@ internal static class Multilayer
 	/// <summary>
 	/// Thread-safe. Null when the setup has no readable layers.
 	/// </summary>
-	public static MultilayerDescription Describe( GameMount mount, RedResourceRef setup, RedResourceRef mask, RedResourceRef globalNormal )
+	public static MultilayerDescription Describe( GameMount mount, RedResourceRef setup, RedResourceRef mask, RedResourceRef globalNormal, RedResourceRef macroColor )
 	{
 		var layers = Setups.GetOrAdd( setup.Hash, _ => ReadSetup( mount, setup ) );
 		if ( layers.Length == 0 ) return null;
 
 		var selection = Selections.GetOrAdd( (setup.Hash, mask?.Hash ?? 0), _ => new Lazy<Selection>( () => Select( mount, setup, layers, mask ) ) ).Value;
-		return new MultilayerDescription( selection.Layers.Select( i => layers[i] ).ToArray(), selection.Mask, globalNormal );
+		return new MultilayerDescription( selection.Layers.Select( i => layers[i] ).ToArray(), selection.Mask, globalNormal, macroColor );
 	}
 
 	static LayerDefinition[] ReadSetup( GameMount mount, RedResourceRef setup )
