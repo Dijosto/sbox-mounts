@@ -44,10 +44,11 @@ internal static class MaterialMapping
 	const float WindowInteriorRoughness = 0.8f;
 
 	/// <summary>
-	/// The game lights a picture of a room behind each window, which on average is far darker than its lamps. Drawn as
-	/// a flat lit pane, a window gets this share of its emissive strength.
+	/// The game lights a picture of a room behind each window: warm, and on average far darker than its lamps, with
+	/// curtains and furniture in the way. Drawn as a flat lit pane, a window's emission is scaled by this, which takes
+	/// the game's usual EV 4 to a little over 1.
 	/// </summary>
-	const float LitRoomShare = 0.35f;
+	static readonly Vector3 LitRoom = new Vector3( 1, 0.75f, 0.5f ) * 0.07f;
 
 	/// <summary>
 	/// Terrain proxies have no roughness maps; open ground is matte.
@@ -559,7 +560,7 @@ internal static class MaterialMapping
 		description.MetalnessMap = null;
 		description.MetalnessRange = default;
 		description.EmissiveMap = null;
-		description.Emission = night * LitRoomShare;
+		description.Emission = night * LitRoom;
 		description.WindowRooms = rooms;
 	}
 

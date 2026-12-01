@@ -68,7 +68,7 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 	static readonly Color SmogColor = new( 0.82f, 0.84f, 0.86f );
 
 	/// <summary>
-	/// Scene-wide shader attribute holding how dark it is, 0 by day to 1 after dusk (<c>g_flCp2077Night</c>).
+	/// Scene-wide shader attribute saying whether lights are on, 0 by day to 1 at night (<c>g_flCp2077Night</c>).
 	/// </summary>
 	const string NightAttribute = "Cp2077Night";
 
@@ -87,8 +87,8 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 		var daylight = SmoothStep( -6, 8, elevation );
 		var lowSun = 1 - SmoothStep( 2, 30, elevation );
 
-		// Night-lit materials (windows) read how dark it is
-		Scene.RenderAttributes.Set( NightAttribute, 1 - daylight );
+		// Lights on from just above the horizon to a few degrees below, rather than through the whole bright twilight
+		Scene.RenderAttributes.Set( NightAttribute, 1 - SmoothStep( -4, 2, elevation ) );
 
 		var sunColor = Color.Lerp( NoonSun, HorizonSun, lowSun );
 		Sun.LightColor = Scaled( sunColor, SunIntensity * daylight );

@@ -97,7 +97,7 @@ PS
 	// anything else. Their emission only shows at night.
 	float4 g_vWindowRooms < Default4( 0, 0, 0, 0 ); >;
 
-	// How dark it is, set scene-wide by NightCityAtmosphere: 0 by day, 1 after dusk
+	// Whether it's dark enough for lights to be on, set scene-wide by NightCityAtmosphere: 0 by day, 1 at night
 	float g_flCp2077Night < Attribute( "Cp2077Night" ); Default( 0 ); >;
 
 	float3 Linearize( float3 color, float srgb )
@@ -124,14 +124,19 @@ PS
 	}
 
 	// A window's light at night: the room cell it looks into (along the facade, up it, and which facade) is either
-	// left dark or lit, at a colour temperature of its own.
-	float3 WindowLight( float3 positionWs, float3 normalWs )
+	// left dark or lit, at a colour temperature of its own. Cells follow the surface's own plane, from the position
+	// derivatives: smoothed vertex normals vary across a facade and would break its rooms into speckle.
+	float3 WindowLight( float3 positionWithOffsetWs, float3 normalWs )
 	{
-		float3 across = normalize( cross( float3( 0, 0, 1 ), normalWs ) + float3( 1e-4, 1e-4, 0 ) );
+		float3 positionWs = positionWithOffsetWs + g_vHighPrecisionLightingOffsetWs.xyz;
+		float3 face = normalize( cross( ddx( positionWithOffsetWs ), ddy( positionWithOffsetWs ) ) + 1e-6 );
+		face *= dot( face, normalWs ) < 0 ? -1.0 : 1.0;
+
+		float3 across = normalize( cross( float3( 0, 0, 1 ), face ) + float3( 1e-4, 1e-4, 0 ) );
 		float3 cell = floor( float3(
 			dot( positionWs, across ) / g_vWindowRooms.x,
 			positionWs.z / g_vWindowRooms.y,
-			dot( positionWs, normalWs ) / g_vWindowRooms.x + 0.5 ) );
+			dot( positionWs, face ) / g_vWindowRooms.x + 0.5 ) );
 
 		float lit = step( g_vWindowRooms.z, WindowHash( cell ) );
 		float temperature = ( WindowHash( cell + 17.0 ) - 0.5 ) * g_vWindowRooms.w;
@@ -170,7 +175,7 @@ PS
 		m.Metalness = lerp( g_vMetalnessRange.x, g_vMetalnessRange.y, g_tMetalness.Sample( g_sWrap, colorUv ).r );
 		m.Emission = Linearize( g_tEmissive.Sample( g_sWrap, colorUv ).rgb, g_flEmissiveSrgb ) * g_vEmission;
 		if ( g_vWindowRooms.x > 0 )
-			m.Emission *= WindowLight( i.vPositionWithOffsetWs.xyz + g_vHighPrecisionLightingOffsetWs.xyz, normalize( i.vNormalWs ) ) * g_flCp2077Night;
+			m.Emission *= WindowLight( i.vPositionWithOffsetWs.xyz, normalize( i.vNormalWs ) ) * g_flCp2077Night;
 		m.Opacity = color.a * g_tOpacity.Sample( g_sWrap, uv ).r * g_flOpacity;
 		if ( g_flBillboard > 0.5 )
 			m.Opacity *= BillboardFade( i.vPositionWithOffsetWs.xyz );
