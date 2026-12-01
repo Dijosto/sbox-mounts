@@ -6,6 +6,11 @@ namespace Cyberpunk2077;
 /// procedural atmosphere, which already follows the sun; fog samples that sky for its colour. Rotate the sun to change
 /// the time of day; the settings below are driven from it every frame.
 /// </summary>
+/// <remarks>
+/// Ambient light is image based: the sky, captured into <see cref="SkyReflection"/>, and the game's own reflection
+/// probes light surfaces from the directions they face. A flat ambient colour would light every side of every building
+/// the same, which is most of what makes a scene look flat; only a small share of it is kept, mostly for night.
+/// </remarks>
 [Title( "Night City Atmosphere" ), Category( "Cyberpunk 2077" ), Icon( "wb_twilight" )]
 public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 {
@@ -14,33 +19,67 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 	[Property] public Fog Fog { get; set; }
 
 	/// <summary>
+	/// A capture of the sky alone, the fallback reflection and ambient light wherever no local probe reaches.
+	/// Recaptured when the sun moves.
+	/// </summary>
+	[Property] public EnvmapProbe SkyReflection { get; set; }
+
+	/// <summary>
+	/// Volumetric haze around the camera, which the sun lights into shafts.
+	/// </summary>
+	[Property] public VolumetricFogVolume Haze { get; set; }
+
+	/// <summary>
 	/// Sunlight brightness with the sun high in the sky.
 	/// </summary>
-	[Property, Range( 0, 8 )]
-	public float SunIntensity { get; set; } = 3;
+	[Property, Range( 0, 10 )]
+	public float SunIntensity { get; set; } = 4.5f;
 
 	/// <summary>
 	/// How thick the city's smog is, from clear desert air to dense haze.
 	/// </summary>
 	[Property, Range( 0, 1 )]
-	public float Haze { get; set; } = 0.6f;
+	public float Smog { get; set; } = 0.6f;
 
 	/// <summary>
-	/// Distance in meters at which fog hides about 63% of the scene, in clear air and in dense haze.
+	/// Distance in meters at which fog hides about 63% of the scene, in clear air and in dense smog.
 	/// </summary>
-	const float ClearVisibility = 2500;
-	const float HazyVisibility = 450;
+	const float ClearVisibility = 4000;
+	const float SmoggyVisibility = 900;
 
 	/// <summary>
 	/// Meters from the camera before any fog, so the street around you stays crisp.
 	/// </summary>
-	const float FogStart = 20;
+	const float FogStart = 30;
 
-	static readonly Color NoonSun = new( 1f, 0.96f, 0.9f );
-	static readonly Color HorizonSun = new( 1f, 0.56f, 0.3f );
-	static readonly Color DayAmbient = new( 0.34f, 0.36f, 0.4f );
-	static readonly Color DuskAmbient = new( 0.36f, 0.27f, 0.24f );
+	/// <summary>
+	/// Volumetric haze density in dense smog; it's thin, the distance fog does the bulk of the hiding.
+	/// </summary>
+	const float MaxHazeStrength = 0.12f;
+
+	/// <summary>
+	/// Share of ambient light from a flat colour rather than the sky and probes, by day and at night.
+	/// </summary>
+	const float DayFlatAmbient = 0.1f;
+	const float NightFlatAmbient = 0.5f;
+
+	/// <summary>
+	/// Degrees the sun moves before the sky is captured again.
+	/// </summary>
+	const float RecaptureAngle = 2;
+
+	static readonly Color NoonSun = new( 1f, 0.95f, 0.87f );
+	static readonly Color HorizonSun = new( 1f, 0.55f, 0.28f );
+	static readonly Color DayAmbient = new( 0.3f, 0.33f, 0.38f );
+	static readonly Color DuskAmbient = new( 0.32f, 0.24f, 0.22f );
 	static readonly Color NightAmbient = new( 0.05f, 0.06f, 0.1f );
+
+	/// <summary>
+	/// Night City's smog away from the sun: a dusty, slightly cool grey.
+	/// </summary>
+	static readonly Color SmogColor = new( 0.82f, 0.84f, 0.86f );
+
+	Vector3 _capturedSun;
 
 	protected override void OnUpdate() => Apply();
 
@@ -59,26 +98,67 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 		Sun.LightColor = Scaled( sunColor, SunIntensity * daylight );
 
 		if ( Ambient.IsValid() )
-			Ambient.Color = Color.Lerp( NightAmbient, Color.Lerp( DayAmbient, DuskAmbient, lowSun ), daylight );
+		{
+			// Alpha blends the flat colour with image based light from the sky and probes
+			var flat = Color.Lerp( NightAmbient, Color.Lerp( DayAmbient, DuskAmbient, lowSun ), daylight );
+			Ambient.Color = flat.WithAlpha( MathX.Lerp( NightFlatAmbient, DayFlatAmbient, daylight ) );
+		}
+
+		RecaptureSky( toSun );
+		UpdateHaze( sunColor, daylight );
 
 		if ( !Fog.IsValid() ) return;
 
 		// Low sun lights the smog side-on, so the same air reads denser and warmer at dusk
-		var visibility = MathX.Lerp( ClearVisibility, HazyVisibility, Haze ) * MathX.Lerp( 1, 0.6f, lowSun );
+		var visibility = MathX.Lerp( ClearVisibility, SmoggyVisibility, Smog ) * MathX.Lerp( 1, 0.6f, lowSun );
 
 		Fog.FogEnabled = true;
 		Fog.DistanceEnabled = true;
 		Fog.Mode = Sandbox.Rendering.FogMode.Exponential;
 		Fog.StartDistance = FogStart * RedSpace.MetersToInches;
 		Fog.AttenuationDistance = visibility * RedSpace.MetersToInches;
-		Fog.MaximumOpacity = MathX.Lerp( 0.85f, 1f, Haze );
+		Fog.MaximumOpacity = MathX.Lerp( 0.7f, 0.92f, Smog );
 		Fog.ColorSource = FogColorSource.SceneSky;
-		Fog.Color = Color.Lerp( Color.White, sunColor, 0.4f * lowSun );
+		Fog.Color = SmogColor;
+
+		// Looking towards the sun, the smog glows with its light
+		Fog.DirectionalColorEnabled = true;
+		Fog.ColorDirection = toSun;
+		Fog.SecondaryColor = Color.Lerp( SmogColor, sunColor * 1.3f, MathX.Lerp( 0.4f, 0.8f, lowSun ) * daylight );
 
 		// The engine's height fog depends on a surface's height alone, not how far away it is, so it would veil the
 		// street at your feet as much as the skyline. Distance fog alone reads as smog.
 		Fog.HeightEnabled = false;
 	}
+
+	void RecaptureSky( Vector3 toSun )
+	{
+		if ( !SkyReflection.IsValid() ) return;
+
+		var moved = _capturedSun == Vector3.Zero || Vector3.GetAngle( toSun, _capturedSun ) >= RecaptureAngle;
+		if ( !moved && SkyReflection.GameObject.Enabled ) return;
+
+		// Enabling a probe set to update once captures it
+		_capturedSun = toSun;
+		SkyReflection.GameObject.Enabled = false;
+		SkyReflection.GameObject.Enabled = true;
+	}
+
+	void UpdateHaze( Color sunColor, float daylight )
+	{
+		if ( !Haze.IsValid() ) return;
+
+		if ( ViewCamera is { } camera )
+			Haze.WorldPosition = camera.WorldPosition;
+
+		Haze.Strength = MaxHazeStrength * Smog * MathX.Lerp( 0.3f, 1, daylight );
+		Haze.Color = Color.Lerp( SmogColor, sunColor, 0.3f );
+	}
+
+	/// <summary>
+	/// The camera the haze follows: the editor's viewport while editing, the scene's main camera while playing.
+	/// </summary>
+	CameraComponent ViewCamera => Scene.IsEditor ? Application.Editor?.Camera : Scene.Camera;
 
 	static float SmoothStep( float from, float to, float value )
 	{
