@@ -33,7 +33,7 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 	protected override void BuildScene()
 	{
 		// Late afternoon from the south west, low enough for long shadows and a warm haze
-		var sun = new GameObject( true, "Sun" ) { WorldRotation = Rotation.From( 30, 60, 0 ) };
+		var sun = new GameObject( true, "Sun" ) { WorldRotation = Rotation.From( 50, -90, 0 ) };
 		var light = sun.AddComponent<DirectionalLight>();
 		light.Shadows = true;
 		light.ShadowCascadeCount = 4;
@@ -62,6 +62,7 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		// Nearly all of the game's water patches tile the sea at height 0; an endless ocean stands in for them
 		var ocean = new GameObject( true, "Ocean" ) { WorldPosition = Vector3.Up * SectorReader.SeaLevel * RedSpace.MetersToInches };
 		ocean.AddComponent<WaterBody>().Ocean = true;
+		ocean.GetComponent<WaterBody>().Material = Material.Load( "materials/water/dark.water.vmat" );
 
 		var start = StartPoint( Host.WorldSectors );
 		var camera = new GameObject( true, "Camera" )
@@ -120,14 +121,14 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 
 		var bloom = go.AddComponent<Bloom>();
 		bloom.Threshold = 1.1f;
-		bloom.Strength = 0.6f;
+		bloom.Strength = 1.0f;
 
 		var grade = go.AddComponent<ColorAdjustments>();
-		grade.Saturation = 1.12f;
-		grade.Contrast = 1.08f;
+		grade.Saturation = 1.025f;
+		grade.Contrast = 1.025f;
 
 		var vignette = go.AddComponent<Vignette>();
-		vignette.Intensity = 0.25f;
+		vignette.Intensity = 0.05f;
 	}
 
 	/// <summary>

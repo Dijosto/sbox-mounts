@@ -115,6 +115,7 @@ internal sealed class WorldWater
 		var water = go.AddComponent<WaterBody>();
 		water.Size = new Vector2( rectangle.Width * TileSize, rectangle.Height * TileSize );
 		water.Depth = Depth;
+		water.Material = Material.Load( "materials/water/dark.water.vmat" );
 		return go;
 	}
 
