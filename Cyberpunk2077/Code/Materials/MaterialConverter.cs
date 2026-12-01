@@ -110,12 +110,15 @@ internal static class MaterialConverter
 		material.Set( "g_flLayerCount", (float)multilayer.Layers.Count );
 		material.Set( "g_flAntiTile", description.Terrain ? 1f : 0f );
 		material.Set( "g_tMasks", multilayer.Mask?.Texture ?? EmptyMasks );
-		material.Set( "g_tGlobalNormal", LoadTexture( mount, multilayer.GlobalNormal ) ?? FlatNormal );
+		var globalNormal = LoadTexture( mount, multilayer.GlobalNormal );
+		material.Set( "g_tGlobalNormal", globalNormal ?? FlatNormal );
 
 		// Baked terrain colour holds sRGB colour though it carries no isGamma flag (see MaterialMapping.Describe)
 		var macroColor = LoadTexture( mount, multilayer.MacroColor );
 		material.Set( "g_tMacroColor", macroColor ?? Texture.White );
 		material.Set( "g_flMacroColor", macroColor is null ? 0f : 1f );
+		material.Set( "g_vMacroUv", CellInset( macroColor ) );
+		material.Set( "g_vGlobalNormalUv", CellInset( globalNormal ) );
 
 		for ( var i = 0; i < Multilayer.MaxLayers; i++ )
 		{
@@ -134,6 +137,27 @@ internal static class MaterialConverter
 		}
 
 		return material;
+	}
+
+	/// <summary>
+	/// Terrain cells' baked maps hold the cell's power-of-two texels plus an equal border all round (260 for 256, at
+	/// any mip): the UV scale and offset from across the cell onto the texels inside the border. Identity otherwise.
+	/// </summary>
+	static Vector4 CellInset( Texture texture )
+	{
+		if ( texture is null ) return new Vector4( 1, 1, 0, 0 );
+
+		var (cellWidth, cellHeight) = (FloorPowerOfTwo( texture.Width ), FloorPowerOfTwo( texture.Height ));
+		return new Vector4(
+			cellWidth / (float)texture.Width, cellHeight / (float)texture.Height,
+			(texture.Width - cellWidth) * 0.5f / texture.Width, (texture.Height - cellHeight) * 0.5f / texture.Height );
+	}
+
+	static int FloorPowerOfTwo( int size )
+	{
+		var power = 1;
+		while ( power * 2 <= size ) power *= 2;
+		return power;
 	}
 
 	static Material Create( string name, string shader ) => Material.Create( $"{name}.vmat", shader )

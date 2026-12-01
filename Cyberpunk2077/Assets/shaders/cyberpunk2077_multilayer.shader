@@ -123,6 +123,7 @@ PS
 
 	SamplerState g_sWrap < Filter( ANISOTROPIC ); AddressU( WRAP ); AddressV( WRAP ); MaxAniso( 16 ); >;
 	SamplerState g_sMask < Filter( BILINEAR ); AddressU( WRAP ); AddressV( WRAP ); >;
+	SamplerState g_sClamp < Filter( ANISOTROPIC ); AddressU( CLAMP ); AddressV( CLAMP ); MaxAniso( 16 ); >;
 
 	float g_flLayerCount < Default( 1 ); >;
 
@@ -133,6 +134,11 @@ PS
 	// Terrain's colour baked from above: 1 when bound. It sets the surface's colour, the layers only its detail (their
 	// brightness over their average's), so terrain is the game's colour near and far: tiled layers average out grey.
 	float g_flMacroColor < Default( 0 ); >;
+
+	// Terrain cells' baked maps carry a border around the cell (260 texels for 256): scale and offset from the mesh's
+	// 0-1 across the cell to the texels inside it, so neighbouring cells meet without seams.
+	float4 g_vMacroUv < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vGlobalNormalUv < Default4( 1, 1, 0, 0 ); >;
 	float4 g_vLayerUv0 < Default4( 1, 1, 0, 0 ); >;
 	float4 g_vLayerTint0 < Default4( 1, 1, 1, 1 ); >;
 	float4 g_vLayerRoughness0 < Default4( 0, 1, 0, 1 ); >;
@@ -321,21 +327,24 @@ PS
 		BlendLayer( s, ( g_flLayerCount > 6.5 ) ? g_tMasks.Sample( g_sMask, float3( uv, 5 ) ).r * g_vLayerParams6.y : 0.0, uv, dx, dy, g_vLayerUv6, g_tLayerColor6, g_tLayerNormal6, g_tLayerRoughness6, g_tLayerMetalness6, g_vLayerTint6, g_vLayerRoughness6, g_vLayerMetalness6, g_vLayerParams6.x );
 		BlendLayer( s, ( g_flLayerCount > 7.5 ) ? g_tMasks.Sample( g_sMask, float3( uv, 6 ) ).r * g_vLayerParams7.y : 0.0, uv, dx, dy, g_vLayerUv7, g_tLayerColor7, g_tLayerNormal7, g_tLayerRoughness7, g_tLayerMetalness7, g_vLayerTint7, g_vLayerRoughness7, g_vLayerMetalness7, g_vLayerParams7.x );
 
-		// Terrain cells' global normal (they're the meshes with a baked colour) is the height field's own normal (east,
-		// north up the image, up), not detail on the mesh's: read relative to the surface's frame, it would tilt every
-		// slope a second time.
+		// Terrain cells' baked maps (they're the meshes with a baked colour) run north to south the other way from the
+		// texture coordinates, which follow the layer masks: V is mirrored, as for the terrain proxies. Their global
+		// normal is the height field's own normal (red east, green north, up), checked against the cells' slopes; read
+		// as detail relative to the surface's frame, it would tilt every slope a second time.
+		float2 cellUv = float2( uv.x, 1.0 - uv.y );
 		float3 meshNormal;
-		float2 globalXy = g_tGlobalNormal.Sample( g_sWrap, uv ).rg * 2.0 - 1.0;
 		if ( g_flMacroColor > 0.5 )
 		{
+			float2 globalXy = g_tGlobalNormal.Sample( g_sClamp, cellUv * g_vGlobalNormalUv.xy + g_vGlobalNormalUv.zw ).rg * 2.0 - 1.0;
 			float3 geometric = normalize( i.vNormalWs );
 			float3 east = normalize( float3( i.vTangentUWs.xy, 0.0 ) + float3( 1e-5, 0, 0 ) );
 			float3 north = cross( float3( 0, 0, 1 ), east );
-			float3 world = normalize( east * globalXy.x - north * globalXy.y + float3( 0, 0, 1 ) * sqrt( saturate( 1.0 - dot( globalXy, globalXy ) ) ) );
+			float3 world = normalize( east * globalXy.x + north * globalXy.y + float3( 0, 0, 1 ) * sqrt( saturate( 1.0 - dot( globalXy, globalXy ) ) ) );
 			meshNormal = normalize( float3( dot( world, i.vTangentUWs.xyz ), dot( world, i.vTangentVWs.xyz ), dot( world, geometric ) ) );
 		}
 		else
 		{
+			float2 globalXy = g_tGlobalNormal.Sample( g_sWrap, uv ).rg * 2.0 - 1.0;
 			meshNormal = UnpackNormal( globalXy * float2( 1, -1 ), 1.0 );
 		}
 
@@ -347,9 +356,11 @@ PS
 		m.Albedo = s.Color;
 		if ( g_flMacroColor > 0.5 )
 		{
-			float3 macro = SrgbGammaToLinear( g_tMacroColor.Sample( g_sMask, uv ).rgb );
+			float3 macro = SrgbGammaToLinear( g_tMacroColor.Sample( g_sClamp, cellUv * g_vMacroUv.xy + g_vMacroUv.zw ).rgb );
+
+			// The layers' light and dark grains vary the baked colour within reason, never washing it out to white
 			float3 luma = float3( 0.2126, 0.7152, 0.0722 );
-			m.Albedo = macro * clamp( dot( s.Color, luma ) / max( dot( s.Average, luma ), 0.01 ), 0.0, 3.0 );
+			m.Albedo = macro * clamp( dot( s.Color, luma ) / max( dot( s.Average, luma ), 0.01 ), 0.6, 1.5 );
 		}
 		m.Normal = Vec3TsToWsNormalized( normalTs, i.vNormalWs, i.vTangentUWs, i.vTangentVWs );
 		m.Roughness = saturate( s.Roughness );

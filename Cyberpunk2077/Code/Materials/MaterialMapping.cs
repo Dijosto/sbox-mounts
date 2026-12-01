@@ -309,7 +309,10 @@ internal static class MaterialMapping
 			if ( IsBakedTerrain( parameters ) )
 			{
 				description.ColorUv = BakedTerrainUv;
-				description.NormalUv = BakedTerrainUv;
+
+				// The bake's normals are the height field's own, and the mesh's normals are already generated from that
+				// height field: laid over them as detail they'd tilt every slope twice, washing sunlit slopes out white
+				description.NormalMap = null;
 			}
 		}
 
@@ -319,9 +322,9 @@ internal static class MaterialMapping
 	}
 
 	/// <summary>
-	/// Terrain proxies (terrain_*_prefab_lodN) carry the game's own bake of their tile, colour and normals, made to be
-	/// seen from afar. Re-blending the terrain's 16 tiling layers (8 at most here) over kilometres strays from it: grey
-	/// sand, red cliffs.
+	/// Terrain proxies (terrain_*_prefab_lodN) carry the game's own bake of their tile's colour, made to be seen from
+	/// afar. Re-blending the terrain's 16 tiling layers (8 at most here) over kilometres strays from it: grey sand, red
+	/// cliffs.
 	/// </summary>
 	static bool IsBakedTerrain( MaterialParameters parameters ) =>
 		parameters.TemplateName.Contains( "terrain" ) &&
