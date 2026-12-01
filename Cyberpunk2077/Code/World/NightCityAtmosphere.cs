@@ -65,8 +65,14 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 	/// <summary>
 	/// How much of the far skyline the fog may hide, in clear air and in dense smog.
 	/// </summary>
-	const float ClearFogOpacity = 0.7f;
-	const float SmoggyFogOpacity = 0.95f;
+	const float ClearFogOpacity = 0.8f;
+	const float SmoggyFogOpacity = 0.97f;
+
+	/// <summary>
+	/// How much the haze veils the sky: the procedural sky alone is too pale and bright against it, where the game's
+	/// horizon takes on the haze's blue.
+	/// </summary>
+	const float FogOverSky = 0.65f;
 
 	/// <summary>
 	/// Share of ambient light from a flat colour rather than the sky and probes, by day and at night.
@@ -91,10 +97,11 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 	static readonly Color SmogColor = new( 0.82f, 0.84f, 0.86f );
 
 	/// <summary>
-	/// The air the distance fog shows, by day, at dusk and at night: blue-grey with the sun up, as in the game.
+	/// The air the distance fog shows, by day, at dusk and at night: a deep blue-grey with the sun up, which darkens
+	/// the skyline into silhouettes as in the game rather than washing it out.
 	/// </summary>
-	static readonly Color DayAir = new( 0.26f, 0.34f, 0.45f );
-	static readonly Color DuskAir = new( 0.42f, 0.34f, 0.3f );
+	static readonly Color DayAir = new( 0.07f, 0.12f, 0.18f );
+	static readonly Color DuskAir = new( 0.16f, 0.12f, 0.1f );
 	static readonly Color NightAir = new( 0.015f, 0.02f, 0.035f );
 
 	/// <summary>
@@ -185,8 +192,7 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 		Fog.DirectionalColorEnabled = false;
 		Fog.SunLightingEnabled = false;
 
-		// The procedural sky already scatters its own haze towards the horizon
-		Fog.SkyAffect = 0;
+		Fog.SkyAffect = FogOverSky;
 	}
 
 	/// <summary>

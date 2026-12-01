@@ -115,6 +115,9 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		tonemapping.MinimumExposure = 0.5f;
 		tonemapping.MaximumExposure = 2.5f;
 
+		// The game's daylight exposure sits lower, with sunlit concrete short of white and shade going deep
+		tonemapping.ExposureCompensation = -0.8f;
+
 		var occlusion = go.AddComponent<AmbientOcclusion>();
 		occlusion.Radius = 96;
 		occlusion.Intensity = 1;
@@ -123,9 +126,10 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		bloom.Threshold = 1.1f;
 		bloom.Strength = 1.0f;
 
+		// Night City's grade: the desert's warmth and the haze's blue carry more colour than a neutral image
 		var grade = go.AddComponent<ColorAdjustments>();
-		grade.Saturation = 1.025f;
-		grade.Contrast = 1.025f;
+		grade.Saturation = 1.15f;
+		grade.Contrast = 1.08f;
 
 		var vignette = go.AddComponent<Vignette>();
 		vignette.Intensity = 0.05f;
