@@ -25,7 +25,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	/// them earlier, before they come into view.
 	/// </summary>
 	[Property, Range( 0.5f, 3 )]
-	public float StreamingScale { get; set; } = 1.1f;
+	public float StreamingScale { get; set; } = 0.5f;
 
 	/// <summary>
 	/// How far an object stays visible, as a multiple of its radius: 60 draws a prop 1 m across to 30 m and a building
@@ -38,13 +38,13 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	/// Milliseconds of main thread time spent per frame building streamed sectors.
 	/// </summary>
 	[Property, Range( 1, 16 )]
-	public float FrameBudget { get; set; } = 8;
+	public float FrameBudget { get; set; } = 3;
 
 	/// <summary>
 	/// Sectors read on worker threads at the same time.
 	/// </summary>
 	[Property, Range( 1, 32 )]
-	public int MaxConcurrentReads { get; set; } = 8;
+	public int MaxConcurrentReads { get; set; } = 2;
 
 	/// <summary>
 	/// Sectors unload once outside their box grown this much further, so they don't churn at its edge.
