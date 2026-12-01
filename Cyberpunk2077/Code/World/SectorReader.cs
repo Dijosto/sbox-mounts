@@ -55,6 +55,7 @@ internal sealed class SectorReader
 {
 	const int RecordSize = 144;
 	const int CookedStaticEntrySize = 33;
+	const int CookedGenericProxyEntrySize = 41;
 	const int InstancedEntrySize = 64;
 	const int InstanceTransformSize = 48;
 
@@ -67,7 +68,8 @@ internal sealed class SectorReader
 	/// Nodes placing a single mesh from their "mesh" property at the record's transform.
 	/// Proxies stand in for content further away: building and terrain proxies for whole blocks (the skyline before the
 	/// detail streams in), road proxies for the bended roads, entity proxies for entities, which aren't built at all.
-	/// Cooked generic proxies keep their meshes in an undecoded tail, and occluders and decals aren't drawn.
+	/// Invalid proxies are left out (their near hide distance lies beyond their far one, so they never show), and
+	/// occluders and decals aren't drawn.
 	/// </summary>
 	static readonly HashSet<string> MeshNodes =
 	[
@@ -85,6 +87,7 @@ internal sealed class SectorReader
 		"worldTerrainProxyMeshNode",
 		"worldEntityProxyMeshNode",
 		"worldDestructibleEntityProxyMeshNode",
+		"worldDestructibleProxyMeshNode",
 	];
 
 	readonly Dictionary<int, BendedEntry[]> _cookedBended = [];
@@ -96,6 +99,7 @@ internal sealed class SectorReader
 	readonly SectorContent _content;
 
 	readonly Dictionary<int, ulong[]> _cookedStatic = [];
+	readonly Dictionary<int, GenericProxy[]> _genericProxies = [];
 	readonly Dictionary<int, InstancedMeshes> _instanced = [];
 	readonly Dictionary<ulong, Foliage> _foliage = [];
 	readonly HashSet<int> _failed = [];
@@ -216,6 +220,9 @@ internal sealed class SectorReader
 				case "worldCookedStaticMeshNode":
 					PlaceCookedStatic( node, record );
 					break;
+				case "worldCookedGenericProxyMeshNode":
+					PlaceGenericProxy( node, record );
+					break;
 				case "worldInstancedMeshNode":
 					PlaceInstanced( node, record );
 					break;
@@ -308,6 +315,44 @@ internal sealed class SectorReader
 
 		return meshes;
 	}
+
+	readonly record struct GenericProxy( ulong Mesh, float HideWithin, float HideBeyond );
+
+	/// <summary>
+	/// A cooked generic proxy node batches the stand-ins of a district's buildings and props; each record places one
+	/// entry at its own transform. Tail: VLQ byte length, then 41 byte entries: mesh path hash uint64, appearance name
+	/// hash uint64, far auto-hide distance float at 16, 17 bytes of flags, near auto-hide distance float at 37.
+	/// </summary>
+	void PlaceGenericProxy( RedObject node, in NodeRecord record )
+	{
+		if ( !_genericProxies.TryGetValue( record.Node, out var proxies ) )
+			_genericProxies[record.Node] = proxies = ReadGenericProxies( Native( node ) );
+
+		if ( record.Entry < proxies.Length && proxies[record.Entry] is var proxy )
+			AddMesh( new RedResourceRef( null, proxy.Mesh ), record.Transform, proxy.HideWithin, proxy.HideBeyond );
+	}
+
+	static GenericProxy[] ReadGenericProxies( byte[] tail )
+	{
+		var offset = 0;
+		var length = ReadVlq( tail, ref offset );
+		if ( length < 0 || length % CookedGenericProxyEntrySize != 0 || offset + length != tail.Length )
+			throw new InvalidDataException( "Unexpected cooked generic proxy layout." );
+
+		var proxies = new GenericProxy[length / CookedGenericProxyEntrySize];
+		for ( var i = 0; i < proxies.Length; i++ )
+		{
+			var entry = tail.AsSpan( offset + i * CookedGenericProxyEntrySize, CookedGenericProxyEntrySize );
+			proxies[i] = new GenericProxy(
+				BinaryPrimitives.ReadUInt64LittleEndian( entry ),
+				Distance( BinaryPrimitives.ReadSingleLittleEndian( entry[37..] ) ),
+				Distance( BinaryPrimitives.ReadSingleLittleEndian( entry[16..] ) ) );
+		}
+
+		return proxies;
+	}
+
+	static float Distance( float meters ) => float.IsFinite( meters ) && meters is > 0 and < 1e6f ? meters : 0;
 
 	sealed record InstancedMeshes( ulong[] Meshes, (int First, int Count)[] Instances, byte[] Transforms );
 
