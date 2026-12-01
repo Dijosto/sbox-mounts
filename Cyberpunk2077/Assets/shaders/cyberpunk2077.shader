@@ -1,0 +1,136 @@
+
+HEADER
+{
+	Description = "Cyberpunk 2077 material approximation";
+}
+
+FEATURES
+{
+	#include "common/features.hlsl"
+	Feature( F_ALPHA_TEST, 0..1, "Translucent" );
+	Feature( F_TRANSLUCENT, 0..1, "Translucent" );
+	FeatureRule( Allow1( F_ALPHA_TEST, F_TRANSLUCENT ), "Alpha Test and Translucent are not compatible" );
+}
+
+MODES
+{
+	Forward();
+	Depth( S_MODE_DEPTH );
+	ToolsShadingComplexity( "tools_shading_complexity.shader" );
+}
+
+COMMON
+{
+	StaticCombo( S_RENDER_BACKFACES, F_RENDER_BACKFACES, Sys( ALL ) );
+	#include "common/shared.hlsl"
+}
+
+struct VertexInput
+{
+	#include "common/vertexinput.hlsl"
+};
+
+struct PixelInput
+{
+	#include "common/pixelinput.hlsl"
+};
+
+VS
+{
+	#include "common/vertex.hlsl"
+
+	PixelInput MainVs( VertexInput v )
+	{
+		PixelInput i = ProcessVertex( v );
+		return FinalizeVertex( i );
+	}
+}
+
+PS
+{
+	StaticCombo( S_ALPHA_TEST, F_ALPHA_TEST, Sys( ALL ) );
+	StaticCombo( S_TRANSLUCENT, F_TRANSLUCENT, Sys( ALL ) );
+
+	// Every texture is uploaded raw: base colours are sRGB-encoded but sampled as linear data, so the
+	// g_fl*Srgb switches linearize them here. Normal maps are BC5 tangent-space XY (DirectX convention,
+	// +Y along increasing V); Z is reconstructed.
+	CreateInputTexture2D( TextureColor, Linear, 8, "None", "_color", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	CreateInputTexture2D( TextureNormal, Linear, 8, "None", "_normal", ",0/,0/0", Default4( 0.5, 0.5, 1, 1 ) );
+	CreateInputTexture2D( TextureRoughness, Linear, 8, "None", "_rough", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	CreateInputTexture2D( TextureMetalness, Linear, 8, "None", "_metal", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	CreateInputTexture2D( TextureEmissive, Linear, 8, "None", "_selfillum", ",0/,0/0", Default4( 0, 0, 0, 1 ) );
+	CreateInputTexture2D( TextureOpacity, Linear, 8, "None", "_trans", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	CreateInputTexture2D( TextureMask, Linear, 8, "None", "_mask", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	CreateInputTexture2D( TextureGradient, Linear, 8, "None", "_color", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tColor < Channel( RGBA, Box( TextureColor ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	Texture2D g_tNormal < Channel( RGBA, Box( TextureNormal ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	Texture2D g_tRoughness < Channel( RGBA, Box( TextureRoughness ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	Texture2D g_tMetalness < Channel( RGBA, Box( TextureMetalness ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	Texture2D g_tEmissive < Channel( RGBA, Box( TextureEmissive ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	Texture2D g_tOpacity < Channel( RGBA, Box( TextureOpacity ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	Texture2D g_tMask < Channel( RGBA, Box( TextureMask ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	Texture2D g_tGradient < Channel( RGBA, Box( TextureGradient ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+
+	#define MATERIAL_ALPHA_TEXTURE g_tColor
+	#include "common/pixel.hlsl"
+
+	SamplerState g_sWrap < Filter( ANISO ); AddressU( WRAP ); AddressV( WRAP ); MaxAniso( 8 ); >;
+	SamplerState g_sClamp < Filter( BILINEAR ); AddressU( CLAMP ); AddressV( CLAMP ); >;
+
+	float4 g_vColorUv < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vNormalUv < Default4( 1, 1, 0, 0 ); >;
+	float3 g_vColorTint < Default3( 1, 1, 1 ); >;
+	float g_flColorSrgb < Default( 1 ); >;
+	float g_flEmissiveSrgb < Default( 1 ); >;
+	float g_flGradientSrgb < Default( 1 ); >;
+	float2 g_vRoughnessRange < Default2( 0, 1 ); >;
+	float2 g_vMetalnessRange < Default2( 0, 1 ); >;
+	float g_flNormalStrength < Default( 1 ); >;
+	float3 g_vEmission < Default3( 0, 0, 0 ); >;
+	float g_flOpacity < Default( 1 ); >;
+	float g_flGradientMode < Default( 0 ); >;
+
+	float3 Linearize( float3 color, float srgb )
+	{
+		return srgb > 0.5 ? SrgbGammaToLinear( color ) : color;
+	}
+
+	float4 MainPs( PixelInput i ) : SV_Target0
+	{
+		float2 uv = i.vTextureCoords.xy;
+		float2 colorUv = uv * g_vColorUv.xy + g_vColorUv.zw;
+		float2 normalUv = uv * g_vNormalUv.xy + g_vNormalUv.zw;
+
+		float4 color = g_tColor.Sample( g_sWrap, colorUv );
+		if ( g_flGradientMode > 0.5 )
+		{
+			// 1: recolour a greyscale map through a gradient. 2: hair, root-to-tip gradient in row 0 tinted by the
+			// strand ID gradient in row 1, both looked up by greyscale maps.
+			float3 gradient = g_tGradient.Sample( g_sClamp, float2( color.r, 0.25 ) ).rgb;
+			if ( g_flGradientMode > 1.5 )
+				gradient *= g_tGradient.Sample( g_sClamp, float2( g_tMask.Sample( g_sWrap, uv ).r, 0.75 ) ).rgb;
+
+			color.rgb = Linearize( gradient, g_flGradientSrgb );
+		}
+		else
+		{
+			color.rgb = Linearize( color.rgb, g_flColorSrgb );
+		}
+
+		float2 normalXy = ( g_tNormal.Sample( g_sWrap, normalUv ).rg * 2.0 - 1.0 ) * g_flNormalStrength;
+		float3 normalTs = normalize( float3( normalXy, sqrt( saturate( 1.0 - dot( normalXy, normalXy ) ) ) ) );
+
+		Material m = Material::Init( i );
+		m.Albedo = color.rgb * g_vColorTint;
+		m.Normal = Vec3TsToWsNormalized( normalTs, i.vNormalWs, i.vTangentUWs, i.vTangentVWs );
+		m.Roughness = lerp( g_vRoughnessRange.x, g_vRoughnessRange.y, g_tRoughness.Sample( g_sWrap, colorUv ).r );
+		m.Metalness = lerp( g_vMetalnessRange.x, g_vMetalnessRange.y, g_tMetalness.Sample( g_sWrap, colorUv ).r );
+		m.Emission = Linearize( g_tEmissive.Sample( g_sWrap, uv ).rgb, g_flEmissiveSrgb ) * g_vEmission;
+		m.Opacity = color.a * g_tOpacity.Sample( g_sWrap, uv ).r * g_flOpacity;
+		m.AmbientOcclusion = 1.0;
+		m.Transmission = 0.0;
+		m.TextureCoords = colorUv;
+
+		return ShadingModelStandard::Shade( i, m );
+	}
+}

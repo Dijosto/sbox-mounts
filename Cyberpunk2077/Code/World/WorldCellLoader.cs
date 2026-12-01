@@ -1,0 +1,83 @@
+using Cyberpunk2077.Red;
+
+namespace Cyberpunk2077;
+
+/// <summary>
+/// Builds a <see cref="WorldCell"/>: sectors are read in parallel, meshes prefetched in parallel batches and converted
+/// once each on the main thread (models and materials can only be created there), then placed with ModelRenderers.
+/// </summary>
+internal sealed class WorldCellLoader( WorldCell cell ) : SceneLoader<GameMount>
+{
+	/// <summary>
+	/// Meshes prefetched at a time, bounding how much decoded mesh data waits for conversion.
+	/// </summary>
+	const int PrefetchBatch = 128;
+
+	public override string Title => cell.Title;
+
+	protected override void BuildScene()
+	{
+		var contents = ReadSectors();
+		var models = LoadModels( contents.SelectMany( c => c.Meshes ).Select( p => p.Mesh ) );
+
+		var sky = new GameObject( true, "Sky" ) { WorldRotation = Rotation.From( 50, 135, 0 ) };
+		sky.AddComponent<DirectionalLight>();
+		sky.AddComponent<AmbientLight>().Color = new Color( 0.3f, 0.3f, 0.3f );
+
+		foreach ( var content in contents )
+		{
+			if ( content.Meshes.Count == 0 && content.Lights.Count == 0 ) continue;
+
+			var parent = new GameObject( true, content.Name );
+			foreach ( var placement in content.Meshes )
+			{
+				if ( models.GetValueOrDefault( placement.Mesh.Hash ) is not { IsError: false } model ) continue;
+
+				var go = new GameObject( parent, true, Name( placement.Mesh ) ) { WorldTransform = placement.Transform };
+				go.AddComponent<ModelRenderer>().Model = model;
+			}
+
+			foreach ( var light in content.Lights )
+				WorldLights.Create( parent, light );
+		}
+	}
+
+	List<SectorContent> ReadSectors()
+	{
+		var contents = new SectorContent[cell.Sectors.Count];
+		Sandbox.Utility.Parallel.For( 0, contents.Length, i =>
+		{
+			var sector = cell.Sectors[i];
+			try
+			{
+				contents[i] = SectorReader.Read( Host, sector, cell );
+			}
+			catch ( Exception e )
+			{
+				Log.Warning( e, $"Couldn't read {sector.Sector}" );
+			}
+		} );
+
+		return contents.OfType<SectorContent>().ToList();
+	}
+
+	Dictionary<ulong, Model> LoadModels( IEnumerable<RedResourceRef> meshes )
+	{
+		var unique = meshes.DistinctBy( m => m.Hash ).Where( m => Host.Archives.Contains( m.Hash ) ).ToList();
+		var models = new Dictionary<ulong, Model>( unique.Count );
+
+		for ( var start = 0; start < unique.Count; start += PrefetchBatch )
+		{
+			var batch = unique.GetRange( start, Math.Min( PrefetchBatch, unique.Count - start ) );
+			var uncached = batch.Where( m => !Host.HasModel( m ) ).ToList();
+			Sandbox.Utility.Parallel.For( 0, uncached.Count, i => MeshConverter.Prefetch( Host, uncached[i] ) );
+
+			foreach ( var mesh in batch )
+				models[mesh.Hash] = Host.GetModel( mesh );
+		}
+
+		return models;
+	}
+
+	static string Name( RedResourceRef mesh ) => mesh.Path is { } path ? System.IO.Path.GetFileNameWithoutExtension( path ) : $"{mesh.Hash:x16}";
+}

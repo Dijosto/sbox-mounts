@@ -1,0 +1,145 @@
+using Cyberpunk2077.Red;
+using System.Collections.Concurrent;
+
+namespace Cyberpunk2077;
+
+/// <summary>
+/// Converts game materials (.mi instances, and .mt/.remt templates referenced directly) to materials using
+/// <c>shaders/cyberpunk2077.shader</c>. Describing a material is thread-safe; building one must happen on the
+/// main thread, like every <see cref="Material.Create(string, string, bool)"/>.
+/// </summary>
+internal static class MaterialConverter
+{
+	public const string ShaderPath = "shaders/cyberpunk2077.shader";
+
+	/// <summary>
+	/// Descriptions of material resources by depot hash, so a mesh prefetch can do the parsing off the main
+	/// thread and the later <see cref="Load"/> only builds.
+	/// </summary>
+	static readonly ConcurrentDictionary<ulong, MaterialDescription> Descriptions = new();
+
+	static readonly object BuildLock = new();
+	static Texture _flatNormal;
+	static Material _fallback;
+
+	/// <summary>
+	/// Main thread.
+	/// </summary>
+	public static Material Load( GameMount mount, RedResourceRef resource ) => Build( mount, Describe( mount, resource ) );
+
+	/// <summary>
+	/// Thread-safe. Parses a material resource and its whole base chain.
+	/// </summary>
+	public static MaterialDescription Describe( GameMount mount, RedResourceRef resource )
+	{
+		return Descriptions.GetOrAdd( resource.Hash, _ =>
+		{
+			if ( !mount.Archives.Contains( resource.Hash ) ) throw new FileNotFoundException( $"Material {resource} isn't in the archives." );
+
+			var name = resource.Path is null ? $"cyberpunk2077/0x{resource.Hash:x16}" : ResourcePath.ToMountPath( resource.Path );
+			return MaterialMapping.Describe( mount, MaterialParameters.Resolve( mount, resource ), name );
+		} );
+	}
+
+	/// <summary>
+	/// Thread-safe. Describes a material instance embedded in another resource, such as a mesh's local materials.
+	/// </summary>
+	public static MaterialDescription Describe( GameMount mount, RedObject material, string name )
+	{
+		return MaterialMapping.Describe( mount, MaterialParameters.Resolve( mount, material ), name );
+	}
+
+	/// <summary>
+	/// Main thread.
+	/// </summary>
+	public static Material Build( GameMount mount, MaterialDescription description )
+	{
+		var material = Material.Create( $"{description.Name}.vmat", ShaderPath )
+			?? throw new InvalidOperationException( $"Couldn't create a material with {ShaderPath}." );
+
+		if ( description.Translucent ) material.SetFeature( "F_TRANSLUCENT", 1 );
+		else if ( description.AlphaTest > 0 ) material.SetFeature( "F_ALPHA_TEST", 1 );
+		if ( description.TwoSided ) material.SetFeature( "F_RENDER_BACKFACES", 1 );
+
+		material.Set( "g_tColor", LoadTexture( mount, description.ColorMap ) ?? Texture.White );
+		material.Set( "g_tNormal", LoadTexture( mount, description.NormalMap ) ?? FlatNormal );
+		material.Set( "g_tRoughness", LoadTexture( mount, description.RoughnessMap ) ?? Texture.White );
+		material.Set( "g_tMetalness", LoadTexture( mount, description.MetalnessMap ) ?? Texture.White );
+		material.Set( "g_tEmissive", LoadTexture( mount, description.EmissiveMap ) ?? Texture.Black );
+		material.Set( "g_tOpacity", LoadTexture( mount, description.OpacityMap ) ?? Texture.White );
+		material.Set( "g_tMask", LoadTexture( mount, description.MaskMap ) ?? Texture.White );
+		material.Set( "g_tGradient", GradientTexture( mount, description ) ?? Texture.White );
+
+		material.Set( "g_vColorUv", description.ColorUv );
+		material.Set( "g_vNormalUv", description.NormalUv );
+		material.Set( "g_vColorTint", description.Tint );
+		material.Set( "g_flColorSrgb", description.ColorSrgb );
+		material.Set( "g_flEmissiveSrgb", description.EmissiveSrgb );
+		material.Set( "g_flGradientSrgb", description.GradientSrgb );
+		material.Set( "g_vRoughnessRange", description.RoughnessRange );
+		material.Set( "g_vMetalnessRange", description.MetalnessRange );
+		material.Set( "g_flNormalStrength", description.NormalStrength );
+		material.Set( "g_vEmission", description.Emission );
+		material.Set( "g_flOpacity", description.Opacity );
+		material.Set( "g_flGradientMode", (float)description.GradientMode );
+		if ( description.AlphaTest > 0 && !description.Translucent ) material.Set( "g_flAlphaTestReference", description.AlphaTest );
+
+		return material;
+	}
+
+	/// <summary>
+	/// Main thread. Plain grey, for chunks whose material is missing or failed to convert.
+	/// </summary>
+	public static Material Fallback
+	{
+		get
+		{
+			lock ( BuildLock )
+			{
+				return _fallback ??= Build( null, new MaterialDescription
+				{
+					Name = "cyberpunk2077/fallback",
+					Tint = new Vector3( 0.5f ),
+					RoughnessRange = MaterialMapping.Constant( 0.7f ),
+				} );
+			}
+		}
+	}
+
+	/// <summary>
+	/// Forget parsed descriptions and material chains. Call when the mount shuts down.
+	/// </summary>
+	public static void ClearCache()
+	{
+		Descriptions.Clear();
+		MaterialParameters.ClearCache();
+		MultilayerApproximation.ClearCache();
+	}
+
+	static Texture LoadTexture( GameMount mount, RedResourceRef texture ) => texture is null || mount is null ? null : mount.GetTexture( texture );
+
+	static Texture GradientTexture( GameMount mount, MaterialDescription description )
+	{
+		if ( description.GradientPixels is not { } pixels ) return LoadTexture( mount, description.GradientMap );
+
+		return Texture.Create( MaterialDescription.GradientWidth, 2, ImageFormat.RGBA8888_LINEAR )
+			.WithData( pixels )
+			.Finish();
+	}
+
+	/// <summary>
+	/// A normal map that decodes to +Z: XY at the middle of the range.
+	/// </summary>
+	static Texture FlatNormal
+	{
+		get
+		{
+			lock ( BuildLock )
+			{
+				return _flatNormal ??= Texture.Create( 1, 1, ImageFormat.RGBA8888_LINEAR )
+					.WithData( new byte[] { 128, 128, 255, 255 } )
+					.Finish();
+			}
+		}
+	}
+}

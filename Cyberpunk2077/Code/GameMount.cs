@@ -1,36 +1,65 @@
-using Sandbox;
-using Sandbox.Mounting;
-using System.Threading.Tasks;
-
 namespace Cyberpunk2077;
 
-public partial class GameMount : BaseGameMount
+public sealed partial class GameMount : BaseGameMount
 {
 	const long AppId = 1091500;
-	internal const string ArchiveDirectory = "archive/pc/content";
+
+	/// <summary>
+	/// Archive folders in load order. Phantom Liberty's archives override the base game's.
+	/// </summary>
+	static readonly string[] ArchiveDirectories = ["archive/pc/content", "archive/pc/ep1"];
 
 	public override string Ident => "cyberpunk2077";
 	public override string Title => "Cyberpunk 2077";
 	public override long? SteamAppId => AppId;
 
+	/// <summary>
+	/// Read-only filesystem rooted at the game's install directory.
+	/// </summary>
 	internal BaseFileSystem FileSystem { get; private set; }
+
+	internal ArchiveSet Archives { get; private set; }
 
 	protected override void Initialize( InitializeContext context )
 	{
 		FileSystem = context.IsAppInstalled( AppId ) ? context.GetFileSystem( AppId ) : null;
-		IsInstalled = FileSystem?.DirectoryExists( ArchiveDirectory ) == true;
+		IsInstalled = FileSystem?.DirectoryExists( ArchiveDirectories[0] ) == true;
 	}
 
 	protected override Task Mount( MountContext context )
 	{
-		IsMounted = false;
-		context.AddError( "Cyberpunk 2077 archive assets are not supported yet." );
+		// A load still running when the previous mount shut down may have cached a failure since
+		ClearAssetCache();
+
+		var errors = new List<string>();
+		var archives = ArchiveDirectories
+			.Where( FileSystem.DirectoryExists )
+			.SelectMany( dir => FileSystem.FindFile( dir, "*.archive" ).Order( StringComparer.OrdinalIgnoreCase ).Select( file => $"{dir}/{file}" ) );
+
+		Archives = ArchiveSet.Open( FileSystem, archives, errors.Add );
+
+		foreach ( var error in errors )
+			context.AddError( error );
+
+		if ( Archives.Count == 0 )
+		{
+			context.AddError( "No Cyberpunk 2077 archives could be read." );
+			return Task.CompletedTask;
+		}
+
+		RegisterResources( context );
+
+		IsMounted = true;
 		return Task.CompletedTask;
 	}
 
 	protected override void Shutdown()
 	{
+		// Detach first, so loads that start now find nothing instead of a disposed archive
+		var archives = Archives;
+		Archives = null;
+		ClearAssetCache();
+		archives?.Dispose();
 		FileSystem = null;
-		IsMounted = false;
 	}
 }

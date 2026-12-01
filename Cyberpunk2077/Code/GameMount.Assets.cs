@@ -1,0 +1,76 @@
+using Cyberpunk2077.Red;
+using System.Collections.Concurrent;
+
+namespace Cyberpunk2077;
+
+/// <summary>
+/// Converted resources shared between everything that references them, keyed by depot path hash.
+/// Models, materials and textures are reached through these, not through the registered loaders,
+/// so a map can use resources that aren't registered under a name.
+/// </summary>
+public sealed partial class GameMount
+{
+	readonly ConcurrentDictionary<ulong, Lazy<Texture>> _textures = new();
+	readonly ConcurrentDictionary<ulong, Lazy<Material>> _materials = new();
+	readonly ConcurrentDictionary<ulong, Lazy<Model>> _models = new();
+
+	/// <summary>
+	/// Parse a CR2W resource from the archives. Null if it doesn't exist.
+	/// </summary>
+	internal Cr2wFile OpenCr2w( RedResourceRef resource )
+	{
+		if ( resource is null || resource.IsEmpty || Archives?.ReadFile( resource.Hash ) is not { } data ) return null;
+
+		return Cr2wFile.Read( data );
+	}
+
+	internal Cr2wFile OpenCr2w( string depotPath ) => OpenCr2w( RedResourceRef.FromPath( depotPath ) );
+
+	internal Texture GetTexture( RedResourceRef resource ) => Get( _textures, resource, r => TextureConverter.Load( this, r ) );
+
+	internal Material GetMaterial( RedResourceRef resource ) => Get( _materials, resource, r => MaterialConverter.Load( this, r ) );
+
+	internal Model GetModel( RedResourceRef resource ) => Get( _models, resource, r => MeshConverter.Load( this, r ) );
+
+	internal Texture GetTexture( string depotPath ) => GetTexture( RedResourceRef.FromPath( depotPath ) );
+
+	internal Material GetMaterial( string depotPath ) => GetMaterial( RedResourceRef.FromPath( depotPath ) );
+
+	/// <summary>
+	/// True if this model has already been converted (or attempted), so prefetching it would be wasted.
+	/// </summary>
+	internal bool HasModel( RedResourceRef resource ) => resource is not null && _models.ContainsKey( resource.Hash );
+
+	internal Model GetModel( string depotPath ) => GetModel( RedResourceRef.FromPath( depotPath ) );
+
+	/// <summary>
+	/// Convert once per resource, even when several threads ask at the same time. A failed conversion is
+	/// logged and cached as null, so a broken resource isn't retried for every reference to it.
+	/// </summary>
+	T Get<T>( ConcurrentDictionary<ulong, Lazy<T>> cache, RedResourceRef resource, Func<RedResourceRef, T> convert ) where T : class
+	{
+		if ( resource is null || resource.IsEmpty || Archives is null || !Archives.Contains( resource.Hash ) ) return null;
+
+		return cache.GetOrAdd( resource.Hash, _ => new Lazy<T>( () =>
+		{
+			try
+			{
+				return convert( resource );
+			}
+			catch ( Exception e )
+			{
+				Log.Warning( e, $"Couldn't convert {resource}" );
+				return null;
+			}
+		} ) ).Value;
+	}
+
+	void ClearAssetCache()
+	{
+		_textures.Clear();
+		_materials.Clear();
+		_models.Clear();
+		MeshConverter.ClearPrefetched( this );
+		MaterialConverter.ClearCache();
+	}
+}
