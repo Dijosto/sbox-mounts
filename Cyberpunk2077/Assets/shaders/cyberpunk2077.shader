@@ -143,6 +143,19 @@ PS
 		m.Opacity = color.a * g_tOpacity.Sample( g_sWrap, uv ).r * g_flOpacity;
 		if ( g_flBillboard > 0.5 )
 			m.Opacity *= BillboardFade( i.vPositionWithOffsetWs.xyz );
+
+		#if ( S_ALPHA_TEST )
+			// The engine scales alpha up by 0.25 per mip before alpha testing, to make up for box-filtered mips losing
+			// coverage. The game's mips already keep it (a leaf atlas covers 25-28% at every mip down to 8 pixels), so
+			// that would fatten distant leaves into solid cards and bring faded billboard cards back. Divide by the
+			// same factor, worked out the same way, so the two cancel.
+			float2 alphaTexels = colorUv * float2( TextureDimensions2DS( g_tColor, 0 ) );
+			float2 alphaDx = ddx( alphaTexels );
+			float2 alphaDy = ddy( alphaTexels );
+			float alphaMip = max( 0.0, 0.5 * log2( max( dot( alphaDx, alphaDx ), dot( alphaDy, alphaDy ) ) ) );
+			m.Opacity /= 1.0 + alphaMip * 0.25;
+		#endif
+
 		m.AmbientOcclusion = 1.0;
 		m.Transmission = 0.0;
 		m.TextureCoords = colorUv;
