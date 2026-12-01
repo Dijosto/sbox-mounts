@@ -18,7 +18,7 @@ namespace Cyberpunk2077;
 /// </para>
 /// </remarks>
 [Title( "Night City Streamer" ), Category( "Cyberpunk 2077" ), Icon( "location_city" )]
-public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
+public sealed partial class NightCityStreamer : Component, Component.ExecuteInEditor
 {
 	/// <summary>
 	/// Grows each sector's streaming box about its center: 1 loads sectors exactly where the game does, larger loads
@@ -102,12 +102,17 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 	{
 		public SceneModel Model { get; } = model;
 
-		public void Update( Vector3 camera )
+		/// <summary>
+		/// Show or hide it for the camera's distance; true if it's drawn.
+		/// </summary>
+		public bool Update( Vector3 camera )
 		{
 			var distance = center.DistanceSquared( camera );
 			var visible = distance >= minSquared && distance <= maxSquared;
 			if ( visible != Model.RenderingEnabled )
 				Model.RenderingEnabled = visible;
+
+			return visible;
 		}
 	}
 
@@ -172,6 +177,11 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 	int _nextQueued;
 	Vector3 _camera;
 
+	// For the overlay: objects placed and drawn as of the last visibility pass, and main thread time last frame
+	int _objectCount;
+	int _visibleCount;
+	double _lastFrameMs;
+
 	bool OutOfTime => _frame.Elapsed.TotalMilliseconds >= FrameBudget;
 
 	protected override void OnEnabled()
@@ -215,6 +225,7 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 		StartReads();
 		Build();
 		CaptureProbes();
+		_lastFrameMs = _frame.Elapsed.TotalMilliseconds;
 	}
 
 	/// <summary>
@@ -289,10 +300,17 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 
 	void UpdateVisibility()
 	{
+		_objectCount = 0;
+		_visibleCount = 0;
+
 		foreach ( var sector in _sectors.Values )
 		{
+			_objectCount += sector.Objects.Count;
 			foreach ( var placed in sector.Objects )
-				placed.Update( _camera );
+			{
+				if ( placed.Update( _camera ) )
+					_visibleCount++;
+			}
 		}
 	}
 
