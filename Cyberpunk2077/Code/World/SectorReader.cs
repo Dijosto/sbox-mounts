@@ -13,6 +13,11 @@ internal readonly record struct MeshPlacement( RedResourceRef Mesh, Transform Tr
 internal readonly record struct LightPlacement( RedObject Light, Transform Transform );
 
 /// <summary>
+/// A worldReflectionProbeNode: its box is the node's scale, in meters, around its position.
+/// </summary>
+internal readonly record struct ProbePlacement( RedObject Probe, Transform Transform );
+
+/// <summary>
 /// A mesh bent along a curve (road and rail segments); its shape is unique to the placement.
 /// </summary>
 internal readonly record struct BendedPlacement( BendedEntry Entry, Transform Transform );
@@ -25,6 +30,7 @@ internal sealed class SectorContent( string name )
 	public string Name { get; } = name;
 	public List<MeshPlacement> Meshes { get; } = [];
 	public List<LightPlacement> Lights { get; } = [];
+	public List<ProbePlacement> Probes { get; } = [];
 	public List<BendedPlacement> Bended { get; } = [];
 
 	/// <summary>
@@ -177,6 +183,9 @@ internal sealed class SectorReader
 			{
 				case "worldStaticLightNode":
 					_content.Lights.Add( new LightPlacement( node, record.Transform ) );
+					break;
+				case "worldReflectionProbeNode":
+					_content.Probes.Add( new ProbePlacement( node, record.Transform ) );
 					break;
 				case "worldTerrainMeshNode":
 					AddMesh( node.Ref( "meshRef" ), record.Transform );

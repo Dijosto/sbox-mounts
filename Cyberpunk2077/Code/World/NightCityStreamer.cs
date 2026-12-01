@@ -61,6 +61,17 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 	const int PlacementsPerCheck = 256;
 
 	/// <summary>
+	/// Seconds a sector waits after it's built before its reflection probes capture, so the neighbouring sectors they
+	/// see have streamed in too.
+	/// </summary>
+	const float ProbeSettleTime = 3;
+
+	/// <summary>
+	/// Seconds between probe captures: each renders the city six times, so they're spread out.
+	/// </summary>
+	const float ProbeCaptureInterval = 0.2f;
+
+	/// <summary>
 	/// Objects are drawn at least this far (inches, about 25 m), however small.
 	/// </summary>
 	const float MinDrawDistance = 1000;
@@ -114,6 +125,13 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 		public int NextPlacement;
 		public int NextBended;
 		public int NextLight;
+		public int NextProbe;
+
+		/// <summary>
+		/// Reflection probes not captured yet, enabled one at a time by <see cref="CaptureProbes"/>.
+		/// </summary>
+		public List<EnvmapProbe> Probes = [];
+		public TimeSince SinceBuilt;
 
 		/// <summary>
 		/// Holds the sector's lights. Meshes are bare scene objects: a GameObject and renderer per placement costs far
@@ -137,6 +155,7 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 	readonly Dictionary<ulong, int> _modelUsers = [];
 	readonly Stopwatch _frame = new();
 	TimeSince _sinceUpdate;
+	TimeSince _sinceCapture;
 	int _nextQueued;
 	Vector3 _camera;
 
@@ -173,6 +192,7 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 		ReleaseLeaving();
 		StartReads();
 		Build();
+		CaptureProbes();
 	}
 
 	/// <summary>
@@ -208,6 +228,39 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 		// Larger sectors first: their buildings and terrain proxies make up the skyline, and stand in until the
 		// detail around the camera arrives
 		_queue.Sort( ( a, b ) => (a.Distance / a.Sector.Size).CompareTo( b.Distance / b.Sector.Size ) is var order and not 0 ? order : b.Sector.Size.CompareTo( a.Sector.Size ) );
+	}
+
+	/// <summary>
+	/// Capture the nearest settled probe that hasn't been captured, at most one per interval.
+	/// </summary>
+	void CaptureProbes()
+	{
+		if ( _sinceCapture < ProbeCaptureInterval ) return;
+
+		StreamedSector nearestSector = null;
+		EnvmapProbe nearest = null;
+		var nearestDistance = float.MaxValue;
+
+		foreach ( var sector in _sectors.Values )
+		{
+			if ( !sector.Built || sector.SinceBuilt < ProbeSettleTime ) continue;
+
+			foreach ( var probe in sector.Probes )
+			{
+				var distance = probe.WorldPosition.DistanceSquared( _camera );
+				if ( distance >= nearestDistance ) continue;
+
+				nearestSector = sector;
+				nearest = probe;
+				nearestDistance = distance;
+			}
+		}
+
+		if ( nearest is null ) return;
+
+		nearestSector.Probes.Remove( nearest );
+		if ( nearest.IsValid() ) nearest.GameObject.Enabled = true;
+		_sinceCapture = 0;
 	}
 
 	void UpdateVisibility()
@@ -365,7 +418,15 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 			WorldLights.Create( sector.Root, content.Lights[sector.NextLight] );
 		}
 
+		for ( ; sector.NextProbe < content.Probes.Count; sector.NextProbe++ )
+		{
+			if ( OutOfTime ) return false;
+
+			sector.Probes.Add( WorldProbes.Create( sector.Root, content.Probes[sector.NextProbe] ) );
+		}
+
 		sector.Built = true;
+		sector.SinceBuilt = 0;
 		sector.Content = null;
 		sector.Bended = null;
 		sector.Models = null;
@@ -406,6 +467,7 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 		foreach ( var placed in sector.Objects )
 			placed.Model.Delete();
 		sector.Objects.Clear();
+		sector.Probes.Clear();
 
 		if ( sector.Meshes is not null )
 		{
