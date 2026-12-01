@@ -13,6 +13,7 @@ public sealed partial class GameMount
 	readonly ConcurrentDictionary<ulong, Lazy<Texture>> _textures = new();
 	readonly ConcurrentDictionary<ulong, Lazy<Material>> _materials = new();
 	readonly ConcurrentDictionary<ulong, Lazy<Model>> _models = new();
+	readonly ConcurrentDictionary<ulong, MeshConverter.DrawInfo> _modelDraws = new();
 
 	/// <summary>
 	/// Resources stored inside another file rather than in the archives, by path hash: proxy meshes carry their own
@@ -51,7 +52,17 @@ public sealed partial class GameMount
 
 	internal Material GetMaterial( RedResourceRef resource ) => Get( _materials, resource, r => MaterialConverter.Load( this, r ) );
 
-	internal Model GetModel( RedResourceRef resource ) => Get( _models, resource, r => MeshConverter.Load( this, r ) );
+	internal Model GetModel( RedResourceRef resource ) => Get( _models, resource, r =>
+	{
+		var model = MeshConverter.Load( this, r, out var info );
+		_modelDraws[r.Hash] = info;
+		return model;
+	} );
+
+	/// <summary>
+	/// How to draw a model from <see cref="GetModel(RedResourceRef)"/> directly. Null until it's converted.
+	/// </summary>
+	internal MeshConverter.DrawInfo GetModelDrawInfo( RedResourceRef resource ) => resource is null ? null : _modelDraws.GetValueOrDefault( resource.Hash );
 
 	internal Texture GetTexture( string depotPath ) => GetTexture( RedResourceRef.FromPath( depotPath ) );
 
@@ -70,7 +81,11 @@ public sealed partial class GameMount
 	/// <summary>
 	/// Forget a converted model, so it can be freed once nothing renders it. A later request converts it again.
 	/// </summary>
-	internal void ReleaseModel( ulong hash ) => _models.TryRemove( hash, out _ );
+	internal void ReleaseModel( ulong hash )
+	{
+		_models.TryRemove( hash, out _ );
+		_modelDraws.TryRemove( hash, out _ );
+	}
 
 	internal Model GetModel( string depotPath ) => GetModel( RedResourceRef.FromPath( depotPath ) );
 
@@ -102,6 +117,7 @@ public sealed partial class GameMount
 		_textures.Clear();
 		_materials.Clear();
 		_models.Clear();
+		_modelDraws.Clear();
 		_embedded.Clear();
 		MeshConverter.ClearPrefetched( this );
 		TextureConverter.ClearPrefetched( this );

@@ -101,10 +101,20 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	const int MinCellSize = 64;
 
 	/// <summary>
+	/// Side of the square areas a sector's copies of a model are batched over, inches (about 128 m): batches are
+	/// culled as a whole, so they mustn't spread much wider than the view.
+	/// </summary>
+	const float BatchTileSize = 128 * RedSpace.MetersToInches;
+
+	/// <summary>
 	/// A placed object and the band of camera distances it's drawn within, squared inches around its bounds' center.
+	/// It's a scene object of its own, or a copy in an <see cref="InstanceBatch"/>.
 	/// </summary>
 	sealed class Placed
 	{
+		readonly SceneModel _model;
+		readonly InstanceBatch _batch;
+		readonly int _index;
 		readonly Vector3 _center;
 		readonly Vector3 _gameCenter;
 		readonly float _minSquared;
@@ -115,9 +125,11 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		readonly bool _handsOver;
 		readonly WorldSector[] _replacements;
 
-		public Placed( SceneModel model, Vector3 center, float minSquared, float maxSquared, bool handsOver, WorldSector[] replacements )
+		public Placed( SceneModel model, InstanceBatch batch, int index, Vector3 center, float minSquared, float maxSquared, bool handsOver, WorldSector[] replacements )
 		{
-			Model = model;
+			_model = model;
+			_batch = batch;
+			_index = index;
 			_center = center;
 			_gameCenter = RedSpace.ToGame( center );
 			_minSquared = minSquared;
@@ -126,12 +138,11 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 			_replacements = replacements;
 		}
 
-		public SceneModel Model { get; }
-
 		/// <summary>
 		/// Show or hide it for the camera's distance; true if it's drawn. A swap only happens once what takes over is
 		/// there: a proxy stays up close while the sectors replacing it are still to be built, and an object handing
 		/// over to a coarser stand-in stays out far while that stand-in's sector is (<paramref name="standInPending"/>).
+		/// A batched copy is only gathered: its batch draws it from the next commit.
 		/// </summary>
 		public bool Update( NightCityStreamer streamer, bool standInPending )
 		{
@@ -140,11 +151,19 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 				? streamer.ReplacementPending( _replacements, _gameCenter )
 				: distance <= _maxSquared || (_handsOver && standInPending);
 
-			if ( visible != Model.RenderingEnabled )
-				Model.RenderingEnabled = visible;
+			if ( _batch is not null )
+			{
+				if ( visible ) _batch.Gather( _index, MathF.Sqrt( distance ) );
+			}
+			else if ( visible != _model.RenderingEnabled )
+			{
+				_model.RenderingEnabled = visible;
+			}
 
 			return visible;
 		}
+
+		public void Delete() => _model?.Delete();
 	}
 
 	/// <summary>
@@ -189,14 +208,16 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 		/// <summary>
 		/// Holds the sector's lights. Meshes are bare scene objects: a GameObject and renderer per placement costs far
-		/// more than drawing them, with hundreds of thousands in view.
+		/// more than drawing them, with hundreds of thousands in view. Copies of opaque models are batched by model,
+		/// shadow casting and <see cref="BatchTileSize"/> tile.
 		/// </summary>
 		public GameObject Root;
 		public List<Placed> Objects = [];
+		public Dictionary<(ulong Mesh, bool Shadows, int X, int Y), InstanceBatch> Batches = [];
 		public bool Built;
 
 		/// <summary>
-		/// <see cref="StandInPending(WorldSector)"/> as of the last visibility pass.
+		/// <see cref="NightCityStreamer.StandInPending(WorldSector)"/> as of the last visibility pass.
 		/// </summary>
 		public bool StandInPending;
 	}
@@ -462,6 +483,9 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 				if ( placed.Update( this, sector.StandInPending ) )
 					_visibleCount++;
 			}
+
+			foreach ( var batch in sector.Batches.Values )
+				batch.Commit();
 		}
 	}
 
@@ -469,15 +493,13 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	/// Place a model. Proxies are drawn between <paramref name="hideWithin"/> and <paramref name="hideBeyond"/> meters
 	/// from the camera. Everything else is drawn out to the game's <paramref name="streamingDistance"/>, where it hands
 	/// over to a proxy, but no further than a distance that grows with its size, so small props drop out sooner.
+	/// Copies of an opaque <paramref name="mesh"/> join their area's batch, drawn from the next visibility pass.
 	/// </summary>
-	void Place( StreamedSector sector, Model model, Transform transform, float hideWithin = 0, float hideBeyond = 0, float streamingDistance = 0 )
+	void Place( StreamedSector sector, Model model, Transform transform, RedResourceRef mesh = null, float hideWithin = 0, float hideBeyond = 0, float streamingDistance = 0 )
 	{
 		var bounds = model.Bounds.Transform( transform );
 		var radius = bounds.Size.Length * 0.5f;
-
-		var scene = new SceneModel( Scene.SceneWorld, model, transform );
-		scene.Flags.CastShadows = radius >= MinShadowRadius;
-		scene.Tags.Add( WorldTag );
+		var castShadows = radius >= MinShadowRadius;
 
 		var bySize = MathF.Max( radius * DrawDistanceScale, MinDrawDistance );
 		var min = hideWithin * RedSpace.MetersToInches;
@@ -485,9 +507,26 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 			: streamingDistance > 0 && streamingDistance * RedSpace.MetersToInches <= bySize ? streamingDistance * RedSpace.MetersToInches
 			: 0;
 		var max = handover > 0 ? handover : bySize;
-
 		var replacements = min > 0 ? Replacements( sector.Sector, RedSpace.ToGame( bounds.Center ) ) : null;
-		var placed = new Placed( scene, bounds.Center, min * min, max * max, handover > 0, replacements );
+
+		if ( _mount.GetModelDrawInfo( mesh ) is { Opaque: true } draw )
+		{
+			var key = (mesh.Hash, castShadows, (int)MathF.Floor( bounds.Center.x / BatchTileSize ), (int)MathF.Floor( bounds.Center.y / BatchTileSize ));
+			if ( !sector.Batches.TryGetValue( key, out var batch ) )
+			{
+				sector.Batches[key] = batch = new InstanceBatch( Scene.SceneWorld, model, draw.LodSwitches, castShadows );
+				batch.Tags.Add( WorldTag );
+			}
+
+			sector.Objects.Add( new Placed( null, batch, batch.Add( transform, bounds ), bounds.Center, min * min, max * max, handover > 0, replacements ) );
+			return;
+		}
+
+		var scene = new SceneModel( Scene.SceneWorld, model, transform );
+		scene.Flags.CastShadows = castShadows;
+		scene.Tags.Add( WorldTag );
+
+		var placed = new Placed( scene, null, 0, bounds.Center, min * min, max * max, handover > 0, replacements );
 		placed.Update( this, sector.StandInPending );
 		sector.Objects.Add( placed );
 	}
@@ -602,7 +641,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 			// The game's far-hide hands a stand-in over to a coarser one; the coarsest have nothing to hand over to
 			var hideBeyond = placement.HideBeyond > 0 && IsAlwaysLoaded( sector.Sector ) ? float.PositiveInfinity : placement.HideBeyond;
-			Place( sector, model, placement.Transform, placement.HideWithin, hideBeyond, placement.StreamingDistance );
+			Place( sector, model, placement.Transform, placement.Mesh, placement.HideWithin, hideBeyond, placement.StreamingDistance );
 		}
 
 		for ( ; sector.NextBended < sector.Bended.Length; sector.NextBended++ )
@@ -671,8 +710,12 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		sector.Root = null;
 
 		foreach ( var placed in sector.Objects )
-			placed.Model.Delete();
+			placed.Delete();
 		sector.Objects.Clear();
+
+		foreach ( var batch in sector.Batches.Values )
+			batch.Delete();
+		sector.Batches.Clear();
 		sector.Probes.Clear();
 
 		if ( sector.Water is not null )

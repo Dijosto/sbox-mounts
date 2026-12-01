@@ -36,12 +36,23 @@ internal static class MeshConverter
 		IReadOnlyList<float> LodSwitches );
 
 	/// <summary>
+	/// What drawing a model's copies directly takes: its LOD switch values (see <see cref="LodFor"/>), and whether
+	/// every material is opaque, so all of its draws belong in the opaque pass.
+	/// </summary>
+	internal sealed record DrawInfo( float[] LodSwitches, bool Opaque );
+
+	/// <summary>
 	/// s&amp;box picks a LOD by comparing its switch value with 100 · tan( fov / 2 ) · distance / viewport width
 	/// (Source's "50 over the pixel width of a half unit sphere"). At 1920 pixels and a 90 degree field of view
-	/// that's 100 / 1920 per inch. The game's LOD distances are meters; switching at three quarters of them keeps
-	/// the triangle count of a city block down, and fog hides the pops further out.
+	/// that's 100 / 1920 per inch.
 	/// </summary>
-	const float SwitchPerMeter = 100f / 1920f * RedSpace.MetersToInches * 0.75f;
+	const float SwitchPerInch = 100f / 1920f;
+
+	/// <summary>
+	/// The game's LOD distances are meters; switching at three quarters of them keeps the triangle count of a city
+	/// block down, and fog hides the pops further out.
+	/// </summary>
+	const float SwitchPerMeter = SwitchPerInch * RedSpace.MetersToInches * 0.75f;
 
 	/// <summary>
 	/// Without stored distances, LOD n switches at this many bounding radii times n.
@@ -56,15 +67,34 @@ internal static class MeshConverter
 	/// <summary>
 	/// Main thread. Uses the prefetched description when there is one.
 	/// </summary>
-	public static Model Load( GameMount mount, RedResourceRef resource )
+	public static Model Load( GameMount mount, RedResourceRef resource ) => Load( mount, resource, out _ );
+
+	/// <summary>
+	/// Main thread. Uses the prefetched description when there is one.
+	/// </summary>
+	public static Model Load( GameMount mount, RedResourceRef resource, out DrawInfo info )
 	{
 		var description = Prefetched.TryRemove( (mount, resource.Hash), out var prefetched ) ? prefetched : Describe( mount, resource );
-		return Build( mount, description );
+		var model = Build( mount, description );
+		info = new DrawInfo( description.LodSwitches.ToArray(), model.Materials.All( m => m.GetFeature( "F_TRANSLUCENT" ) == 0 ) );
+		return model;
+	}
+
+	/// <summary>
+	/// The LOD the engine picks at <paramref name="distance"/> inches, under the same view assumptions as the switch
+	/// values.
+	/// </summary>
+	internal static int LodFor( float[] switches, float distance )
+	{
+		var metric = distance * SwitchPerInch;
+		var lod = 0;
+		while ( lod + 1 < switches.Length && switches[lod + 1] <= metric ) lod++;
+		return lod;
 	}
 
 	/// <summary>
 	/// Thread-safe. Parses and decodes a mesh, describes its materials (multilayer masks included) and prefetches
-	/// their textures, so the main-thread <see cref="Load"/> through <see cref="GameMount.GetModel(RedResourceRef)"/>
+	/// their textures, so the main-thread <see cref="Load(GameMount, RedResourceRef)"/> through <see cref="GameMount.GetModel(RedResourceRef)"/>
 	/// only creates GPU resources. Only prefetch meshes that will be loaded; failures are left for that load to report.
 	/// </summary>
 	public static void Prefetch( GameMount mount, RedResourceRef resource )
