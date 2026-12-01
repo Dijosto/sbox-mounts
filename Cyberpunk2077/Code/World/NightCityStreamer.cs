@@ -48,6 +48,14 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	public int MaxConcurrentReads { get; set; } = 2;
 
 	/// <summary>
+	/// Interiors (what's inside buildings) load only once the camera is this many meters from their content, and
+	/// unload a little further out, rather than from their streaming box: there are thousands, and they can't be
+	/// seen from outside.
+	/// </summary>
+	[Property, Range( 0, 100 )]
+	public float InteriorDistance { get; set; } = 10;
+
+	/// <summary>
 	/// Sectors unload once outside their box grown this much further, so they don't churn at its edge.
 	/// </summary>
 	const float UnloadMargin = 1.2f;
@@ -108,9 +116,10 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	const float BatchTileSize = 128 * RedSpace.MetersToInches;
 
 	/// <summary>
-	/// A sector read on a worker thread: its placements, and its bended meshes already posed and decoded.
+	/// A sector read on a worker thread: its placements, its bended meshes already posed and decoded, and where it
+	/// places things in game space (<see cref="WorldSector.Content"/>).
 	/// </summary>
-	sealed record SectorData( SectorContent Content, MeshConverter.MeshDescription[] Bended );
+	sealed record SectorData( SectorContent Content, MeshConverter.MeshDescription[] Bended, BBox? Placed );
 
 	sealed class StreamedSector( WorldSector sector, Task<SectorData> reading )
 	{
@@ -218,6 +227,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	Dictionary<(int X, int Y), List<WorldSector>> _wantedCells;
 	IReadOnlyList<WorldSector> _wantedCellsOf;
 	float _wantedCellsScale;
+	float _wantedCellsInteriorDistance;
 
 	/// <summary>
 	/// Sectors every wanted pass tests: the always loaded ones, and those too large to index.
@@ -320,7 +330,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 				streamed.ForceVisibility = true;
 			}
 
-			if ( !IsAlwaysLoaded( sector ) && !standInPending && !sector.Contains( camera, StreamingScale * UnloadMargin ) )
+			if ( !IsAlwaysLoaded( sector ) && !standInPending && !InLoadRange( sector, camera, UnloadMargin ) )
 				_unloading.Add( streamed );
 		}
 
@@ -345,28 +355,43 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	void Want( WorldSector sector, Vector3 camera, Vector2 position )
 	{
 		if ( _sectors.ContainsKey( sector ) ) return;
-		if ( !IsAlwaysLoaded( sector ) && !sector.Contains( camera, StreamingScale ) ) return;
+		if ( !IsAlwaysLoaded( sector ) && !InLoadRange( sector, camera ) ) return;
 
 		_queue.Add( (sector, Vector2.DistanceBetween( sector.Center, position )) );
 	}
 
+	/// <summary>
+	/// Whether the camera is close enough for a sector to load, or with <paramref name="margin"/> above 1, to stay:
+	/// inside its streaming box at <see cref="StreamingScale"/>, or for an interior, within
+	/// <see cref="InteriorDistance"/> of its content.
+	/// </summary>
+	bool InLoadRange( WorldSector sector, Vector3 camera, float margin = 1 ) => sector.IsInterior
+		? sector.IsNear( camera, InteriorDistance * margin )
+		: sector.Contains( camera, StreamingScale * margin );
+
+	/// <summary>
+	/// Half the extents of the region <see cref="InLoadRange"/> loads a sector within.
+	/// </summary>
+	Vector3 LoadReach( WorldSector sector ) => sector.IsInterior ? sector.Reach( InteriorDistance ) : sector.Box.Size * 0.5f * StreamingScale;
+
 	static int WantedCell( float coordinate ) => (int)MathF.Floor( coordinate / WantedCellSize );
 
 	/// <summary>
-	/// The sector index for wanted passes, rebuilt when the sectors or <see cref="StreamingScale"/> change.
+	/// The sector index for wanted passes, rebuilt when the sectors, <see cref="StreamingScale"/> or
+	/// <see cref="InteriorDistance"/> change.
 	/// </summary>
 	Dictionary<(int X, int Y), List<WorldSector>> WantedCells
 	{
 		get
 		{
-			if ( _wantedCellsOf == _mount.WorldSectors && _wantedCellsScale == StreamingScale ) return _wantedCells;
+			if ( _wantedCellsOf == _mount.WorldSectors && _wantedCellsScale == StreamingScale && _wantedCellsInteriorDistance == InteriorDistance ) return _wantedCells;
 
 			_wantedCells = [];
 			_alwaysTested.Clear();
 			foreach ( var sector in _mount.WorldSectors )
 			{
 				var center = sector.Box.Center;
-				var extents = sector.Box.Size * 0.5f * StreamingScale;
+				var extents = LoadReach( sector );
 				var (minX, maxX) = (WantedCell( center.x - extents.x ), WantedCell( center.x + extents.x ));
 				var (minY, maxY) = (WantedCell( center.y - extents.y ), WantedCell( center.y + extents.y ));
 
@@ -388,6 +413,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 			_wantedCellsOf = _mount.WorldSectors;
 			_wantedCellsScale = StreamingScale;
+			_wantedCellsInteriorDistance = InteriorDistance;
 			return _wantedCells;
 		}
 	}
@@ -626,7 +652,29 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		}
 
 		content.Containers = [];
-		return new SectorData( content, bended );
+		return new SectorData( content, bended, PlacedBounds( content ) );
+	}
+
+	static BBox? PlacedBounds( SectorContent content )
+	{
+		var count = 0;
+		var mins = new Vector3( float.MaxValue );
+		var maxs = new Vector3( float.MinValue );
+
+		void Add( Vector3 position )
+		{
+			var point = RedSpace.ToGame( position );
+			mins = new Vector3( MathF.Min( mins.x, point.x ), MathF.Min( mins.y, point.y ), MathF.Min( mins.z, point.z ) );
+			maxs = new Vector3( MathF.Max( maxs.x, point.x ), MathF.Max( maxs.y, point.y ), MathF.Max( maxs.z, point.z ) );
+			count++;
+		}
+
+		foreach ( var placement in content.Meshes ) Add( placement.Transform.Position );
+		foreach ( var placement in content.Bended ) Add( placement.Transform.Position );
+		foreach ( var light in content.Lights ) Add( light.Transform.Position );
+		foreach ( var probe in content.Probes ) Add( probe.Transform.Position );
+
+		return count == 0 ? null : new BBox( mins, maxs );
 	}
 
 	static RedResourceRef[] UniqueMeshes( SectorContent content ) => content.Meshes.Select( p => p.Mesh ).DistinctBy( m => m.Hash ).ToArray();
@@ -643,9 +691,32 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		foreach ( var sector in _ready )
 		{
 			if ( OutOfTime ) return;
-			if ( sector.Content is null && !Begin( sector ) ) continue;
+			if ( sector.Content is null )
+			{
+				if ( OutOfReach( sector ) )
+				{
+					Unload( sector );
+					continue;
+				}
+
+				if ( !Begin( sector ) ) continue;
+			}
+
 			if ( !Continue( sector ) ) return;
 		}
+	}
+
+	/// <summary>
+	/// Whether a read interior turns out not to be near the camera once where it places things is known: it's then
+	/// dropped without being built, and not wanted again until the camera comes close.
+	/// </summary>
+	bool OutOfReach( StreamedSector sector )
+	{
+		var world = sector.Sector;
+		if ( !world.IsInterior || sector.Reading is not { IsCompletedSuccessfully: true } reading ) return false;
+
+		if ( !world.IsContentKnown ) world.LearnContent( reading.Result.Placed );
+		return !InLoadRange( world, _gameCamera, UnloadMargin );
 	}
 
 	/// <summary>

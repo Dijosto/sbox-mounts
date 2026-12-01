@@ -51,6 +51,7 @@ internal sealed class WorldSector
 		Source = source;
 		Box = box;
 		Size = size;
+		IsInterior = source?.Sector.Path?.Contains( @"\interior_", StringComparison.Ordinal ) == true;
 		_center = box.Center;
 		_extents = box.Size * 0.5f;
 	}
@@ -59,6 +60,11 @@ internal sealed class WorldSector
 	readonly Vector3 _extents;
 
 	public WorldCellSector Source { get; }
+
+	/// <summary>
+	/// What's inside buildings, on the interior grid (32 m at level 0) rather than the exterior one.
+	/// </summary>
+	public bool IsInterior { get; }
 
 	/// <summary>
 	/// The game loads the sector while the camera is inside this box: its content, grown by how far it's seen from.
@@ -79,4 +85,52 @@ internal sealed class WorldSector
 		MathF.Abs( point.x - _center.x ) <= _extents.x * scale &&
 		MathF.Abs( point.y - _center.y ) <= _extents.y * scale &&
 		MathF.Abs( point.z - _center.z ) <= _extents.z * scale;
+
+	/// <summary>
+	/// Half the extents of the sector's content as far as it's known: its grid cell about the streaming box's center
+	/// (the box is the content grown evenly by its view distance), grown by <paramref name="margin"/> meters, and no
+	/// larger than the box.
+	/// </summary>
+	public Vector3 Reach( float margin )
+	{
+		var half = Size * 0.5f + margin;
+		return new Vector3( MathF.Min( half, _extents.x ), MathF.Min( half, _extents.y ), MathF.Min( half, _extents.z ) );
+	}
+
+	/// <summary>
+	/// Where the sector places things, game meters, once it has been read: the origins of its meshes, lights and
+	/// probes. Null until then, and for a sector with nothing to place.
+	/// </summary>
+	public BBox? Content { get; private set; }
+
+	/// <summary>
+	/// Whether <see cref="Content"/> is known yet.
+	/// </summary>
+	public bool IsContentKnown { get; private set; }
+
+	/// <summary>
+	/// Main thread. Remember where a read found the sector's content.
+	/// </summary>
+	public void LearnContent( BBox? content )
+	{
+		Content = content;
+		IsContentKnown = true;
+	}
+
+	/// <summary>
+	/// Whether a game-space point is within <paramref name="margin"/> meters of the sector's content: within its
+	/// <see cref="Reach"/>, and once it's been read, of <see cref="Content"/>.
+	/// </summary>
+	public bool IsNear( Vector3 point, float margin )
+	{
+		var reach = Reach( margin );
+		if ( MathF.Abs( point.x - _center.x ) > reach.x || MathF.Abs( point.y - _center.y ) > reach.y || MathF.Abs( point.z - _center.z ) > reach.z )
+			return false;
+
+		if ( !IsContentKnown ) return true;
+		if ( Content is not { } content ) return false;
+
+		var closest = Vector3.Max( content.Mins, Vector3.Min( point, content.Maxs ) );
+		return closest.Distance( point ) <= margin;
+	}
 }
