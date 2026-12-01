@@ -81,8 +81,6 @@ sealed class BundleDatabase
 		return bytes;
 	}
 
-	// No byte cache here: indexing streams every resource once, and retaining recent buffers turned that
-	// into heavy GC promotion churn (mount went from ~15s to ~200s). Parsed reuse lives in UnitResources.
 	public byte[] Read( Entry entry )
 	{
 		using var stream = open( entry.Bundle );
