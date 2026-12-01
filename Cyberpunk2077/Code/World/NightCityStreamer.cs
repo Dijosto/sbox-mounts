@@ -39,13 +39,13 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	/// sectors with what's left.
 	/// </summary>
 	[Property, Range( 1, 16 )]
-	public float FrameBudget { get; set; } = 3;
+	public float FrameBudget { get; set; } = 8;
 
 	/// <summary>
 	/// Sectors read on worker threads at the same time.
 	/// </summary>
 	[Property, Range( 1, 32 )]
-	public int MaxConcurrentReads { get; set; } = 2;
+	public int MaxConcurrentReads { get; set; } = 4;
 
 	/// <summary>
 	/// Interiors (what's inside buildings) load only once the camera is this many meters from their content, and
@@ -100,7 +100,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	const float MinShadowRadius = 60;
 
 	/// <summary>
-	/// Tag on every streamed scene object, so captures that should see only the sky can leave the city out.
+	/// Tag on every streamed scene object, so a capture or render can include or leave out the city.
 	/// </summary>
 	internal const string WorldTag = "cp2077_world";
 

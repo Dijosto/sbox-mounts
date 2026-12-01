@@ -19,43 +19,62 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 	const float ViewDistance = 500000;
 
 	/// <summary>
-	/// The engine's procedural sky. REDengine also renders a physically based atmosphere that follows the sun.
+	/// Sunlight, from the sky's own sun: its irradiance over π, which keeps the sky's balance of sun to skylight (about
+	/// 9 to 1 on open ground) against the skybox's image based lighting.
 	/// </summary>
-	const string SkyMaterial = "materials/sky/atmosphere_sky.vmat";
+	static readonly Color SunLight = new( 2.66f, 2.48f, 2.25f );
 
 	/// <summary>
-	/// Meters across the volumetric haze around the camera: wider than the engine draws volumetric fog, so its edge
-	/// never shows.
+	/// Volumetric haze over the whole map, which the sun lights into shafts near the camera. The engine only draws
+	/// volumetric fog close by, so one volume covers everywhere rather than one following the camera.
 	/// </summary>
-	const float HazeSize = 400;
+	static readonly BBox HazeBounds = new( new Vector3( -20000, -20000, -200 ) * RedSpace.MetersToInches, new Vector3( 20000, 20000, 1500 ) * RedSpace.MetersToInches );
+	const float HazeStrength = 0.12f;
+	static readonly Color HazeColor = new( 0.87f, 0.87f, 0.86f );
+
+	/// <summary>
+	/// Distance fog past the haze: meters before it starts, meters at which it hides about 63% of the scene, and how
+	/// much of the skyline it may hide. Night City's smog swallows the skyline within a couple of kilometers.
+	/// </summary>
+	const float FogStart = 60;
+	const float FogVisibility = 820;
+	const float FogOpacity = 0.93f;
 
 	public override string Title => "Night City";
 
 	protected override void BuildScene()
 	{
-		// Afternoon sun from the west south west, 40 degrees up: the light of the game's views over the Badlands edge
-		var sun = new GameObject( true, "Sun" ) { WorldRotation = Rotation.From( 40, 24, 0 ) };
+		// One time of day, mid-morning under a clear sky: nothing about the lighting changes, so nothing updates it
+		// every frame, and the look is tuned for it. Unlike the procedural sky, a skybox also lights the city and shows
+		// in its reflections through the engine's image based lighting.
+		var sky = new GameObject( true, "Sky" );
+		var skyBox = sky.AddComponent<SkyBox2D>();
+		skyBox.SkyMaterial = Cloud.Material( "scene.ph_qwantani_mid_morning_puresky_2k" );
+		skyBox.SkyIndirectLighting = true;
+
+		// The sky's sun sits 40 degrees up at 216 degrees round (where its image puts it, in the engine's lat-long
+		// convention), so the light travels the other way: behind the classic view of downtown from the Badlands edge
+		var sun = new GameObject( true, "Sun" ) { WorldRotation = Rotation.From( 40.1f, 36.1f, 0 ) };
 		var light = sun.AddComponent<DirectionalLight>();
+		light.LightColor = SunLight;
 		light.Shadows = true;
 		light.ShadowCascadeCount = 4;
 		light.ContactShadows = true;
 
-		var sky = new GameObject( true, "Sky" );
-		var skyBox = sky.AddComponent<SkyBox2D>();
-		skyBox.SkyMaterial = Material.Load( SkyMaterial );
+		var haze = new GameObject( true, "Haze" ).AddComponent<VolumetricFogVolume>();
+		haze.Bounds = HazeBounds;
+		haze.Strength = HazeStrength;
+		haze.Color = HazeColor;
 
-		// The procedural sky has no cubemap to light with; the captured one below stands in for it
-		skyBox.SkyIndirectLighting = false;
-
-		var ambient = sky.AddComponent<AmbientLight>();
-
-		var atmosphere = sky.AddComponent<NightCityAtmosphere>();
-		atmosphere.Sun = light;
-		atmosphere.Ambient = ambient;
-		atmosphere.SkyReflection = CreateSkyReflection();
-		atmosphere.Haze = new GameObject( true, "Haze" ).AddComponent<VolumetricFogVolume>();
-		atmosphere.Haze.Bounds = BBox.FromPositionAndSize( 0, HazeSize * RedSpace.MetersToInches );
-		atmosphere.Fog = sky.AddComponent<Fog>();
+		// The city fades into the sky's own horizon, whatever its brightness
+		var fog = sky.AddComponent<Fog>();
+		fog.Mode = Sandbox.Rendering.FogMode.Exponential;
+		fog.StartDistance = FogStart * RedSpace.MetersToInches;
+		fog.AttenuationDistance = FogVisibility * RedSpace.MetersToInches;
+		fog.MaximumOpacity = FogOpacity;
+		fog.ColorSource = FogColorSource.SceneSky;
+		fog.HeightEnabled = false;
+		fog.SkyAffect = 0;
 
 		CreatePostProcessing();
 
@@ -81,28 +100,8 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 	}
 
 	/// <summary>
-	/// The sky alone, captured as the lowest priority reflection everywhere: the game's probes cover the city, this
-	/// covers whatever they don't. The city is left out so it doesn't reflect wherever the capture happened to be.
-	/// </summary>
-	static EnvmapProbe CreateSkyReflection()
-	{
-		var probe = new GameObject( true, "Sky Reflection" ) { WorldPosition = Vector3.Up * StartHeight * RedSpace.MetersToInches }
-			.AddComponent<EnvmapProbe>();
-
-		probe.Mode = EnvmapProbe.EnvmapProbeMode.Realtime;
-		probe.UpdateStrategy = EnvmapProbe.CubemapDynamicUpdate.OnEnabled;
-		probe.Resolution = EnvmapProbe.CubemapResolution.Medium;
-		probe.MultiBounce = false;
-		probe.Projection = SceneCubemap.ProjectionMode.Sphere;
-		probe.Bounds = BBox.FromPositionAndSize( 0, ViewDistance * 4 );
-		probe.Priority = -1;
-		probe.RenderExcludeTags.Add( NightCityStreamer.WorldTag );
-		return probe;
-	}
-
-	/// <summary>
-	/// Post processing for every camera in the scene, including a game's own player camera: filmic tonemapping with
-	/// auto exposure, ambient occlusion, bloom for the neon, and a slightly richer, contrastier grade.
+	/// Post processing for every camera in the scene, including a game's own player camera: a soft tonemap with auto
+	/// exposure, ambient occlusion and bloom for the neon.
 	/// </summary>
 	static void CreatePostProcessing()
 	{

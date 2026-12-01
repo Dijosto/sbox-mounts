@@ -100,7 +100,7 @@ PS
 	// anything else. Their emission only shows at night.
 	float4 g_vWindowRooms < Default4( 0, 0, 0, 0 ); >;
 
-	// Whether it's dark enough for lights to be on, set scene-wide by NightCityAtmosphere: 0 by day, 1 at night
+	// Whether it's dark enough for lights to be on, a scene-wide attribute: 0 by day (the default), 1 at night
 	float g_flCp2077Night < Attribute( "Cp2077Night" ); Default( 0 ); >;
 
 	float3 Linearize( float3 color, float srgb )
