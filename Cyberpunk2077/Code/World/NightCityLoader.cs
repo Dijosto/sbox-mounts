@@ -33,8 +33,8 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 
 	protected override void BuildScene()
 	{
-		// Late afternoon from the south west, low enough for long shadows and a warm haze
-		var sun = new GameObject( true, "Sun" ) { WorldRotation = Rotation.From( 50, -90, 0 ) };
+		// Afternoon sun from the west south west, 40 degrees up: the light of the game's views over the Badlands edge
+		var sun = new GameObject( true, "Sun" ) { WorldRotation = Rotation.From( 40, 24, 0 ) };
 		var light = sun.AddComponent<DirectionalLight>();
 		light.Shadows = true;
 		light.ShadowCascadeCount = 4;
@@ -55,6 +55,7 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		atmosphere.SkyReflection = CreateSkyReflection();
 		atmosphere.Haze = new GameObject( true, "Haze" ).AddComponent<VolumetricFogVolume>();
 		atmosphere.Haze.Bounds = BBox.FromPositionAndSize( 0, HazeSize * RedSpace.MetersToInches );
+		atmosphere.Fog = sky.AddComponent<Fog>();
 
 		CreatePostProcessing();
 

@@ -3,8 +3,9 @@ namespace Cyberpunk2077;
 /// <summary>
 /// Keeps sunlight, ambient light and haze consistent with the sun's elevation, the way Night City's smoggy air reads in
 /// the game: neutral and clear at midday, warm and hazy near the horizon, dim and blue at night. The sky itself is the
-/// procedural atmosphere, which already follows the sun; the haze is volumetric, lit by the sun into shafts. Rotate the
-/// sun to change the time of day; the settings below are driven from it every frame.
+/// procedural atmosphere, which already follows the sun. Near the camera the haze is volumetric, lit by the sun into
+/// shafts; past its reach, distance fog fades the skyline and hills into blue-grey air. Rotate the sun to change the
+/// time of day; the settings below are driven from it every frame.
 /// </summary>
 /// <remarks>
 /// Ambient light is image based: the sky, captured into <see cref="SkyReflection"/>, and the game's own reflection
@@ -29,6 +30,11 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 	[Property] public VolumetricFogVolume Haze { get; set; }
 
 	/// <summary>
+	/// Distance fog beyond the volumetric haze's reach, which the engine caps at about 100 meters.
+	/// </summary>
+	[Property] public Fog Fog { get; set; }
+
+	/// <summary>
 	/// Sunlight brightness with the sun high in the sky.
 	/// </summary>
 	[Property, Range( 0, 10 )]
@@ -41,9 +47,26 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 	public float Smog { get; set; } = 0.6f;
 
 	/// <summary>
-	/// Volumetric haze density in dense smog. It's the only fog: there's no distance fog on top.
+	/// Volumetric haze density in dense smog.
 	/// </summary>
 	const float MaxHazeStrength = 0.12f;
+
+	/// <summary>
+	/// Meters at which distance fog hides about 63% of the scene, in clear air and in dense smog.
+	/// </summary>
+	const float ClearVisibility = 2400;
+	const float SmoggyVisibility = 600;
+
+	/// <summary>
+	/// Meters from the camera before distance fog starts: about where the volumetric haze stops.
+	/// </summary>
+	const float FogStart = 100;
+
+	/// <summary>
+	/// How much of the far skyline the fog may hide, in clear air and in dense smog.
+	/// </summary>
+	const float ClearFogOpacity = 0.7f;
+	const float SmoggyFogOpacity = 0.95f;
 
 	/// <summary>
 	/// Share of ambient light from a flat colour rather than the sky and probes, by day and at night.
@@ -66,6 +89,13 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 	/// Night City's smog away from the sun: a dusty, slightly cool grey.
 	/// </summary>
 	static readonly Color SmogColor = new( 0.82f, 0.84f, 0.86f );
+
+	/// <summary>
+	/// The air the distance fog shows, by day, at dusk and at night: blue-grey with the sun up, as in the game.
+	/// </summary>
+	static readonly Color DayAir = new( 0.26f, 0.34f, 0.45f );
+	static readonly Color DuskAir = new( 0.42f, 0.34f, 0.3f );
+	static readonly Color NightAir = new( 0.015f, 0.02f, 0.035f );
 
 	/// <summary>
 	/// Scene-wide shader attribute saying whether lights are on, 0 by day to 1 at night (<c>g_flCp2077Night</c>).
@@ -105,6 +135,7 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 
 		RecaptureSky( toSun );
 		UpdateHaze( sunColor, daylight );
+		UpdateFog( daylight, lowSun );
 	}
 
 	void RecaptureSky( Vector3 toSun )
@@ -136,6 +167,26 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 
 		Haze.Strength = MaxHazeStrength * Smog * MathX.Lerp( 0.3f, 1, daylight );
 		Haze.Color = Color.Lerp( SmogColor, sunColor, 0.3f );
+	}
+
+	void UpdateFog( float daylight, float lowSun )
+	{
+		if ( !Fog.IsValid() ) return;
+
+		Fog.FogEnabled = true;
+		Fog.DistanceEnabled = true;
+		Fog.HeightEnabled = false;
+		Fog.Mode = Sandbox.Rendering.FogMode.Exponential;
+		Fog.StartDistance = FogStart * RedSpace.MetersToInches;
+		Fog.AttenuationDistance = MathX.Lerp( ClearVisibility, SmoggyVisibility, Smog ) * RedSpace.MetersToInches;
+		Fog.MaximumOpacity = MathX.Lerp( ClearFogOpacity, SmoggyFogOpacity, Smog );
+		Fog.ColorSource = FogColorSource.Constant;
+		Fog.Color = Color.Lerp( NightAir, Color.Lerp( DayAir, DuskAir, lowSun ), daylight );
+		Fog.DirectionalColorEnabled = false;
+		Fog.SunLightingEnabled = false;
+
+		// The procedural sky already scatters its own haze towards the horizon
+		Fog.SkyAffect = 0;
 	}
 
 	/// <summary>
