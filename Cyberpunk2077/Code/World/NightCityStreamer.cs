@@ -84,6 +84,11 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 	const float MinShadowRadius = 60;
 
 	/// <summary>
+	/// Tag on every streamed scene object, so captures that should see only the sky can leave the city out.
+	/// </summary>
+	internal const string WorldTag = "cp2077_world";
+
+	/// <summary>
 	/// A placed object and the band of camera distances it's drawn within, squared inches around its bounds' center.
 	/// </summary>
 	sealed class Placed( SceneModel model, Vector3 center, float minSquared, float maxSquared )
@@ -283,6 +288,7 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 
 		var scene = new SceneModel( Scene.SceneWorld, model, transform );
 		scene.Flags.CastShadows = radius >= MinShadowRadius;
+		scene.Tags.Add( WorldTag );
 
 		var min = hideWithin * RedSpace.MetersToInches;
 		var max = hideBeyond > 0 ? hideBeyond * RedSpace.MetersToInches : MathF.Max( radius * DrawDistanceScale, MinDrawDistance );

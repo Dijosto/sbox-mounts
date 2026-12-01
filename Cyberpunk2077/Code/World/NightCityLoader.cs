@@ -1,3 +1,5 @@
+using Sandbox.Volumes;
+
 namespace Cyberpunk2077;
 
 /// <summary>
@@ -21,6 +23,11 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 	/// </summary>
 	const string SkyMaterial = "materials/sky/atmosphere_sky.vmat";
 
+	/// <summary>
+	/// Meters across the volumetric haze around the camera; past it, distance fog takes over.
+	/// </summary>
+	const float HazeSize = 400;
+
 	public override string Title => "Night City";
 
 	protected override void BuildScene()
@@ -30,9 +37,15 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		var light = sun.AddComponent<DirectionalLight>();
 		light.Shadows = true;
 		light.ShadowCascadeCount = 4;
+		light.ContactShadows = true;
 
 		var sky = new GameObject( true, "Sky" );
-		sky.AddComponent<SkyBox2D>().SkyMaterial = Material.Load( SkyMaterial );
+		var skyBox = sky.AddComponent<SkyBox2D>();
+		skyBox.SkyMaterial = Material.Load( SkyMaterial );
+
+		// The procedural sky has no cubemap to light with; the captured one below stands in for it
+		skyBox.SkyIndirectLighting = false;
+
 		var ambient = sky.AddComponent<AmbientLight>();
 		var fog = sky.AddComponent<Fog>();
 
@@ -40,6 +53,11 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		atmosphere.Sun = light;
 		atmosphere.Ambient = ambient;
 		atmosphere.Fog = fog;
+		atmosphere.SkyReflection = CreateSkyReflection();
+		atmosphere.Haze = new GameObject( true, "Haze" ).AddComponent<VolumetricFogVolume>();
+		atmosphere.Haze.Bounds = BBox.FromPositionAndSize( 0, HazeSize * RedSpace.MetersToInches );
+
+		CreatePostProcessing();
 
 		var start = StartPoint( Host.WorldSectors );
 		var camera = new GameObject( true, "Camera" )
@@ -52,11 +70,60 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		var view = camera.AddComponent<CameraComponent>();
 		view.ZNear = 4;
 		view.ZFar = ViewDistance;
-		camera.AddComponent<Tonemapping>();
-		camera.AddComponent<Bloom>();
 		camera.AddComponent<NightCityFlyCamera>();
 
 		new GameObject( true, "Night City" ).AddComponent<NightCityStreamer>();
+	}
+
+	/// <summary>
+	/// The sky alone, captured as the lowest priority reflection everywhere: the game's probes cover the city, this
+	/// covers whatever they don't. The city is left out so it doesn't reflect wherever the capture happened to be.
+	/// </summary>
+	static EnvmapProbe CreateSkyReflection()
+	{
+		var probe = new GameObject( true, "Sky Reflection" ) { WorldPosition = Vector3.Up * StartHeight * RedSpace.MetersToInches }
+			.AddComponent<EnvmapProbe>();
+
+		probe.Mode = EnvmapProbe.EnvmapProbeMode.Realtime;
+		probe.UpdateStrategy = EnvmapProbe.CubemapDynamicUpdate.OnEnabled;
+		probe.Resolution = EnvmapProbe.CubemapResolution.Medium;
+		probe.MultiBounce = false;
+		probe.Projection = SceneCubemap.ProjectionMode.Sphere;
+		probe.Bounds = BBox.FromPositionAndSize( 0, ViewDistance * 4 );
+		probe.Priority = -1;
+		probe.RenderExcludeTags.Add( NightCityStreamer.WorldTag );
+		return probe;
+	}
+
+	/// <summary>
+	/// Post processing for every camera in the scene, including a game's own player camera: filmic tonemapping with
+	/// auto exposure, ambient occlusion, bloom for the neon, and a slightly richer, contrastier grade.
+	/// </summary>
+	static void CreatePostProcessing()
+	{
+		var go = new GameObject( true, "Post Processing" );
+		var volume = go.AddComponent<PostProcessVolume>();
+		volume.SceneVolume = new SceneVolume { Type = SceneVolume.VolumeTypes.Infinite };
+
+		var tonemapping = go.AddComponent<Tonemapping>();
+		tonemapping.Mode = Tonemapping.TonemappingMode.ACES;
+		tonemapping.MinimumExposure = 0.5f;
+		tonemapping.MaximumExposure = 2.5f;
+
+		var occlusion = go.AddComponent<AmbientOcclusion>();
+		occlusion.Radius = 96;
+		occlusion.Intensity = 1;
+
+		var bloom = go.AddComponent<Bloom>();
+		bloom.Threshold = 1.1f;
+		bloom.Strength = 0.6f;
+
+		var grade = go.AddComponent<ColorAdjustments>();
+		grade.Saturation = 1.12f;
+		grade.Contrast = 1.08f;
+
+		var vignette = go.AddComponent<Vignette>();
+		vignette.Intensity = 0.25f;
 	}
 
 	/// <summary>
