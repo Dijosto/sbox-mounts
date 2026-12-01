@@ -48,6 +48,13 @@ internal static class MaterialMapping
 	/// </summary>
 	const float BakedTerrainRoughness = 0.9f;
 
+	/// <summary>
+	/// Road proxies have no maps of their own: the game colours them from a top-down map of the city (WorldColorMap)
+	/// by a projection in its shader. Seen from afar that's asphalt.
+	/// </summary>
+	static readonly Vector3 CityMapAsphalt = new( 0.045f, 0.045f, 0.05f );
+	const float CityMapRoughness = 0.9f;
+
 	public static MaterialDescription Describe( GameMount mount, MaterialParameters parameters, string name )
 	{
 		var description = new MaterialDescription { Name = name };
@@ -242,10 +249,13 @@ internal static class MaterialMapping
 			description.MetalnessRange = default;
 			visible = true;
 		}
-		else if ( parameters.Ref( "WorldColorMap" ) is not null )
+		else if ( description.ColorMap is null && parameters.Ref( "WorldColorMap" ) is not null )
 		{
-			// Proxies without maps of their own (metal_base_proxy) are coloured from a top-down map of the city by a
-			// projection in the game's shader; drawn in the template's default colour rather than left out
+			description.Tint = CityMapAsphalt;
+			description.RoughnessMap = null;
+			description.RoughnessRange = Constant( CityMapRoughness );
+			description.MetalnessMap = null;
+			description.MetalnessRange = default;
 			visible = true;
 		}
 		else if ( template.StartsWith( "speedtree" ) || template.Contains( "foliage" ) )
