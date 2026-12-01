@@ -366,16 +366,17 @@ internal sealed class Cr2wFile
 		}
 
 		/// <summary>
-		/// worldStreamingSector: version 0x44, the size of what follows, the nodeData buffer, then node handles,
-		/// node references and variant node-range starts with variable length counts.
+		/// worldStreamingSector: version 0x44, the size of the rest including the size field itself, the nodeData
+		/// buffer, then node handles, node references and variant node-range starts with variable length counts.
 		/// </summary>
 		void ReadSectorNative( RedObject target, ref int position, int limit )
 		{
 			var version = ReadUInt32( ref position, limit );
 			if ( version != SectorNativeVersion ) throw new InvalidDataException( $"Unknown sector data version 0x{version:X}." );
 
+			var sizeStart = position;
 			var size = ReadUInt32( ref position, limit );
-			if ( size != limit - position ) throw new InvalidDataException( "Sector data size doesn't match its chunk." );
+			if ( size != limit - sizeStart ) throw new InvalidDataException( "Sector data size doesn't match its chunk." );
 
 			target.Fields["nodeData"] = ReadDataBuffer( ref position, limit );
 
