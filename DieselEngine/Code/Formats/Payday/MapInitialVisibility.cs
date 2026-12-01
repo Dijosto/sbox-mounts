@@ -15,8 +15,7 @@ sealed class MapInitialVisibility
 		void Visit( MissionData.Element element )
 		{
 			if ( !element.Enabled || element.BaseDelay != 0 || !active.Contains( element.Script ) || !visited.Add( element.Id ) ) return;
-			// Only unconditional links and immediate sequence calls are interpreted.
-			// Timers, filters, random branches and script activation need game logic.
+			// Follow only unconditional links and immediate sequence calls.
 			if ( element.Class is not ("MissionScriptElement" or "ElementUnitSequence") ) return;
 			if ( element.Class == "ElementUnitSequence" )
 				foreach ( var entry in element.Values.Table( "trigger_list" )?.Children ?? [] )
@@ -61,8 +60,7 @@ sealed class MapInitialVisibility
 			}
 			if ( visibility.Objects.Count + visibility.Bodies.Count == 0 ) return false;
 			var geometry = UnitGeometry.Read( definition, obj, visibility );
-			// Only omit completely absent units. Partial geometry states still use
-			// the normal importer, including its consistency checks.
+			// Omit fully hidden units; validate partial states through the normal importer.
 			return geometry.Graphics.Count == 0 && geometry.Collision.Count == 0;
 		}
 	}

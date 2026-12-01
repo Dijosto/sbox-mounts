@@ -14,10 +14,8 @@ sealed class SequenceVisibility
 	}
 
 	/// <param name="lenient">
-	/// Runtime mode for mission-driven sequences (destruction, interaction): apply literal <c>object</c>/<c>body</c> toggles and
-	/// follow literal <c>run_sequence</c> calls, skipping every action it can't reproduce (effects, sounds, materials, spawns, and
-	/// anything conditional) instead of rejecting the whole sequence. Timing is ignored (final state). Null if nothing applied.
-	/// The default strict mode is for placed mesh variations, where a partial state must never be shown.
+	/// Apply literal object/body toggles and sequence calls, skipping unsupported actions rather than rejecting the sequence.
+	/// Produces final state, ignoring timing; null if nothing applies. Strict mode prevents partial mesh variations.
 	/// </param>
 	public static SequenceVisibility Read( ScriptTable root, string variation, bool lenient = false, bool immediateOnly = false )
 	{

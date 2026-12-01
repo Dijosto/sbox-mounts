@@ -3,8 +3,7 @@ namespace Diesel;
 /// <summary>Mass for a single rigid browser prop, not articulated body reconstruction.</summary>
 static class PropMass
 {
-	// Source-space dimensions in meters; determinant handles parent scale/shear while
-	// making volume independent of translation and rotation, including reflections.
+	// Metre-space determinant gives volume including parent scale/shear, independent of pose.
 	public readonly record struct BoxVolume( Vector3 Size, float Scale )
 	{
 		public double CubicMeters( float shellCentimeters )
@@ -24,8 +23,7 @@ static class PropMass
 	{
 		if ( shapes.Count == 0 ) return 1000f; // Same as ModelBuilder's no-shape default.
 		var authored = geometry.CollisionMasses;
-		// Keep the previous estimate for wholly unspecified props. For partially authored
-		// props, estimate only the remaining shapes instead of overriding known masses.
+		// Estimate missing masses without overriding authored values.
 		if ( !shapes.Keys.Any( name => authored.ContainsKey( name ) || Density( name ).HasValue
 			|| geometry.CollisionShells.ContainsKey( name ) || boxes?.ContainsKey( name ) == true ) )
 			return Estimate( shapes.Values.SelectMany( p => p ) );

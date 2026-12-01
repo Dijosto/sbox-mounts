@@ -34,8 +34,7 @@ static class DdsCubemap
 			{
 				0x31545844 => Format.Dxt1,
 				0x35545844 => Format.Dxt5,
-				// DXT3 cube upload/readback fails in the target engine. Shipped PAYDAY
-				// cubes use DXT1/5; reject other formats instead of returning black faces.
+				// Only DXT1/5 cubemaps upload reliably; DXT3 produces black faces.
 				_ => throw new InvalidDataException( "Unsupported DDS cubemap compression (expected DXT1/5)." )
 			};
 			blockBytes = format == Format.Dxt1 ? 8 : 16;
@@ -68,8 +67,7 @@ static class DdsCubemap
 				keptBytes = checked( keptBytes + sizes[mip] );
 			}
 		}
-		// Validate the complete original chain, including discarded tails. Removing tails
-		// from the header first would shift every face after +X.
+		// Validate before trimming mip tails, which would shift subsequent face offsets.
 		if ( 128L + (long)faceBytes * 6 > bytes.Length ) throw new InvalidDataException( "Truncated DDS cubemap faces." );
 		var pixels = new byte[checked( keptBytes * 6 )];
 		int destination = 0;

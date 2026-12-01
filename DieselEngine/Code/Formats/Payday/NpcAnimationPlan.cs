@@ -42,9 +42,7 @@ sealed class NpcAnimationPlan
 					throw new InvalidDataException( $"Missing animation blend set: {stateName}/{mask}" );
 				return new Layer( animation.Attribute( "file" ), a.Weight, weights );
 			} ).ToArray();
-		// One-shot variants can inherit an exit back through their parent's
-		// selection state. The adapter keeps a deterministic variant, so a return
-		// to that same variant is a loop rather than a held final pose.
+		// An inherited exit selecting the same deterministic variant loops playback.
 		var exits = hierarchy.Reverse().Select( s => s.Elements( "exit" ).ToArray() ).FirstOrDefault( e => e.Length > 0 ) ?? [];
 		var repeat = exits.Select( e => (Node: e, Weight: AnimationStateClips.Weight( e.Attribute( "weight" ), values )) )
 			.Where( e => e.Weight > 0 ).OrderByDescending( e => e.Weight ).FirstOrDefault();

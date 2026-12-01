@@ -17,15 +17,13 @@ sealed record EnvironmentSettings( string Reflection, Vector3? Sun, Vector3? Sky
 	/// <summary><c>post_effect/fog_processor/fog/fog</c>, or null when absent/invisible.</summary>
 	public FogSettings Fog { get; init; }
 	/// <summary>
-	/// <c>underlay_effect/sky/color0–2 × scale</c>: the underlay dome's zenith, middle and horizon colours,
-	/// or null if any is missing. (<c>g_sky</c>'s V coordinate runs from the horizon at 0 to the zenith at −1.)
+	/// <c>underlay_effect/sky/color0–2 × scale</c>: zenith, middle and horizon colours; null if incomplete.
 	/// </summary>
 	public Vector3[] SkyGradient { get; init; }
 
 	/// <summary>
-	/// Diesel's distance fog. <c>start</c>/<c>end1</c> are fractions of the fog range, <c>alpha1</c> is the
-	/// far opacity and <c>start_color × start_color_scale</c> the colour (the <c>color0–2</c> layers are unused in
-	/// shipped PDTH environments: their scales are 0 except one debug-red Heat Street layer).
+	/// Distance fog: <c>start</c>/<c>end1</c> are range fractions, <c>alpha1</c> is far opacity,
+	/// and <c>start_color × start_color_scale</c> is the colour. Additional colour layers are ignored.
 	/// </summary>
 	public sealed record FogSettings( Vector3 Color, float Start, float End, float NearOpacity, float FarOpacity );
 

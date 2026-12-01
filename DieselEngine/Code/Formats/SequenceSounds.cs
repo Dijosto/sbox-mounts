@@ -1,8 +1,7 @@
 namespace Diesel;
 
 /// <summary>
-/// Sound events a unit's sequence plays: literal <c>sound { action='play', event='window_large_shatter' }</c> actions, following
-/// literal <c>run_sequence</c> calls. Conditional actions and expression-valued events are skipped (never evaluated).
+/// Collects literal sound-play actions through literal <c>run_sequence</c> calls, skipping conditions and expressions.
 /// </summary>
 static class SequenceSounds
 {
@@ -43,8 +42,7 @@ static class SequenceSounds
 		: [];
 
 	/// <summary>
-	/// A door unit's opening and closing sounds: the first sound played by a sequence whose name says open (<c>open</c>,
-	/// <c>open_in</c>, <c>anim_open_door</c>…) or close. Exact names are preferred over longer matches.
+	/// First sounds from open/close sequences, preferring exact names over partial matches.
 	/// </summary>
 	public static (string Open, string Close) DoorSounds( ScriptTable root )
 	{

@@ -1,9 +1,7 @@
 namespace Diesel;
 
 /// <summary>
-/// Publishes the heist's authored sky hemisphere (deferred <c>apply_ambient</c> top/bottom colours) as
-/// scene render attributes read by <c>shaders/diesel/surface.shader</c>. Because it is scene-wide rather
-/// than baked into map materials, props, NPCs and weapons spawned into the map are lit the same way.
+/// Publishes sky hemisphere colours to <c>shaders/diesel/surface.shader</c> for consistent map and spawned-model lighting.
 /// </summary>
 [Hide]
 public sealed class PaydayEnvironmentLighting : Component, Component.ExecuteInEditor

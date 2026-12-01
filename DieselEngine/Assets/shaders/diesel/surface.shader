@@ -89,8 +89,7 @@ PS
 	CreateTextureCube( g_tReflection ) < Channel( RGB, Box( Reflection ), Srgb ); OutputFormat( DXT1 ); SrgbRead( true ); >;
 	SamplerState g_sReflection < Filter( TRILINEAR ); AddressU( CLAMP ); AddressV( CLAMP ); AddressW( CLAMP ); >;
 	float g_flHasReflection < Default1( 0 ); >;
-	// Scene-wide (PaydayEnvironmentLighting sets these on Scene.RenderAttributes), so props, NPCs and
-	// weapons spawned into a PAYDAY map share its sky hemisphere. Unset elsewhere: no sky term.
+	// Scene-wide sky hemisphere from PaydayEnvironmentLighting; unset means no sky term.
 	float g_flEnvironmentSky < Attribute( "DieselEnvironmentSky" ); Default1( 0 ); >;
 	float3 g_vEnvironmentSkyTop < Attribute( "DieselEnvironmentSkyTop" ); Default3( 0, 0, 0 ); >;
 	float3 g_vEnvironmentSkyBottom < Attribute( "DieselEnvironmentSkyBottom" ); Default3( 0, 0, 0 ); >;
@@ -128,8 +127,7 @@ PS
 	float g_flAlphaReference < Default1( 0.5 ); >;
 	float3 g_vTint < Default3( 1, 1, 1 ); >;
 
-	// Shipped ps_3_0 PIXEL_TILE variants: retain the authored atlas cell,
-	// repeat its contents at 10x frequency, and inset by 2% to avoid adjacent cells.
+	// PIXEL_TILE repeats within the atlas cell at 10x frequency, inset 2% to prevent bleed.
 	float2 DieselTileUv( float2 uv )
 	{
 		float2 direction = float2( uv.x >= 0 ? 1 : -1, uv.y >= 0 ? 1 : -1 );
@@ -215,11 +213,9 @@ PS
 		Material m = Material::Init();
 		m.Albedo = diffuse.rgb * g_vTint;
 		if ( g_flGroundBlend > 0.5 ? g_flBlendTintSecond < 0.5 : g_flVertexColor > 0.5 ) m.Albedo *= i.vColor.rgb;
-		// Self-illumination maps modulate the surface colour (white masks also occur
-		// on coloured cables and lamps), rather than replacing it with white light.
+		// Self-illumination masks modulate surface colour.
 		m.Emission = g_flEmissionStrength > 0 ? m.Albedo * Tex2DS( g_tEmission, g_sWrap, emissionUv ).rgb * g_flEmissionStrength : float3( 0, 0, 0 );
-		// Diesel backdrop surfaces carry their own lighting. Shading the enormous sky
-		// dome as an ordinary surface introduces self-shadow bands and triangle seams.
+		// Backdrops are already lit; surface shading introduces shadows and seams.
 		if ( g_flBackdrop > 0.5 )
 			return float4( m.Albedo + m.Emission, S_TRANSLUCENT ? opacity : 1 );
 		m.Normal = normalize( i.vNormalWs );
@@ -237,17 +233,15 @@ PS
 		#if S_RENDER_BACKFACES
 			m.Normal *= i.face ? 1 : -1;
 		#endif
-		// Shipped deferred lighting interpolates sky colours by world normal Z.
-		// ambient_scale multiplies baked light, not this hemisphere contribution.
-		// Emission carries this already-lit term through the standard surface pass.
+		// Interpolate sky by world normal Z, excluding baked-light ambient_scale.
+		// Carry the already-lit term through emission.
 		if ( g_flEnvironmentSky > 0.5 )
 			m.Emission += m.Albedo * lerp( g_vEnvironmentSkyBottom, g_vEnvironmentSkyTop, saturate( m.Normal.z * 0.5 + 0.5 ) );
 		if ( g_flHasReflection > 0.5 )
 		{
 			float3 view = normalize( g_vCameraPositionWs - (i.vPositionWithOffsetWs + g_vHighPrecisionLightingOffsetWs.xyz) );
 			float3 reflected = reflect( -view, m.Normal );
-			// Inverse of Coordinates.Position's axis rotation; cubemap texels remain
-			// in their authored DDS face order. No per-object rotation of world probes.
+			// Undo Coordinates.Position's rotation for world probes in original DDS face order.
 			float3 dieselDirection = float3( -reflected.y, reflected.x, reflected.z );
 			float mask = saturate( diffuse.a );
 			float3 environment = g_tReflection.SampleLevel( g_sReflection, dieselDirection, (1 - mask) * g_flReflectionMaxMip ).rgb;
@@ -257,8 +251,7 @@ PS
 				float grazing = max( 0.0001, 1 - saturate( dot( view, m.Normal ) ) );
 				fresnel = clamp( lerp( g_vReflectionFresnel.x, 1, pow( grazing, g_vReflectionFresnel.y ) ), 0, g_vReflectionFresnel.z );
 			}
-			// Single-pass preview of Diesel's separate reflection pass. Preserve the
-			// original opacity and use diffuse alpha as reflection weight/mip control.
+			// Approximate the reflection pass: preserve opacity; diffuse alpha controls weight/mip.
 			m.Emission += environment * mask * fresnel;
 		}
 		m.Roughness = g_flRoughness;

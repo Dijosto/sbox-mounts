@@ -1,9 +1,8 @@
 namespace Diesel;
 
 /// <summary>
-/// Immutable, predecoded Diesel billboard stack for the engine particle system.
-/// Diesel's separate atom/particle clocks and ordered integrators are retained by
-/// a particle controller; scene access and XML parsing never run on particle workers.
+/// Immutable billboard plan preserving Diesel's clocks and integrator order.
+/// Particle workers need no scene access or XML parsing.
 /// </summary>
 sealed class EffectParticlePlan
 {

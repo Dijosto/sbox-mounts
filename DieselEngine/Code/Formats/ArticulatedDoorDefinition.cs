@@ -20,8 +20,7 @@ sealed record ArticulatedDoorDefinition( ArticulatedDoorDefinition.Part[] Parts,
 	static IEnumerable<ScriptTable> Sequences( ScriptTable manager ) =>
 		manager.Table( "unit" ) is { } unit ? SequenceVisibility.Ordered( unit ).Where( s => s.Meta == "sequence" ) : [];
 
-	// These are sequence semantics, not asset identities. A name alone never
-	// creates motion: a literal animation action and moving controller are required.
+	// Names require a matching animation action and moving controller to define motion.
 	static bool IsOpen( string name ) => name?.Split( '_' ).Contains( "open" ) == true || name is "wide" or "ajar";
 	static bool IsClose( string name ) => name?.Split( '_' ).Any( p => p is "close" or "closed" ) == true;
 
@@ -45,8 +44,7 @@ sealed record ArticulatedDoorDefinition( ArticulatedDoorDefinition.Part[] Parts,
 		var visibility = initial is null ? null : SequenceVisibility.Read( manager, SequenceVisibility.Literal( initial.Text( "name" ) ), lenient: true );
 		if ( visibility is not null )
 		{
-			// Sequence files may be shared by object variants; unknown aliases must
-			// not invalidate all of the real visibility changes in UnitGeometry.
+			// Ignore aliases for other variants sharing this sequence file.
 			var bodies = (obj.Element( "bodies" )?.Elements( "body" ) ?? []).Select( b => b.Attribute( "name" ) ).ToHashSet();
 			foreach ( var name in visibility.Objects.Keys.Where( n => !graphics.Contains( IdString.Hash( n ) ) ).ToArray() ) visibility.Objects.Remove( name );
 			foreach ( var name in visibility.Bodies.Keys.Where( n => !bodies.Contains( n ) ).ToArray() ) visibility.Bodies.Remove( name );
@@ -57,8 +55,7 @@ sealed record ArticulatedDoorDefinition( ArticulatedDoorDefinition.Part[] Parts,
 				else if ( !enabled ) visible.Remove( hash );
 			}
 		}
-		// Prefer the placed direction/endpoint (open_out, ajar, etc.). Other
-		// disjoint groups, such as the opposite end of a container, remain independent.
+		// Prefer the placed endpoint; keep disjoint animation groups independent.
 		string preferred = IsClose( state ) ? state.Replace( "closed", "open" ).Replace( "close", "open" ) : state;
 		var openings = sequences.Where( s => IsOpen( SequenceVisibility.Literal( s.Text( "name" ) ) ) )
 			.OrderByDescending( s => SequenceVisibility.Literal( s.Text( "name" ) ) == preferred );
@@ -116,8 +113,7 @@ sealed record ArticulatedDoorDefinition( ArticulatedDoorDefinition.Part[] Parts,
 				}
 			}
 			if ( parts.Count == groupIndex ) continue;
-			// Source blocker bodies disabled by opening are replaced by the moving
-			// leaves' own collision, rather than becoming permanent doorway walls.
+			// Moving leaf collision replaces blockers disabled by opening.
 			foreach ( var action in actions.Where( a => a.Meta == "body" && a.GetValueOrDefault( "enabled" ) is false ) )
 				foreach ( var body in obj.Elements( "bodies" ).SelectMany( b => b.Elements( "body" ) )
 					.Where( b => b.Attribute( "name" ) == SequenceVisibility.Literal( action.Text( "name" ) ) ) )
@@ -138,8 +134,7 @@ sealed record ArticulatedDoorDefinition( ArticulatedDoorDefinition.Part[] Parts,
 		{
 			string name = decal.Attribute( "name" );
 			if ( decal.Attribute( "material" ) != "glass_breakable" || name?.StartsWith( "g_", StringComparison.Ordinal ) != true ) continue;
-			// Diesel's paired export names identify the same pane. Require both
-			// actual nodes and enabled geometry; never guess from the unit path.
+			// Paired export names identify a pane only when both nodes exist and are enabled.
 			ulong graphic = IdString.Hash( name ), collision = IdString.Hash( "c_" + name[2..] );
 			if ( selected.Contains( graphic ) && selected.Contains( collision )
 				&& geometry.Graphics.Contains( graphic ) && geometry.Collision.Contains( collision ) )

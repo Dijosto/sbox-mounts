@@ -1,8 +1,7 @@
 namespace Diesel;
 
 /// <summary>
-/// A level's <c>massunit</c> resource (named by the world's <c>brush/file</c>): editor-painted "brush"
-/// scatter such as papers, litter, soot, post-its and bushes. Layout, all little-endian:
+/// Editor-painted scatter from <c>brush/file</c>. Little-endian layout:
 /// <code>
 /// header  : u32 count, u32 capacity, u32 entriesOffset (16), u32 allocator
 /// entry   : u64 unit IdString, u32 (unknown, ≤ instances), u32 instances, u32 capacity, u32 dataOffset, u32 allocator, u32 pad   (32 bytes)

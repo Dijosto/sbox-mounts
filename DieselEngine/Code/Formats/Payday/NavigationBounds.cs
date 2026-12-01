@@ -15,8 +15,7 @@ static class PaydayNavigationBounds
 				throw new InvalidDataException( $"Invalid navigation room data: {key}" );
 			return values;
 		}
-		// NavigationManager:set_load_data multiplies saved XY room borders by
-		// NavFieldBuilder's 25 cm grid size. Heights are already in centimetres.
+		// Saved XY borders use a 25 cm grid; heights are already centimetres.
 		var xn = Values( "room_borders_x_neg" ); var xp = Values( "room_borders_x_pos" );
 		var yn = Values( "room_borders_y_neg" ); var yp = Values( "room_borders_y_pos" );
 		var heights = new[] { "room_heights_xn_yn", "room_heights_xn_yp", "room_heights_xp_yn", "room_heights_xp_yp" }.Select( Values ).ToArray();

@@ -7,8 +7,7 @@ static class UnitClassification
 	public static UnitKind Classify( string path, XmlNode unit )
 	{
 		if ( unit.Attribute( "type" ) == "being" ) return UnitKind.Character;
-		// This authored asset family contains animation-driven mission vehicles, often
-		// with bind poses far from the origin. It is not a library of ordinary props.
+		// Scripted mission vehicles can have distant bind poses; exclude them from ordinary props.
 		if ( path.StartsWith( "units/vehicles/animated_cars/", StringComparison.Ordinal ) )
 			return UnitKind.Scripted;
 		if ( path.StartsWith( "units/world/architecture/", StringComparison.Ordinal )

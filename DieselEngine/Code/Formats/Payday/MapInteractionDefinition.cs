@@ -21,8 +21,7 @@ static class MapInteractionDefinition
 			else if ( element.Class == "ElementSpecialObjective" && !element.Flag( "is_navigation_link" )
 				&& element.Text( "so_action" ) is "so_press_alarm" or "so_press_alarm_low" ) kind = PointKind.Alarm;
 			else continue;
-			// Male/female special objectives can share the same station. Import one
-			// local affordance, retaining distinct authored positions/directions.
+			// Merge shared male/female stations, retaining distinct positions and directions.
 			if ( seen.Add( (kind, position, element.Rotation) ) )
 				yield return new( kind, element.Id, position, element.Rotation );
 		}

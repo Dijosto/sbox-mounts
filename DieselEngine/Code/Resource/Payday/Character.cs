@@ -49,8 +49,7 @@ sealed partial class PaydayCharacter
 		var required = nodes.Select( n => n.Id ).ToHashSet();
 		if ( scripted )
 		{
-			// Collision/controller helpers can sit miles from the render geometry. Keep the
-			// skin's actual bones and ancestors, avoiding irrelevant tracks and precision loss.
+			// Keep skin bones and ancestors; distant helpers cause precision loss.
 			required.Clear();
 			var parents = nodes.ToDictionary( n => n.Id, n => n.Parent );
 			void Include( uint id )

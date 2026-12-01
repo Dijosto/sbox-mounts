@@ -2,8 +2,7 @@ namespace Diesel;
 
 partial class PaydayCharacter
 {
-	// Existing mounted characters can survive a code hotload that introduces new
-	// animation plans. Native clips and graphs are then built lazily for that rig.
+	// Build clips/graphs lazily for rigs surviving a hotload with new animation plans.
 	internal void ConfigureAnimations( BundleDatabase db, IReadOnlyDictionary<string, NpcAnimationPlan> plans )
 	{
 		foreach ( var (name, plan) in plans )

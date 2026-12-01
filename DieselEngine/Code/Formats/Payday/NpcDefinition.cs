@@ -6,8 +6,7 @@ sealed record NpcDefinition( string Id, string Title, string Unit, string Weapon
 	public bool Civilian => Weapon is null;
 	public string Prefab => $"entities/npcs/{Id}.prefab";
 	public string Model => $"characters/{Id}.model";
-	// Original CharacterTweakData speech families. Use the first authored speaker;
-	// each event still supplies its own random line variants.
+	// First CharacterTweakData speaker per family; events retain random line variants.
 	public string VoicePrefix => Civilian ? (Female ? "cf1" : "cm1") : Id switch
 	{
 		"bulldozer" => "bdz",
@@ -57,9 +56,7 @@ sealed record NpcDefinition( string Id, string Title, string Unit, string Weapon
 	public static NpcDefinition Get( string id ) => All.First( n => n.Id == id );
 
 	/// <summary>
-	/// The closest roster entry for a mission spawn's unit path (<c>ElementSpawnCivilian/EnemyDummy.enemy</c>).
-	/// Exact units first, then family. Unlisted enemy units (including special units) fall back
-	/// to SWAT; unknown civilians to the casual roster. This is an appearance fallback only.
+	/// Appearance lookup: exact unit, then family, then SWAT for enemies or casual for civilians.
 	/// </summary>
 	public static NpcDefinition ForUnit( string unit )
 	{

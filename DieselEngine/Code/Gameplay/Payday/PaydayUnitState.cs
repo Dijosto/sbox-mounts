@@ -1,11 +1,7 @@
 namespace Diesel;
 
 /// <summary>
-/// Runtime geometry, collision and damage state for a placed world unit.
-/// <list type="bullet">
-/// <item>Holds the sequences run on the unit so far and rebuilds its geometry/collision from them (lenient evaluator).</item>
-/// <item>Breakable units accumulate damage per body and type and run each endurance stage once its threshold is reached.</item>
-/// </list>
+/// Rebuilds placed-unit geometry/collision from applied sequences and tracks per-body endurance damage.
 /// </summary>
 [Hide]
 [Alias( "Diesel.PaydayMissionUnit" )]
@@ -35,9 +31,8 @@ public sealed class PaydayUnitState : Component, Component.IDamageable
 	static PaydayMount Mount => Sandbox.Mounting.Directory.Get( "payday" ) as PaydayMount;
 
 	/// <summary>
-	/// Rebuild the unit with <paramref name="sequence"/> applied on top of everything run before. Returns false when the
-	/// sequence changes nothing visible (effects/sounds only, or unreproducible). Host-side; the full list is published
-	/// through <see cref="PaydayMapState"/> so clients rebuild the same state.
+	/// Host: append <paramref name="sequence"/>, rebuild and publish through <see cref="PaydayMapState"/>.
+	/// Returns false when no visible state changes.
 	/// </summary>
 	internal bool ApplySequence( string sequence )
 	{
@@ -52,8 +47,7 @@ public sealed class PaydayUnitState : Component, Component.IDamageable
 	}
 
 	/// <summary>
-	/// Client: adopt the host's full applied-sequence list for this unit and rebuild. With <paramref name="audible"/>, the
-	/// sequences appended since the last state play their sounds (not on the join snapshot, which only restores state).
+	/// Client: rebuild from the host's sequence list. <paramref name="audible"/> plays newly appended sounds; joins are silent.
 	/// </summary>
 	internal void ApplyState( IReadOnlyList<string> sequences, bool audible = false )
 	{
@@ -162,8 +156,7 @@ public sealed class PaydayUnitState : Component, Component.IDamageable
 		var point = WorldTransform.PointToLocal( worldPosition );
 		if ( !float.IsFinite( point.x ) || !float.IsFinite( point.y ) || !float.IsFinite( point.z ) ) return null;
 		if ( names.Length == 1 ) return names[0];
-		// The map collider merges source shapes. Nearest AABB is an explicit approximation;
-		// centre distance breaks overlapping-bound ties without damaging unrelated bodies.
+		// Approximate the hit body by nearest AABB, breaking overlaps by centre distance.
 		return names.Where( b => DamageBodies?.ContainsKey( b ) == true )
 			.OrderBy( b => Distance( DamageBodies[b], point ) )
 			.ThenBy( b => DamageBodies[b].Center.DistanceSquared( point ) ).FirstOrDefault();

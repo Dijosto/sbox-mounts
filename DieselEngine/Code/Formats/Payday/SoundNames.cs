@@ -4,16 +4,8 @@ using System.Text.RegularExpressions;
 namespace Diesel;
 
 /// <summary>
-/// Wwise event names for PDTH's soundbanks. Banks key events by FNV-1 hashes of their names and ship no name table
-/// (<c>banksinfo/existing_banks</c> holds bank names and hashes only; <c>bnkinfo/init</c> holds acoustics presets), so names
-/// are harvested from everything that references sounds:
-/// <list type="bullet">
-/// <item>mission <c>ElementPlaySound.sound_event</c></item>
-/// <item><c>levels/&lt;map&gt;/world_sounds</c> (emitter events, default ambience/occasionals/acoustics)</item>
-/// <item>sequence-manager <c>sound</c> actions (<c>event = 'window_large_shatter'</c>)</item>
-/// <item>identifier-like string constants in compiled Lua (sound calls keep their literals)</item>
-/// </list>
-/// Callers match candidates against bank event ids by hash; unmatched events stay reachable by id.
+/// Recovers event names from missions, world sounds, sequences and compiled Lua.
+/// Banks contain only FNV-1 hashes; callers hash-match candidates, retaining ID access for unnamed events.
 /// </summary>
 static class SoundNames
 {

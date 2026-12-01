@@ -14,8 +14,7 @@ sealed record DoorMotion( bool Sliding, Transform Frame, Transform Rest, Vector3
 		if ( angle < .01f )
 			return offset.Length > .01f ? new( true, Transform.Zero, closed, offset, 0 ) : null;
 
-		// A hinge is compatible only if its authored position stays fixed.
-		// Translation along the hinge (screw motion) needs the custom pose path.
+		// Native hinges require a fixed pivot; screw motion uses the custom pose path.
 		var hinge = closed.PointToWorld( pivot );
 		if ( hinge.Distance( opened.PointToWorld( pivot ) ) > .01f ) return null;
 		var axis = new Vector3( delta.x, delta.y, delta.z );

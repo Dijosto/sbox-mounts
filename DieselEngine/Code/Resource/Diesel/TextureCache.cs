@@ -1,8 +1,7 @@
 namespace Diesel;
 
 /// <summary>
-/// Mount-wide decoded DDS textures, shared by browser, runtime and map materials so each texture
-/// is decoded and uploaded once per mount. Missing or undecodable textures are cached as null.
+/// Mount-wide DDS cache shared by browser, runtime and map materials. Failed loads are cached as null.
 /// </summary>
 sealed class TextureCache( BundleDatabase database, string mountIdent )
 {
@@ -17,8 +16,7 @@ sealed class TextureCache( BundleDatabase database, string mountIdent )
 		{
 			if ( textures.TryGetValue( path, out var cached ) ) return cached;
 		}
-		// Decode and upload outside the lock: texture creation can wait on the main thread, so holding
-		// the lock here while the main thread waits for it would deadlock. A rare race decodes twice.
+		// Upload outside the lock to avoid main-thread deadlocks; races may decode twice.
 		Texture texture = null;
 		bool isNormalRA = false;
 		try

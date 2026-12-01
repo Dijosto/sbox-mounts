@@ -1,14 +1,8 @@
 namespace Diesel;
 
 /// <summary>
-/// The environment underlay's sky as a scene sky material. In the source game the underlay's <c>g_sky</c>
-/// dome uses the <c>dome_sky</c> template: a vertical lerp of <c>underlay_effect/sky/color0–2</c> (zenith → horizon).
-/// Its V coordinate is exactly −sin(elevation): 0 at the horizon, −1 at the zenith, +0.15 below. Its
-/// <c>background_gradient</c> texture is an 8×8 placeholder.
-/// Rather than draw the 196,850-unit dome as geometry (beyond s&amp;box's far plane, and fogged like any distant
-/// surface), the gradient is baked into a small cubemap for <c>shaders/sky.shader</c> via <c>SkyBox2D</c>. The engine
-/// then treats it as true sky: it never clips, follows the camera, and fog reaches it only through <c>Fog.SkyAffect</c>.
-/// Clouds (<c>g_clouds</c>) and the sun disc (<c>g_sun</c>) are not drawn yet.
+/// Bakes the underlay's sky gradient into a native sky cubemap to avoid dome clipping and world fog.
+/// Clouds and the sun disc are not rendered.
 /// </summary>
 static class SkyDome
 {
@@ -36,7 +30,7 @@ static class SkyDome
 			.WithName( materialName.Replace( ".vmat", "_cube" ) )
 			.WithData( data )
 			.Finish();
-		// Named (not anonymous) with a material extension so SkyBox2D.SkyMaterial resolves after scene serialization.
+		// A named .vmat lets SkyBox2D resolve the material after serialization.
 		var material = Material.Create( materialName, "shaders/sky.shader", false );
 		if ( material is null || cube is null ) { Log.Warning( $"PAYDAY sky {materialName}: could not create the sky material." ); return null; }
 		material.Set( "g_tSkyTexture", cube );

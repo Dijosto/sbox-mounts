@@ -11,8 +11,7 @@ sealed partial class WwiseBank
 		if ( playlists.TryGetValue( id, out var cached ) ) return cached;
 		var bytes = objects[id].Data;
 		var d = new BinaryData( bytes );
-		// Read the authored trailing tables, not inferred parent links: voice
-		// playlists can reference sounds owned by another container.
+		// Read trailing playlists directly; they can reference another container's sounds.
 		for ( int p = 24; p + 6 <= bytes.Length; p++ )
 		{
 			int count = d.Int( p );
@@ -54,8 +53,7 @@ sealed partial class WwiseBank
 	}
 
 	/// <summary>
-	/// For looping playback: each simultaneous play action of the event as its own take (first variant, start delay
-	/// dropped), so every layer can loop seamlessly at its own length, as Wwise loops each sound independently.
+	/// One take per simultaneous play action for independent looping. Uses first variants without start delays.
 	/// </summary>
 	public List<byte[]> RenderLoopLayers( uint eventId, string name )
 	{

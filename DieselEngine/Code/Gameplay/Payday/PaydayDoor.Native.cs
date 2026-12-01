@@ -5,8 +5,7 @@ namespace Diesel;
 public sealed partial class PaydayDoor
 {
 	/// <summary>
-	/// Native motion driver. Kept off the rendered leaf's ancestry so its IPressable
-	/// cannot bypass the map relay's validated interaction and linked-panel group.
+	/// Native motor outside the leaf's ancestry, preventing IPressable from bypassing the map relay.
 	/// </summary>
 	[Property] public NativeDoor NativeMotion { get; set; }
 	[Property] public Transform NativeFrame { get; set; } = global::Transform.Zero;
@@ -31,8 +30,7 @@ public sealed partial class PaydayDoor
 		NativeMotion.IsUsable = false;
 		NativeFrame = motion.Frame;
 		NativeRest = motion.Rest;
-		// Rotation is rebased around local zero. No world-space pivot is passed
-		// into the native component's local-space transform calculation.
+		// Rebase around local zero for the native motor's local-space pivot.
 	}
 
 	void ApplyNativePose( float amount )
@@ -43,8 +41,7 @@ public sealed partial class PaydayDoor
 			: new Transform( Vector3.Zero, Rotation.FromYaw( NativeMotion.TargetAngle * amount ) );
 	}
 
-	// Restart the native timeline at the current fraction. Its stock Open/Close
-	// starts at an endpoint; remapping the curve keeps reversals/resumes continuous.
+	// Remap the endpoint-based native curve for continuous reversals and resumes.
 	void StartNativeMotion()
 	{
 		float distance = NativeMotion.Mode == NativeDoor.DoorMode.Sliding ? NativeMotion.SlideOffset.Length : NativeMotion.TargetAngle;
@@ -70,8 +67,7 @@ public sealed partial class PaydayDoor
 		{
 			nativeHost = true;
 			nativePaused = false;
-			// On host migration this peer's native component may never have
-			// started. Let it capture its zero rest transform before commanding it.
+			// Capture the rest transform before driving a newly authoritative motor.
 			NativeMotion.LocalTransform = global::Transform.Zero;
 			NativeMotion.Enabled = true;
 			nativeCommand = null;

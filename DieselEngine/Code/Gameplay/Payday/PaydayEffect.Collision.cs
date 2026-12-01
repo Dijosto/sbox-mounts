@@ -10,9 +10,7 @@ public sealed partial class PaydayEffect
 	void WorldCollision( Particle p, XmlNode op, Vector3 previous )
 	{
 		if ( p.Position.DistanceSquared( previous ) < .000001f ) return;
-		// Cosmetic collision must not turn a burst into thousands of traces per frame.
-		// The global budget is a per-frame running total (Time.Now is constant within a frame), replacing a scan
-		// that summed every effect's counter per particle and depended on effect update order.
+		// Share a per-frame trace budget across effects; Time.Now is constant within a frame.
 		if ( sceneTraceTime != Time.Now ) { sceneTraceTime = Time.Now; sceneTraces = 0; }
 		if ( CollisionTracesThisFrame >= 64 || sceneTraces >= 256 )
 		{

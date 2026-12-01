@@ -70,8 +70,7 @@ sealed class UnitGeometry
 					result.Collision.Add( hash );
 					result.CollisionTypes[hash] = element.Attribute( "collision_type" );
 					result.CollisionBodies[hash] = body.Attribute( "name" );
-					// Mass is authored per collision object, in kilograms. Do not confuse
-					// unit-level <mass><spawn .../> (massunit streaming) with physics mass.
+					// Collision mass is in kg; unit-level <mass> describes streaming instead.
 					result.CollisionMasses.Remove( hash );
 					if ( float.TryParse( element.Attribute( "mass" ), System.Globalization.NumberStyles.Float,
 						System.Globalization.CultureInfo.InvariantCulture, out float mass ) && float.IsFinite( mass ) && mass > 0 )
@@ -87,8 +86,7 @@ sealed class UnitGeometry
 		return result;
 
 		bool Enabled( XmlNode element ) => element.Attribute( "name" ) is string name
-			// Graphics are opt-in. Omitted flags commonly mark dormant damage meshes
-			// (bank windows/railings, vehicle glass) and alternate object states.
+			// Graphics are opt-in; omitted flags mark dormant or alternate meshes.
 			&& (variation?.Objects.GetValueOrDefault( name, element.Attribute( "enabled" )?.Trim() == "true" )
 				?? element.Attribute( "enabled" )?.Trim() == "true");
 	}

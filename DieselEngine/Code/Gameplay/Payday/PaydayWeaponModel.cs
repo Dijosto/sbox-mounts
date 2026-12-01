@@ -137,8 +137,7 @@ public sealed class PaydayWeaponModel : BaseWeaponModel
 		Initialize();
 		if ( assets is null ) return;
 		UpdateLocomotion( weapon?.IsSprinting == true );
-		// The shipped fire container is a 100ms trigger-rate sequence of four recordings.
-		// Engine shot callbacks provide that clock; the stop event supplies its separate tail.
+		// Shot callbacks clock the four-take fire sequence; the stop event supplies its tail.
 		if ( firing && (shotAge += Time.Delta) > Definition.Interval + Math.Max( 0.03f, Time.Delta * 2 ) )
 		{
 			StopFiring();

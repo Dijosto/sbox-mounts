@@ -75,8 +75,7 @@ sealed class MapMaterials( BundleDatabase database, TextureCache textureCache, s
 
 		string fallbackSuffix = string.IsNullOrEmpty( fallbackConfig ) || fallbackConfig == config ? "" : $"_{IdString.Hash( fallbackConfig ):x16}";
 		string materialPath = $"mount://{mountIdent}/{scenePath}/materials/{IdString.Hash( config ):x16}_{name:x16}{fallbackSuffix}.vmat";
-		// Packaged mount shaders use native search paths, which FileSystem.Mounted does not
-		// necessarily expose in game scope. Let the renderer resolve the shader.
+		// Let the renderer resolve native shader paths unavailable through FileSystem.Mounted.
 		var material = Material.Create( materialPath, SurfaceShader );
 		material.Attributes.Set( "PhysicsSurfaceProperties", DieselSurfaces.Get( mapSurface( definition?.DecalMaterial ) ).ResourceName );
 		var diffuse = LoadTexture( definition?.Diffuse );
@@ -139,8 +138,7 @@ sealed class MapMaterials( BundleDatabase database, TextureCache textureCache, s
 		material.Set( "g_vNormalScroll", definition?.NormalScroll ?? Vector2.Zero );
 		material.Set( "g_vEmissionScroll", definition?.EmissionScroll ?? Vector2.Zero );
 		material.Set( "g_flAlphaReference", definition?.AlphaReference ?? 0.5f );
-		// Textureless vertex-colour materials are authored surfaces too, not missing
-		// assets. Only genuinely unresolved definitions/textures get the grey fallback.
+		// Textureless vertex-colour materials are valid; only missing assets get the grey fallback.
 		var tint = definition?.SimpleTint == true ? definition.TintColor : Vector3.One;
 		if ( definition is null || (definition.Diffuse is not null && diffuse is null && emission is null) )
 			tint *= new Vector3( 0.55f, 0.58f, 0.62f );

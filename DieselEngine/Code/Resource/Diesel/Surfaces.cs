@@ -4,14 +4,12 @@ static class DieselSurfaces
 {
 	public static Surface Get( string name )
 	{
-		// A fresh game context may not have loaded any core surfaces yet.
-		// Load the base first so inherited response fields resolve immediately.
+		// Load base surfaces first so inherited responses resolve in fresh game contexts.
 		var fallback = Surface.FindByName( "default" ) ?? Load( "default" )
 			?? throw new InvalidOperationException( "Core default surface is unavailable." );
 		return Surface.FindByName( name ) ?? Load( name ) ?? fallback;
 	}
 
-	// Core disk GameResources are resolved synchronously by LoadAsync; unlike
-	// GameResource.Load, this also reads uncompiled resources not yet cached.
+	// LoadAsync resolves core disk resources synchronously, including uncached, uncompiled files.
 	static Surface Load( string name ) => ResourceLibrary.LoadAsync<Surface>( $"surfaces/{name}.surface" ).GetAwaiter().GetResult();
 }

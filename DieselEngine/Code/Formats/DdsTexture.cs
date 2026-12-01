@@ -13,9 +13,7 @@ static class DdsTexture
 		&& BitConverter.ToUInt32( bytes, 104 ) == 0xff00;
 
 	/// <summary>
-	/// Keep BC mip dimensions at least one full block. The runtime compressed-texture
-	/// upload corrupts the sub-block tail on narrow DDS textures (e.g. 32x512 fences).
-	/// Retain authored mip filtering rather than disabling mipmaps altogether.
+	/// Trim sub-block mip tails to prevent upload corruption on narrow BC textures.
 	/// </summary>
 	public static byte[] ForUpload( byte[] bytes )
 	{

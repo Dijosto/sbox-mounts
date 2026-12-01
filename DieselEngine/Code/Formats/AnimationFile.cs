@@ -112,10 +112,8 @@ sealed class AnimationFile
 		Cues.Sort( (a, b) => a.Time.CompareTo( b.Time ) );
 	}
 	static float Q( ushort value ) => value * (2000f / 65535f) - 1000f;
-	// Smallest-three quaternion: low two bits select the omitted (positive) largest component,
-	// followed by the next three components in cyclic xyzw order. Diesel uses
-	// +/- 0.75 (see Cpone's io_scene_dieselanim/animation_format.py), not the
-	// theoretical +/- 1/sqrt(2) range; that substitution tilts roots and joints.
+	// Smallest-three quaternion: low two bits select the omitted positive largest component.
+	// The remaining components follow cyclic xyzw order, quantized to +/- 0.75.
 	internal static Quaternion PackedRotation( uint packed )
 	{
 		int omitted = (int)(packed & 3);

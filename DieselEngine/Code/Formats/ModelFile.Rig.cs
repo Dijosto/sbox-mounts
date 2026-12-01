@@ -57,9 +57,7 @@ sealed partial class ModelFile
 			if ( pose.TryGetValue( id, out var cached ) ) return cached;
 			if ( !active.Add( id ) || !nodes.TryGetValue( id, out var node ) ) throw new InvalidDataException( "Invalid rig hierarchy." );
 			var local = clip?.Tracks.TryGetValue( node.Name, out var track ) == true ? track.Sample( time, node.Matrix ) : node.Matrix;
-			// Shared character clips can contain another body's proportions (notably male walk/
-			// surrender on female rigs). Retarget local offsets before composing the hierarchy.
-			// Keep root/hip travel; all child joints retain the target skeleton's segment lengths.
+			// Retarget shared clips to this rig's segment lengths, preserving root/hip travel.
 			if ( preserveBoneLengths && node.Parent != 0 && node.Name != HipsHash && node.Name != RootPointHash )
 			{
 				var offset = local.Translation;

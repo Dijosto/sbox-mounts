@@ -4,12 +4,8 @@ using Matrix = System.Numerics.Matrix4x4;
 using Vec = System.Numerics.Vector3;
 
 /// <summary>
-/// Evaluates the sky underlay's sun rig the way the source game does. The underlay scene
-/// (<c>core/environments/skies/default/default.scene</c>) declares two non-playing animation groups,
-/// <c>sun_vertical</c> on <c>d_sun_vertical</c> and <c>sun_horizontal</c> on <c>d_sun_horizontal</c>.
-/// The environment's <c>others/sun_anim</c> and <c>others/sun_anim_x</c> (0–1) select a time in each
-/// group's embedded rotation controller. <c>d_sun</c> (child of both) is then the sun position on the
-/// sky dome, and the world's <c>sky_rot</c> spins the dome about up.
+/// Samples the underlay's vertical/horizontal sun controllers at <c>sun_anim</c>/<c>sun_anim_x</c>.
+/// The resulting <c>d_sun</c> position, rotated by <c>sky_rot</c>, gives the sun direction.
 /// </summary>
 static class SunDirection
 {
@@ -24,10 +20,7 @@ static class SunDirection
 	}
 
 	/// <summary>
-	/// Spin a Diesel-space dome direction by the world's <c>sky_rot</c> and convert to s&amp;box axes.
-	/// <c>sky_rot</c> turns the dome clockwise seen from above (negative about Diesel +Z): on Counterfeit
-	/// this puts the sun within ~10° of the sun painted on the level's own sky dome, while the opposite sign
-	/// is ~35° off and ignoring it ~105° off (<c>Tests/SkyDump.cs</c>).
+	/// Apply <c>sky_rot</c> clockwise about Diesel +Z, then convert to s&amp;box axes.
 	/// </summary>
 	public static Vector3 ToSbox( Vec sun, float skyRotation )
 	{

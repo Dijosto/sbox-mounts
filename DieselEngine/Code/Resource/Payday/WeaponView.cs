@@ -47,8 +47,7 @@ sealed class PaydayViewAssets
 			foreach ( var geometry in file.ReadGeometry( selected, 0, raw: true ) )
 			{
 				Parts.Add( new( file, geometry, geometry.Draws.Select( d => materials.ResolveVariant( config, d.Material, config ) ).ToArray() ) );
-				// First-person angle-faded effect cards are optical reticles. Keep
-				// this presentation rule here, not in shared material visibility.
+				// Angle-faded first-person cards are reticles; visibility is viewmodel-specific.
 				var draws = geometry.Draws.Where( d => d.Count > 0 ).ToArray();
 				if ( file == Gun && draws.Length > 0 && draws.All( d =>
 					definitions.TryGetValue( d.Material, out var material ) && material.ViewAngleFalloff

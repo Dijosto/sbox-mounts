@@ -81,7 +81,7 @@ public sealed partial class PaydayDoor : Component, Component.IPressable
 			return leafRenderer?.Model;
 		}
 	}
-	// Last pose written to the leaf by the non-native path, so a resting door doesn't rewrite its transform every frame.
+	// Cache the custom leaf pose to avoid rewriting resting transforms.
 	(float Amount, float Direction, float OpenAngle)? leafPose;
 
 	protected override void OnStart()
@@ -100,7 +100,7 @@ public sealed partial class PaydayDoor : Component, Component.IPressable
 		}
 		if ( MathF.Abs( InitialOpenAngle ) > .01f )
 		{
-			// A one-way door placed part-open (ajar) rests at that angle until used; its full swing stays FixedOpenAngle.
+			// One-way doors retain their placed angle until used; full swing stays FixedOpenAngle.
 			bool partial = !OpenBothWays && MathF.Abs( FixedOpenAngle ) > .01f && MathF.Sign( FixedOpenAngle ) == MathF.Sign( InitialOpenAngle );
 			if ( !partial ) OpenAngle = MathF.Abs( InitialOpenAngle );
 			// Placed mostly open: the designer's angle (usually against a wall) becomes the full open angle.
@@ -169,8 +169,7 @@ public sealed partial class PaydayDoor : Component, Component.IPressable
 			Leaf.LocalTransform = Pose( Amount );
 			leafPose = (Amount, Direction, OpenAngle);
 		}
-		// Observe actual movement on each peer: no spawn sound, no repeated sound while
-		// held open, and no sound until an obstructed opening can start moving.
+		// Play sounds on actual movement, excluding spawn, rest and blocked starts.
 		if ( Open && Amount > previousAmount && !openingSoundPlayed )
 		{
 			openingSoundPlayed = true;
@@ -222,8 +221,7 @@ public sealed partial class PaydayDoor : Component, Component.IPressable
 	List<Vector3> BlockingActors()
 	{
 		blockers.Clear();
-		// One-way doors can't swing away from a player, and players stand in the swing path to use them; letting players
-		// block made those doors freeze or bounce back open. Only both-way doors (which open away from the user) and NPCs block.
+		// Players block only both-way doors to avoid trapping one-way doors during use; NPCs block both.
 		if ( OpenBothWays )
 			foreach ( var p in Scene.GetAllComponents<PlayerController>() )
 				if ( p.Active ) blockers.Add( p.WorldPosition );

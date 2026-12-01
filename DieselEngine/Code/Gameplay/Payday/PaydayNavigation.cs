@@ -1,9 +1,7 @@
 namespace Diesel;
 
 /// <summary>
-/// Builds the scene navmesh once an imported heist has finished loading, so the PAYDAY NPCs
-/// (and any other navmesh agents) can move on the real maps without a hand-baked navmesh.
-/// Moving door leaves are excluded via <see cref="PaydayDoor.NavigationTag"/> so doorways connect.
+/// Builds the navmesh after map loading, excluding <see cref="PaydayDoor.NavigationTag"/> to connect doorways.
 /// </summary>
 [Hide]
 public sealed class PaydayNavigation : Component
@@ -24,8 +22,7 @@ public sealed class PaydayNavigation : Component
 			.Select( n => n.NavigationBounds.Value.Transform( n.WorldTransform ) ).ToArray();
 		if ( bounds.Length == 0 ) return Scene.NavMesh.CustomBounds;
 		var area = BBox.FromPoints( bounds.SelectMany( b => new[] { b.Mins, b.Maxs } ) );
-		// Include agent clearance above the source floor heights and a boundary
-		// margin for rasterization. Never expand to off-map physics staging areas.
+		// Pad source bounds for agent clearance and rasterization, excluding off-map staging geometry.
 		Scene.NavMesh.Bounds = area.Grow( 128 );
 		Scene.NavMesh.CustomBounds = true;
 		return true;
@@ -34,8 +31,7 @@ public sealed class PaydayNavigation : Component
 	protected override void OnFixedUpdate()
 	{
 		if ( generation is not null || !Networking.IsHost || Scene.NavMesh.IsGenerating ) return;
-		// Inside the sandbox map flow the heist is loaded through a MapInstance; wait for its
-		// collision to exist. Opened directly as a scene, there's nothing to wait for.
+		// Wait for MapInstance collision; directly opened scenes are already loaded.
 		if ( GetComponentInParent<MapInstance>() is { IsLoaded: false } ) return;
 		if ( !ConfigureBounds() )
 		{

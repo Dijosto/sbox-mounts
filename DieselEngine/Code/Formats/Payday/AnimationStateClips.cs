@@ -43,8 +43,7 @@ sealed class AnimationStateClips( Func<string, string, byte[]> find )
 			globals["shield"] = shield ? 1 : 0;
 			globals["pistol"] = !shield && weapon.Slot == 1 ? 1 : 0;
 			globals["rifle"] = !shield && weapon.Slot != 1 ? 1 : 0;
-			// PDTH's NPC machine exposes four reload families, even for weapons
-			// whose player animation state has a different name.
+			// NPC reloads use four families, independent of player animation names.
 			string reload = globals.ContainsKey( weapon.State ) ? weapon.State
 				: weapon.Shotgun ? "r870" : weapon.Slot == 1 ? "beretta92" : "m4";
 			if ( !shield ) globals[reload] = 1;
@@ -127,9 +126,8 @@ sealed class AnimationStateClips( Func<string, string, byte[]> find )
 	}
 
 	/// <summary>
-	/// Choose a representative file for clip metadata and browser consumers. Runtime NPC
-	/// playback uses all active layers and masks from PlansForNpc. Template selection remains
-	/// deterministic; this does not execute the original game's Lua callbacks.
+	/// Select a deterministic metadata/browser clip without Lua callbacks.
+	/// Runtime playback uses the full layers and masks from PlansForNpc.
 	/// </summary>
 	internal static string Resolve( string stateName, IReadOnlyDictionary<string, XmlNode> states,
 		IReadOnlyDictionary<string, string> animations, IReadOnlyDictionary<string, float> globals )
@@ -158,8 +156,7 @@ sealed class AnimationStateClips( Func<string, string, byte[]> find )
 				return animations.TryGetValue( name, out var file ) ? (file, stateName, values)
 					: throw new InvalidDataException( $"Missing animation alias {name} in {stateName}." );
 			}
-			// Only template/selection states delegate to an exit. Never substitute a
-			// later idle pose for a concrete state whose animation weights are zero.
+			// Only templates delegate to exits; concrete states retain zero-weight poses.
 			if ( state.Elements( "anim" ).Any() ) throw new InvalidDataException( $"No active animation in {stateName}." );
 			var next = state.Elements( "exit" ).Select( e => (Node: e, Weight: Weight( e.Attribute( "weight" ), values )) )
 				.Where( e => e.Weight > 0 ).OrderByDescending( e => e.Weight ).FirstOrDefault();
@@ -168,8 +165,7 @@ sealed class AnimationStateClips( Func<string, string, byte[]> find )
 		throw new InvalidDataException( "Animation state nesting exceeds limit." );
 	}
 
-	// Diesel weights are arithmetic over globals/parameters, not Lua. Reject
-	// unknown variables and unsupported syntax rather than selecting a wrong pose.
+	// Parse weight arithmetic over globals/parameters; reject unknown variables and syntax.
 	internal static float Weight( string expression, IReadOnlyDictionary<string, float> values )
 	{
 		if ( expression is null ) return 1;

@@ -54,8 +54,7 @@ public sealed class PaydayNpcAnimator : Component
 		if ( npc.Movement is not { } mover ) return "idle";
 		float speed = velocity.Length;
 		bool walking = CurrentClip.StartsWith( "walk" ), running = CurrentClip.StartsWith( "run" );
-		// Presentation deadband around the mover's configured speed: small ground
-		// corrections must not continually restart idle/locomotion transitions.
+		// Ignore small ground corrections to prevent idle/locomotion transition jitter.
 		float walk = mover.WalkSpeed;
 		float run = Math.Max( walk, mover.RunSpeed );
 		if ( speed < walk * (walking || running ? .025f : .05f) ) return "idle";

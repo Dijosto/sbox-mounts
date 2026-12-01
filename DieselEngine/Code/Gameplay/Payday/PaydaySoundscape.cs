@@ -1,9 +1,8 @@
 namespace Diesel;
 
 /// <summary>
-/// A <c>world_sounds</c> <c>sound_environments</c> box: while the listener is inside, its ambience bed and occasional
-/// sounds replace the level defaults. Box: centred on the placement horizontally, from its origin up to <see cref="Size"/>.z
-/// (Diesel <c>width</c>/<c>depth</c>/<c>height</c>, in s&amp;box local axes).
+/// Local ambience override from <c>world_sounds/sound_environments</c>.
+/// Bounds are horizontally centred, from the origin to <see cref="Size"/>.z in s&amp;box local axes.
 /// </summary>
 [Hide]
 public sealed class PaydaySoundEnvironment : Component
@@ -26,9 +25,8 @@ public sealed class PaydaySoundEnvironment : Component
 }
 
 /// <summary>
-/// The level's non-spatial ambience: the bed (seamless loop layers) and occasional one-shots of whichever
-/// <see cref="PaydaySoundEnvironment"/> the listener is in (smallest box wins), else the level defaults.
-/// Beds crossfade over a second when the listener changes area. Local to each machine.
+/// Client-local ambience from the smallest environment containing the listener, or the level defaults.
+/// Beds crossfade over one second.
 /// </summary>
 [Hide]
 public sealed class PaydaySoundscape : Component
@@ -86,8 +84,7 @@ public sealed class PaydaySoundscape : Component
 		}
 		if ( string.Equals( ambience, currentAmbience, StringComparison.OrdinalIgnoreCase ) ) return;
 		currentAmbience = ambience;
-		// Re-entering an area during its fade-out should recover the existing voices,
-		// not layer another copy of the same event over them.
+		// Reuse fading voices on re-entry to avoid duplicate playback.
 		bool reused = false;
 		for ( int i = 0; i < beds.Count; i++ )
 		{

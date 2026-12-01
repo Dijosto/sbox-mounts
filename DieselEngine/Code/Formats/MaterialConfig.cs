@@ -6,8 +6,7 @@ namespace Diesel;
 /// <summary>Material names match the hashed material sections referenced by model render atoms.</summary>
 sealed record MaterialDefinition( string Name, string Template, string Diffuse, string Opacity, float AlphaReference, string Normal )
 {
-	// Render templates are ':'-separated flag lists. Many properties test flags, so split each distinct template once.
-	// (Kept out of instance state so record equality and `with` copies are unaffected.)
+	// Cache ':'-separated template flags outside record state to preserve equality and copies.
 	static readonly Dictionary<string, HashSet<string>> templateFlags = new( StringComparer.Ordinal );
 	/// <summary>Whether the render template contains a ':'-separated flag.</summary>
 	public bool Has( string flag )
@@ -51,8 +50,7 @@ sealed record MaterialDefinition( string Name, string Template, string Diffuse, 
 	public Vector3 TintColor { get; init; } = Vector3.One;
 	public float FalloffExponent { get; init; } = 1;
 	public float? SpecularPower { get; init; }
-	// Preview conversion from Diesel's normalized gloss control to perceptual roughness.
-	// Keep the original value available; this is not a calibrated match to Diesel's BRDF.
+	// Approximate gloss-to-roughness conversion; not calibrated to Diesel's BRDF.
 	public float Roughness => SpecularPower is float power ? Math.Clamp( MathF.Sqrt( 1 - power ), 0.05f, 1 ) : 0.8f;
 	public Vector2 UV0Speed { get; init; }
 	public Vector2 UV1Speed { get; init; }
@@ -75,8 +73,7 @@ static class MaterialConfig
 	public static Dictionary<ulong, MaterialDefinition> Read( byte[] bytes )
 	{
 		var text = Encoding.UTF8.GetString( bytes ).TrimEnd( '\0' ).Trim();
-		// The shipped office_visitorchair config closes its plural root with
-		// </material>. Repair only that final tag; keep the XML reader strict.
+		// Repair office_visitorchair's mismatched root closing tag.
 		if ( text.StartsWith( "<materials ", StringComparison.Ordinal ) && text.EndsWith( "</material>", StringComparison.Ordinal ) )
 			text = text[..^"</material>".Length] + "</materials>";
 		var root = XmlNode.Parse( text );

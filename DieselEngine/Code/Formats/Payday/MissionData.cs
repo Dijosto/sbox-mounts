@@ -1,11 +1,8 @@
 namespace Diesel;
 
 /// <summary>
-/// A level's compiled mission scripts. <c>levels/&lt;map&gt;/mission.mission</c> indexes one file per continent
-/// (<c>{ world = { file = "world/world" } }</c>). Each <c>levels/&lt;map&gt;/&lt;file&gt;.mission</c> holds named scripts
-/// <c>{ activate_on_parsed, elements[] }</c>. Every element is <c>{ class, editor_name, id, module?, values }</c>, and
-/// <c>values</c> always carries <c>enabled</c>, <c>trigger_times</c>, <c>base_delay</c>, <c>execute_on_startup</c>,
-/// <c>position</c>, <c>rotation</c> and <c>on_executed[] = { id, delay }</c>, plus class-specific keys.
+/// Compiled mission scripts indexed per continent by <c>levels/&lt;map&gt;/mission.mission</c>.
+/// Elements carry class-specific values and <c>on_executed</c> links with IDs and delays.
 /// </summary>
 sealed class MissionData
 {

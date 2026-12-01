@@ -4,9 +4,7 @@ using System.Text.RegularExpressions;
 namespace Diesel;
 
 /// <summary>
-/// Parsed unit, object, sequence manager and model resources shared by everything built from one
-/// <see cref="BundleDatabase"/>. Parsed values are shared and must be treated as read-only.
-/// Missing or unparseable resources are cached as null.
+/// Read-only resource cache for one <see cref="BundleDatabase"/>. Missing or invalid resources are cached as null.
 /// </summary>
 sealed class UnitResources( BundleDatabase database )
 {
@@ -21,8 +19,7 @@ sealed class UnitResources( BundleDatabase database )
 	public static XmlNode ParseXml( byte[] bytes )
 	{
 		var text = Encoding.UTF8.GetString( bytes ).TrimEnd( '\0', '\r', '\n', ' ' );
-		// The shipped first-person AMCAR object ends with this otherwise complete
-		// closing tag missing its final delimiter. Keep all other XML validation.
+		// Repair the first-person AMCAR object's missing closing-tag delimiter.
 		if ( text.EndsWith( "</dynamic_object", StringComparison.Ordinal ) ) text += ">";
 		// Shipped DLC weapon units close their base extension with </extensions>.
 		if ( text.Contains( "</extensions>", StringComparison.Ordinal ) )

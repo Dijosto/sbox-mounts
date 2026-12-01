@@ -41,8 +41,7 @@ partial class PaydayCharacter
 		for ( int i = 0; i <= intervals; i++ )
 		{
 			var sourcePose = File.Pose( animation, i * animation.Duration / intervals, preserveBoneLengths: !scripted );
-			// Diesel root_point carries the authored world orientation as well as travel.
-			// Normalize it before native graph playback, rather than tipping the whole character.
+			// Normalize root_point's world orientation before native graph playback.
 			System.Numerics.Matrix4x4.Invert( File.NodePose( sourcePose, orientation ), out var root );
 			var pose = sourcePose.ToDictionary( p => p.Key, p => ModelFile.Convert( p.Value * root ) );
 			foreach ( var bone in target.Bones )
@@ -69,8 +68,7 @@ partial class PaydayCharacter
 		var frame = new Transform[target.BoneCount];
 		for ( int i = 0; i <= intervals; i++ )
 		{
-			// Do not retarget vehicle offsets or remove the orientation node's motion:
-			// the embedded controllers author translations as well as joint rotations.
+			// Preserve embedded vehicle translations and orientation-node motion.
 			var pose = File.Pose( null, i * duration / intervals, tracks )
 				.ToDictionary( p => p.Key, p => ModelFile.Convert( p.Value * bindRoot ) );
 			foreach ( var bone in target.Bones )

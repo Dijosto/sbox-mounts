@@ -1,11 +1,8 @@
 namespace Diesel;
 
 /// <summary>
-/// A heist's authored ambience from <c>levels/&lt;map&gt;/world_sounds</c>: positioned <c>sound_emitters</c> (vending machines,
-/// AC hum, copiers, idling cars…) loop in place, and the level's <c>default_ambience</c> bed loops non-spatially.
-/// <c>default_occasional</c> one-shots repeat at random intervals through a <see cref="SoundPointComponent"/>.
-/// Loops play as native seamless loops, one per layered sound of the event (each layer loops at its own length, as in
-/// Wwise). Each machine plays its own copy (map content exists on every client).
+/// Client-local ambience from <c>world_sounds</c>: positioned emitters, a non-spatial bed and occasional one-shots.
+/// Wwise layers loop independently; one-shots repeat through <see cref="SoundPointComponent"/>.
 /// </summary>
 [Hide]
 public sealed class PaydayAmbientSound : Component

@@ -51,9 +51,7 @@ public sealed partial class PaydayMount
 			var texture = EffectTextures[plan.Texture];
 			effectPixels[plan.Texture] = image = (texture.GetPixels(), texture.Width, texture.Height);
 		}
-		// Match the compatibility renderer's pixel-aligned crop, but keep all frames
-		// in one texture. One native sheet sequence per frame permits random/static
-		// selection and Diesel's two animation clocks without per-frame textures.
+		// One sheet sequence per pixel-aligned frame supports random/static selection and both Diesel clocks.
 		var rectangles = plan.FrameOffsets.Select( uv =>
 		{
 			int x = Math.Clamp( (int)MathF.Round( uv.x * image.Width ), 0, image.Width - 1 );
@@ -64,8 +62,7 @@ public sealed partial class PaydayMount
 		} ).ToArray();
 		string key = $"sheet:{plan.Texture}:{string.Join( ";", rectangles.Select( r => $"{r.x},{r.y},{r.width},{r.height}" ) )}";
 		if ( effectSprites.TryGetValue( key, out var cached ) ) return cached;
-		// AddSequence requires supplied data for every mip; this CPU readback is
-		// the base level only, so do not request an unpopulated mip chain.
+		// Readback supplies only the base mip; AddSequence requires data for every requested mip.
 		var builder = Texture.Create( image.Width, image.Height ).WithData( image.Pixels ).WithMips( 1 ).WithStaticUsage();
 		foreach ( var r in rectangles )
 			builder = builder.AddSequence( [new Rect( (float)r.x / image.Width, (float)r.y / image.Height,

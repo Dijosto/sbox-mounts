@@ -1,15 +1,9 @@
 namespace Diesel;
 
 /// <summary>
-/// Host → client replication for placed-unit state. Map content from a mount scene is snapshot-networked: clients
-/// get the host's objects once at join and no updates after. This component lives on a dedicated <c>NetworkMode.Object</c>
-/// child of the map root (explicitly network-spawned by the host) and carries, keyed by placed unit <c>GameObject.Id</c>:
-/// <list type="bullet">
-/// <item><see cref="UnitSequences"/>: every sequence run on a unit, in order. Clients rebuild locally (runtime models are
-/// local resources, so a late joiner's snapshot can't resolve them either).</item>
-/// <item><see cref="DisabledUnits"/>: disabled world units.</item>
-/// <item>Door, phone and camera snapshots: ongoing interaction state for snapshot-networked map objects.</item>
-/// </list>
+/// Live state relay for snapshot-networked map objects, keyed by placed <c>GameObject.Id</c>.
+/// The host spawns this <c>NetworkMode.Object</c> child to sync sequences, disabled units and interactions.
+/// Clients rebuild runtime models locally, including on late join.
 /// </summary>
 [Hide]
 [Alias( "Diesel.PaydayMissionSync" )]
@@ -21,8 +15,7 @@ public sealed class PaydayMapState : Component
 	[Sync( SyncFlags.FromHost )] public NetDictionary<Guid, string> AlarmStates { get; set; } = new();
 	[Sync( SyncFlags.FromHost )] public NetDictionary<Guid, string> CameraStates { get; set; } = new();
 
-	// A reload can recreate a target with the same deterministic ID. Cache the instance as well
-	// as its value so unchanged snapshots are restored to the replacement, without old audio.
+	// Cache instances as well as IDs to restore reloaded objects silently.
 	readonly Dictionary<Guid, (PaydayUnitState Target, string State)> appliedLocally = [];
 	readonly Dictionary<Guid, GameObject> disabledLocally = [];
 	readonly HashSet<Guid> silentUnits = [];
@@ -36,7 +29,7 @@ public sealed class PaydayMapState : Component
 	internal static PaydayMapState For( Scene scene )
 	{
 		if ( scene is null ) return null;
-		// Doors, alarms and cameras ask every frame; avoid a scene-wide scan when the last relay is still valid.
+		// Cache the relay to avoid per-frame scene scans.
 		if ( cached.IsValid() && cached.Scene == scene ) return cached;
 		return cached = scene.GetAllComponents<PaydayMapState>().FirstOrDefault();
 	}
@@ -95,9 +88,7 @@ public sealed class PaydayMapState : Component
 			silentDoors.UnionWith( DoorStates.Keys );
 			primed = true;
 		}
-		// Clients: apply anything new from the host. The first pass is the join snapshot: restore state silently.
-		// Most entries are unchanged most frames: skip the directory lookup while the applied target is still alive
-		// and its state matches. A recreated target means the old one was destroyed, which fails IsValid.
+		// Restore the join snapshot silently; skip unchanged, still-valid targets.
 		foreach ( var (id, state) in UnitSequences )
 		{
 			bool applied = appliedLocally.TryGetValue( id, out var current );

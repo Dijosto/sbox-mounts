@@ -70,8 +70,7 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 		var navigation = root.AddComponent<PaydayNavigation>();
 		if ( PaydayNavigationBounds.Read( db, world, directory ) is { } bounds )
 			navigation.NavigationBounds = bounds;
-		// Map content is snapshot-networked (sent once at join); runtime unit state needs a live
-		// networked object. The nested relay explicitly spawns itself when the host is active.
+		// Snapshot map content needs a live state relay, explicitly spawned by the host.
 		new GameObject( true, "PAYDAY map state" ) { Parent = root, NetworkMode = NetworkMode.Object }.AddComponent<PaydayMapState>();
 		Log.Info( $"PAYDAY {path}: {breakableUnits} breakable placements (unit endurance rules)." );
 		Log.Info( $"PAYDAY {path}: placed {placed} units; {missing} missing/unsupported placements; {models.Count} unique unit states; {materials.TextureCount} textures; {lights.Count} authored lights." );
@@ -126,8 +125,7 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 				}
 				if ( model.DoorParts is { } parts )
 				{
-					// An opening sequence is also used for editor mesh variations
-					// and mission-controlled scenery. It does not grant player use.
+					// Opening sequences alone do not imply player interaction.
 					var definition = Host.Database.Units.Unit( name );
 					bool interactive = definition?.Element( "extensions" )?.Elements( "extension" )
 						.Any( e => e.Attribute( "name" ) == "interaction" ) == true;
@@ -228,8 +226,7 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 			if ( point.Kind == MapInteractionDefinition.PointKind.Escape ) go.AddComponent<PaydayEscapePoint>();
 			else
 			{
-				// Special-objective positions are the actor's feet, not the prop's
-				// pivot. Keep reporting LOS above the floor at the authored station.
+				// Stations specify actor feet; raise the reporting LOS origin above the floor.
 				go.LocalPosition += Vector3.Up * 48;
 				go.AddComponent<PaydayAlarm>();
 			}
@@ -237,9 +234,7 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 	}
 
 	/// <summary>
-	/// Editor-painted brush scatter from the world's <c>brush/file</c> massunit resource (papers, litter,
-	/// soot, post-its, bushes). These are ordinary units, so they share the placement model cache; they
-	/// carry no per-instance variations, lights or interactions.
+	/// Imports <c>brush/file</c> scatter through the placement cache, without per-instance variations, lights or interactions.
 	/// </summary>
 	void AddBrushes( ScriptTable world, GameObject root, string directory )
 	{
@@ -286,9 +281,7 @@ sealed class MapLoader( string path ) : SceneLoader<PaydayMount>
 	}
 
 	/// <summary>
-	/// <c>world_sounds</c>: positioned <c>sound_emitters</c> (<c>emitter_event</c>, position, rotation) loop in place;
-	/// <c>default_ambience</c> loops as a global bed and <c>default_occasional</c> repeats every 8–25 s (both skipped when
-	/// they're the authored silent variants). Events resolve through the mount's harvested sound names.
+	/// Imports positioned loops, global ambience and 8–25 s occasionals from <c>world_sounds</c>, skipping silent defaults.
 	/// </summary>
 	void AddSounds( GameObject root, string directory )
 	{

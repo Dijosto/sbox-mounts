@@ -3,14 +3,13 @@ using System.Text;
 namespace Diesel;
 
 /// <summary>
-/// A Diesel <c>.strings</c> localization table (<c>strings/system_text</c>, <c>strings/menu</c>, …), a serialized vector:
+/// Diesel <c>.strings</c> localization table:
 /// <code>
 /// header : u32 ?, u32 count, u32 capacity, u32 tableOffset (0x28), u32 allocator, …
 /// entry  : u64 id IdString, u32 allocator, u32 string offset, u32 flag, u32 pad   (24 bytes)
 /// strings: null-terminated UTF-8, after the table
 /// </code>
-/// Unused slots carry the empty id's hash and point at an empty string. Waypoint text ids (<c>wp_bank_get_drill</c>…)
-/// live in <c>strings/system_text</c>.
+/// Unused slots contain the empty id's hash and an empty string.
 /// </summary>
 static class StringTable
 {

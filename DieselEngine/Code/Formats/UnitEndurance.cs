@@ -1,11 +1,8 @@
 namespace Diesel;
 
 /// <summary>
-/// A unit's own damage rules from its sequence manager: <c>unit { body { name, endurance { bullet, explosion, melee,
-/// run_sequence { name } }… } }</c>. Each body has ordered, cumulative stages. When a body's accumulated damage of a type
-/// reaches the stage's threshold for that type, the stage's sequences run, once. E.g. Bank's large window cracks
-/// (<c>destroy_01</c>) at bullet 1 and shatters (<c>destroy_02</c>, which also disables body <c>window3</c>) at bullet 2.
-/// Thresholds are in source damage units. 995 bodies across 219 of 492 managers carry endurance.
+/// Per-body endurance stages from the sequence manager, in source damage units.
+/// Stages run once, in order, when accumulated damage of any type reaches its threshold.
 /// </summary>
 sealed class UnitEndurance
 {

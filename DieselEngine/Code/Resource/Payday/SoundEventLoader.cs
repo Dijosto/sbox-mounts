@@ -1,9 +1,8 @@
 namespace Diesel;
 
 /// <summary>
-/// Any PDTH soundbank event as a browsable sound: <c>mount://payday/sounds/&lt;bank&gt;/&lt;event&gt;.sound</c>, or
-/// <c>event_&lt;hash&gt;</c> when no name was harvested. Decoded lazily (embedded or streamed ADPCM/PCM) into up to 16 rendered
-/// variants, chosen at random. Attenuation distance is guessed from the name: emitters, loops and ambience carry further.
+/// Browsable events at <c>mount://payday/sounds/&lt;bank&gt;/&lt;event&gt;.sound</c>; unnamed events use <c>event_&lt;hash&gt;</c>.
+/// Lazily decodes up to 16 random variants. Attenuation is estimated from event names.
 /// </summary>
 sealed class PaydaySoundEventLoader( WwiseBank bank, uint eventId, string name ) : ResourceLoader<PaydayMount>
 {

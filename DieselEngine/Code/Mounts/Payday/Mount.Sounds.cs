@@ -73,8 +73,7 @@ public sealed partial class PaydayMount
 			}
 			catch ( Exception e ) { unreadable++; IndexError( context, $"sound bank {bankPath}", e ); }
 		}
-		// Preserve the previously published resource path for saved scenes. The bank
-		// now comes from general discovery rather than an unconditional extra load.
+		// Preserve the published resource path for saved scenes.
 		if ( soundBanks.TryGetValue( "lvl_hos_sfx", out var hospital ) && hospital.HasEvent( "hos_icu_doors_open" ) )
 			context.Add( ResourceType.GameResource, "sounds/doors/hos_icu_doors_open.sound",
 				new PaydayWeaponSoundLoader( "hos_icu_doors_open", hospital ) );

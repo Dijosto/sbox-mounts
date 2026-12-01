@@ -35,16 +35,14 @@ static partial class UnitModel
 		=> BuildCore( database, materials, unit, resourceName, null, null, false, objects, includeChildGraphics: true );
 
 	/// <summary>
-	/// Runtime geometry after every sequence the mission has run on a placed unit, in order (later toggles win).
-	/// Uses the lenient evaluator: literal object/body toggles apply and unreproducible actions are skipped.
-	/// Null when none of the sequences changes any visibility, in which case the unit should be left as it is.
+	/// Apply sequences in order using lenient visibility evaluation; later toggles win.
+	/// Returns null when visibility is unchanged.
 	/// </summary>
 	public static Result BuildSequenceState( BundleDatabase database, MapMaterials materials, string unit, string resourceName, string materialVariation, IReadOnlyList<string> sequences )
 	{
 		var units = database.Units;
 		if ( units.Object( units.ObjectPath( unit ) ) is not { } obj || units.SequenceManager( obj ) is not { } root ) return null;
-		// UnitGeometry rejects the whole override set if any name is unknown; lenient sequences can name decals,
-		// effects or bodies this object doesn't have, so keep only real graphics objects and bodies.
+		// Filter unknown names before UnitGeometry validates the entire override set.
 		var graphics = UnitGeometry.GraphicsObjects( obj ).Select( e => e.Attribute( "name" ) ).ToHashSet();
 		var bodies = (obj.Element( "bodies" )?.Elements( "body" ) ?? []).Select( e => e.Attribute( "name" ) ).ToHashSet();
 		var merged = new SequenceVisibility();
@@ -59,10 +57,8 @@ static partial class UnitModel
 	}
 
 	/// <summary>
-	/// Only show a lenient (partially evaluated) sequence state when it's self-consistent: it shows a replacement mesh
-	/// (cracked glass, broken bulb), or it also removes a collision body (shattered, gone), or it hides nothing. A state
-	/// that only hides geometry while the collision stays is half a sequence whose replacement came from skipped actions
-	/// (spawned units, debris, expressions). Applying it made pillar faces vanish on Bank, so it's left unchanged instead.
+	/// Reject partial states that hide meshes without replacement geometry or collision removal.
+	/// Their missing replacement may depend on unsupported actions.
 	/// </summary>
 	static bool Consistent( SequenceVisibility state, HashSet<string> graphics, HashSet<string> bodies )
 	{
@@ -97,8 +93,7 @@ static partial class UnitModel
 			var graphicParts = parts;
 			if ( includeChildGraphics )
 			{
-				// Diesel bodies name their collision objects; visible meshes are
-				// attached beneath those objects in the authored model hierarchy.
+				// Visible meshes descend from each body's named collision object.
 				graphicParts = new HashSet<ulong>( parts );
 				var nodes = file.RigNodes.ToDictionary( n => n.Id );
 				foreach ( var node in nodes.Values )
@@ -159,9 +154,7 @@ static partial class UnitModel
 				foreach ( var surface in triangleSurfaces ) Weight( surface, 1 );
 				AddDamageBounds( part.Name, part.Positions );
 				if ( movablePreview ) massShapes[part.Name] = part.Positions;
-				// Triangle meshes are static-only in the target physics engine. Browser props
-				// and articulated door parts get one hull per authored collision mesh;
-				// fixed map geometry keeps exact triangles.
+				// Moving props/doors need convex hulls; static geometry retains exact triangles.
 				if ( geometry.CollisionTypes.GetValueOrDefault( part.Name ) == "convex" || movablePreview || (parts is not null && !excludeParts) )
 					collisionHulls.Add( part.Positions );
 				else
@@ -217,8 +210,7 @@ static partial class UnitModel
 		foreach ( var primitive in primitives ) Weight( SurfaceMapping.Resolve( geometry.CollisionMaterials.GetValueOrDefault( primitive.Name ) ), 1 );
 		if ( batches.Count == 0 && collisionIndices.Count == 0 && primitives.Length == 0 && collisionHulls.Count == 0 ) return Result.Empty;
 		var builder = Model.Builder.WithName( resourceName );
-		// The legacy model builder has one hull surface per rigid body. Preserve a single
-		// physical prop; do not turn mixed-material hulls into disconnected rigid bodies.
+		// One hull surface per rigid body; keep mixed-material props in a single body.
 		string bodySurface = surfaceWeights.OrderByDescending( p => p.Value ).Select( p => p.Key ).FirstOrDefault();
 		bodySurface ??= graphicSurfaceWeights.OrderByDescending( p => p.Value ).Select( p => p.Key ).FirstOrDefault() ?? "default";
 		builder.WithSurface( DieselSurfaces.Get( bodySurface ).ResourceName );
@@ -254,8 +246,7 @@ static partial class UnitModel
 			System.Numerics.Matrix4x4.Invert( file.NodePose( pose, orientation ), out var root );
 			var head = ModelFile.Convert( file.NodePose( pose, "g_security_camera" ) * root );
 			var lamp = ModelFile.Convert( file.NodePose( pose, "g_lamp" ) * root );
-			// The lens/indicator face the head's -Y in Diesel coordinates. Use the
-			// authored head, not the wall-mount axis; hospital assets also offset their root.
+			// Lens/indicator face the head's Diesel -Y; account for head and root offsets.
 			lens = new Transform( (cameraLamp ?? lamp.Position) - head.Rotation.Forward, Rotation.LookAt( -head.Rotation.Forward, head.Rotation.Up ) );
 		}
 		return new( builder.Create(), batches.Count > 0, collisionIndices.Count > 0 || primitives.Length > 0 || collisionHulls.Count > 0 )

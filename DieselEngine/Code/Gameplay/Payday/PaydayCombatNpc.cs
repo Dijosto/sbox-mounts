@@ -22,8 +22,7 @@ public class PaydayCombatNpc : BaseCombatNpc
 	TimeUntil radioDelay, radioRetry, reportExpiry;
 	int reportRevision;
 	TimeUntil rescueScan;
-	// Sight checks trace, so they run a few times a second rather than every frame.
-	// Each NPC starts at a random offset so a crowd doesn't trace on the same frame.
+	// Throttle and stagger sight traces across NPCs.
 	const float SightInterval = 0.2f;
 	TimeUntil sightScan;
 	readonly Dictionary<PaydayCivilian, float> failedRescues = [];

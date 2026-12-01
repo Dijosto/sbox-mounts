@@ -1,9 +1,8 @@
 namespace Diesel;
 
 /// <summary>
-/// Diesel clock/channel compatibility for pooled engine particles. The immutable
-/// stack is decoded once at resource load; each worker touches only its own state.
-/// Emission, lifetime, pooling and sprite batching belong to the engine.
+/// Predecoded Diesel clocks/channels for worker-local particle state.
+/// The engine handles emission, lifetime, pooling and sprite batching.
 /// </summary>
 [Hide]
 public sealed class PaydayParticleStack : ParticleController
@@ -42,11 +41,9 @@ public sealed class PaydayParticleStack : ParticleController
 	{
 		var visual = Plan.Evaluate( state, time );
 		particle.Position = state.Position;
-		// The ordered Diesel integrators already applied velocity; the native
-		// motor must not integrate it a second time after controller callbacks.
+		// Diesel integrators already applied velocity; skip native integration.
 		particle.Velocity = Vector3.Zero;
-		// Native particle sprites apply texture aspect automatically; Diesel sizes
-		// are explicit width/height, as they were on the individual SpriteRenderer.
+		// Undo native texture-aspect scaling for Diesel's explicit width/height.
 		particle.Size = new Vector3( Math.Max( 0, visual.Size.x ) / SpriteAspect, Math.Max( 0, visual.Size.y ), 1 );
 		particle.Color = new Color( visual.Color.x, visual.Color.y, visual.Color.z );
 		particle.Alpha = visual.Alpha;

@@ -11,8 +11,7 @@ static class PaydaySubtitles
 			if ( !float.IsFinite( cue.Start ) || !float.IsFinite( cue.End ) || cue.Start < 0 || cue.End <= cue.Start
 				|| string.IsNullOrWhiteSpace( cue.Label ) || !strings.TryGetValue( IdString.Hash( cue.Label ), out var text )
 				|| string.IsNullOrWhiteSpace( text ) ) continue;
-			// Source markers time whole lines, not individual words. Use the same
-			// native text-to-timing fallback as mounted Source dialogue.
+			// Markers time whole lines; native text timing supplies word timings.
 			var track = SubtitleTrack.FromText( text.Replace( "$NL;", "\n" ), cue.End - cue.Start );
 			words.AddRange( track.Words.Select( word => new SubtitleTrack.Word
 			{
