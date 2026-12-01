@@ -30,9 +30,10 @@ public sealed partial class NightCityStreamer
 	bool _travelling;
 
 	/// <summary>
-	/// Counts sectors finishing their build or unloading, which can release or hold back the proxies they replace.
+	/// Counts sectors starting to stream, finishing their build or unloading, which can release or hold back the
+	/// proxies they replace.
 	/// </summary>
-	int _builds;
+	int _streamingChanges;
 
 	/// <summary>
 	/// The streaming scale placements were last decided under: it decides which sectors replace a proxy.
@@ -78,15 +79,15 @@ public sealed partial class NightCityStreamer
 		for ( var visited = 0; visited < count; visited++ )
 		{
 			var sector = _visibilityOrder[_visibilityCursor];
-			var force = sector.ForceVisibility || (sector.Placements.DependsOnBuilds && sector.SeenBuilds != _builds);
-			var pass = new PlacementSet.Pass( _camera, _travel, force, sector.StandInPending, sector.BatchLods, _replacementPending );
+			var force = sector.ForceVisibility || (sector.Placements.DependsOnStreaming && sector.SeenStreamingChanges != _streamingChanges);
+			var pass = new PlacementSet.Pass( _camera, _travel, force, sector.StandInPending, sector.BatchLods, _replacementPending, StreamingScale );
 
 			if ( sector.Placements.IsDue( pass ) )
 			{
 				if ( _frame.Elapsed.TotalMilliseconds - start >= VisibilityBudget ) break;
 
 				sector.ForceVisibility = false;
-				sector.SeenBuilds = _builds;
+				sector.SeenStreamingChanges = _streamingChanges;
 				sector.Placements.Update( pass, _changes );
 				Apply( sector );
 			}

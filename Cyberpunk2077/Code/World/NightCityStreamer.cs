@@ -172,9 +172,9 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		public bool ForceVisibility;
 
 		/// <summary>
-		/// <see cref="_builds"/> as of the sector's last visibility pass.
+		/// <see cref="_streamingChanges"/> as of the sector's last visibility pass.
 		/// </summary>
-		public int SeenBuilds;
+		public int SeenStreamingChanges;
 	}
 
 	GameMount _mount;
@@ -448,8 +448,9 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	}
 
 	/// <summary>
-	/// Whether a proxy at a game-space point must stay up: a sector replacing it loads there but isn't built yet.
-	/// Sectors load wherever the camera is inside their box, so standing at the proxy always gets it replaced.
+	/// Whether a proxy at a game-space point must stay up: a sector replacing it there is wanted (streaming, or the
+	/// camera is inside its box) but not built yet. Sectors the camera won't load from where it is don't hold it up,
+	/// or it would linger over detail that has long arrived.
 	/// </summary>
 	bool ReplacementPending( WorldSector[] replacements, Vector3 point )
 	{
@@ -457,8 +458,10 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 		foreach ( var sector in replacements )
 		{
-			if ( sector.Contains( point, StreamingScale ) && !IsBuilt( sector ) )
-				return true;
+			if ( !sector.Contains( point, StreamingScale ) ) continue;
+
+			var pending = _sectors.TryGetValue( sector, out var streamed ) ? !streamed.Built : sector.Contains( _gameCamera, StreamingScale );
+			if ( pending ) return true;
 		}
 
 		return false;
@@ -590,6 +593,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 			_sectors[sector] = new StreamedSector( sector, GameTask.RunInThreadAsync( () => Read( mount, sector ) ) ) { Distance = distance };
 			_visibilityOrderChanged = true;
+			_streamingChanges++;
 			reading++;
 		}
 	}
@@ -655,7 +659,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 			if ( sector.Reading?.Exception is { } failure )
 				Log.Warning( failure.InnerException ?? failure, $"Couldn't stream {sector.Sector.Source.Sector}" );
 			sector.Built = true;
-			_builds++;
+			_streamingChanges++;
 			return false;
 		}
 
@@ -726,7 +730,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		_water.Add( content.Water );
 
 		sector.Built = true;
-		_builds++;
+		_streamingChanges++;
 		sector.SinceBuilt = 0;
 		sector.Content = null;
 		sector.Bended = null;
@@ -739,7 +743,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		_sectors.Remove( sector.Sector );
 		_leaving.Add( sector );
 		_visibilityOrderChanged = true;
-		_builds++;
+		_streamingChanges++;
 	}
 
 	/// <summary>

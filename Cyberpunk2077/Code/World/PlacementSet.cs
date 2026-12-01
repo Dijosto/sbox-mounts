@@ -27,10 +27,11 @@ internal sealed class PlacementSet
 	/// <summary>
 	/// What a pass needs besides the placements: the camera in engine space, how far it has travelled in total, and
 	/// for the set, whether its stand-in is still loading. <see cref="GroupLods"/> holds each batch's LOD switch
-	/// distances in inches (<see cref="MeshConverter.LodDistances"/>).
+	/// distances in inches (<see cref="MeshConverter.LodDistances"/>). Proxies hide within their near edge times
+	/// <see cref="NearScale"/>, which matches it to how far out the detail replacing them streams in.
 	/// </summary>
 	public readonly record struct Pass( Vector3 Camera, float Travel, bool Force, bool StandInPending, List<float[]> GroupLods,
-		Func<WorldSector[], Vector3, bool> ReplacementPending );
+		Func<WorldSector[], Vector3, bool> ReplacementPending, float NearScale = 1 );
 
 	[Flags]
 	enum Kind : byte
@@ -48,7 +49,7 @@ internal sealed class PlacementSet
 		Gated = 2,
 
 		/// <summary>
-		/// A gated proxy inside its band's near edge as of the last pass: what it shows depends on sectors' builds.
+		/// A gated proxy inside its band's near edge as of the last pass: whether it shows depends on what's streaming.
 		/// </summary>
 		Waiting = 4,
 	}
@@ -91,9 +92,10 @@ internal sealed class PlacementSet
 	public int Drawn { get; private set; }
 
 	/// <summary>
-	/// Whether any proxy's state depends on which sectors are built, so a build or unload should force a pass.
+	/// Whether any proxy's state depends on which sectors are streaming or built, so a change to those should force a
+	/// pass.
 	/// </summary>
-	public bool DependsOnBuilds => _waiting > 0;
+	public bool DependsOnStreaming => _waiting > 0;
 
 	/// <summary>
 	/// Add a placement, hidden until the next pass. Its band runs from <paramref name="min"/> to
@@ -182,19 +184,20 @@ internal sealed class PlacementSet
 		}
 
 		var distance = entry.Center.Distance( pass.Camera );
+		var min = entry.Min * pass.NearScale;
 		sbyte state;
 		float margin;
 		var waiting = false;
 
-		if ( distance < entry.Min )
+		if ( distance < min )
 		{
-			margin = entry.Min - distance;
+			margin = min - distance;
 			waiting = (entry.Kind & Kind.Gated) != 0;
 			state = waiting && pass.ReplacementPending( _replacements[index], RedSpace.ToGame( entry.Center ) ) ? (sbyte)0 : Hidden;
 		}
 		else if ( distance <= entry.Max )
 		{
-			margin = MathF.Min( distance - entry.Min, entry.Max - distance );
+			margin = MathF.Min( distance - min, entry.Max - distance );
 			state = 0;
 		}
 		else
