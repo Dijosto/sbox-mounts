@@ -48,6 +48,12 @@ public sealed partial class GameMount
 			_embedded.TryAdd( hash, root );
 	}
 
+	/// <summary>
+	/// True if the archives have this resource, or a file read earlier embeds it.
+	/// </summary>
+	internal bool Exists( RedResourceRef resource ) =>
+		resource is { IsEmpty: false } && Archives is not null && (Archives.Contains( resource.Hash ) || _embedded.ContainsKey( resource.Hash ));
+
 	internal Texture GetTexture( RedResourceRef resource ) => Get( _textures, resource, r => TextureConverter.Load( this, r ) );
 
 	internal Material GetMaterial( RedResourceRef resource ) => Get( _materials, resource, r => MaterialConverter.Load( this, r ) );
@@ -95,8 +101,7 @@ public sealed partial class GameMount
 	/// </summary>
 	T Get<T>( ConcurrentDictionary<ulong, Lazy<T>> cache, RedResourceRef resource, Func<RedResourceRef, T> convert ) where T : class
 	{
-		if ( resource is null || resource.IsEmpty || Archives is null ) return null;
-		if ( !Archives.Contains( resource.Hash ) && !_embedded.ContainsKey( resource.Hash ) ) return null;
+		if ( !Exists( resource ) ) return null;
 
 		return cache.GetOrAdd( resource.Hash, _ => new Lazy<T>( () =>
 		{

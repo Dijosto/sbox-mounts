@@ -97,7 +97,7 @@ internal static class MaterialMapping
 				Light( parameters, description );
 				break;
 			case Kind.Sign:
-				Sign( parameters, description );
+				Sign( mount, parameters, description );
 				break;
 			case Kind.Screen:
 				Screen( parameters, description );
@@ -364,15 +364,48 @@ internal static class MaterialMapping
 	}
 
 	/// <summary>
-	/// Neon signs and tubes: uniform glowing color.
+	/// Neon signs and tubes: uniform glowing color. Image signs (neon_parallax) glow with their picture instead.
 	/// </summary>
-	static void Sign( MaterialParameters parameters, MaterialDescription description )
+	static void Sign( GameMount mount, MaterialParameters parameters, MaterialDescription description )
 	{
+		if ( parameters.TemplateName.StartsWith( "neon_parallax" ) )
+		{
+			ImageSign( mount, parameters, description );
+			return;
+		}
+
 		var color = Tint( parameters, "ColorOneStart" ) ?? Tint( parameters, "color" ) ?? Vector3.One;
 
 		description.Tint = ScreenGlass;
 		description.RoughnessRange = Constant( parameters.Float( "Roughness" ) ?? 0.2f );
 		description.Emission = color * EmissiveScale( parameters.Float( "EmissiveEV" ) ?? 6 );
+	}
+
+	/// <summary>
+	/// A sign's picture glowing on dark glass, cut out by its alpha, like the megabuildings' numbers. Without its
+	/// picture (some aren't shipped) a sign would only be a glowing slab, so it's hidden like a blank screen.
+	/// Gradient-mapped pictures glow in their own colours: the gradient only recolours albedo here.
+	/// </summary>
+	static void ImageSign( GameMount mount, MaterialParameters parameters, MaterialDescription description )
+	{
+		var image = Real( parameters.Ref( "BaseColor" ) );
+		if ( image is null || !mount.Exists( image ) )
+		{
+			description.Hidden = true;
+			return;
+		}
+
+		var scale = parameters.Vector( "BaseColorScale" ) is { } s ? new Vector3( s.x, s.y, s.z ) : Vector3.One;
+
+		description.ColorMap = image;
+		description.ColorUv = new Vector4(
+			parameters.Float( "UvTilingX" ) ?? 1, parameters.Float( "UvTilingY" ) ?? 1,
+			parameters.Float( "UvOffsetX" ) ?? 0, parameters.Float( "UvOffsetY" ) ?? 0 );
+		description.AlphaTest = parameters.Float( "AlphaThreshold" ) ?? 0.5f;
+		description.Tint = ScreenGlass;
+		description.RoughnessRange = Constant( 0.2f );
+		description.EmissiveMap = image;
+		description.Emission = scale * EmissiveScale( parameters.Float( "EmissiveEV" ) ?? 6 );
 	}
 
 	/// <summary>
