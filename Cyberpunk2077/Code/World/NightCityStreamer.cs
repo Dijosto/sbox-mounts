@@ -263,10 +263,12 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	protected override void OnUpdate()
 	{
 		// A remount (after a code reload, say) replaces the mount and leaves this one unmounted: drop what came from it
-		// and pick up the new one
+		// and pick up the new one. Reads still running belong to the old mount, whose prefetches went with it, and a code
+		// reload can leave them never finishing: forget them, or they'd count against the read limit for good.
 		if ( _mount is not { IsMounted: true } )
 		{
 			UnloadAll();
+			_leaving.Clear();
 			_mount = Sandbox.Mounting.Directory.Get( "cyberpunk2077" ) as GameMount;
 			_sinceUpdate = UpdateInterval;
 		}
