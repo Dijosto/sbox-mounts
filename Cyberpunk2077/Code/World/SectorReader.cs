@@ -4,11 +4,12 @@ using System.Buffers.Binary;
 namespace Cyberpunk2077;
 
 /// <summary>
-/// A mesh placed in the world, visible between <paramref name="HideWithin"/> and <paramref name="HideBeyond"/> meters
-/// of the camera (0 for no limit). Proxies, the game's low detail stand-ins, use both: they hide up close where the
-/// detailed content takes over, and far away where coarser proxies do.
+/// A mesh placed in the world. Proxies, the game's low detail stand-ins, are visible between <paramref name="HideWithin"/>
+/// and <paramref name="HideBeyond"/> meters of the camera: they hide up close where the detailed content takes over, and
+/// far away where coarser proxies do. Everything else is visible out to its node's <paramref name="StreamingDistance"/>,
+/// which is where the game hands it over to a proxy (detailed terrain to terrain proxies, for one). 0 for no limit.
 /// </summary>
-internal readonly record struct MeshPlacement( RedResourceRef Mesh, Transform Transform, float HideWithin = 0, float HideBeyond = 0 );
+internal readonly record struct MeshPlacement( RedResourceRef Mesh, Transform Transform, float HideWithin = 0, float HideBeyond = 0, float StreamingDistance = 0 );
 
 internal readonly record struct LightPlacement( RedObject Light, Transform Transform );
 
@@ -100,6 +101,17 @@ internal sealed class SectorReader
 	readonly HashSet<int> _failed = [];
 	string _firstFailure;
 
+	/// <summary>
+	/// The streaming distance of the record being placed, given to every mesh it places.
+	/// </summary>
+	float _streamingDistance;
+
+	/// <summary>
+	/// Terrain proxies sit this share of their hand-over distance lower, so where they overlap finer terrain near the
+	/// hand-over, the finer terrain wins the depth test instead of z-fighting with it (about 2 m at 360 m).
+	/// </summary>
+	const float TerrainProxySink = 0.005f;
+
 	SectorReader( GameMount mount, Cr2wFile file, Vector3 origin, WorldCell clipTo, SectorContent content )
 	{
 		_mount = mount;
@@ -153,7 +165,11 @@ internal sealed class SectorReader
 		return content;
 	}
 
-	readonly record struct NodeRecord( int Node, uint Entry, float X, float Y, Transform Transform );
+	/// <summary>
+	/// A node instance: its node, entry (for nodes placing several things), position and transform, and the distance in
+	/// meters the game shows it within (0 if unset).
+	/// </summary>
+	readonly record struct NodeRecord( int Node, uint Entry, float X, float Y, Transform Transform, float StreamingDistance );
 
 	NodeRecord ReadRecord( ReadOnlySpan<byte> record )
 	{
@@ -164,10 +180,13 @@ internal sealed class SectorReader
 			RedSpace.Rotation( Float( record, 16 ), Float( record, 20 ), Float( record, 24 ), Float( record, 28 ) ),
 			RedSpace.Scale( Float( record, 32 ), Float( record, 36 ), Float( record, 40 ) ) );
 
+		var streamingDistance = Float( record, 124 );
+
 		return new NodeRecord(
 			BinaryPrimitives.ReadUInt16LittleEndian( record[112..] ),
 			BinaryPrimitives.ReadUInt32LittleEndian( record[128..] ),
-			x, y, transform );
+			x, y, transform,
+			float.IsFinite( streamingDistance ) && streamingDistance is > 0 and < 1e6f ? streamingDistance : 0 );
 	}
 
 	void Place( RedObject node, in NodeRecord record )
@@ -179,6 +198,7 @@ internal sealed class SectorReader
 
 		try
 		{
+			_streamingDistance = record.StreamingDistance;
 			switch ( node.Type )
 			{
 				case "worldStaticLightNode":
@@ -210,7 +230,14 @@ internal sealed class SectorReader
 					break;
 				default:
 					if ( MeshNodes.Contains( node.Type ) )
-						AddMesh( node.Ref( "mesh" ), record.Transform, node.Float( "nearAutoHideDistance" ), node.Float( "forceAutoHideDistance" ) );
+					{
+						var near = node.Float( "nearAutoHideDistance" );
+						var transform = record.Transform;
+						if ( node.Type == "worldTerrainProxyMeshNode" )
+							transform.Position -= Vector3.Up * near * TerrainProxySink * RedSpace.MetersToInches;
+
+						AddMesh( node.Ref( "mesh" ), transform, near, node.Float( "forceAutoHideDistance" ) );
+					}
 					break;
 			}
 		}
@@ -226,7 +253,7 @@ internal sealed class SectorReader
 		// Destruction nodes can reference a .physicalscene instead of a mesh
 		if ( mesh is null || mesh.IsEmpty || mesh.Path?.EndsWith( ".mesh", StringComparison.Ordinal ) == false ) return;
 
-		_content.Meshes.Add( new MeshPlacement( mesh, transform, hideWithin, hideBeyond ) );
+		_content.Meshes.Add( new MeshPlacement( mesh, transform, hideWithin, hideBeyond, _streamingDistance ) );
 	}
 
 	/// <summary>

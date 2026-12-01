@@ -297,10 +297,11 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 	}
 
 	/// <summary>
-	/// Place a model, drawn between <paramref name="hideWithin"/> and <paramref name="hideBeyond"/> meters from the camera
-	/// when given, otherwise out to a distance that grows with its size.
+	/// Place a model. Proxies are drawn between <paramref name="hideWithin"/> and <paramref name="hideBeyond"/> meters
+	/// from the camera. Everything else is drawn out to the game's <paramref name="streamingDistance"/>, where it hands
+	/// over to a proxy, but no further than a distance that grows with its size, so small props drop out sooner.
 	/// </summary>
-	void Place( StreamedSector sector, Model model, Transform transform, float hideWithin = 0, float hideBeyond = 0 )
+	void Place( StreamedSector sector, Model model, Transform transform, float hideWithin = 0, float hideBeyond = 0, float streamingDistance = 0 )
 	{
 		var bounds = model.Bounds.Transform( transform );
 		var radius = bounds.Size.Length * 0.5f;
@@ -309,8 +310,11 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 		scene.Flags.CastShadows = radius >= MinShadowRadius;
 		scene.Tags.Add( WorldTag );
 
+		var bySize = MathF.Max( radius * DrawDistanceScale, MinDrawDistance );
 		var min = hideWithin * RedSpace.MetersToInches;
-		var max = hideBeyond > 0 ? hideBeyond * RedSpace.MetersToInches : MathF.Max( radius * DrawDistanceScale, MinDrawDistance );
+		var max = hideBeyond > 0 ? hideBeyond * RedSpace.MetersToInches
+			: streamingDistance > 0 ? MathF.Min( streamingDistance * RedSpace.MetersToInches, bySize )
+			: bySize;
 
 		var placed = new Placed( scene, bounds.Center, min * min, max * max );
 		placed.Update( _camera );
@@ -426,7 +430,7 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 
 			// The game's far-hide hands a stand-in over to a coarser one; the coarsest have nothing to hand over to
 			var hideBeyond = placement.HideBeyond > 0 && IsAlwaysLoaded( sector.Sector ) ? float.PositiveInfinity : placement.HideBeyond;
-			Place( sector, model, placement.Transform, placement.HideWithin, hideBeyond );
+			Place( sector, model, placement.Transform, placement.HideWithin, hideBeyond, placement.StreamingDistance );
 		}
 
 		for ( ; sector.NextBended < sector.Bended.Length; sector.NextBended++ )
