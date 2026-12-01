@@ -134,7 +134,8 @@ internal static class RenderMeshDecoder
 	}
 
 	/// <summary>
-	/// The skinning streams: up to two sets of four bone indices (PT_UByte4) and weights (PT_UByte4N).
+	/// The skinning streams: up to two sets of four bone indices (PT_UByte4) and weights (PT_UByte4N). None for a
+	/// rigid chunk of a skinned mesh (weapon ironsights have some): it stays as modeled, bound to the mesh's first bone.
 	/// </summary>
 	static List<(Element Indices, Element Weights)> SkinSets( Dictionary<(string Usage, long Index), Element> elements )
 	{
@@ -146,7 +147,6 @@ internal static class RenderMeshDecoder
 			sets.Add( (indices, weights) );
 		}
 
-		if ( sets.Count == 0 ) throw new InvalidDataException( "Render chunk has no skinning data." );
 		return sets;
 	}
 
