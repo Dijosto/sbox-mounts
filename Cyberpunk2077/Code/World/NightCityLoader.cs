@@ -21,12 +21,6 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 	/// </summary>
 	const string SkyMaterial = "materials/sky/atmosphere_sky.vmat";
 
-	/// <summary>
-	/// Seconds between reflection captures, and how far they see, in inches (about 1.3 km).
-	/// </summary>
-	const float ReflectionInterval = 5;
-	const float ReflectionDistance = 50000;
-
 	public override string Title => "Night City";
 
 	protected override void BuildScene()
@@ -61,17 +55,6 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		camera.AddComponent<Tonemapping>();
 		camera.AddComponent<Bloom>();
 		camera.AddComponent<NightCityFlyCamera>();
-
-		// The procedural sky has no cubemap of its own, so without this metal and glass reflect nothing and the city
-		// looks flat. A low resolution capture around the camera, refreshed every few seconds, is enough for that.
-		var reflections = camera.AddComponent<EnvmapProbe>();
-		reflections.Mode = EnvmapProbe.EnvmapProbeMode.Realtime;
-		reflections.UpdateStrategy = EnvmapProbe.CubemapDynamicUpdate.TimeInterval;
-		reflections.DelayBetweenUpdates = ReflectionInterval;
-		reflections.Resolution = EnvmapProbe.CubemapResolution.Medium;
-		reflections.Bounds = BBox.FromPositionAndSize( 0, ViewDistance * 2 );
-		reflections.ZFar = ReflectionDistance;
-		reflections.MaxDistance = ViewDistance;
 
 		new GameObject( true, "Night City" ).AddComponent<NightCityStreamer>();
 	}
