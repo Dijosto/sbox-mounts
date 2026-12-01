@@ -149,6 +149,11 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		/// Reflection probes not captured yet, enabled one at a time by <see cref="CaptureProbes"/>.
 		/// </summary>
 		public List<EnvmapProbe> Probes = [];
+
+		/// <summary>
+		/// Raised water patches the sector added to the shared <see cref="WorldWater"/>, once built.
+		/// </summary>
+		public List<WaterPlacement> Water;
 		public TimeSince SinceBuilt;
 
 		/// <summary>
@@ -171,6 +176,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	readonly List<StreamedSector> _leaving = [];
 
 	readonly Dictionary<ulong, int> _modelUsers = [];
+	readonly WorldWater _water = new();
 	readonly Stopwatch _frame = new();
 	TimeSince _sinceUpdate;
 	TimeSince _sinceCapture;
@@ -225,6 +231,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		StartReads();
 		Build();
 		CaptureProbes();
+		_water.Update( GameObject );
 		_lastFrameMs = _frame.Elapsed.TotalMilliseconds;
 	}
 
@@ -474,7 +481,8 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 			sector.Probes.Add( WorldProbes.Create( sector.Root, content.Probes[sector.NextProbe] ) );
 		}
 
-		WorldWater.Create( sector.Root, content.Water );
+		sector.Water = content.Water;
+		_water.Add( content.Water );
 
 		sector.Built = true;
 		sector.SinceBuilt = 0;
@@ -519,6 +527,12 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 			placed.Model.Delete();
 		sector.Objects.Clear();
 		sector.Probes.Clear();
+
+		if ( sector.Water is not null )
+		{
+			_water.Remove( sector.Water );
+			sector.Water = null;
+		}
 
 		if ( sector.Meshes is not null )
 		{
@@ -565,6 +579,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 			Unload( sector );
 
 		ReleaseLeaving( all: true );
+		_water.Update( GameObject );
 
 		_queue.Clear();
 		_nextQueued = 0;

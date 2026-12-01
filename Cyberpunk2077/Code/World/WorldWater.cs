@@ -1,12 +1,13 @@
 namespace Cyberpunk2077;
 
 /// <summary>
-/// Builds water bodies from the game's water patches above sea level. Each patch is a 10 m square of surface; a canal
-/// or reservoir is a run of them at one height. Patches sharing a height and rotation are snapped to their 10 m grid
-/// and covered with as few rectangles as fit exactly, each rectangle one <see cref="WaterBody"/>: a bounding box would
-/// spill water over the land beside an L-shaped canal.
+/// The water bodies for the game's water patches above sea level, shared by every streamed sector. Each patch is a
+/// 10 m square of surface, and a canal or reservoir is a run of them on one grid, often spread over many sectors. The
+/// patches loaded on each grid are covered with as few rectangles as fit exactly, each one <see cref="WaterBody"/> (one
+/// surface to draw): about 30 for the whole city, where building them per sector takes hundreds. A bounding box would
+/// be fewer still, but it would spill water over the land beside a canal.
 /// </summary>
-internal static class WorldWater
+internal sealed class WorldWater
 {
 	const float TileSize = 10 * RedSpace.MetersToInches;
 
@@ -15,48 +16,117 @@ internal static class WorldWater
 	/// </summary>
 	const float Depth = 6 * RedSpace.MetersToInches;
 
-	public static void Create( GameObject parent, IReadOnlyList<WaterPlacement> patches )
+	/// <summary>
+	/// How far a patch may sit off a grid and still be on it. Patches on one grid are within about 0.15 m of it, while
+	/// runs at the same height and angle but on different grids (parts of the same canal, say) are meters apart.
+	/// </summary>
+	const float GridTolerance = 0.5f * RedSpace.MetersToInches;
+
+	/// <summary>
+	/// A grid of water tiles: its frame (centred on the first patch seen on it), how many loaded sectors place each of
+	/// its tiles, and its bodies by the rectangle of tiles each covers.
+	/// </summary>
+	sealed class Grid
 	{
-		var groups = patches.GroupBy( p => (Height: MathF.Round( p.Transform.Position.z ), Yaw: MathF.Round( p.Transform.Rotation.Angles().yaw, 1 )) );
+		public Grid( Transform frame ) => Frame = frame;
 
-		foreach ( var group in groups )
+		public Transform Frame { get; }
+		public Dictionary<(int X, int Y), int> Tiles { get; } = [];
+		public Dictionary<(int X, int Y, int Width, int Height), GameObject> Bodies { get; } = [];
+
+		public bool TryGetTile( Vector3 position, out (int X, int Y) tile )
 		{
-			var origin = group.First().Transform.Position;
-			var rotation = group.First().Transform.Rotation;
-			var toLocal = rotation.Inverse;
-
-			var tiles = new HashSet<(int X, int Y)>();
-			foreach ( var patch in group )
-			{
-				var local = toLocal * (patch.Transform.Position - origin);
-				tiles.Add( ((int)MathF.Round( local.x / TileSize ), (int)MathF.Round( local.y / TileSize )) );
-			}
-
-			foreach ( var (x, y, width, height) in Rectangles( tiles ) )
-			{
-				var center = new Vector3( (x + (width - 1) * 0.5f) * TileSize, (y + (height - 1) * 0.5f) * TileSize, 0 );
-				var go = new GameObject( parent, true, "Water" )
-				{
-					WorldPosition = origin + rotation * center,
-					WorldRotation = rotation,
-				};
-
-				var water = go.AddComponent<WaterBody>();
-				water.Size = new Vector2( width * TileSize, height * TileSize );
-				water.Depth = Depth;
-			}
+			var local = Frame.PointToLocal( position ) / TileSize;
+			tile = ((int)MathF.Round( local.x ), (int)MathF.Round( local.y ));
+			return MathF.Abs( local.x - tile.X ) * TileSize < GridTolerance && MathF.Abs( local.y - tile.Y ) * TileSize < GridTolerance;
 		}
+	}
+
+	readonly Dictionary<(int Height, int Yaw), List<Grid>> _grids = [];
+	readonly HashSet<Grid> _changed = [];
+
+	public void Add( IReadOnlyList<WaterPlacement> patches ) => Count( patches, 1 );
+
+	public void Remove( IReadOnlyList<WaterPlacement> patches ) => Count( patches, -1 );
+
+	/// <summary>
+	/// Rebuild the grids whose tiles changed since the last update, keeping the bodies that still fit.
+	/// </summary>
+	public void Update( GameObject parent )
+	{
+		foreach ( var grid in _changed )
+		{
+			var rectangles = Rectangles( grid.Tiles.Keys ).ToHashSet();
+
+			foreach ( var (rectangle, body) in grid.Bodies.Where( b => !rectangles.Contains( b.Key ) ).ToList() )
+			{
+				body.Destroy();
+				grid.Bodies.Remove( rectangle );
+			}
+
+			foreach ( var rectangle in rectangles.Where( r => !grid.Bodies.ContainsKey( r ) ) )
+				grid.Bodies[rectangle] = CreateBody( parent, grid.Frame, rectangle );
+		}
+
+		_changed.Clear();
+	}
+
+	void Count( IReadOnlyList<WaterPlacement> patches, int change )
+	{
+		foreach ( var patch in patches )
+		{
+			var position = patch.Transform.Position;
+
+			// Square tiles line up on the same grid at any multiple of 90 degrees, so grids are framed by yaw modulo 90
+			var yaw = ((int)MathF.Round( patch.Transform.Rotation.Angles().yaw * 10 ) % 900 + 900) % 900;
+			var key = ((int)MathF.Round( position.z ), yaw);
+			if ( !_grids.TryGetValue( key, out var grids ) )
+				_grids[key] = grids = [];
+
+			(int X, int Y) tile = default;
+			var grid = grids.FirstOrDefault( g => g.TryGetTile( position, out tile ) );
+			if ( grid is null )
+			{
+				if ( change < 0 ) continue;
+				grids.Add( grid = new Grid( new Transform( position, Rotation.FromYaw( yaw / 10f ) ) ) );
+				tile = (0, 0);
+			}
+
+			var users = grid.Tiles.GetValueOrDefault( tile ) + change;
+			if ( users > 0 )
+				grid.Tiles[tile] = users;
+			else
+				grid.Tiles.Remove( tile );
+
+			_changed.Add( grid );
+		}
+	}
+
+	static GameObject CreateBody( GameObject parent, Transform frame, (int X, int Y, int Width, int Height) rectangle )
+	{
+		var center = new Vector3( (rectangle.X + (rectangle.Width - 1) * 0.5f) * TileSize, (rectangle.Y + (rectangle.Height - 1) * 0.5f) * TileSize, 0 );
+		var go = new GameObject( parent, true, "Water" )
+		{
+			WorldPosition = frame.PointToWorld( center ),
+			WorldRotation = frame.Rotation,
+			NetworkMode = NetworkMode.Never,
+		};
+
+		var water = go.AddComponent<WaterBody>();
+		water.Size = new Vector2( rectangle.Width * TileSize, rectangle.Height * TileSize );
+		water.Depth = Depth;
+		return go;
 	}
 
 	/// <summary>
 	/// Cover the tiles with rectangles, greedily: from the lowest unclaimed tile, extend along X while the row holds,
 	/// then along Y while every tile of the next row is there.
 	/// </summary>
-	static IEnumerable<(int X, int Y, int Width, int Height)> Rectangles( HashSet<(int X, int Y)> tiles )
+	static IEnumerable<(int X, int Y, int Width, int Height)> Rectangles( IEnumerable<(int X, int Y)> tiles )
 	{
 		var remaining = new HashSet<(int X, int Y)>( tiles );
 
-		foreach ( var start in tiles.OrderBy( t => t.Y ).ThenBy( t => t.X ) )
+		foreach ( var start in remaining.OrderBy( t => t.Y ).ThenBy( t => t.X ).ToList() )
 		{
 			if ( !remaining.Contains( start ) ) continue;
 
