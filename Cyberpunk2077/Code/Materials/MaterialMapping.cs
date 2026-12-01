@@ -5,63 +5,79 @@ namespace Cyberpunk2077;
 /// <summary>
 /// Maps resolved game material parameters onto <see cref="MaterialDescription"/>. The game has hundreds of
 /// material templates; this covers the parameter names shared by the common ones (metal_base, pbr_simple,
-/// skin, mesh_decal*, glass*, speedtree*, hair, multilayered*) and falls back to whatever color and normal
-/// maps a material names.
+/// skin, mesh_decal*, glass*, speedtree*, hair, multilayered*), approximates the emissive effect shaders (lights,
+/// signs, screens) and hides effects that can't be approximated. Anything else gets whatever color and normal
+/// maps it names.
 /// </summary>
 internal static class MaterialMapping
 {
+	enum Kind { Standard, Hidden, Hair, Light, Sign, Screen, ScreenOff, Fluid }
+
 	static readonly string[] ColorKeys = ["BaseColor", "DiffuseTexture", "Albedo", "DiffuseMap", "Diffuse", "MainTexture", "ColorTexture", "BaseTexture"];
 	static readonly string[] TintKeys = ["BaseColorScale", "DiffuseColor", "BaseColor", "Color", "ColorScale"];
 	static readonly string[] NormalKeys = ["Normal", "NormalTexture", "NormalMap", "GlobalNormal", "BakedNormal"];
 	static readonly string[] RoughnessKeys = ["Roughness", "RoughnessTexture", "RoughnessMap"];
 	static readonly string[] MetalnessKeys = ["Metalness", "MetalnessTexture", "MetalnessMap"];
 	static readonly string[] EmissiveKeys = ["Emissive", "EmissiveTexture", "EmissiveMap"];
+	static readonly string[] ScreenKeys = ["ParalaxTexture", "AdTexture", "MainTexture"];
 
 	const float DefaultRoughness = 0.6f;
 	const float HairRoughness = 0.45f;
 	const float GlassOpacity = 0.3f;
+	const float FluidOpacity = 0.6f;
 	const float CutoutReference = 0.5f;
 	const float MaxEmissiveScale = 16f;
+	const float HiddenOpacity = 0.01f;
 	static readonly Vector3 UntexturedGrey = new( 0.5f );
+	static readonly Vector3 ScreenGlass = new( 0.02f );
 
 	public static MaterialDescription Describe( GameMount mount, MaterialParameters parameters, string name )
 	{
 		var description = new MaterialDescription { Name = name };
 		var template = parameters.TemplateName;
 
-		if ( parameters.Ref( "MultilayerSetup" ) is { } setup && MultilayerApproximation.Apply( mount, parameters, setup, description ) )
+		if ( parameters.Ref( "MultilayerSetup" ) is { } setup )
 		{
-			// Layered surfaces: the base layer stands in for the blend.
-		}
-		else if ( parameters.Ref( "HairProfile" ) is { } profile && parameters.Ref( "Strand_Gradient" ) is not null )
-		{
-			Hair( mount, parameters, profile, description );
-		}
-		else
-		{
-			Standard( parameters, description );
+			var globalNormal = Real( parameters.Ref( "GlobalNormal", "BakedNormal" ) );
+			description.Multilayer = Multilayer.Describe( mount, setup, parameters.Ref( "MultilayerMask" ), globalNormal );
+			if ( description.Multilayer is not null )
+			{
+				description.TwoSided = IsTwoSided( template );
+				return description;
+			}
 		}
 
-		if ( template.Contains( "decal" ) )
+		switch ( Classify( parameters ) )
 		{
-			description.Translucent = true;
-			description.Opacity *= parameters.Float( "DiffuseAlpha" ) ?? 1;
-		}
-		else if ( template.Contains( "glass" ) )
-		{
-			description.Translucent = true;
-			description.Opacity = parameters.IsSet( "Opacity" ) ? description.Opacity : GlassOpacity;
-			description.RoughnessRange = new( 0.05f, 0.05f );
-			description.MetalnessRange = default;
-			description.Tint *= Tint( parameters, "TintColor" ) ?? Vector3.One;
-		}
-		else if ( template.StartsWith( "speedtree" ) || template.Contains( "foliage" ) )
-		{
-			description.AlphaTest = CutoutReference;
+			case Kind.Hidden:
+				description.Hidden = true;
+				return description;
+			case Kind.Hair:
+				Hair( mount, parameters, description );
+				break;
+			case Kind.Light:
+				Light( parameters, description );
+				break;
+			case Kind.Sign:
+				Sign( parameters, description );
+				break;
+			case Kind.Screen:
+				Screen( parameters, description );
+				break;
+			case Kind.ScreenOff:
+				ScreenOff( parameters, description );
+				break;
+			case Kind.Fluid:
+				Fluid( parameters, description );
+				break;
+			default:
+				Standard( parameters, description );
+				break;
 		}
 
-		if ( template.Contains( "twosided" ) || template.Contains( "double_sided" ) ) description.TwoSided = true;
 		if ( description.Translucent ) description.AlphaTest = 0;
+		if ( description.Translucent && description.Opacity <= HiddenOpacity ) description.Hidden = true;
+		description.TwoSided |= IsTwoSided( template );
 
 		description.ColorSrgb = description.ColorMap is null || TextureConverter.NeedsShaderSrgbDecode( mount, description.ColorMap );
 		description.EmissiveSrgb = description.EmissiveMap is null || TextureConverter.NeedsShaderSrgbDecode( mount, description.EmissiveMap );
@@ -69,6 +85,28 @@ internal static class MaterialMapping
 
 		return description;
 	}
+
+	static Kind Classify( MaterialParameters parameters )
+	{
+		var template = parameters.TemplateName;
+		var path = parameters.Template ?? "";
+
+		if ( template.Contains( "hologram" ) || template.Contains( "invisible" ) || template.EndsWith( "_overlay" ) ) return Kind.Hidden;
+		if ( parameters.Ref( "HairProfile" ) is not null && parameters.Ref( "Strand_Gradient" ) is not null ) return Kind.Hair;
+		if ( template.StartsWith( "signages" ) || template.StartsWith( "neon" ) ) return Kind.Sign;
+		if ( template.StartsWith( "parallaxscreen" ) || template.StartsWith( "television" ) ) return Kind.Screen;
+		if ( template.StartsWith( "metal_base_ui" ) ) return Kind.ScreenOff;
+		if ( template.StartsWith( "lights_" ) || template.StartsWith( "emissive" ) || template.StartsWith( "device_diode" ) ) return Kind.Light;
+		if ( template.StartsWith( "fillable_fluid" ) ) return Kind.Fluid;
+
+		// Other effect shaders (dissolves, distortions, particles on meshes) have nothing a lit surface can show.
+		// Blackwall "blendable" variants wrap ordinary materials, and decals stay decals.
+		if ( path.StartsWith( @"base\fx\" ) && !template.StartsWith( "blackwall_blendable" ) && !template.Contains( "decal" ) ) return Kind.Hidden;
+
+		return Kind.Standard;
+	}
+
+	static bool IsTwoSided( string template ) => template.Contains( "twosided" ) || template.Contains( "double_sided" );
 
 	/// <summary>
 	/// A Color, Vector3 or Vector4 parameter as a linear RGB multiplier.
@@ -80,43 +118,45 @@ internal static class MaterialMapping
 		return null;
 	}
 
+	static Vector3? Tint( MaterialParameters parameters, string[] keys )
+	{
+		foreach ( var key in keys )
+			if ( Tint( parameters, key ) is { } tint ) return tint;
+
+		return null;
+	}
+
 	static void Standard( MaterialParameters parameters, MaterialDescription description )
 	{
-		description.ColorMap = parameters.Ref( ColorKeys );
+		var template = parameters.TemplateName;
+		var color = parameters.Ref( ColorKeys );
+		var colorValue = PlaceholderValue( color, srgb: true );
+		description.ColorMap = Real( color );
 
-		Vector3? tint = null;
-		foreach ( var key in TintKeys )
-			if ( (tint = Tint( parameters, key )) is not null ) break;
-
-		description.Tint = tint ?? (description.ColorMap is null ? UntexturedGrey : Vector3.One);
+		var tint = Tint( parameters, TintKeys );
+		var explicitTint = TintKeys.Any( parameters.IsSet );
+		description.Tint = (tint ?? (description.ColorMap is null && colorValue is null ? UntexturedGrey : Vector3.One)) * (colorValue ?? 1);
 
 		if ( parameters.Ref( "GradientMap" ) is { } gradient && description.ColorMap is not null )
 		{
 			description.GradientMode = 1;
 			description.GradientMap = gradient;
-			description.OpacityMap = parameters.Ref( "MaskTexture" );
+			description.OpacityMap = Real( parameters.Ref( "MaskTexture" ) );
 		}
 
-		description.NormalMap = parameters.Ref( NormalKeys );
+		description.NormalMap = Real( parameters.Ref( NormalKeys ) );
 		description.NormalStrength = parameters.Float( "NormalStrength" ) ?? 1;
 
-		description.RoughnessMap = parameters.Ref( RoughnessKeys );
-		description.RoughnessRange = description.RoughnessMap is not null
-			? Range( parameters.Float( "RoughnessBias" ) ?? 0, parameters.Float( "RoughnessScale" ) ?? 1 )
-			: Constant( parameters.Float( "Roughness" ) ?? DefaultRoughness );
+		(description.RoughnessMap, description.RoughnessRange) = Scalar( parameters, RoughnessKeys, "RoughnessBias", "RoughnessScale", DefaultRoughness );
+		(description.MetalnessMap, description.MetalnessRange) = Scalar( parameters, MetalnessKeys, "MetalnessBias", "MetalnessScale", 0 );
 
-		description.MetalnessMap = parameters.Ref( MetalnessKeys );
-		description.MetalnessRange = description.MetalnessMap is not null
-			? Range( parameters.Float( "MetalnessBias" ) ?? 0, parameters.Float( "MetalnessScale" ) ?? 1 )
-			: Constant( parameters.Float( "Metalness" ) ?? 0 );
-
-		if ( parameters.Ref( EmissiveKeys ) is { } emissive )
+		if ( parameters.Ref( EmissiveKeys ) is { } emissive && PlaceholderValue( emissive, srgb: true ) is not 0 )
 		{
-			var color = Tint( parameters, "EmissiveColor" ) ?? Vector3.One;
-			if ( color != Vector3.Zero )
+			var emissiveColor = Tint( parameters, "EmissiveColor" ) ?? Vector3.One;
+			if ( emissiveColor != Vector3.Zero )
 			{
-				description.EmissiveMap = emissive;
-				description.Emission = color * EmissiveScale( parameters.Float( "EmissiveEV" ) ?? 0 );
+				description.EmissiveMap = Real( emissive );
+				description.Emission = emissiveColor * EmissiveScale( parameters.Float( "EmissiveEV" ) ?? 0 ) * (PlaceholderValue( emissive, srgb: true ) ?? 1);
 			}
 		}
 
@@ -128,14 +168,166 @@ internal static class MaterialMapping
 			description.Opacity = Math.Max( opacity, 0 );
 			description.Translucent = true;
 		}
+
+		// Grates and meshes cut out by a tiled detail map (metal_base_det): the detail map is what shows.
+		if ( Real( parameters.Ref( "DetailColor" ) ) is { } detail )
+		{
+			var u = parameters.Float( "DetailU" ) is > 0 and var du ? du : 1;
+			var v = parameters.Float( "DetailV" ) is > 0 and var dv ? dv : 1;
+			description.ColorMap = detail;
+			description.ColorUv = new Vector4( u, v, 0, 0 );
+			if ( Real( parameters.Ref( "DetailNormal" ) ) is { } detailNormal )
+			{
+				description.NormalMap = detailNormal;
+				description.NormalUv = description.ColorUv;
+			}
+
+			if ( description.AlphaTest == 0 ) description.AlphaTest = CutoutReference;
+		}
+
+		var visible = description.ColorMap is not null || description.NormalMap is not null || explicitTint || description.Emission != Vector3.Zero;
+
+		if ( template.Contains( "decal" ) )
+		{
+			description.Translucent = true;
+			description.Opacity *= Math.Clamp( parameters.Float( "DiffuseAlpha" ) ?? 1, 0, 1 );
+
+			if ( template.Contains( "emissive" ) )
+			{
+				description.EmissiveMap = description.ColorMap;
+				description.Emission = (Tint( parameters, "DiffuseColor" ) ?? Vector3.One) * EmissiveScale( parameters.Float( "EmissiveEV" ) ?? 0 );
+			}
+		}
+		else if ( template.Contains( "glass" ) )
+		{
+			description.Translucent = true;
+			description.Opacity = parameters.IsSet( "Opacity" ) ? description.Opacity : GlassOpacity;
+			description.RoughnessMap = null;
+			description.RoughnessRange = Constant( 0.05f );
+			description.MetalnessMap = null;
+			description.MetalnessRange = default;
+
+			// Black is the "no tint" default of most glass instances.
+			var glassTint = Tint( parameters, "TintColor" );
+			description.Tint = glassTint is { } t && t.Length > 0.01f ? t : Vector3.One;
+			visible = true;
+		}
+		else if ( template.StartsWith( "speedtree" ) || template.Contains( "foliage" ) )
+		{
+			description.AlphaTest = CutoutReference;
+		}
+
+		// Unconfigured materials (template defaults, editor placeholder maps): the game hides these chunks or never
+		// shows them; drawn, they'd be flat white or grey cards.
+		if ( !visible ) description.Hidden = true;
+	}
+
+	/// <summary>
+	/// A map with scale/bias parameters, or a constant from a scalar parameter or a placeholder map.
+	/// </summary>
+	static (RedResourceRef Map, Vector2 Range) Scalar( MaterialParameters parameters, string[] keys, string bias, string scale, float fallback )
+	{
+		var biasValue = parameters.Float( bias ) ?? 0;
+		var scaleValue = parameters.Float( scale ) ?? 1;
+		var map = parameters.Ref( keys );
+
+		if ( Real( map ) is { } real ) return (real, Range( biasValue, scaleValue ));
+		if ( PlaceholderValue( map, srgb: false ) is { } value ) return (null, Constant( biasValue + scaleValue * value ));
+
+		foreach ( var key in keys )
+			if ( parameters.Float( key ) is { } constant ) return (null, Constant( constant ));
+
+		return (null, Constant( fallback ));
+	}
+
+	/// <summary>
+	/// Light fixtures (lights_interactive, emissive_control, device diodes): surfaces glowing in their tint.
+	/// </summary>
+	static void Light( MaterialParameters parameters, MaterialDescription description )
+	{
+		Standard( parameters, description );
+		description.Hidden = false;
+
+		if ( description.Emission != Vector3.Zero ) return;
+
+		var color = Tint( parameters, "EmissiveColor" ) is { } emissiveColor && emissiveColor != Vector3.Zero
+			? emissiveColor
+			: Tint( parameters, TintKeys ) ?? Vector3.One;
+		var ev = parameters.Float( "EmissiveEV" ) is > 0 and var e ? e : parameters.Float( "Zone0EmissiveEV" ) ?? 0;
+
+		description.EmissiveMap = Real( parameters.Ref( EmissiveKeys ) );
+		description.Emission = color * EmissiveScale( ev );
+	}
+
+	/// <summary>
+	/// Neon signs and tubes: uniform glowing color.
+	/// </summary>
+	static void Sign( MaterialParameters parameters, MaterialDescription description )
+	{
+		var color = Tint( parameters, "ColorOneStart" ) ?? Tint( parameters, "color" ) ?? Vector3.One;
+
+		description.Tint = ScreenGlass;
+		description.RoughnessRange = Constant( parameters.Float( "Roughness" ) ?? 0.2f );
+		description.Emission = color * EmissiveScale( parameters.Float( "EmissiveEV" ) ?? 6 );
+	}
+
+	/// <summary>
+	/// Screens and ads: dark glass showing their image as emission. Flipbooks show their first frame.
+	/// </summary>
+	static void Screen( MaterialParameters parameters, MaterialDescription description )
+	{
+		var image = Real( parameters.Ref( ScreenKeys ) );
+		if ( image is null )
+		{
+			description.Hidden = true;
+			return;
+		}
+
+		var tint = parameters.IsSet( "HSV_Mod" ) && parameters.Vector( "HSV_Mod" ) is { } hsv
+			? HsvToRgb( hsv.x, Math.Clamp( hsv.y, 0, 1 ) )
+			: Tint( parameters, "Color" ) ?? Vector3.One;
+		var ev = parameters.Float( "EmissiveEV" ) ?? parameters.Float( "Emissive" ) ?? 3;
+		var tilesX = parameters.Float( "TilesWidth" ) is >= 1 and var tx ? tx : 1;
+		var tilesY = parameters.Float( "TilesHeight" ) is >= 1 and var ty ? ty : 1;
+
+		description.Tint = ScreenGlass;
+		description.RoughnessRange = Constant( 0.1f );
+		description.ColorUv = new Vector4( 1 / tilesX, 1 / tilesY, 0, 0 );
+		description.EmissiveMap = image;
+		description.Emission = tint * EmissiveScale( ev );
+
+		if ( parameters.TemplateName.Contains( "transparent" ) )
+		{
+			// Stickers and overlays: the image's alpha cuts it out, nothing but its glow shows.
+			description.Translucent = true;
+			description.ColorMap = image;
+			description.Tint = Vector3.Zero;
+		}
+	}
+
+	/// <summary>
+	/// In-game UI screens render dynamic UI that doesn't exist here: show them switched off.
+	/// </summary>
+	static void ScreenOff( MaterialParameters parameters, MaterialDescription description )
+	{
+		description.Tint = ScreenGlass;
+		description.RoughnessRange = Constant( 0.1f );
+	}
+
+	static void Fluid( MaterialParameters parameters, MaterialDescription description )
+	{
+		description.Translucent = true;
+		description.Tint = Tint( parameters, "TintColor" ) ?? Vector3.One;
+		description.Opacity = parameters.Float( "Opacity" ) is > 0 and var opacity ? opacity : FluidOpacity;
+		description.RoughnessRange = Constant( 0.05f );
 	}
 
 	/// <summary>
 	/// Hair cards: color comes from the hair profile's gradients, looked up by the strand gradient and ID maps.
 	/// </summary>
-	static void Hair( GameMount mount, MaterialParameters parameters, RedResourceRef profile, MaterialDescription description )
+	static void Hair( GameMount mount, MaterialParameters parameters, MaterialDescription description )
 	{
-		var root = mount.OpenCr2w( profile )?.Root;
+		var root = mount.OpenCr2w( parameters.Ref( "HairProfile" ) )?.Root;
 
 		description.ColorMap = parameters.Ref( "Strand_Gradient" );
 		description.MaskMap = parameters.Ref( "Strand_ID" );
@@ -153,6 +345,50 @@ internal static class MaterialMapping
 		{
 			description.Tint = UntexturedGrey;
 		}
+	}
+
+	/// <summary>
+	/// Editor placeholder maps stand for a constant: 1, 0, 0.5 grey or a flat normal.
+	/// </summary>
+	static bool IsPlaceholder( RedResourceRef texture ) => texture?.Path is { } path && (
+		path.StartsWith( @"engine\textures\", StringComparison.OrdinalIgnoreCase ) ||
+		path.StartsWith( @"base\materials\placeholder\", StringComparison.OrdinalIgnoreCase ) ||
+		path.StartsWith( @"base\surfaces\materials\default\", StringComparison.OrdinalIgnoreCase ));
+
+	/// <summary>
+	/// The map unless it's a placeholder.
+	/// </summary>
+	static RedResourceRef Real( RedResourceRef texture ) => texture is null || IsPlaceholder( texture ) ? null : texture;
+
+	/// <summary>
+	/// The constant a placeholder map stands for; null for real maps and placeholders without one.
+	/// </summary>
+	static float? PlaceholderValue( RedResourceRef texture, bool srgb )
+	{
+		if ( !IsPlaceholder( texture ) ) return null;
+
+		var name = System.IO.Path.GetFileNameWithoutExtension( texture.Path.Replace( '\\', '/' ) ).ToLowerInvariant();
+		if ( name.Contains( "white" ) ) return 1;
+		if ( name.Contains( "black" ) ) return 0;
+		if ( name.Contains( "grey" ) || name.Contains( "gray" ) ) return srgb ? RedColor.ToLinear( 128 ) : 0.5f;
+		return null;
+	}
+
+	static Vector3 HsvToRgb( float hue, float saturation )
+	{
+		var h = (hue % 1 + 1) % 1 * 6;
+		var x = 1 - MathF.Abs( h % 2 - 1 );
+		var rgb = h switch
+		{
+			< 1 => new Vector3( 1, x, 0 ),
+			< 2 => new Vector3( x, 1, 0 ),
+			< 3 => new Vector3( 0, 1, x ),
+			< 4 => new Vector3( 0, x, 1 ),
+			< 5 => new Vector3( x, 0, 1 ),
+			_ => new Vector3( 1, 0, x ),
+		};
+
+		return Vector3.Lerp( Vector3.One, rgb, saturation );
 	}
 
 	/// <summary>

@@ -35,7 +35,7 @@ internal sealed class MaterialDescription
 	public bool GradientSrgb = true;
 
 	/// <summary>
-	/// UV scale (xy) and offset (zw) for the color, roughness and metalness maps.
+	/// UV scale (xy) and offset (zw) for the color, roughness, metalness and emissive maps.
 	/// </summary>
 	public Vector4 ColorUv = new( 1, 1, 0, 0 );
 
@@ -64,4 +64,35 @@ internal sealed class MaterialDescription
 	/// 0: color map. 1: color map red looked up in the gradient. 2: hair, see the shader.
 	/// </summary>
 	public int GradientMode;
+
+	/// <summary>
+	/// Nothing worth drawing: effect-only shaders (holograms, overlays) and unconfigured placeholder materials.
+	/// Meshes skip chunks using it.
+	/// </summary>
+	public bool Hidden;
+
+	/// <summary>
+	/// Set for multilayered materials, which use their own shader and ignore the single-layer fields.
+	/// </summary>
+	public MultilayerDescription Multilayer;
+
+	/// <summary>
+	/// Every texture the built material samples.
+	/// </summary>
+	public IEnumerable<RedResourceRef> Textures()
+	{
+		RedResourceRef[] maps = [ColorMap, NormalMap, RoughnessMap, MetalnessMap, EmissiveMap, OpacityMap, MaskMap, GradientPixels is null ? GradientMap : null];
+		foreach ( var map in maps )
+			if ( map is not null ) yield return map;
+
+		if ( Multilayer is null ) yield break;
+
+		if ( Multilayer.GlobalNormal is not null ) yield return Multilayer.GlobalNormal;
+		foreach ( var layer in Multilayer.Layers )
+		{
+			RedResourceRef[] layerMaps = [layer.Color, layer.Normal, layer.Roughness, layer.Metalness];
+			foreach ( var map in layerMaps )
+				if ( map is not null ) yield return map;
+		}
+	}
 }

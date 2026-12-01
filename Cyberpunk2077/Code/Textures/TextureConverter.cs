@@ -9,6 +9,10 @@ namespace Cyberpunk2077;
 /// </summary>
 /// <remarks>
 /// <para>
+/// Work is split in two: decoding (archive read, decompression, parsing, repacking) is thread-safe and can run ahead
+/// in <see cref="Prefetch"/>; <see cref="Load"/> only creates the engine texture, on the main thread.
+/// </para>
+/// <para>
 /// Fields read (RTTI names; RED4 omits fields equal to their default, defaults as observed across the game's textures):
 /// <c>setup</c> (STextureGroupSetup): <c>compression</c> = TCM_None, <c>rawFormat</c> = TRF_TrueColor, <c>isGamma</c> = false.
 /// <c>renderTextureResource.renderResourceBlobPC</c> (rendRenderTextureBlobPC, falling back to the legacy <c>renderResourceBlob</c>):
@@ -75,13 +79,78 @@ internal static class TextureConverter
 			checked((width + BlockSize - 1) / BlockSize * ((height + BlockSize - 1) / BlockSize) * depth * BlockBytes);
 	}
 
+	/// <summary>
+	/// A decoded texture: the engine format, size and mip count, and its data in the engine's layout.
+	/// </summary>
+	sealed record Decoded( string Type, ImageFormat Format, int Width, int Height, int Depth, int Slices, int MipCount, byte[] Data );
+
+	static readonly ConcurrentDictionary<(GameMount Mount, ulong Hash), Decoded> Prefetched = new();
+
+	/// <summary>
+	/// Main thread. Uses the prefetched decode when there is one, so only the engine upload happens here.
+	/// </summary>
 	public static Texture Load( GameMount mount, RedResourceRef resource )
+	{
+		var texture = Prefetched.TryRemove( (mount, resource.Hash), out var prefetched ) ? prefetched : Decode( mount, resource );
+		var name = resource.ToString();
+
+		return texture.Type switch
+		{
+			"TEXTYPE_ARRAY" => Texture.CreateArray( texture.Width, texture.Height, texture.Slices, texture.Format )
+				.WithName( name ).WithMips( texture.MipCount ).WithStaticUsage().WithData( texture.Data ).Finish(),
+			"TEXTYPE_3D" => Texture.CreateVolume( texture.Width, texture.Height, texture.Depth, texture.Format )
+				.WithName( name ).WithMips( texture.MipCount ).WithStaticUsage().WithData( texture.Data ).Finish(),
+			_ => Texture.Create( texture.Width, texture.Height, texture.Format )
+				.WithName( name ).WithMips( texture.MipCount ).WithStaticUsage().WithData( texture.Data ).Finish(),
+		};
+	}
+
+	/// <summary>
+	/// Thread-safe. Reads, decompresses and repacks a texture ahead of the main-thread <see cref="Load"/> through
+	/// <see cref="GameMount.GetTexture(RedResourceRef)"/>. Only prefetch textures that will be loaded; failures are
+	/// left for that load to report.
+	/// </summary>
+	public static void Prefetch( GameMount mount, RedResourceRef resource )
+	{
+		if ( resource is null || resource.IsEmpty || mount.HasTexture( resource ) || Prefetched.ContainsKey( (mount, resource.Hash) ) ) return;
+
+		try
+		{
+			Prefetched.TryAdd( (mount, resource.Hash), Decode( mount, resource ) );
+		}
+		catch ( Exception )
+		{
+			// Load decodes again and logs the failure through the mount's cache.
+		}
+	}
+
+	/// <summary>
+	/// Drop one prefetched texture that won't be loaded after all.
+	/// </summary>
+	public static void DiscardPrefetched( GameMount mount, RedResourceRef resource )
+	{
+		if ( resource is not null ) Prefetched.TryRemove( (mount, resource.Hash), out _ );
+	}
+
+	/// <summary>
+	/// Drop prefetched textures that were never loaded. Call when the mount shuts down.
+	/// </summary>
+	public static void ClearPrefetched( GameMount mount )
+	{
+		foreach ( var key in Prefetched.Keys.Where( k => k.Mount == mount ) )
+			Prefetched.TryRemove( key, out _ );
+	}
+
+	static Decoded Decode( GameMount mount, RedResourceRef resource )
 	{
 		var file = mount.OpenCr2w( resource ) ?? throw new FileNotFoundException( $"Texture {resource} not found" );
 		var root = file.Root ?? throw new InvalidDataException( $"{resource} has no root object" );
 
 		if ( root.Type is not ("CBitmapTexture" or "CTextureArray" or "CCubeTexture") )
 			throw new InvalidDataException( $"{resource} is a {root.Type}, not a texture" );
+
+		var setup = root.Object( "setup" );
+		_srgb.TryAdd( resource.Hash, setup?.Bool( "isGamma" ) ?? false );
 
 		var blob = root.Object( "renderTextureResource" )?.Object( "renderResourceBlobPC" ) ?? root.Object( "renderResourceBlob" );
 		if ( blob?.Type != "rendRenderTextureBlobPC" )
@@ -91,7 +160,7 @@ internal static class TextureConverter
 		if ( header.String( "formatOverride" ) is { } formatOverride )
 			throw new NotSupportedException( $"{resource} overrides its format with {formatOverride}" );
 
-		var format = GetFormat( root.Object( "setup" ) );
+		var format = GetFormat( setup );
 		var sizeInfo = header.Object( "sizeInfo" );
 		var textureInfo = header.Object( "textureInfo" );
 
@@ -131,15 +200,7 @@ internal static class TextureConverter
 		var source = blob.Buffer( "textureData" )?.Data ?? throw new InvalidDataException( $"{resource} has no texture data" );
 		var data = Repack( resource, source, format, placements, width, height, depth, slices, sliceSize );
 
-		return type switch
-		{
-			"TEXTYPE_ARRAY" => Texture.CreateArray( width, height, slices, format.Format )
-				.WithName( resource.ToString() ).WithMips( mipCount ).WithStaticUsage().WithData( data ).Finish(),
-			"TEXTYPE_3D" => Texture.CreateVolume( width, height, depth, format.Format )
-				.WithName( resource.ToString() ).WithMips( mipCount ).WithStaticUsage().WithData( data ).Finish(),
-			_ => Texture.Create( width, height, format.Format )
-				.WithName( resource.ToString() ).WithMips( mipCount ).WithStaticUsage().WithData( data ).Finish(),
-		};
+		return new Decoded( type, format.Format, width, height, depth, slices, mipCount, data );
 	}
 
 	/// <summary>

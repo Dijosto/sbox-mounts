@@ -1,0 +1,246 @@
+
+HEADER
+{
+	Description = "Cyberpunk 2077 multilayered material";
+}
+
+FEATURES
+{
+	#include "common/features.hlsl"
+}
+
+MODES
+{
+	Forward();
+	Depth( S_MODE_DEPTH );
+	ToolsShadingComplexity( "tools_shading_complexity.shader" );
+}
+
+COMMON
+{
+	StaticCombo( S_RENDER_BACKFACES, F_RENDER_BACKFACES, Sys( ALL ) );
+	#include "common/shared.hlsl"
+}
+
+struct VertexInput
+{
+	#include "common/vertexinput.hlsl"
+};
+
+struct PixelInput
+{
+	#include "common/pixelinput.hlsl"
+};
+
+VS
+{
+	#include "common/vertex.hlsl"
+
+	PixelInput MainVs( VertexInput v )
+	{
+		PixelInput i = ProcessVertex( v );
+		return FinalizeVertex( i );
+	}
+}
+
+PS
+{
+	// Up to 8 tiled surface layers blended in order: layer 0 covers everything, each later layer is laid over the
+	// result by its mask (an array slice per layer, slice k - 1 for layer k) times its opacity. Textures are uploaded
+	// raw, see cyberpunk2077.shader for the sRGB and normal map conventions.
+	CreateInputTexture2D( TextureLayerColor0, Linear, 8, "None", "_color", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerColor0 < Channel( RGBA, Box( TextureLayerColor0 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerNormal0, Linear, 8, "None", "_normal", ",0/,0/0", Default4( 0.5, 0.5, 1, 1 ) );
+	Texture2D g_tLayerNormal0 < Channel( RGBA, Box( TextureLayerNormal0 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerRoughness0, Linear, 8, "None", "_roughness", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerRoughness0 < Channel( RGBA, Box( TextureLayerRoughness0 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerMetalness0, Linear, 8, "None", "_metalness", ",0/,0/0", Default4( 0, 0, 0, 1 ) );
+	Texture2D g_tLayerMetalness0 < Channel( RGBA, Box( TextureLayerMetalness0 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerColor1, Linear, 8, "None", "_color", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerColor1 < Channel( RGBA, Box( TextureLayerColor1 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerNormal1, Linear, 8, "None", "_normal", ",0/,0/0", Default4( 0.5, 0.5, 1, 1 ) );
+	Texture2D g_tLayerNormal1 < Channel( RGBA, Box( TextureLayerNormal1 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerRoughness1, Linear, 8, "None", "_roughness", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerRoughness1 < Channel( RGBA, Box( TextureLayerRoughness1 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerMetalness1, Linear, 8, "None", "_metalness", ",0/,0/0", Default4( 0, 0, 0, 1 ) );
+	Texture2D g_tLayerMetalness1 < Channel( RGBA, Box( TextureLayerMetalness1 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerColor2, Linear, 8, "None", "_color", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerColor2 < Channel( RGBA, Box( TextureLayerColor2 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerNormal2, Linear, 8, "None", "_normal", ",0/,0/0", Default4( 0.5, 0.5, 1, 1 ) );
+	Texture2D g_tLayerNormal2 < Channel( RGBA, Box( TextureLayerNormal2 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerRoughness2, Linear, 8, "None", "_roughness", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerRoughness2 < Channel( RGBA, Box( TextureLayerRoughness2 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerMetalness2, Linear, 8, "None", "_metalness", ",0/,0/0", Default4( 0, 0, 0, 1 ) );
+	Texture2D g_tLayerMetalness2 < Channel( RGBA, Box( TextureLayerMetalness2 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerColor3, Linear, 8, "None", "_color", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerColor3 < Channel( RGBA, Box( TextureLayerColor3 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerNormal3, Linear, 8, "None", "_normal", ",0/,0/0", Default4( 0.5, 0.5, 1, 1 ) );
+	Texture2D g_tLayerNormal3 < Channel( RGBA, Box( TextureLayerNormal3 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerRoughness3, Linear, 8, "None", "_roughness", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerRoughness3 < Channel( RGBA, Box( TextureLayerRoughness3 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerMetalness3, Linear, 8, "None", "_metalness", ",0/,0/0", Default4( 0, 0, 0, 1 ) );
+	Texture2D g_tLayerMetalness3 < Channel( RGBA, Box( TextureLayerMetalness3 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerColor4, Linear, 8, "None", "_color", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerColor4 < Channel( RGBA, Box( TextureLayerColor4 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerNormal4, Linear, 8, "None", "_normal", ",0/,0/0", Default4( 0.5, 0.5, 1, 1 ) );
+	Texture2D g_tLayerNormal4 < Channel( RGBA, Box( TextureLayerNormal4 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerRoughness4, Linear, 8, "None", "_roughness", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerRoughness4 < Channel( RGBA, Box( TextureLayerRoughness4 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerMetalness4, Linear, 8, "None", "_metalness", ",0/,0/0", Default4( 0, 0, 0, 1 ) );
+	Texture2D g_tLayerMetalness4 < Channel( RGBA, Box( TextureLayerMetalness4 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerColor5, Linear, 8, "None", "_color", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerColor5 < Channel( RGBA, Box( TextureLayerColor5 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerNormal5, Linear, 8, "None", "_normal", ",0/,0/0", Default4( 0.5, 0.5, 1, 1 ) );
+	Texture2D g_tLayerNormal5 < Channel( RGBA, Box( TextureLayerNormal5 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerRoughness5, Linear, 8, "None", "_roughness", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerRoughness5 < Channel( RGBA, Box( TextureLayerRoughness5 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerMetalness5, Linear, 8, "None", "_metalness", ",0/,0/0", Default4( 0, 0, 0, 1 ) );
+	Texture2D g_tLayerMetalness5 < Channel( RGBA, Box( TextureLayerMetalness5 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerColor6, Linear, 8, "None", "_color", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerColor6 < Channel( RGBA, Box( TextureLayerColor6 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerNormal6, Linear, 8, "None", "_normal", ",0/,0/0", Default4( 0.5, 0.5, 1, 1 ) );
+	Texture2D g_tLayerNormal6 < Channel( RGBA, Box( TextureLayerNormal6 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerRoughness6, Linear, 8, "None", "_roughness", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerRoughness6 < Channel( RGBA, Box( TextureLayerRoughness6 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerMetalness6, Linear, 8, "None", "_metalness", ",0/,0/0", Default4( 0, 0, 0, 1 ) );
+	Texture2D g_tLayerMetalness6 < Channel( RGBA, Box( TextureLayerMetalness6 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerColor7, Linear, 8, "None", "_color", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerColor7 < Channel( RGBA, Box( TextureLayerColor7 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerNormal7, Linear, 8, "None", "_normal", ",0/,0/0", Default4( 0.5, 0.5, 1, 1 ) );
+	Texture2D g_tLayerNormal7 < Channel( RGBA, Box( TextureLayerNormal7 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerRoughness7, Linear, 8, "None", "_roughness", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tLayerRoughness7 < Channel( RGBA, Box( TextureLayerRoughness7 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureLayerMetalness7, Linear, 8, "None", "_metalness", ",0/,0/0", Default4( 0, 0, 0, 1 ) );
+	Texture2D g_tLayerMetalness7 < Channel( RGBA, Box( TextureLayerMetalness7 ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureMasks, Linear, 8, "None", "_mask", ",0/,0/0", Default4( 0, 0, 0, 0 ) );
+	Texture2DArray g_tMasks < Channel( RGBA, Box( TextureMasks ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	CreateInputTexture2D( TextureGlobalNormal, Linear, 8, "None", "_normal", ",0/,0/0", Default4( 0.5, 0.5, 1, 1 ) );
+	Texture2D g_tGlobalNormal < Channel( RGBA, Box( TextureGlobalNormal ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+
+	#include "common/pixel.hlsl"
+
+	SamplerState g_sWrap < Filter( ANISO ); AddressU( WRAP ); AddressV( WRAP ); MaxAniso( 8 ); >;
+	SamplerState g_sMask < Filter( BILINEAR ); AddressU( WRAP ); AddressV( WRAP ); >;
+
+	float g_flLayerCount < Default( 1 ); >;
+	float4 g_vLayerUv0 < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vLayerTint0 < Default4( 1, 1, 1, 1 ); >;
+	float4 g_vLayerRoughness0 < Default4( 0, 1, 0, 1 ); >;
+	float4 g_vLayerMetalness0 < Default4( 0, 1, 0, 1 ); >;
+	float2 g_vLayerParams0 < Default2( 1, 1 ); >;
+	float4 g_vLayerUv1 < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vLayerTint1 < Default4( 1, 1, 1, 1 ); >;
+	float4 g_vLayerRoughness1 < Default4( 0, 1, 0, 1 ); >;
+	float4 g_vLayerMetalness1 < Default4( 0, 1, 0, 1 ); >;
+	float2 g_vLayerParams1 < Default2( 1, 1 ); >;
+	float4 g_vLayerUv2 < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vLayerTint2 < Default4( 1, 1, 1, 1 ); >;
+	float4 g_vLayerRoughness2 < Default4( 0, 1, 0, 1 ); >;
+	float4 g_vLayerMetalness2 < Default4( 0, 1, 0, 1 ); >;
+	float2 g_vLayerParams2 < Default2( 1, 1 ); >;
+	float4 g_vLayerUv3 < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vLayerTint3 < Default4( 1, 1, 1, 1 ); >;
+	float4 g_vLayerRoughness3 < Default4( 0, 1, 0, 1 ); >;
+	float4 g_vLayerMetalness3 < Default4( 0, 1, 0, 1 ); >;
+	float2 g_vLayerParams3 < Default2( 1, 1 ); >;
+	float4 g_vLayerUv4 < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vLayerTint4 < Default4( 1, 1, 1, 1 ); >;
+	float4 g_vLayerRoughness4 < Default4( 0, 1, 0, 1 ); >;
+	float4 g_vLayerMetalness4 < Default4( 0, 1, 0, 1 ); >;
+	float2 g_vLayerParams4 < Default2( 1, 1 ); >;
+	float4 g_vLayerUv5 < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vLayerTint5 < Default4( 1, 1, 1, 1 ); >;
+	float4 g_vLayerRoughness5 < Default4( 0, 1, 0, 1 ); >;
+	float4 g_vLayerMetalness5 < Default4( 0, 1, 0, 1 ); >;
+	float2 g_vLayerParams5 < Default2( 1, 1 ); >;
+	float4 g_vLayerUv6 < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vLayerTint6 < Default4( 1, 1, 1, 1 ); >;
+	float4 g_vLayerRoughness6 < Default4( 0, 1, 0, 1 ); >;
+	float4 g_vLayerMetalness6 < Default4( 0, 1, 0, 1 ); >;
+	float2 g_vLayerParams6 < Default2( 1, 1 ); >;
+	float4 g_vLayerUv7 < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vLayerTint7 < Default4( 1, 1, 1, 1 ); >;
+	float4 g_vLayerRoughness7 < Default4( 0, 1, 0, 1 ); >;
+	float4 g_vLayerMetalness7 < Default4( 0, 1, 0, 1 ); >;
+	float2 g_vLayerParams7 < Default2( 1, 1 ); >;
+
+	struct Surface
+	{
+		float3 Color;
+		float3 Normal;
+		float Roughness;
+		float Metalness;
+	};
+
+	/// Input levels then output levels, each stored as ( low, high ).
+	float Levels( float value, float4 levels )
+	{
+		float t = saturate( ( value - levels.x ) / max( levels.y - levels.x, 0.0001 ) );
+		return lerp( levels.z, levels.w, t );
+	}
+
+	float3 UnpackNormal( float2 rg, float strength )
+	{
+		float2 xy = ( rg * 2.0 - 1.0 ) * strength;
+		return float3( xy, sqrt( saturate( 1.0 - dot( xy, xy ) ) ) );
+	}
+
+	/// Layers are skipped where their mask is empty, so their samples take gradients worked out up front.
+	void BlendLayer( inout Surface s, float weight, float2 uv, float2 dx, float2 dy, float4 transform, Texture2D color, Texture2D normal,
+		Texture2D roughness, Texture2D metalness, float4 tint, float4 roughnessLevels, float4 metalnessLevels, float normalStrength )
+	{
+		if ( weight <= 0.001 )
+			return;
+
+		float2 layerUv = uv * transform.xy + transform.zw;
+		float2 layerDx = dx * transform.xy;
+		float2 layerDy = dy * transform.xy;
+
+		float3 albedo = color.SampleGrad( g_sWrap, layerUv, layerDx, layerDy ).rgb;
+		if ( tint.a > 0.5 )
+			albedo = SrgbGammaToLinear( albedo );
+
+		s.Color = lerp( s.Color, albedo * tint.rgb, weight );
+		s.Normal = lerp( s.Normal, UnpackNormal( normal.SampleGrad( g_sWrap, layerUv, layerDx, layerDy ).rg, normalStrength ), weight );
+		s.Roughness = lerp( s.Roughness, Levels( roughness.SampleGrad( g_sWrap, layerUv, layerDx, layerDy ).r, roughnessLevels ), weight );
+		s.Metalness = lerp( s.Metalness, Levels( metalness.SampleGrad( g_sWrap, layerUv, layerDx, layerDy ).r, metalnessLevels ), weight );
+	}
+
+	float4 MainPs( PixelInput i ) : SV_Target0
+	{
+		float2 uv = i.vTextureCoords.xy;
+		float2 dx = ddx( uv );
+		float2 dy = ddy( uv );
+
+		Surface s;
+		s.Color = float3( 0.5, 0.5, 0.5 );
+		s.Normal = float3( 0, 0, 1 );
+		s.Roughness = 0.5;
+		s.Metalness = 0.0;
+
+		BlendLayer( s, 1.0, uv, dx, dy, g_vLayerUv0, g_tLayerColor0, g_tLayerNormal0, g_tLayerRoughness0, g_tLayerMetalness0, g_vLayerTint0, g_vLayerRoughness0, g_vLayerMetalness0, g_vLayerParams0.x );
+		BlendLayer( s, ( g_flLayerCount > 1.5 ) ? g_tMasks.Sample( g_sMask, float3( uv, 0 ) ).r * g_vLayerParams1.y : 0.0, uv, dx, dy, g_vLayerUv1, g_tLayerColor1, g_tLayerNormal1, g_tLayerRoughness1, g_tLayerMetalness1, g_vLayerTint1, g_vLayerRoughness1, g_vLayerMetalness1, g_vLayerParams1.x );
+		BlendLayer( s, ( g_flLayerCount > 2.5 ) ? g_tMasks.Sample( g_sMask, float3( uv, 1 ) ).r * g_vLayerParams2.y : 0.0, uv, dx, dy, g_vLayerUv2, g_tLayerColor2, g_tLayerNormal2, g_tLayerRoughness2, g_tLayerMetalness2, g_vLayerTint2, g_vLayerRoughness2, g_vLayerMetalness2, g_vLayerParams2.x );
+		BlendLayer( s, ( g_flLayerCount > 3.5 ) ? g_tMasks.Sample( g_sMask, float3( uv, 2 ) ).r * g_vLayerParams3.y : 0.0, uv, dx, dy, g_vLayerUv3, g_tLayerColor3, g_tLayerNormal3, g_tLayerRoughness3, g_tLayerMetalness3, g_vLayerTint3, g_vLayerRoughness3, g_vLayerMetalness3, g_vLayerParams3.x );
+		BlendLayer( s, ( g_flLayerCount > 4.5 ) ? g_tMasks.Sample( g_sMask, float3( uv, 3 ) ).r * g_vLayerParams4.y : 0.0, uv, dx, dy, g_vLayerUv4, g_tLayerColor4, g_tLayerNormal4, g_tLayerRoughness4, g_tLayerMetalness4, g_vLayerTint4, g_vLayerRoughness4, g_vLayerMetalness4, g_vLayerParams4.x );
+		BlendLayer( s, ( g_flLayerCount > 5.5 ) ? g_tMasks.Sample( g_sMask, float3( uv, 4 ) ).r * g_vLayerParams5.y : 0.0, uv, dx, dy, g_vLayerUv5, g_tLayerColor5, g_tLayerNormal5, g_tLayerRoughness5, g_tLayerMetalness5, g_vLayerTint5, g_vLayerRoughness5, g_vLayerMetalness5, g_vLayerParams5.x );
+		BlendLayer( s, ( g_flLayerCount > 6.5 ) ? g_tMasks.Sample( g_sMask, float3( uv, 5 ) ).r * g_vLayerParams6.y : 0.0, uv, dx, dy, g_vLayerUv6, g_tLayerColor6, g_tLayerNormal6, g_tLayerRoughness6, g_tLayerMetalness6, g_vLayerTint6, g_vLayerRoughness6, g_vLayerMetalness6, g_vLayerParams6.x );
+		BlendLayer( s, ( g_flLayerCount > 7.5 ) ? g_tMasks.Sample( g_sMask, float3( uv, 6 ) ).r * g_vLayerParams7.y : 0.0, uv, dx, dy, g_vLayerUv7, g_tLayerColor7, g_tLayerNormal7, g_tLayerRoughness7, g_tLayerMetalness7, g_vLayerTint7, g_vLayerRoughness7, g_vLayerMetalness7, g_vLayerParams7.x );
+
+		// Whiteout blend: the mesh's own normal map carries the shape, the layers add surface detail.
+		float3 meshNormal = UnpackNormal( g_tGlobalNormal.Sample( g_sWrap, uv ).rg, 1.0 );
+		float3 detail = normalize( s.Normal );
+		float3 normalTs = normalize( float3( meshNormal.xy + detail.xy, meshNormal.z * detail.z ) );
+
+		Material m = Material::Init( i );
+		m.Albedo = s.Color;
+		m.Normal = Vec3TsToWsNormalized( normalTs, i.vNormalWs, i.vTangentUWs, i.vTangentVWs );
+		m.Roughness = saturate( s.Roughness );
+		m.Metalness = saturate( s.Metalness );
+		m.AmbientOcclusion = 1.0;
+		m.Transmission = 0.0;
+		m.Opacity = 1.0;
+
+		return ShadingModelStandard::Shade( i, m );
+	}
+}

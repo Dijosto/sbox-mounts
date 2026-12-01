@@ -125,7 +125,7 @@ PS
 		m.Normal = Vec3TsToWsNormalized( normalTs, i.vNormalWs, i.vTangentUWs, i.vTangentVWs );
 		m.Roughness = lerp( g_vRoughnessRange.x, g_vRoughnessRange.y, g_tRoughness.Sample( g_sWrap, colorUv ).r );
 		m.Metalness = lerp( g_vMetalnessRange.x, g_vMetalnessRange.y, g_tMetalness.Sample( g_sWrap, colorUv ).r );
-		m.Emission = Linearize( g_tEmissive.Sample( g_sWrap, uv ).rgb, g_flEmissiveSrgb ) * g_vEmission;
+		m.Emission = Linearize( g_tEmissive.Sample( g_sWrap, colorUv ).rgb, g_flEmissiveSrgb ) * g_vEmission;
 		m.Opacity = color.a * g_tOpacity.Sample( g_sWrap, uv ).r * g_flOpacity;
 		m.AmbientOcclusion = 1.0;
 		m.Transmission = 0.0;

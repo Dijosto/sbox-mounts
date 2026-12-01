@@ -37,7 +37,8 @@ internal static class RenderMeshDecoder
 	/// </summary>
 	readonly record struct Element( string Type, int Start, int Stride );
 
-	public static Geometry Decode( RedObject header, RedObject chunk, byte[] buffer, Quantization quantization )
+	/// <param name="skin">When set, vertices are skinned to these per-bone transforms before anything else (bended meshes).</param>
+	public static Geometry Decode( RedObject header, RedObject chunk, byte[] buffer, Quantization quantization, RedMatrix[] skin = null )
 	{
 		var vertexCount = (int)chunk.Integer( "numVertices" );
 		var indexCount = (int)chunk.Integer( "numIndices" );
@@ -56,6 +57,8 @@ internal static class RenderMeshDecoder
 
 		// Terrain chunks carry positions only: texture them across the quantization box, which is the tile.
 		uv0 ??= PlanarTexCoords( redPositions, quantization );
+
+		if ( skin is not null ) Skin( buffer, elements, vertexCount, skin, redPositions, normals, tangents );
 
 		var indices = ReadIndices( header, chunk, buffer, indexCount, vertexCount );
 
@@ -78,6 +81,57 @@ internal static class RenderMeshDecoder
 
 		return new Geometry( vertices, indices, BBox.FromPoints( vertices.Select( v => v.Position ) ) );
 	}
+
+	/// <summary>
+	/// Linear blend skinning in game space: up to two sets of four bone indices (PT_UByte4) and weights (PT_UByte4N).
+	/// Weights are renormalized, their 8-bit rounding leaves sums a little under one.
+	/// </summary>
+	static void Skin( byte[] buffer, Dictionary<(string Usage, long Index), Element> elements, int count, RedMatrix[] skin, Vector3[] positions, Vector4[] normals, Vector4[] tangents )
+	{
+		var sets = new List<(Element Indices, Element Weights)>();
+		for ( var set = 0; set < 2; set++ )
+		{
+			if ( !elements.TryGetValue( ("PS_SkinIndices", set), out var indices ) || !elements.TryGetValue( ("PS_SkinWeights", set), out var weights ) ) break;
+			if ( indices.Type != "PT_UByte4" || weights.Type != "PT_UByte4N" ) throw new NotSupportedException( $"Skinning in {indices.Type}/{weights.Type} isn't supported." );
+			sets.Add( (indices, weights) );
+		}
+
+		if ( sets.Count == 0 ) throw new InvalidDataException( "Bended render chunk has no skinning data." );
+
+		for ( var i = 0; i < count; i++ )
+		{
+			var position = Vector3.Zero;
+			var normal = Vector3.Zero;
+			var tangent = Vector3.Zero;
+			var total = 0f;
+
+			foreach ( var (indices, weights) in sets )
+			{
+				var bones = buffer.AsSpan( indices.Start + i * indices.Stride, 4 );
+				var amounts = buffer.AsSpan( weights.Start + i * weights.Stride, 4 );
+				for ( var k = 0; k < 4; k++ )
+				{
+					if ( amounts[k] == 0 ) continue;
+					if ( bones[k] >= skin.Length ) throw new InvalidDataException( $"Vertex is skinned to bone {bones[k]} of {skin.Length}." );
+
+					var weight = amounts[k] / 255f;
+					var bone = skin[bones[k]];
+					position += bone.TransformPoint( positions[i] ) * weight;
+					if ( normals is not null ) normal += bone.TransformDirection( Xyz( normals[i] ) ) * weight;
+					if ( tangents is not null ) tangent += bone.TransformDirection( Xyz( tangents[i] ) ) * weight;
+					total += weight;
+				}
+			}
+
+			if ( total <= 0 ) continue;
+
+			positions[i] = position / total;
+			if ( normals is not null ) normals[i] = new Vector4( normal.Normal, normals[i].w );
+			if ( tangents is not null ) tangents[i] = new Vector4( tangent.Normal, tangents[i].w );
+		}
+	}
+
+	static Vector3 Xyz( Vector4 v ) => new( v.x, v.y, v.z );
 
 	static Dictionary<(string Usage, long Index), Element> ReadLayout( RedObject chunk, int bufferLength, int vertexCount )
 	{

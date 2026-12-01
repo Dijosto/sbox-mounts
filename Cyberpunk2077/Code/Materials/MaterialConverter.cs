@@ -11,6 +11,7 @@ namespace Cyberpunk2077;
 internal static class MaterialConverter
 {
 	public const string ShaderPath = "shaders/cyberpunk2077.shader";
+	public const string MultilayerShaderPath = "shaders/cyberpunk2077_multilayer.shader";
 
 	/// <summary>
 	/// Descriptions of material resources by depot hash, so a mesh prefetch can do the parsing off the main
@@ -20,6 +21,7 @@ internal static class MaterialConverter
 
 	static readonly object BuildLock = new();
 	static Texture _flatNormal;
+	static Texture _emptyMasks;
 	static Material _fallback;
 
 	/// <summary>
@@ -54,8 +56,9 @@ internal static class MaterialConverter
 	/// </summary>
 	public static Material Build( GameMount mount, MaterialDescription description )
 	{
-		var material = Material.Create( $"{description.Name}.vmat", ShaderPath )
-			?? throw new InvalidOperationException( $"Couldn't create a material with {ShaderPath}." );
+		if ( description.Multilayer is { } multilayer ) return BuildMultilayer( mount, description, multilayer );
+
+		var material = Create( description.Name, ShaderPath );
 
 		if ( description.Translucent ) material.SetFeature( "F_TRANSLUCENT", 1 );
 		else if ( description.AlphaTest > 0 ) material.SetFeature( "F_ALPHA_TEST", 1 );
@@ -65,7 +68,7 @@ internal static class MaterialConverter
 		material.Set( "g_tNormal", LoadTexture( mount, description.NormalMap ) ?? FlatNormal );
 		material.Set( "g_tRoughness", LoadTexture( mount, description.RoughnessMap ) ?? Texture.White );
 		material.Set( "g_tMetalness", LoadTexture( mount, description.MetalnessMap ) ?? Texture.White );
-		material.Set( "g_tEmissive", LoadTexture( mount, description.EmissiveMap ) ?? Texture.Black );
+		material.Set( "g_tEmissive", LoadTexture( mount, description.EmissiveMap ) ?? (description.Emission == Vector3.Zero ? Texture.Black : Texture.White) );
 		material.Set( "g_tOpacity", LoadTexture( mount, description.OpacityMap ) ?? Texture.White );
 		material.Set( "g_tMask", LoadTexture( mount, description.MaskMap ) ?? Texture.White );
 		material.Set( "g_tGradient", GradientTexture( mount, description ) ?? Texture.White );
@@ -86,6 +89,37 @@ internal static class MaterialConverter
 
 		return material;
 	}
+
+	static Material BuildMultilayer( GameMount mount, MaterialDescription description, MultilayerDescription multilayer )
+	{
+		var material = Create( description.Name, MultilayerShaderPath );
+		if ( description.TwoSided ) material.SetFeature( "F_RENDER_BACKFACES", 1 );
+
+		material.Set( "g_flLayerCount", (float)multilayer.Layers.Count );
+		material.Set( "g_tMasks", multilayer.Mask?.Texture ?? EmptyMasks );
+		material.Set( "g_tGlobalNormal", LoadTexture( mount, multilayer.GlobalNormal ) ?? FlatNormal );
+
+		for ( var i = 0; i < Multilayer.MaxLayers; i++ )
+		{
+			var layer = i < multilayer.Layers.Count ? multilayer.Layers[i] : null;
+			material.Set( $"g_tLayerColor{i}", LoadTexture( mount, layer?.Color ) ?? Texture.White );
+			material.Set( $"g_tLayerNormal{i}", LoadTexture( mount, layer?.Normal ) ?? FlatNormal );
+			material.Set( $"g_tLayerRoughness{i}", LoadTexture( mount, layer?.Roughness ) ?? Texture.White );
+			material.Set( $"g_tLayerMetalness{i}", LoadTexture( mount, layer?.Metalness ) ?? Texture.Black );
+			if ( layer is null ) continue;
+
+			material.Set( $"g_vLayerUv{i}", layer.Uv );
+			material.Set( $"g_vLayerTint{i}", new Vector4( layer.Tint, layer.ColorSrgb ? 1 : 0 ) );
+			material.Set( $"g_vLayerRoughness{i}", layer.RoughnessLevels );
+			material.Set( $"g_vLayerMetalness{i}", layer.MetalnessLevels );
+			material.Set( $"g_vLayerParams{i}", new Vector2( layer.NormalStrength, layer.Opacity ) );
+		}
+
+		return material;
+	}
+
+	static Material Create( string name, string shader ) => Material.Create( $"{name}.vmat", shader )
+		?? throw new InvalidOperationException( $"Couldn't create a material with {shader}." );
 
 	/// <summary>
 	/// Main thread. Plain grey, for chunks whose material is missing or failed to convert.
@@ -113,7 +147,7 @@ internal static class MaterialConverter
 	{
 		Descriptions.Clear();
 		MaterialParameters.ClearCache();
-		MultilayerApproximation.ClearCache();
+		Multilayer.ClearCache();
 	}
 
 	static Texture LoadTexture( GameMount mount, RedResourceRef texture ) => texture is null || mount is null ? null : mount.GetTexture( texture );
@@ -138,6 +172,22 @@ internal static class MaterialConverter
 			{
 				return _flatNormal ??= Texture.Create( 1, 1, ImageFormat.RGBA8888_LINEAR )
 					.WithData( new byte[] { 128, 128, 255, 255 } )
+					.Finish();
+			}
+		}
+	}
+
+	/// <summary>
+	/// A one-slice, zero mask array for multilayered materials that draw only their base layer.
+	/// </summary>
+	static Texture EmptyMasks
+	{
+		get
+		{
+			lock ( BuildLock )
+			{
+				return _emptyMasks ??= Texture.CreateArray( 1, 1, 1, ImageFormat.I8 )
+					.WithData( new byte[1] )
 					.Finish();
 			}
 		}
