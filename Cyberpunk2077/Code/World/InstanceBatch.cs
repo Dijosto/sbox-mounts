@@ -5,36 +5,28 @@ namespace Cyberpunk2077;
 /// rather than one per copy. The renderer culls the batch as a whole by its bounds, so batches cover small areas.
 /// </summary>
 /// <remarks>
-/// The streamer's visibility pass decides which copies are drawn: it <see cref="Gather"/>s them and then
-/// <see cref="Commit"/>s. Each LOD's transforms are rebuilt only when its set of copies changes, and replaced as a
-/// whole, so a render always reads one consistent set.
+/// The streamer sets each copy's state, hidden or the LOD it's drawn at (<see cref="Set"/>), and commits the batches
+/// that changed. A commit rebuilds the per-LOD transform arrays and replaces them whole, so a render always reads one
+/// consistent set.
 /// </remarks>
 internal sealed class InstanceBatch : SceneCustomObject
 {
 	readonly Model _model;
-	readonly float[] _lodSwitches;
+	readonly int _lods;
 	readonly List<Transform> _transforms = [];
-	readonly List<int>[] _gathered;
-	int[][] _committed;
+	readonly List<sbyte> _states = [];
 	Transform[][] _drawn;
 	BBox _bounds;
 	bool _boundsChanged;
+	bool _dirty;
 
-	public InstanceBatch( SceneWorld world, Model model, float[] lodSwitches, bool castShadows ) : base( world )
+	public InstanceBatch( SceneWorld world, Model model, int lods, bool castShadows ) : base( world )
 	{
 		_model = model;
-		_lodSwitches = lodSwitches;
-
-		var lods = Math.Max( lodSwitches.Length, 1 );
-		_gathered = new List<int>[lods];
-		_committed = new int[lods][];
-		_drawn = new Transform[lods][];
-		for ( var lod = 0; lod < lods; lod++ )
-		{
-			_gathered[lod] = [];
-			_committed[lod] = [];
+		_lods = Math.Max( lods, 1 );
+		_drawn = new Transform[_lods][];
+		for ( var lod = 0; lod < _lods; lod++ )
 			_drawn[lod] = [];
-		}
 
 		Flags.IsOpaque = true;
 		Flags.IsTranslucent = false;
@@ -44,43 +36,61 @@ internal sealed class InstanceBatch : SceneCustomObject
 	}
 
 	/// <summary>
-	/// Add a copy, not drawn until a visibility pass gathers it. Returns its index for <see cref="Gather"/>.
+	/// Add a copy, hidden until it's <see cref="Set"/>. Returns its index.
 	/// </summary>
 	public int Add( Transform transform, BBox bounds )
 	{
 		_bounds = _transforms.Count == 0 ? bounds : _bounds.AddBBox( bounds );
 		_boundsChanged = true;
 		_transforms.Add( transform );
+		_states.Add( PlacementSet.Hidden );
 		return _transforms.Count - 1;
 	}
 
 	/// <summary>
-	/// Draw a copy until the next <see cref="Commit"/>, at the LOD for its distance in inches.
+	/// Hide a copy, or draw it at a LOD, from the next <see cref="Commit"/>. True when this is the batch's first change
+	/// since its last commit, so the caller knows to commit it.
 	/// </summary>
-	public void Gather( int index, float distance ) => _gathered[MeshConverter.LodFor( _lodSwitches, distance )].Add( index );
+	public bool Set( int index, sbyte state )
+	{
+		state = Math.Min( state, (sbyte)(_lods - 1) );
+		if ( _states[index] == state ) return false;
+
+		_states[index] = state;
+		if ( _dirty ) return false;
+
+		_dirty = true;
+		return true;
+	}
 
 	/// <summary>
-	/// Draw what was gathered since the last commit.
+	/// Draw the copies as they're set now.
 	/// </summary>
 	public void Commit()
 	{
-		var drawn = false;
-		for ( var lod = 0; lod < _gathered.Length; lod++ )
+		if ( !_dirty ) return;
+		_dirty = false;
+
+		var counts = new int[_lods];
+		foreach ( var state in _states )
+			if ( state >= 0 ) counts[state]++;
+
+		var drawn = new Transform[_lods][];
+		var any = false;
+		for ( var lod = 0; lod < _lods; lod++ )
 		{
-			var gathered = _gathered[lod];
-			drawn |= gathered.Count > 0;
-			if ( !SameAs( gathered, _committed[lod] ) )
-			{
-				var transforms = new Transform[gathered.Count];
-				for ( var i = 0; i < transforms.Length; i++ )
-					transforms[i] = _transforms[gathered[i]];
-
-				_committed[lod] = gathered.ToArray();
-				_drawn[lod] = transforms;
-			}
-
-			gathered.Clear();
+			drawn[lod] = counts[lod] == 0 ? [] : new Transform[counts[lod]];
+			any |= counts[lod] > 0;
+			counts[lod] = 0;
 		}
+
+		for ( var i = 0; i < _states.Count; i++ )
+		{
+			var state = _states[i];
+			if ( state >= 0 ) drawn[state][counts[state]++] = _transforms[i];
+		}
+
+		_drawn = drawn;
 
 		if ( _boundsChanged )
 		{
@@ -88,27 +98,16 @@ internal sealed class InstanceBatch : SceneCustomObject
 			_boundsChanged = false;
 		}
 
-		if ( drawn != RenderingEnabled )
-			RenderingEnabled = drawn;
-	}
-
-	static bool SameAs( List<int> gathered, int[] committed )
-	{
-		if ( gathered.Count != committed.Length ) return false;
-
-		for ( var i = 0; i < committed.Length; i++ )
-		{
-			if ( gathered[i] != committed[i] ) return false;
-		}
-
-		return true;
+		if ( any != RenderingEnabled )
+			RenderingEnabled = any;
 	}
 
 	public override void RenderSceneObject()
 	{
-		for ( var lod = 0; lod < _drawn.Length; lod++ )
+		var drawn = _drawn;
+		for ( var lod = 0; lod < drawn.Length; lod++ )
 		{
-			var transforms = _drawn[lod];
+			var transforms = drawn[lod];
 			if ( transforms.Length > 0 )
 				Graphics.DrawModelInstanced( _model, transforms, lod );
 		}

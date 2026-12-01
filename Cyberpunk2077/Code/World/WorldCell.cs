@@ -51,7 +51,12 @@ internal sealed class WorldSector
 		Source = source;
 		Box = box;
 		Size = size;
+		_center = box.Center;
+		_extents = box.Size * 0.5f;
 	}
+
+	readonly Vector3 _center;
+	readonly Vector3 _extents;
 
 	public WorldCellSector Source { get; }
 
@@ -65,17 +70,13 @@ internal sealed class WorldSector
 	/// </summary>
 	public float Size { get; }
 
-	public Vector2 Center => new( Box.Center.x, Box.Center.y );
+	public Vector2 Center => new( _center.x, _center.y );
 
 	/// <summary>
-	/// Distance in meters from a game-space point to the streaming box, scaled by <paramref name="scale"/> about its
-	/// center; 0 inside it.
+	/// Whether a game-space point is inside the streaming box scaled by <paramref name="scale"/> about its center.
 	/// </summary>
-	public float Distance( Vector3 point, float scale = 1 )
-	{
-		var center = Box.Center;
-		var extents = Box.Size * 0.5f * scale;
-		var outside = ((point - center).Abs() - extents).ComponentMax( Vector3.Zero );
-		return outside.Length;
-	}
+	public bool Contains( Vector3 point, float scale = 1 ) =>
+		MathF.Abs( point.x - _center.x ) <= _extents.x * scale &&
+		MathF.Abs( point.y - _center.y ) <= _extents.y * scale &&
+		MathF.Abs( point.z - _center.z ) <= _extents.z * scale;
 }

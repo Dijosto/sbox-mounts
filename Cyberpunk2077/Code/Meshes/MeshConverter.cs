@@ -36,10 +36,10 @@ internal static class MeshConverter
 		IReadOnlyList<float> LodSwitches );
 
 	/// <summary>
-	/// What drawing a model's copies directly takes: its LOD switch values (see <see cref="LodFor"/>), and whether
-	/// every material is opaque, so all of its draws belong in the opaque pass.
+	/// What drawing a model's copies directly takes: the camera distances in inches its LODs start at (see
+	/// <see cref="LodDistances"/>), and whether every material is opaque, so all of its draws belong in the opaque pass.
 	/// </summary>
-	internal sealed record DrawInfo( float[] LodSwitches, bool Opaque );
+	internal sealed record DrawInfo( float[] LodDistances, bool Opaque );
 
 	/// <summary>
 	/// s&amp;box picks a LOD by comparing its switch value with 100 · tan( fov / 2 ) · distance / viewport width
@@ -76,20 +76,21 @@ internal static class MeshConverter
 	{
 		var description = Prefetched.TryRemove( (mount, resource.Hash), out var prefetched ) ? prefetched : Describe( mount, resource );
 		var model = Build( mount, description );
-		info = new DrawInfo( description.LodSwitches.ToArray(), model.Materials.All( m => m.GetFeature( "F_TRANSLUCENT" ) == 0 ) );
+		info = new DrawInfo( LodDistances( description.LodSwitches ), model.Materials.All( m => m.GetFeature( "F_TRANSLUCENT" ) == 0 ) );
 		return model;
 	}
 
 	/// <summary>
-	/// The LOD the engine picks at <paramref name="distance"/> inches, under the same view assumptions as the switch
-	/// values.
+	/// The camera distances in inches the engine switches to each LOD at, under the same view assumptions as the
+	/// switch values. LOD 0 starts at 0.
 	/// </summary>
-	internal static int LodFor( float[] switches, float distance )
+	internal static float[] LodDistances( IReadOnlyList<float> switches )
 	{
-		var metric = distance * SwitchPerInch;
-		var lod = 0;
-		while ( lod + 1 < switches.Length && switches[lod + 1] <= metric ) lod++;
-		return lod;
+		var distances = new float[switches.Count];
+		for ( var lod = 1; lod < distances.Length; lod++ )
+			distances[lod] = switches[lod] / SwitchPerInch;
+
+		return distances;
 	}
 
 	/// <summary>

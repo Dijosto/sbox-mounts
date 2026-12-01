@@ -35,7 +35,8 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	public float DrawDistanceScale { get; set; } = 60;
 
 	/// <summary>
-	/// Milliseconds of main thread time spent per frame building streamed sectors.
+	/// Milliseconds of main thread time the streamer spends per frame: deciding what's drawn, then building streamed
+	/// sectors with what's left.
 	/// </summary>
 	[Property, Range( 1, 16 )]
 	public float FrameBudget { get; set; } = 3;
@@ -107,66 +108,6 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	const float BatchTileSize = 128 * RedSpace.MetersToInches;
 
 	/// <summary>
-	/// A placed object and the band of camera distances it's drawn within, squared inches around its bounds' center.
-	/// It's a scene object of its own, or a copy in an <see cref="InstanceBatch"/>.
-	/// </summary>
-	sealed class Placed
-	{
-		readonly SceneModel _model;
-		readonly InstanceBatch _batch;
-		readonly int _index;
-		readonly Vector3 _center;
-		readonly Vector3 _gameCenter;
-		readonly float _minSquared;
-		readonly float _maxSquared;
-
-		// Whether the far end of the band is where a coarser stand-in takes over, rather than where the object becomes
-		// too small to matter
-		readonly bool _handsOver;
-		readonly WorldSector[] _replacements;
-
-		public Placed( SceneModel model, InstanceBatch batch, int index, Vector3 center, float minSquared, float maxSquared, bool handsOver, WorldSector[] replacements )
-		{
-			_model = model;
-			_batch = batch;
-			_index = index;
-			_center = center;
-			_gameCenter = RedSpace.ToGame( center );
-			_minSquared = minSquared;
-			_maxSquared = maxSquared;
-			_handsOver = handsOver;
-			_replacements = replacements;
-		}
-
-		/// <summary>
-		/// Show or hide it for the camera's distance; true if it's drawn. A swap only happens once what takes over is
-		/// there: a proxy stays up close while the sectors replacing it are still to be built, and an object handing
-		/// over to a coarser stand-in stays out far while that stand-in's sector is (<paramref name="standInPending"/>).
-		/// A batched copy is only gathered: its batch draws it from the next commit.
-		/// </summary>
-		public bool Update( NightCityStreamer streamer, bool standInPending )
-		{
-			var distance = _center.DistanceSquared( streamer._camera );
-			var visible = distance < _minSquared
-				? streamer.ReplacementPending( _replacements, _gameCenter )
-				: distance <= _maxSquared || (_handsOver && standInPending);
-
-			if ( _batch is not null )
-			{
-				if ( visible ) _batch.Gather( _index, MathF.Sqrt( distance ) );
-			}
-			else if ( visible != _model.RenderingEnabled )
-			{
-				_model.RenderingEnabled = visible;
-			}
-
-			return visible;
-		}
-
-		public void Delete() => _model?.Delete();
-	}
-
-	/// <summary>
 	/// A sector read on a worker thread: its placements, and its bended meshes already posed and decoded.
 	/// </summary>
 	sealed record SectorData( SectorContent Content, MeshConverter.MeshDescription[] Bended );
@@ -209,17 +150,31 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		/// <summary>
 		/// Holds the sector's lights. Meshes are bare scene objects: a GameObject and renderer per placement costs far
 		/// more than drawing them, with hundreds of thousands in view. Copies of opaque models are batched by model,
-		/// shadow casting and <see cref="BatchTileSize"/> tile.
+		/// shadow casting and <see cref="BatchTileSize"/> tile; the rest are scene objects of their own.
 		/// </summary>
 		public GameObject Root;
-		public List<Placed> Objects = [];
-		public Dictionary<(ulong Mesh, bool Shadows, int X, int Y), InstanceBatch> Batches = [];
+		public PlacementSet Placements = new();
+		public List<SceneModel> SceneModels = [];
+		public List<InstanceBatch> Batches = [];
+		public List<float[]> BatchLods = [];
+		public Dictionary<(ulong Mesh, bool Shadows, int X, int Y), int> BatchKeys = [];
 		public bool Built;
 
 		/// <summary>
-		/// <see cref="NightCityStreamer.StandInPending(WorldSector)"/> as of the last visibility pass.
+		/// <see cref="NightCityStreamer.StandInPending(WorldSector)"/> as of the last wanted pass.
 		/// </summary>
 		public bool StandInPending;
+
+		/// <summary>
+		/// Revisit every placement in the next visibility pass: something that decides them changed without the
+		/// camera moving.
+		/// </summary>
+		public bool ForceVisibility;
+
+		/// <summary>
+		/// <see cref="_builds"/> as of the sector's last visibility pass.
+		/// </summary>
+		public int SeenBuilds;
 	}
 
 	GameMount _mount;
@@ -246,6 +201,32 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	/// </summary>
 	readonly Dictionary<(int Size, int X, int Y), WorldSector[]> _replacementsByCell = [];
 
+	/// <summary>
+	/// Side of the cells sectors are indexed by for the wanted pass, meters.
+	/// </summary>
+	const float WantedCellSize = 256;
+
+	/// <summary>
+	/// Sectors whose loading box spans more cells than this are tested on every wanted pass instead of indexed.
+	/// </summary>
+	const int MaxIndexedCells = 256;
+
+	/// <summary>
+	/// Sectors by the cells of <see cref="WantedCellSize"/> their loading box at <see cref="StreamingScale"/> covers,
+	/// so a wanted pass only tests those around the camera. See <see cref="WantedCells"/>.
+	/// </summary>
+	Dictionary<(int X, int Y), List<WorldSector>> _wantedCells;
+	IReadOnlyList<WorldSector> _wantedCellsOf;
+	float _wantedCellsScale;
+
+	/// <summary>
+	/// Sectors every wanted pass tests: the always loaded ones, and those too large to index.
+	/// </summary>
+	readonly List<WorldSector> _alwaysTested = [];
+
+	readonly List<StreamedSector> _unloading = [];
+	readonly List<StreamedSector> _ready = [];
+
 	readonly WorldWater _water = new();
 	readonly Stopwatch _frame = new();
 	TimeSince _sinceUpdate;
@@ -254,7 +235,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	Vector3 _camera;
 	Vector3 _gameCamera;
 
-	// For the overlay: objects placed and drawn as of the last visibility pass, and main thread time last frame
+	// For the overlay: objects placed and drawn as of the last wanted pass, and main thread time last frame
 	int _objectCount;
 	int _visibleCount;
 	double _lastFrameMs;
@@ -289,16 +270,15 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 		if ( ViewCamera is not { } camera ) return;
 
-		_camera = camera.WorldPosition;
-		_gameCamera = RedSpace.ToGame( _camera );
+		_frame.Restart();
+		Travel( camera.WorldPosition );
 		if ( _sinceUpdate >= UpdateInterval )
 		{
 			_sinceUpdate = 0;
 			UpdateWanted( _gameCamera );
-			UpdateVisibility();
 		}
 
-		_frame.Restart();
+		UpdateVisibility();
 		ReleaseLeaving();
 		StartReads();
 		Build();
@@ -314,31 +294,102 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 	/// <summary>
 	/// Unload sectors that are now too far, and queue the ones in range that aren't streamed yet, nearest first.
+	/// Only the sectors indexed around the camera are tested for loading.
 	/// </summary>
 	void UpdateWanted( Vector3 camera )
 	{
+		var cells = WantedCells;
+		var position = new Vector2( camera.x, camera.y );
+
 		_queue.Clear();
 		_nextQueued = 0;
+		_objectCount = 0;
+		_visibleCount = 0;
 
-		foreach ( var sector in _mount.WorldSectors )
+		foreach ( var streamed in _sectors.Values )
 		{
-			var center = Vector2.DistanceBetween( sector.Center, new Vector2( camera.x, camera.y ) );
+			var sector = streamed.Sector;
+			streamed.Distance = Vector2.DistanceBetween( sector.Center, position );
+			_objectCount += streamed.Placements.Count;
+			_visibleCount += streamed.Placements.Drawn;
 
-			if ( _sectors.TryGetValue( sector, out var streamed ) )
+			var standInPending = StandInPending( sector );
+			if ( standInPending != streamed.StandInPending )
 			{
-				streamed.Distance = center;
-				if ( !IsAlwaysLoaded( sector ) && sector.Distance( camera, StreamingScale * UnloadMargin ) > 0 && !StandInPending( sector ) )
-					Unload( streamed );
+				streamed.StandInPending = standInPending;
+				streamed.ForceVisibility = true;
 			}
-			else if ( IsAlwaysLoaded( sector ) || sector.Distance( camera, StreamingScale ) <= 0 )
-			{
-				_queue.Add( (sector, center) );
-			}
+
+			if ( !IsAlwaysLoaded( sector ) && !standInPending && !sector.Contains( camera, StreamingScale * UnloadMargin ) )
+				_unloading.Add( streamed );
+		}
+
+		foreach ( var streamed in _unloading )
+			Unload( streamed );
+		_unloading.Clear();
+
+		foreach ( var sector in _alwaysTested )
+			Want( sector, camera, position );
+
+		if ( cells.TryGetValue( (WantedCell( camera.x ), WantedCell( camera.y )), out var candidates ) )
+		{
+			foreach ( var sector in candidates )
+				Want( sector, camera, position );
 		}
 
 		// Larger sectors first: their buildings and terrain proxies make up the skyline, and stand in until the
 		// detail around the camera arrives
-		_queue.Sort( ( a, b ) => (a.Distance / a.Sector.Size).CompareTo( b.Distance / b.Sector.Size ) is var order and not 0 ? order : b.Sector.Size.CompareTo( a.Sector.Size ) );
+		_queue.Sort( static ( a, b ) => (a.Distance / a.Sector.Size).CompareTo( b.Distance / b.Sector.Size ) is var order and not 0 ? order : b.Sector.Size.CompareTo( a.Sector.Size ) );
+	}
+
+	void Want( WorldSector sector, Vector3 camera, Vector2 position )
+	{
+		if ( _sectors.ContainsKey( sector ) ) return;
+		if ( !IsAlwaysLoaded( sector ) && !sector.Contains( camera, StreamingScale ) ) return;
+
+		_queue.Add( (sector, Vector2.DistanceBetween( sector.Center, position )) );
+	}
+
+	static int WantedCell( float coordinate ) => (int)MathF.Floor( coordinate / WantedCellSize );
+
+	/// <summary>
+	/// The sector index for wanted passes, rebuilt when the sectors or <see cref="StreamingScale"/> change.
+	/// </summary>
+	Dictionary<(int X, int Y), List<WorldSector>> WantedCells
+	{
+		get
+		{
+			if ( _wantedCellsOf == _mount.WorldSectors && _wantedCellsScale == StreamingScale ) return _wantedCells;
+
+			_wantedCells = [];
+			_alwaysTested.Clear();
+			foreach ( var sector in _mount.WorldSectors )
+			{
+				var center = sector.Box.Center;
+				var extents = sector.Box.Size * 0.5f * StreamingScale;
+				var (minX, maxX) = (WantedCell( center.x - extents.x ), WantedCell( center.x + extents.x ));
+				var (minY, maxY) = (WantedCell( center.y - extents.y ), WantedCell( center.y + extents.y ));
+
+				if ( IsAlwaysLoaded( sector ) || (long)(maxX - minX + 1) * (maxY - minY + 1) > MaxIndexedCells )
+				{
+					_alwaysTested.Add( sector );
+					continue;
+				}
+
+				for ( var x = minX; x <= maxX; x++ )
+				{
+					for ( var y = minY; y <= maxY; y++ )
+					{
+						if ( !_wantedCells.TryGetValue( (x, y), out var sectors ) ) _wantedCells[(x, y)] = sectors = [];
+						sectors.Add( sector );
+					}
+				}
+			}
+
+			_wantedCellsOf = _mount.WorldSectors;
+			_wantedCellsScale = StreamingScale;
+			return _wantedCells;
+		}
 	}
 
 	static bool IsAlwaysLoaded( WorldSector sector ) => sector.Size >= AlwaysLoadedSize;
@@ -406,7 +457,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 		foreach ( var sector in replacements )
 		{
-			if ( sector.Distance( point, StreamingScale ) <= 0 && !IsBuilt( sector ) )
+			if ( sector.Contains( point, StreamingScale ) && !IsBuilt( sector ) )
 				return true;
 		}
 
@@ -427,7 +478,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 			foreach ( var candidate in coarser )
 			{
-				if ( candidate.Distance( _gameCamera, StreamingScale ) <= 0 && !IsBuilt( candidate ) )
+				if ( candidate.Contains( _gameCamera, StreamingScale ) && !IsBuilt( candidate ) )
 					return true;
 			}
 		}
@@ -469,31 +520,11 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		_sinceCapture = 0;
 	}
 
-	void UpdateVisibility()
-	{
-		_objectCount = 0;
-		_visibleCount = 0;
-
-		foreach ( var sector in _sectors.Values )
-		{
-			_objectCount += sector.Objects.Count;
-			sector.StandInPending = StandInPending( sector.Sector );
-			foreach ( var placed in sector.Objects )
-			{
-				if ( placed.Update( this, sector.StandInPending ) )
-					_visibleCount++;
-			}
-
-			foreach ( var batch in sector.Batches.Values )
-				batch.Commit();
-		}
-	}
-
 	/// <summary>
 	/// Place a model. Proxies are drawn between <paramref name="hideWithin"/> and <paramref name="hideBeyond"/> meters
 	/// from the camera. Everything else is drawn out to the game's <paramref name="streamingDistance"/>, where it hands
 	/// over to a proxy, but no further than a distance that grows with its size, so small props drop out sooner.
-	/// Copies of an opaque <paramref name="mesh"/> join their area's batch, drawn from the next visibility pass.
+	/// Copies of an opaque <paramref name="mesh"/> join their area's batch. Drawn from the next visibility pass.
 	/// </summary>
 	void Place( StreamedSector sector, Model model, Transform transform, RedResourceRef mesh = null, float hideWithin = 0, float hideBeyond = 0, float streamingDistance = 0 )
 	{
@@ -509,39 +540,56 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		var max = handover > 0 ? handover : bySize;
 		var replacements = min > 0 ? Replacements( sector.Sector, RedSpace.ToGame( bounds.Center ) ) : null;
 
+		int group;
+		int target;
 		if ( _mount.GetModelDrawInfo( mesh ) is { Opaque: true } draw )
 		{
 			var key = (mesh.Hash, castShadows, (int)MathF.Floor( bounds.Center.x / BatchTileSize ), (int)MathF.Floor( bounds.Center.y / BatchTileSize ));
-			if ( !sector.Batches.TryGetValue( key, out var batch ) )
+			if ( !sector.BatchKeys.TryGetValue( key, out group ) )
 			{
-				sector.Batches[key] = batch = new InstanceBatch( Scene.SceneWorld, model, draw.LodSwitches, castShadows );
+				var batch = new InstanceBatch( Scene.SceneWorld, model, draw.LodDistances.Length, castShadows );
 				batch.Tags.Add( WorldTag );
+
+				group = sector.Batches.Count;
+				sector.Batches.Add( batch );
+				sector.BatchLods.Add( draw.LodDistances );
+				sector.BatchKeys[key] = group;
 			}
 
-			sector.Objects.Add( new Placed( null, batch, batch.Add( transform, bounds ), bounds.Center, min * min, max * max, handover > 0, replacements ) );
-			return;
+			target = sector.Batches[group].Add( transform, bounds );
+		}
+		else
+		{
+			var scene = new SceneModel( Scene.SceneWorld, model, transform ) { RenderingEnabled = false };
+			scene.Flags.CastShadows = castShadows;
+			scene.Tags.Add( WorldTag );
+
+			group = -1;
+			target = sector.SceneModels.Count;
+			sector.SceneModels.Add( scene );
 		}
 
-		var scene = new SceneModel( Scene.SceneWorld, model, transform );
-		scene.Flags.CastShadows = castShadows;
-		scene.Tags.Add( WorldTag );
-
-		var placed = new Placed( scene, null, 0, bounds.Center, min * min, max * max, handover > 0, replacements );
-		placed.Update( this, sector.StandInPending );
-		sector.Objects.Add( placed );
+		sector.Placements.Add( bounds.Center, min, max, handover > 0, replacements, group, target );
 	}
 
 	void StartReads()
 	{
-		var reading = _sectors.Values.Count( s => s.Reading is { IsCompleted: false } ) + _leaving.Count( s => !s.IsRead );
-		var mount = _mount;
+		if ( _nextQueued >= _queue.Count ) return;
 
+		var reading = 0;
+		foreach ( var sector in _sectors.Values )
+			if ( sector.Reading is { IsCompleted: false } ) reading++;
+		foreach ( var sector in _leaving )
+			if ( !sector.IsRead ) reading++;
+
+		var mount = _mount;
 		for ( ; reading < MaxConcurrentReads && _nextQueued < _queue.Count; _nextQueued++ )
 		{
 			var (sector, distance) = _queue[_nextQueued];
 			if ( _sectors.ContainsKey( sector ) ) continue;
 
 			_sectors[sector] = new StreamedSector( sector, GameTask.RunInThreadAsync( () => Read( mount, sector ) ) ) { Distance = distance };
+			_visibilityOrderChanged = true;
 			reading++;
 		}
 	}
@@ -581,8 +629,14 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 	void Build()
 	{
-		var ready = _sectors.Values.Where( s => !s.Built && s.IsRead ).OrderBy( s => s.Distance ).ToList();
-		foreach ( var sector in ready )
+		_ready.Clear();
+		foreach ( var sector in _sectors.Values )
+			if ( !sector.Built && sector.IsRead ) _ready.Add( sector );
+
+		if ( _ready.Count == 0 ) return;
+		_ready.Sort( static ( a, b ) => a.Distance.CompareTo( b.Distance ) );
+
+		foreach ( var sector in _ready )
 		{
 			if ( OutOfTime ) return;
 			if ( sector.Content is null && !Begin( sector ) ) continue;
@@ -601,6 +655,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 			if ( sector.Reading?.Exception is { } failure )
 				Log.Warning( failure.InnerException ?? failure, $"Couldn't stream {sector.Sector.Source.Sector}" );
 			sector.Built = true;
+			_builds++;
 			return false;
 		}
 
@@ -671,6 +726,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		_water.Add( content.Water );
 
 		sector.Built = true;
+		_builds++;
 		sector.SinceBuilt = 0;
 		sector.Content = null;
 		sector.Bended = null;
@@ -682,6 +738,8 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	{
 		_sectors.Remove( sector.Sector );
 		_leaving.Add( sector );
+		_visibilityOrderChanged = true;
+		_builds++;
 	}
 
 	/// <summary>
@@ -709,13 +767,16 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		sector.Root?.Destroy();
 		sector.Root = null;
 
-		foreach ( var placed in sector.Objects )
-			placed.Delete();
-		sector.Objects.Clear();
+		foreach ( var scene in sector.SceneModels )
+			scene.Delete();
+		sector.SceneModels.Clear();
 
-		foreach ( var batch in sector.Batches.Values )
+		foreach ( var batch in sector.Batches )
 			batch.Delete();
 		sector.Batches.Clear();
+		sector.BatchLods.Clear();
+		sector.BatchKeys.Clear();
+		sector.Placements = new();
 		sector.Probes.Clear();
 
 		if ( sector.Water is not null )
