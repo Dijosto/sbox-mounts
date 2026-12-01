@@ -49,35 +49,37 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 	/// <summary>
 	/// Volumetric haze density in dense smog.
 	/// </summary>
-	const float MaxHazeStrength = 0.12f;
+	const float MaxHazeStrength = 0.2f;
 
 	/// <summary>
-	/// Meters at which distance fog hides about 63% of the scene, in clear air and in dense smog.
+	/// Meters at which distance fog hides about 63% of the scene, in clear air and in dense smog. Night City's smog
+	/// swallows the skyline within a couple of kilometers.
 	/// </summary>
-	const float ClearVisibility = 2400;
-	const float SmoggyVisibility = 600;
+	const float ClearVisibility = 1600;
+	const float SmoggyVisibility = 300;
 
 	/// <summary>
-	/// Meters from the camera before distance fog starts: about where the volumetric haze stops.
+	/// Meters from the camera before distance fog starts: about where the volumetric haze thins out.
 	/// </summary>
-	const float FogStart = 100;
+	const float FogStart = 60;
 
 	/// <summary>
 	/// How much of the far skyline the fog may hide, in clear air and in dense smog.
 	/// </summary>
-	const float ClearFogOpacity = 0.8f;
-	const float SmoggyFogOpacity = 0.97f;
+	const float ClearFogOpacity = 0.85f;
+	const float SmoggyFogOpacity = 0.98f;
 
 	/// <summary>
 	/// How much the haze veils the sky: the procedural sky alone is too pale and bright against it, where the game's
 	/// horizon takes on the haze's blue.
 	/// </summary>
-	const float FogOverSky = 0.65f;
+	const float FogOverSky = 0.6f;
 
 	/// <summary>
-	/// Share of ambient light from a flat colour rather than the sky and probes, by day and at night.
+	/// Share of ambient light from a flat colour rather than the sky and probes, by day and at night. A little flat
+	/// fill by day keeps shade readable, as the game's bounce light does.
 	/// </summary>
-	const float DayFlatAmbient = 0.1f;
+	const float DayFlatAmbient = 0.25f;
 	const float NightFlatAmbient = 0.5f;
 
 	/// <summary>
@@ -87,8 +89,8 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 
 	static readonly Color NoonSun = new( 1f, 0.95f, 0.87f );
 	static readonly Color HorizonSun = new( 1f, 0.55f, 0.28f );
-	static readonly Color DayAmbient = new( 0.3f, 0.33f, 0.38f );
-	static readonly Color DuskAmbient = new( 0.32f, 0.24f, 0.22f );
+	static readonly Color DayAmbient = new( 0.45f, 0.5f, 0.58f );
+	static readonly Color DuskAmbient = new( 0.45f, 0.35f, 0.32f );
 	static readonly Color NightAmbient = new( 0.05f, 0.06f, 0.1f );
 
 	/// <summary>
@@ -97,11 +99,11 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 	static readonly Color SmogColor = new( 0.82f, 0.84f, 0.86f );
 
 	/// <summary>
-	/// The air the distance fog shows, by day, at dusk and at night: a deep blue-grey with the sun up, which darkens
-	/// the skyline into silhouettes as in the game rather than washing it out.
+	/// The air the distance fog shows, by day, at dusk and at night: a smoggy blue-grey with the sun up, lit enough to
+	/// read as haze the skyline fades into rather than a darkening.
 	/// </summary>
-	static readonly Color DayAir = new( 0.07f, 0.12f, 0.18f );
-	static readonly Color DuskAir = new( 0.16f, 0.12f, 0.1f );
+	static readonly Color DayAir = new( 0.14f, 0.19f, 0.25f );
+	static readonly Color DuskAir = new( 0.3f, 0.22f, 0.18f );
 	static readonly Color NightAir = new( 0.015f, 0.02f, 0.035f );
 
 	/// <summary>
