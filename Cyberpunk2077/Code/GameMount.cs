@@ -9,7 +9,9 @@ public sealed partial class GameMount : BaseGameMount
 	/// </summary>
 	static readonly string[] ArchiveDirectories = ["archive/pc/content", "archive/pc/ep1"];
 
-	public override string Ident => "cyberpunk2077";
+	internal const string MountIdent = "cyberpunk2077";
+
+	public override string Ident => MountIdent;
 	public override string Title => "Cyberpunk 2077";
 	public override long? SteamAppId => AppId;
 

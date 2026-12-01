@@ -33,6 +33,8 @@ public sealed partial class GameMount
 			Log.Warning( e, "Couldn't register Cyberpunk 2077 worlds" );
 			context.AddError( $"Couldn't register worlds: {e.Message}" );
 		}
+
+		WeaponCatalog.Register( context );
 	}
 
 	void RegisterAssets( MountContext context, DepotNames.Result names )

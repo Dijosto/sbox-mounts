@@ -1,0 +1,282 @@
+using Cyberpunk2077.Red;
+
+namespace Cyberpunk2077;
+
+/// <summary>
+/// A view model sequence: an arm clip, an additive arm clip on top if set, and the clip the weapon's parts play (the
+/// arm clip's name if not set; parts without it stay at rest).
+/// </summary>
+internal readonly record struct WeaponSequence( string Name, string Clip, string Layer = null, string PartClip = null, bool Looping = false )
+{
+	/// <summary>
+	/// The arms' resting pose with the weapon raised.
+	/// </summary>
+	public const string RestClip = "idlepose_shoulder";
+
+	public static readonly IReadOnlyList<WeaponSequence> All =
+	[
+		new( "idle", RestClip, Layer: "add_idle_shoulder", Looping: true ),
+		new( "deploy", "equip" ),
+		new( "deploy_first", "first_equip" ),
+		new( "fire", RestClip, Layer: "add_recoil_single_shot_shoulder", PartClip: "recoil_shoulder" ),
+		new( "reload", "reload" ),
+		new( "reload_empty", "empty_reload" ),
+		new( "holster", "unequip" ),
+	];
+}
+
+/// <summary>
+/// An animated piece of a weapon model: the player's arms, or a part of the weapon.
+/// </summary>
+internal sealed class WeaponRigPart
+{
+	readonly AnimSet _clips;
+	readonly AnimRig _clipRig;
+	readonly int[] _fromClip;
+	readonly Dictionary<string, AnimClip> _decoded = new( StringComparer.Ordinal );
+
+	/// <param name="name">Prefixes the part's bone names in the model; null for the arms, whose names are kept.</param>
+	/// <param name="clipRig">The rig the clips index bones of, matched to <paramref name="rig"/> by name.</param>
+	/// <param name="skinnedBones">For the arms, the bones their meshes are skinned to: only those are kept.</param>
+	public WeaponRigPart( string name, AnimRig rig, AnimSet clips, AnimRig clipRig, IReadOnlyList<RedResourceRef> meshes, IReadOnlyCollection<string> skinnedBones = null )
+	{
+		Name = name;
+		Rig = rig;
+		Meshes = meshes;
+		SkinnedBones = skinnedBones ?? [];
+		_clips = clips;
+		_clipRig = clipRig ?? rig;
+		_fromClip = Enumerable.Range( 0, rig.Count ).Select( b => _clipRig.IndexOf( rig.BoneNames[b] ) ).ToArray();
+	}
+
+	public string Name { get; }
+
+	public AnimRig Rig { get; }
+
+	public IReadOnlyList<RedResourceRef> Meshes { get; }
+
+	public IReadOnlyCollection<string> SkinnedBones { get; }
+
+	public bool IsArms => Name is null;
+
+	public string BoneName( int bone ) => IsArms ? Rig.BoneNames[bone] : $"{Name}/{Rig.BoneNames[bone]}";
+
+	/// <summary>
+	/// A clip, decoded once. Null if the part has none of that name.
+	/// </summary>
+	public AnimClip Clip( string name )
+	{
+		if ( _clips is null || !_clips.Contains( name ) ) return null;
+		if ( !_decoded.TryGetValue( name, out var clip ) )
+			_decoded[name] = clip = _clips.Decode( name, _clipRig );
+
+		return clip;
+	}
+
+	/// <summary>
+	/// The part's bones local to their parents at a time into a clip, held at the clip's end after it. Bones the clip
+	/// doesn't reach stay at rest, or unchanged for an additive clip.
+	/// </summary>
+	public Transform[] Pose( string clip, float time )
+	{
+		var source = Clip( clip );
+		if ( source is null ) return Rig.Reference.ToArray();
+
+		var sampled = source.Sample( time );
+		var pose = new Transform[Rig.Count];
+		for ( var b = 0; b < pose.Length; b++ )
+			pose[b] = _fromClip[b] >= 0 ? sampled[_fromClip[b]] : source.IsAdditive ? AnimClip.Identity : Rig.Reference[b];
+
+		return pose;
+	}
+}
+
+/// <summary>
+/// The bones of a weapon model, in game space: the arms' (those their meshes use, the weapon slot, and their parents),
+/// then each weapon part's after the part it hangs from.
+/// </summary>
+/// <remarks>
+/// Weapon parts hang from each other by bone name: a part whose root is "x_plug" attaches to another part's "x_slot",
+/// and the receiver, which has no plug, to the arms' weapon slot (or is the root, without arms). The arms' root, or
+/// the weapon's root part, is placed at an origin transform.
+/// </remarks>
+internal sealed class WeaponSkeleton
+{
+	public const string WeaponSlot = "WeaponRight";
+	public const string CameraBone = "Torso_fppCamera_Aim_JNT";
+
+	/// <summary>
+	/// Blend indices are bytes.
+	/// </summary>
+	public const int MaxBones = 256;
+
+	const float FrameRate = 30;
+
+	readonly Dictionary<(WeaponRigPart Part, int Bone), int> _indices = [];
+	readonly Dictionary<WeaponRigPart, int> _attachments = [];
+	readonly Transform _origin;
+
+	/// <param name="arms">The arms, or null for the weapon alone.</param>
+	public WeaponSkeleton( WeaponRigPart arms, IReadOnlyList<WeaponRigPart> weapon, Transform origin )
+	{
+		_origin = origin;
+
+		var parts = new List<WeaponRigPart>();
+		if ( arms is not null )
+		{
+			parts.Add( arms );
+			AddBones( arms, UsedBones( arms ) );
+		}
+
+		// Each part after the one it hangs from; a part whose slot is missing hangs from the weapon slot
+		var pending = weapon.ToList();
+		while ( pending.Count > 0 )
+		{
+			var next = pending.FirstOrDefault( p => Slot( p, weapon ) is not { } slot || parts.Contains( slot.Part ) ) ?? pending[0];
+			pending.Remove( next );
+
+			var parent = Slot( next, weapon ) is { } at && parts.Contains( at.Part ) ? IndexOf( at.Part, at.Bone )
+				: arms is not null ? IndexOf( arms, arms.Rig.IndexOf( WeaponSlot ) ) : -1;
+
+			parts.Add( next );
+			_attachments[next] = parent;
+			AddBones( next, Enumerable.Range( 0, next.Rig.Count ).ToHashSet() );
+		}
+
+		Parts = parts;
+		if ( Bones.Count > MaxBones ) throw new InvalidDataException( $"Weapon model has {Bones.Count} bones, over {MaxBones}." );
+	}
+
+	public IReadOnlyList<WeaponRigPart> Parts { get; }
+
+	public List<(WeaponRigPart Part, int Bone)> Bones { get; } = [];
+
+	public List<int> Parents { get; } = [];
+
+	public int IndexOf( WeaponRigPart part, int bone ) => _indices.GetValueOrDefault( (part, bone), -1 );
+
+	public string Name( int bone ) => Bones[bone].Part.BoneName( Bones[bone].Bone );
+
+	/// <summary>
+	/// For the view model: the first-person camera's place in the arms' rest pose, which becomes the origin.
+	/// </summary>
+	public static Transform CameraOrigin( WeaponRigPart arms )
+	{
+		var rest = arms.Rig.ToModel( arms.Pose( WeaponSequence.RestClip, 0 ) );
+		var camera = arms.Rig.IndexOf( CameraBone ) is >= 0 and var bone ? rest[bone].Position : new Vector3( 0, 0, 1.6f );
+		return new Transform( -camera );
+	}
+
+	/// <summary>
+	/// For the weapon alone: turned as the arms hold it at rest, so it points forward and upright.
+	/// </summary>
+	public static Transform HeldOrigin( WeaponRigPart arms )
+	{
+		var rest = arms.Rig.ToModel( arms.Pose( WeaponSequence.RestClip, 0 ) );
+		return new Transform( Vector3.Zero, arms.Rig.IndexOf( WeaponSlot ) is >= 0 and var slot ? rest[slot].Rotation : Rotation.Identity );
+	}
+
+	/// <summary>
+	/// Every bone's transform local to its model parent, from each part's pose.
+	/// </summary>
+	public Transform[] Locals( Func<WeaponRigPart, Transform[]> pose )
+	{
+		var poses = Parts.ToDictionary( p => p, pose );
+		var locals = new Transform[Bones.Count];
+		for ( var i = 0; i < locals.Length; i++ )
+		{
+			var (part, bone) = Bones[i];
+			var local = poses[part][bone];
+
+			// The model's own roots are placed at the origin; other part roots sit on their slot
+			if ( part.Rig.Parents[bone] < 0 && Parents[i] < 0 )
+				local = _origin.ToWorld( local );
+
+			locals[i] = local;
+		}
+
+		return locals;
+	}
+
+	public Transform[] ToModel( Transform[] locals )
+	{
+		var model = new Transform[locals.Length];
+		for ( var i = 0; i < model.Length; i++ )
+			model[i] = Parents[i] < 0 ? locals[i] : model[Parents[i]].ToWorld( locals[i] );
+
+		return model;
+	}
+
+	/// <summary>
+	/// A sequence's frames, local and in engine space, sampled evenly at about 30 per second; null if the arms lack
+	/// its clip. Additive arm clips are baked onto their base pose; each part plays its clip in step with the arms.
+	/// </summary>
+	public (float FrameRate, Transform[][] Frames)? Bake( WeaponRigPart arms, WeaponSequence sequence )
+	{
+		var clip = arms.Clip( sequence.Clip );
+		if ( clip is null ) return null;
+
+		var layer = sequence.Layer is null ? null : arms.Clip( sequence.Layer );
+		var partClip = sequence.PartClip ?? sequence.Clip;
+		var duration = Math.Max( clip.Duration, layer?.Duration ?? 0 );
+		foreach ( var part in Parts )
+			if ( part != arms ) duration = Math.Max( duration, part.Clip( partClip )?.Duration ?? 0 );
+
+		if ( duration <= 0 ) duration = 1 / FrameRate;
+
+		var frames = new Transform[Math.Max( 2, (int)MathF.Round( duration * FrameRate ) + 1 )][];
+		for ( var f = 0; f < frames.Length; f++ )
+		{
+			var time = duration * f / (frames.Length - 1);
+			frames[f] = Locals( part =>
+			{
+				if ( part != arms ) return part.Pose( partClip, time );
+
+				var pose = part.Pose( sequence.Clip, time );
+				return layer is null ? pose : AnimClip.Add( pose, part.Pose( sequence.Layer, time ) );
+			} ).Select( RedSpace.ToEngine ).ToArray();
+		}
+
+		return ((frames.Length - 1) / duration, frames);
+	}
+
+	void AddBones( WeaponRigPart part, HashSet<int> keep )
+	{
+		for ( var b = 0; b < part.Rig.Count; b++ )
+		{
+			if ( !keep.Contains( b ) ) continue;
+
+			var parent = part.Rig.Parents[b] >= 0 ? IndexOf( part, part.Rig.Parents[b] ) : _attachments.GetValueOrDefault( part, -1 );
+			_indices[(part, b)] = Bones.Count;
+			Bones.Add( (part, b) );
+			Parents.Add( parent );
+		}
+	}
+
+	/// <summary>
+	/// The bone of another part this part's root plugs into, if any.
+	/// </summary>
+	static (WeaponRigPart Part, int Bone)? Slot( WeaponRigPart part, IReadOnlyList<WeaponRigPart> weapon )
+	{
+		var root = part.Rig.BoneNames[0];
+		if ( !root.EndsWith( "_plug", StringComparison.Ordinal ) ) return null;
+
+		var slot = $"{root[..^"_plug".Length]}_slot";
+		foreach ( var other in weapon )
+			if ( other != part && other.Rig.IndexOf( slot ) is >= 0 and var bone ) return (other, bone);
+
+		return null;
+	}
+
+	/// <summary>
+	/// The arms' bones their meshes are skinned to and the weapon slot, with all their parents.
+	/// </summary>
+	static HashSet<int> UsedBones( WeaponRigPart arms )
+	{
+		var used = new HashSet<int>();
+		foreach ( var name in arms.SkinnedBones.Append( WeaponSlot ) )
+			for ( var b = arms.Rig.IndexOf( name ); b >= 0 && used.Add( b ); b = arms.Rig.Parents[b] ) { }
+
+		return used;
+	}
+}
