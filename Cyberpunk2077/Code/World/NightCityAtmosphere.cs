@@ -1,10 +1,10 @@
 namespace Cyberpunk2077;
 
 /// <summary>
-/// Keeps sunlight, ambient light and fog consistent with the sun's elevation, the way Night City's smoggy air reads in
+/// Keeps sunlight, ambient light and haze consistent with the sun's elevation, the way Night City's smoggy air reads in
 /// the game: neutral and clear at midday, warm and hazy near the horizon, dim and blue at night. The sky itself is the
-/// procedural atmosphere, which already follows the sun; fog samples that sky for its colour. Rotate the sun to change
-/// the time of day; the settings below are driven from it every frame.
+/// procedural atmosphere, which already follows the sun; the haze is volumetric, lit by the sun into shafts. Rotate the
+/// sun to change the time of day; the settings below are driven from it every frame.
 /// </summary>
 /// <remarks>
 /// Ambient light is image based: the sky, captured into <see cref="SkyReflection"/>, and the game's own reflection
@@ -16,7 +16,6 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 {
 	[Property] public DirectionalLight Sun { get; set; }
 	[Property] public AmbientLight Ambient { get; set; }
-	[Property] public Fog Fog { get; set; }
 
 	/// <summary>
 	/// A capture of the sky alone, the fallback reflection and ambient light wherever no local probe reaches.
@@ -42,18 +41,7 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 	public float Smog { get; set; } = 0.6f;
 
 	/// <summary>
-	/// Distance in meters at which fog hides about 63% of the scene, in clear air and in dense smog.
-	/// </summary>
-	const float ClearVisibility = 4000;
-	const float SmoggyVisibility = 900;
-
-	/// <summary>
-	/// Meters from the camera before any fog, so the street around you stays crisp.
-	/// </summary>
-	const float FogStart = 30;
-
-	/// <summary>
-	/// Volumetric haze density in dense smog; it's thin, the distance fog does the bulk of the hiding.
+	/// Volumetric haze density in dense smog. It's the only fog: there's no distance fog on top.
 	/// </summary>
 	const float MaxHazeStrength = 0.12f;
 
@@ -109,29 +97,6 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 
 		RecaptureSky( toSun );
 		UpdateHaze( sunColor, daylight );
-
-		if ( !Fog.IsValid() ) return;
-
-		// Low sun lights the smog side-on, so the same air reads denser and warmer at dusk
-		var visibility = MathX.Lerp( ClearVisibility, SmoggyVisibility, Smog ) * MathX.Lerp( 1, 0.6f, lowSun );
-
-		Fog.FogEnabled = true;
-		Fog.DistanceEnabled = true;
-		Fog.Mode = Sandbox.Rendering.FogMode.Exponential;
-		Fog.StartDistance = FogStart * RedSpace.MetersToInches;
-		Fog.AttenuationDistance = visibility * RedSpace.MetersToInches;
-		Fog.MaximumOpacity = MathX.Lerp( 0.7f, 0.92f, Smog );
-		Fog.ColorSource = FogColorSource.SceneSky;
-		Fog.Color = SmogColor;
-
-		// Looking towards the sun, the smog glows with its light
-		Fog.DirectionalColorEnabled = true;
-		Fog.ColorDirection = toSun;
-		Fog.SecondaryColor = Color.Lerp( SmogColor, sunColor * 1.3f, MathX.Lerp( 0.4f, 0.8f, lowSun ) * daylight );
-
-		// The engine's height fog depends on a surface's height alone, not how far away it is, so it would veil the
-		// street at your feet as much as the skyline. Distance fog alone reads as smog.
-		Fog.HeightEnabled = false;
 	}
 
 	void RecaptureSky( Vector3 toSun )

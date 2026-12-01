@@ -24,7 +24,8 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 	const string SkyMaterial = "materials/sky/atmosphere_sky.vmat";
 
 	/// <summary>
-	/// Meters across the volumetric haze around the camera; past it, distance fog takes over.
+	/// Meters across the volumetric haze around the camera: wider than the engine draws volumetric fog, so its edge
+	/// never shows.
 	/// </summary>
 	const float HazeSize = 400;
 
@@ -47,12 +48,10 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		skyBox.SkyIndirectLighting = false;
 
 		var ambient = sky.AddComponent<AmbientLight>();
-		var fog = sky.AddComponent<Fog>();
 
 		var atmosphere = sky.AddComponent<NightCityAtmosphere>();
 		atmosphere.Sun = light;
 		atmosphere.Ambient = ambient;
-		atmosphere.Fog = fog;
 		atmosphere.SkyReflection = CreateSkyReflection();
 		atmosphere.Haze = new GameObject( true, "Haze" ).AddComponent<VolumetricFogVolume>();
 		atmosphere.Haze.Bounds = BBox.FromPositionAndSize( 0, HazeSize * RedSpace.MetersToInches );
