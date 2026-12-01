@@ -200,6 +200,13 @@ internal static class MaterialMapping
 			}
 		}
 
+		// Proxies bake a sign's glow as a greyscale mask over their colour map: lit, the sign shows its own colours
+		if ( template.StartsWith( "metal_base_proxy" ) && description.EmissiveMap is { } glowMask && description.ColorMap is not null )
+		{
+			description.MaskMap = glowMask;
+			description.EmissiveMap = description.ColorMap;
+		}
+
 		if ( parameters.IsSet( "AlphaThreshold" ) && parameters.Float( "AlphaThreshold" ) is > 0 and < 1 and var threshold )
 			description.AlphaTest = threshold;
 
@@ -267,10 +274,14 @@ internal static class MaterialMapping
 		}
 		else if ( template.StartsWith( "window_very_long_distance" ) )
 		{
-			// Skyline buildings' facades: windows of one size, lit at night
+			// Skyline buildings' facades: their own colour and roughness, with windows of one size where the mask is
+			// white, lit at night
 			var size = (parameters.Float( "WindowsSize" ) is > 0 and var windowSize ? windowSize : 3) * RedSpace.MetersToInches;
 			var strength = Math.Min( EmissiveScale( parameters.Float( "EmissiveEV" ) ?? 1 ) * (parameters.Float( "LightsIntensityMultiplier" ) ?? 10), MaxEmissiveScale );
-			Windows( description, new Vector3( strength ), new Vector4( size, size, Math.Clamp( parameters.Float( "TurnedOff" ) ?? 0.45f, 0, 1 ), 0 ) );
+			description.MaskMap = Real( parameters.Ref( "Mask" ) );
+			description.EmissiveMap = null;
+			description.Emission = strength * LitRoom;
+			description.WindowRooms = new Vector4( size, size, Math.Clamp( parameters.Float( "TurnedOff" ) ?? 0.45f, 0, 1 ), 0 );
 			visible = true;
 		}
 		else if ( description.ColorMap is null && parameters.Ref( "WorldColorMap" ) is not null )

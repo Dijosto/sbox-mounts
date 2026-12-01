@@ -64,11 +64,13 @@ internal static class MaterialConverter
 		else if ( description.AlphaTest > 0 ) material.SetFeature( "F_ALPHA_TEST", 1 );
 		if ( description.TwoSided ) material.SetFeature( "F_RENDER_BACKFACES", 1 );
 
-		material.Set( "g_tColor", LoadTexture( mount, description.ColorMap ) ?? Texture.White );
+		var color = LoadTexture( mount, description.ColorMap );
+		var emissive = LoadTexture( mount, description.EmissiveMap );
+		material.Set( "g_tColor", color ?? Texture.White );
 		material.Set( "g_tNormal", LoadTexture( mount, description.NormalMap ) ?? FlatNormal );
 		material.Set( "g_tRoughness", LoadTexture( mount, description.RoughnessMap ) ?? Texture.White );
 		material.Set( "g_tMetalness", LoadTexture( mount, description.MetalnessMap ) ?? Texture.White );
-		material.Set( "g_tEmissive", LoadTexture( mount, description.EmissiveMap ) ?? (description.Emission == Vector3.Zero ? Texture.Black : Texture.White) );
+		material.Set( "g_tEmissive", emissive ?? (description.Emission == Vector3.Zero ? Texture.Black : Texture.White) );
 		material.Set( "g_tOpacity", LoadTexture( mount, description.OpacityMap ) ?? Texture.White );
 		material.Set( "g_tMask", LoadTexture( mount, description.MaskMap ) ?? Texture.White );
 		material.Set( "g_tGradient", GradientTexture( mount, description ) ?? Texture.White );
@@ -79,6 +81,8 @@ internal static class MaterialConverter
 		material.Set( "g_flColorSrgb", description.ColorSrgb );
 		material.Set( "g_flEmissiveSrgb", description.EmissiveSrgb );
 		material.Set( "g_flGradientSrgb", description.GradientSrgb );
+		material.Set( "g_flColorGrey", IsSingleChannel( color ) ? 1f : 0f );
+		material.Set( "g_flEmissiveGrey", IsSingleChannel( emissive ) ? 1f : 0f );
 		material.Set( "g_vRoughnessRange", description.RoughnessRange );
 		material.Set( "g_vMetalnessRange", description.MetalnessRange );
 		material.Set( "g_flNormalStrength", description.NormalStrength );
@@ -91,6 +95,12 @@ internal static class MaterialConverter
 
 		return material;
 	}
+
+	/// <summary>
+	/// Single-channel maps sample as (r, 0, 0): greyscale pictures and glows (billboard proxies' emissive maps)
+	/// would come out red.
+	/// </summary>
+	static bool IsSingleChannel( Texture texture ) => texture?.ImageFormat is ImageFormat.ATI1N or ImageFormat.I8 or ImageFormat.R32F;
 
 	static Material BuildMultilayer( GameMount mount, MaterialDescription description, MultilayerDescription multilayer )
 	{

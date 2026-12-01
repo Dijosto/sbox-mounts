@@ -84,6 +84,9 @@ PS
 	float g_flColorSrgb < Default( 1 ); >;
 	float g_flEmissiveSrgb < Default( 1 ); >;
 	float g_flGradientSrgb < Default( 1 ); >;
+	// Single-channel colour or emissive maps, read as grey rather than red
+	float g_flColorGrey < Default( 0 ); >;
+	float g_flEmissiveGrey < Default( 0 ); >;
 	float2 g_vRoughnessRange < Default2( 0, 1 ); >;
 	float2 g_vMetalnessRange < Default2( 0, 1 ); >;
 	float g_flNormalStrength < Default( 1 ); >;
@@ -150,6 +153,8 @@ PS
 		float2 normalUv = uv * g_vNormalUv.xy + g_vNormalUv.zw;
 
 		float4 color = g_tColor.Sample( g_sWrap, colorUv );
+		if ( g_flColorGrey > 0.5 )
+			color.rgb = color.rrr;
 		if ( g_flGradientMode > 0.5 )
 		{
 			// 1: recolour a greyscale map through a gradient. 2: hair, root-to-tip gradient in row 0 tinted by the
@@ -173,7 +178,11 @@ PS
 		m.Normal = Vec3TsToWsNormalized( normalTs, i.vNormalWs, i.vTangentUWs, i.vTangentVWs );
 		m.Roughness = lerp( g_vRoughnessRange.x, g_vRoughnessRange.y, g_tRoughness.Sample( g_sWrap, colorUv ).r );
 		m.Metalness = lerp( g_vMetalnessRange.x, g_vMetalnessRange.y, g_tMetalness.Sample( g_sWrap, colorUv ).r );
-		m.Emission = Linearize( g_tEmissive.Sample( g_sWrap, colorUv ).rgb, g_flEmissiveSrgb ) * g_vEmission;
+		float3 emissive = g_tEmissive.Sample( g_sWrap, colorUv ).rgb;
+		if ( g_flEmissiveGrey > 0.5 )
+			emissive = emissive.rrr;
+		// The mask says where it glows: a proxy sign's lettering, a facade's windows. White for everything else.
+		m.Emission = Linearize( emissive, g_flEmissiveSrgb ) * g_vEmission * g_tMask.Sample( g_sWrap, colorUv ).r;
 		if ( g_vWindowRooms.x > 0 )
 			m.Emission *= WindowLight( i.vPositionWithOffsetWs.xyz, normalize( i.vNormalWs ) ) * g_flCp2077Night;
 		m.Opacity = color.a * g_tOpacity.Sample( g_sWrap, uv ).r * g_flOpacity;
