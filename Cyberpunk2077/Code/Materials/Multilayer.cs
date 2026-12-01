@@ -122,8 +122,7 @@ internal static class Multilayer
 	static Selection Select( GameMount mount, RedResourceRef setup, LayerDefinition[] layers, RedResourceRef mask )
 	{
 		MultilayerMask.Images images = null;
-		// Masks embedded in their mesh (terrain) aren't in the archives.
-		if ( mask is not null && !mask.IsEmpty && mount.Archives.Contains( mask.Hash ) )
+		if ( mask is not null && !mask.IsEmpty )
 		{
 			try
 			{

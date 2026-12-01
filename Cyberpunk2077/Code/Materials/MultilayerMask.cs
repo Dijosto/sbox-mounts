@@ -28,10 +28,15 @@ internal static class MultilayerMask
 	/// </summary>
 	public sealed record Images( int Width, int Height, byte[][] Layers );
 
+	/// <summary>
+	/// The mask's per-layer coverage, or null if it's neither in the archives nor embedded in a file read so far.
+	/// </summary>
 	public static Images Read( GameMount mount, RedResourceRef resource )
 	{
-		var root = mount.OpenCr2w( resource )?.Root;
-		if ( root?.Type != "Multilayer_Mask" ) throw new InvalidDataException( $"{resource} is a {root?.Type ?? "missing file"}, not a multilayer mask." );
+		// Terrain keeps its mask inside its mesh, which registers it with the mount when read
+		var root = mount.OpenResource( resource );
+		if ( root is null ) return null;
+		if ( root.Type != "Multilayer_Mask" ) throw new InvalidDataException( $"{resource} is a {root.Type}, not a multilayer mask." );
 
 		var blob = root.Object( "renderResourceBlob" )?.Object( "renderResourceBlobPC" );
 		if ( blob?.Type != "rendRenderMultilayerMaskBlobPC" ) throw new NotSupportedException( $"{resource} has no PC mask blob ({blob?.Type ?? "none"})." );
