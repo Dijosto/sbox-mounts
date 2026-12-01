@@ -99,9 +99,12 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 
 		if ( Ambient.IsValid() )
 		{
-			// Alpha blends the flat colour with image based light from the sky and probes
+			// Alpha blends the flat colour with image based light from the sky and probes. The editor never captures
+			// realtime probes (the engine only renders them for game scenes), so there it's the flat colour alone;
+			// the image based share would read their blank cubemaps as black.
 			var flat = Color.Lerp( NightAmbient, Color.Lerp( DayAmbient, DuskAmbient, lowSun ), daylight );
-			Ambient.Color = flat.WithAlpha( MathX.Lerp( NightFlatAmbient, DayFlatAmbient, daylight ) );
+			var flatShare = Scene.IsEditor ? 1 : MathX.Lerp( NightFlatAmbient, DayFlatAmbient, daylight );
+			Ambient.Color = flat.WithAlpha( flatShare );
 		}
 
 		RecaptureSky( toSun );
@@ -134,6 +137,13 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 	void RecaptureSky( Vector3 toSun )
 	{
 		if ( !SkyReflection.IsValid() ) return;
+
+		// Uncaptured, it would only black out the ambient light
+		if ( Scene.IsEditor )
+		{
+			if ( SkyReflection.GameObject.Enabled ) SkyReflection.GameObject.Enabled = false;
+			return;
+		}
 
 		var moved = _capturedSun == Vector3.Zero || Vector3.GetAngle( toSun, _capturedSun ) >= RecaptureAngle;
 		if ( !moved && SkyReflection.GameObject.Enabled ) return;

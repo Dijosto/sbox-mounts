@@ -184,6 +184,15 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 
 	protected override void OnUpdate()
 	{
+		// A remount (after a code reload, say) replaces the mount and leaves this one unmounted: drop what came from it
+		// and pick up the new one
+		if ( _mount is not { IsMounted: true } )
+		{
+			UnloadAll();
+			_mount = Sandbox.Mounting.Directory.Get( "cyberpunk2077" ) as GameMount;
+			_sinceUpdate = UpdateInterval;
+		}
+
 		// While the game runs, its own copy of the scene streams; the editor's would only double the work and memory
 		if ( _mount is not { IsMounted: true } || (Scene.IsEditor && Game.IsPlaying) )
 		{
@@ -245,11 +254,12 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 	static bool IsAlwaysLoaded( WorldSector sector ) => sector.Size >= AlwaysLoadedSize;
 
 	/// <summary>
-	/// Capture the nearest settled probe that hasn't been captured, at most one per interval.
+	/// Capture the nearest settled probe that hasn't been captured, at most one per interval. Not in the editor: the
+	/// engine only renders realtime probes for game scenes, and an uncaptured probe blacks out ambient light.
 	/// </summary>
 	void CaptureProbes()
 	{
-		if ( _sinceCapture < ProbeCaptureInterval ) return;
+		if ( Scene.IsEditor || _sinceCapture < ProbeCaptureInterval ) return;
 
 		StreamedSector nearestSector = null;
 		EnvmapProbe nearest = null;
