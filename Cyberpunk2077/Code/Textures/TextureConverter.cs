@@ -311,7 +311,10 @@ internal static class TextureConverter
 				"TRF_R32UI" => new( ImageFormat.R32_UINT, 1, 4 ),
 				_ => throw new NotSupportedException( $"Uncompressed texture format {rawFormat}" ),
 			},
-			"TCM_DXTNoAlpha" or "TCM_Normals_DEPRECATED" => new( ImageFormat.DXT1, 4, 8 ),
+			// "No alpha" is the game's name for BC1, which still carries one-bit punch-through alpha: distant tree and
+			// bush billboards are cut out by it. The engine's DXT1 drops it (alpha reads 1), its one-bit variant keeps it.
+			"TCM_DXTNoAlpha" => new( ImageFormat.DXT1_ONEBITALPHA, 4, 8 ),
+			"TCM_Normals_DEPRECATED" => new( ImageFormat.DXT1, 4, 8 ),
 			"TCM_DXTAlpha" or "TCM_DXTAlphaLinear" or "TCM_NormalsHigh_DEPRECATED" => new( ImageFormat.DXT5, 4, 16 ),
 			"TCM_QualityR" => new( ImageFormat.ATI1N, 4, 8 ),
 			"TCM_QualityRG" or "TCM_Normalmap" => new( ImageFormat.ATI2N, 4, 16 ),
