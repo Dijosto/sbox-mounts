@@ -255,9 +255,34 @@ public sealed class GameMount : BaseGameMount
 
 	Texture LoadTexture( string name )
 	{
-		if ( _textures is null || !_textures.Contains( name ) )
+		if ( _textures is null )
 			return Texture.White;
 
-		return Texture.Load( $"mount://{Ident}/textures/{ResourcePath( name )}.vtex", false ) ?? Texture.White;
+		name = name?.ToLowerInvariant() ?? "";
+
+		if ( _textures.Contains( name ) )
+			return Texture.Load( $"mount://{Ident}/textures/{ResourcePath( name )}.vtex", false ) ?? Texture.White;
+
+		// Try common DK2 naming patterns used in KMF materials and terrain
+		string[] candidates =
+		[
+			name,
+			"t_" + name,
+			name.Replace( " ", "_" ),
+			name.Replace( "-", "_" ),
+			"t_" + name.Replace( " ", "_" ),
+			name + "0",
+			"t_" + name + "0",
+			name.Replace( "floor", "bed" ),
+			name.Replace( "wall", "top" )
+		];
+
+		foreach ( var candidate in candidates.Distinct() )
+		{
+			if ( _textures.Contains( candidate ) )
+				return Texture.Load( $"mount://{Ident}/textures/{ResourcePath( candidate )}.vtex", false ) ?? Texture.White;
+		}
+
+		return Texture.White;
 	}
 }

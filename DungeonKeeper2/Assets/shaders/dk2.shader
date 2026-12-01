@@ -55,6 +55,9 @@ PS
 	CreateInputTexture2D( Color, Srgb, 8, "None", "_color", ",0/,0/0", Default4( 1.00, 1.00, 1.00, 1.00 ) );
 	Texture2D g_tColor < Channel( RGBA, Box( Color ), Srgb ); OutputFormat( DXT5 ); SrgbRead( true ); >;
 
+	CreateInputTexture2D( Normal, Linear, 8, "None", "_normal", ",0/,0/0", Default4( 0.5, 0.5, 1.0, 1.0 ) );
+	Texture2D g_tNormal < Channel( RG, Box( Normal ), Linear ); OutputFormat( DXT5 ); SrgbRead( false ); >;
+
 	StaticCombo( S_FULLBRIGHT, F_FULLBRIGHT, Sys( ALL ) );
 	StaticCombo( S_ADDITIVE, F_ADDITIVE, Sys( ALL ) );
 	StaticCombo( S_BLEND, F_BLEND, Sys( ALL ) );
@@ -96,9 +99,15 @@ PS
 		#endif
 
 		m.Albedo = color.rgb;
-		m.Normal = normalize( i.vNormalWs );
+
+		// Normal map (RG channels, standard tangent space)
+		float4 ntex = Tex2DS( g_tNormal, g_sSampler0, i.vTextureCoords.xy );
+		float3 normalTs = float3( ntex.rg * 2.0 - 1.0, 0 );
+		normalTs.z = sqrt( saturate( 1.0 - dot( normalTs.xy, normalTs.xy ) ) );
+		m.Normal = TransformNormal( normalTs, i.vNormalWs, i.vTangentUWs, i.vTangentVWs );
+
 		m.TextureCoords = i.vTextureCoords.xy;
-		m.Roughness = 1;
+		m.Roughness = S_FULLBRIGHT ? 0.35 : 0.82;
 		m.Metalness = 0;
 		m.AmbientOcclusion = 1;
 		m.TintMask = 1;
@@ -108,10 +117,9 @@ PS
 
 		if ( S_FULLBRIGHT || S_ADDITIVE )
 		{
-			m.Emission = m.Albedo;
-			m.Albedo = 0;
+			m.Emission = color.rgb * (S_FULLBRIGHT ? 0.7 : 0.5);
+			m.Albedo = color.rgb * (S_FULLBRIGHT ? 0.5 : 0.6);
 		}
 
 		return ShadingModelStandard::Shade( i, m );
-	}
 }
