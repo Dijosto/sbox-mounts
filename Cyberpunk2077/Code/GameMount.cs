@@ -33,6 +33,12 @@ public sealed partial class GameMount : BaseGameMount
 
 	protected override Task Mount( MountContext context )
 	{
+		if ( FileSystem is null )
+		{
+			context.AddError( "Cyberpunk 2077's install folder isn't available." );
+			return Task.CompletedTask;
+		}
+
 		// A load still running when the previous mount shut down may have cached a failure since
 		ClearAssetCache();
 
@@ -58,6 +64,10 @@ public sealed partial class GameMount : BaseGameMount
 		return Task.CompletedTask;
 	}
 
+	/// <remarks>
+	/// <see cref="FileSystem"/> belongs to the install found by <see cref="Initialize"/> and stays, since the engine can
+	/// mount again without initializing first.
+	/// </remarks>
 	protected override void Shutdown()
 	{
 		// Detach first, so loads that start now find nothing instead of a disposed archive
@@ -66,6 +76,5 @@ public sealed partial class GameMount : BaseGameMount
 		WorldSectors = [];
 		ClearAssetCache();
 		archives?.Dispose();
-		FileSystem = null;
 	}
 }
