@@ -25,6 +25,12 @@ internal readonly record struct RedMatrix( Vector3 X, Vector3 Y, Vector3 Z, Vect
 	public static RedMatrix From( RedObject matrix ) => matrix is null ? Identity : new( matrix.Vector( "X" ), matrix.Vector( "Y" ), matrix.Vector( "Z" ), matrix.Vector( "W" ) );
 
 	/// <summary>
+	/// A rigid transform held in game space.
+	/// </summary>
+	public static RedMatrix From( Transform transform ) => new(
+		transform.Rotation * new Vector3( 1, 0, 0 ), transform.Rotation * new Vector3( 0, 1, 0 ), transform.Rotation * new Vector3( 0, 0, 1 ), transform.Position );
+
+	/// <summary>
 	/// 16 little-endian floats, rows X, Y, Z, W.
 	/// </summary>
 	public static RedMatrix Read( ReadOnlySpan<byte> data ) => new( Row( data, 0 ), Row( data, 16 ), Row( data, 32 ), Row( data, 48 ) );

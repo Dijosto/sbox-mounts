@@ -30,7 +30,15 @@ internal static class RenderMeshDecoder
 
 	public readonly record struct Quantization( Vector3 Scale, Vector3 Offset );
 
-	public readonly record struct Geometry( Vertex[] Vertices, int[] Indices, BBox Bounds );
+	/// <summary>
+	/// <see cref="Weights"/>: each vertex's bone influences when asked for, else null.
+	/// </summary>
+	public readonly record struct Geometry( Vertex[] Vertices, int[] Indices, BBox Bounds, BoneWeights[] Weights = null );
+
+	/// <summary>
+	/// A vertex's four strongest bone influences: indices into the mesh's bones, weights summing to 255.
+	/// </summary>
+	public readonly record struct BoneWeights( Color32 Bones, Color32 Weights );
 
 	/// <summary>
 	/// One element of the vertex layout, located in the render buffer.
@@ -38,7 +46,8 @@ internal static class RenderMeshDecoder
 	readonly record struct Element( string Type, int Start, int Stride );
 
 	/// <param name="skin">When set, vertices are skinned to these per-bone transforms before anything else (bended meshes).</param>
-	public static Geometry Decode( RedObject header, RedObject chunk, byte[] buffer, Quantization quantization, RedMatrix[] skin = null )
+	/// <param name="weights">Return the vertices' bone influences, for meshes that stay skinned.</param>
+	public static Geometry Decode( RedObject header, RedObject chunk, byte[] buffer, Quantization quantization, RedMatrix[] skin = null, bool weights = false )
 	{
 		var vertexCount = (int)chunk.Integer( "numVertices" );
 		var indexCount = (int)chunk.Integer( "numIndices" );
@@ -59,6 +68,7 @@ internal static class RenderMeshDecoder
 		uv0 ??= PlanarTexCoords( redPositions, quantization );
 
 		if ( skin is not null ) Skin( buffer, elements, vertexCount, skin, redPositions, normals, tangents );
+		var boneWeights = weights ? ReadWeights( buffer, elements, vertexCount ) : null;
 
 		var indices = ReadIndices( header, chunk, buffer, indexCount, vertexCount );
 
@@ -79,7 +89,7 @@ internal static class RenderMeshDecoder
 		if ( normals is null ) GenerateNormals( vertices, indices );
 		if ( tangents is null ) GenerateTangents( vertices, indices );
 
-		return new Geometry( vertices, indices, BBox.FromPoints( vertices.Select( v => v.Position ) ) );
+		return new Geometry( vertices, indices, BBox.FromPoints( vertices.Select( v => v.Position ) ), boneWeights );
 	}
 
 	/// <summary>
@@ -88,15 +98,7 @@ internal static class RenderMeshDecoder
 	/// </summary>
 	static void Skin( byte[] buffer, Dictionary<(string Usage, long Index), Element> elements, int count, RedMatrix[] skin, Vector3[] positions, Vector4[] normals, Vector4[] tangents )
 	{
-		var sets = new List<(Element Indices, Element Weights)>();
-		for ( var set = 0; set < 2; set++ )
-		{
-			if ( !elements.TryGetValue( ("PS_SkinIndices", set), out var indices ) || !elements.TryGetValue( ("PS_SkinWeights", set), out var weights ) ) break;
-			if ( indices.Type != "PT_UByte4" || weights.Type != "PT_UByte4N" ) throw new NotSupportedException( $"Skinning in {indices.Type}/{weights.Type} isn't supported." );
-			sets.Add( (indices, weights) );
-		}
-
-		if ( sets.Count == 0 ) throw new InvalidDataException( "Bended render chunk has no skinning data." );
+		var sets = SkinSets( elements );
 
 		for ( var i = 0; i < count; i++ )
 		{
@@ -129,6 +131,71 @@ internal static class RenderMeshDecoder
 			if ( normals is not null ) normals[i] = new Vector4( normal.Normal, normals[i].w );
 			if ( tangents is not null ) tangents[i] = new Vector4( tangent.Normal, tangents[i].w );
 		}
+	}
+
+	/// <summary>
+	/// The skinning streams: up to two sets of four bone indices (PT_UByte4) and weights (PT_UByte4N).
+	/// </summary>
+	static List<(Element Indices, Element Weights)> SkinSets( Dictionary<(string Usage, long Index), Element> elements )
+	{
+		var sets = new List<(Element Indices, Element Weights)>();
+		for ( var set = 0; set < 2; set++ )
+		{
+			if ( !elements.TryGetValue( ("PS_SkinIndices", set), out var indices ) || !elements.TryGetValue( ("PS_SkinWeights", set), out var weights ) ) break;
+			if ( indices.Type != "PT_UByte4" || weights.Type != "PT_UByte4N" ) throw new NotSupportedException( $"Skinning in {indices.Type}/{weights.Type} isn't supported." );
+			sets.Add( (indices, weights) );
+		}
+
+		if ( sets.Count == 0 ) throw new InvalidDataException( "Render chunk has no skinning data." );
+		return sets;
+	}
+
+	/// <summary>
+	/// Each vertex's four strongest influences of up to eight, renormalized, since engine vertices take four.
+	/// </summary>
+	static BoneWeights[] ReadWeights( byte[] buffer, Dictionary<(string Usage, long Index), Element> elements, int count )
+	{
+		var sets = SkinSets( elements );
+		var result = new BoneWeights[count];
+		var bones = new byte[8];
+		var amounts = new byte[8];
+
+		for ( var i = 0; i < count; i++ )
+		{
+			// Insertion by weight, strongest first
+			var n = 0;
+			foreach ( var (indices, weights) in sets )
+			{
+				for ( var k = 0; k < 4; k++ )
+				{
+					var weight = buffer[weights.Start + i * weights.Stride + k];
+					if ( weight == 0 ) continue;
+
+					var at = n++;
+					for ( ; at > 0 && amounts[at - 1] < weight; at-- )
+						(bones[at], amounts[at]) = (bones[at - 1], amounts[at - 1]);
+
+					(bones[at], amounts[at]) = (buffer[indices.Start + i * indices.Stride + k], weight);
+				}
+			}
+
+			n = Math.Min( n, 4 );
+			var total = 0;
+			for ( var k = 0; k < n; k++ ) total += amounts[k];
+
+			var assigned = 0;
+			for ( var k = 0; k < 4; k++ )
+			{
+				if ( k >= n ) (bones[k], amounts[k]) = (0, 0);
+				else amounts[k] = (byte)(k == n - 1 ? 255 - assigned : amounts[k] * 255 / total);
+				assigned += amounts[k];
+			}
+
+			if ( n == 0 ) amounts[0] = 255;
+			result[i] = new BoneWeights( new Color32( bones[0], bones[1], bones[2], bones[3] ), new Color32( amounts[0], amounts[1], amounts[2], amounts[3] ) );
+		}
+
+		return result;
 	}
 
 	static Vector3 Xyz( Vector4 v ) => new( v.x, v.y, v.z );

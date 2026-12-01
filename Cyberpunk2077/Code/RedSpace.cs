@@ -31,6 +31,11 @@ internal static class RedSpace
 	public static Rotation Rotation( float i, float j, float k, float r ) => new( j, -i, k, r );
 
 	/// <summary>
+	/// A rigid transform held in game space, such as a bone's (<see cref="AnimRig"/>).
+	/// </summary>
+	public static Transform ToEngine( Transform red ) => new( Position( red.Position ), Rotation( red.Rotation.x, red.Rotation.y, red.Rotation.z, red.Rotation.w ) );
+
+	/// <summary>
 	/// The inverse of <see cref="Position(float, float, float)"/>: an s&amp;box position back in game meters.
 	/// </summary>
 	public static Vector3 ToGame( Vector3 position ) => new Vector3( -position.y, position.x, position.z ) / MetersToInches;

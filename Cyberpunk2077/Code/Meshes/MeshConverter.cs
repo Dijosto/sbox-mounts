@@ -16,8 +16,9 @@ internal static class MeshConverter
 {
 	/// <summary>
 	/// <see cref="Lods"/>: the model LOD levels the chunk is drawn in, as a bit mask; 0 for every level.
+	/// <see cref="Weights"/>: the vertices' bone influences, for meshes prepared to stay skinned.
 	/// </summary>
-	internal sealed record Part( Vertex[] Vertices, int[] Indices, BBox Bounds, int MaterialSlot, bool TwoSided, int Lods );
+	internal sealed record Part( Vertex[] Vertices, int[] Indices, BBox Bounds, int MaterialSlot, bool TwoSided, int Lods, RenderMeshDecoder.BoneWeights[] Weights = null );
 
 	/// <summary>
 	/// A chunk's material: a material resource (<see cref="External"/> set) or one embedded in the mesh, and its
@@ -113,9 +114,10 @@ internal static class MeshConverter
 	/// </summary>
 	/// <param name="skin">Per-bone transforms applied to the vertices in game space, or null.</param>
 	/// <param name="bounds">The model's bounds in engine space, when known better than the mesh's own box.</param>
-	public static MeshDescription Prepare( GameMount mount, RedObject mesh, string name, RedMatrix[] skin, BBox? bounds )
+	/// <param name="weights">Keep the vertices' bone influences, for a mesh that stays skinned.</param>
+	public static MeshDescription Prepare( GameMount mount, RedObject mesh, string name, RedMatrix[] skin, BBox? bounds, bool weights = false )
 	{
-		var description = Describe( mount, mesh, name, name, skin, bounds );
+		var description = Describe( mount, mesh, name, name, skin, bounds, weights );
 		foreach ( var texture in description.Textures )
 			TextureConverter.Prefetch( mount, texture );
 
@@ -131,15 +133,26 @@ internal static class MeshConverter
 			TextureConverter.DiscardPrefetched( mount, texture );
 	}
 
-	static MeshDescription Describe( GameMount mount, RedResourceRef resource )
+	/// <summary>
+	/// A mesh resource's CMesh, with the resources it embeds made available. Null if it's not in the archives.
+	/// </summary>
+	public static RedObject Open( GameMount mount, RedResourceRef resource )
 	{
-		var file = mount.OpenCr2w( resource ) ?? throw new FileNotFoundException( $"Mesh {resource} isn't in the archives." );
+		var file = mount.OpenCr2w( resource );
+		if ( file is null ) return null;
+
 		mount.RegisterEmbedded( file );
-		var name = resource.Path is null ? $"cyberpunk2077/0x{resource.Hash:x16}" : ResourcePath.ToMountPath( resource.Path );
-		return Describe( mount, file.Root, name, resource.ToString(), null, null );
+		return file.Root;
 	}
 
-	static MeshDescription Describe( GameMount mount, RedObject mesh, string name, string resource, RedMatrix[] skin, BBox? knownBounds )
+	static MeshDescription Describe( GameMount mount, RedResourceRef resource )
+	{
+		var mesh = Open( mount, resource ) ?? throw new FileNotFoundException( $"Mesh {resource} isn't in the archives." );
+		var name = resource.Path is null ? $"cyberpunk2077/0x{resource.Hash:x16}" : ResourcePath.ToMountPath( resource.Path );
+		return Describe( mount, mesh, name, resource.ToString(), null, null, false );
+	}
+
+	static MeshDescription Describe( GameMount mount, RedObject mesh, string name, string resource, RedMatrix[] skin, BBox? knownBounds, bool weights )
 	{
 		if ( mesh?.Type != "CMesh" ) throw new InvalidDataException( $"{resource} is a {mesh?.Type ?? "empty file"}, not a CMesh." );
 
@@ -170,7 +183,7 @@ internal static class MeshConverter
 			RenderMeshDecoder.Geometry geometry;
 			try
 			{
-				geometry = RenderMeshDecoder.Decode( header, chunk, buffer, quantization, skin );
+				geometry = RenderMeshDecoder.Decode( header, chunk, buffer, quantization, skin, weights );
 			}
 			catch ( NotSupportedException e )
 			{
@@ -179,7 +192,7 @@ internal static class MeshConverter
 			}
 
 			var twoSided = chunk.Get<string[]>( "renderMask" )?.Contains( "MCF_IsTwoSided" ) == true;
-			parts.Add( new Part( geometry.Vertices, geometry.Indices, geometry.Bounds, slot, twoSided, lods ) );
+			parts.Add( new Part( geometry.Vertices, geometry.Indices, geometry.Bounds, slot, twoSided, lods, geometry.Weights ) );
 		}
 
 		// Only the materials of drawn chunks are built, so only their textures are prefetched.
@@ -247,7 +260,7 @@ internal static class MeshConverter
 		return builder.Create();
 	}
 
-	static Material BuildMaterial( GameMount mount, MaterialSlot slot )
+	internal static Material BuildMaterial( GameMount mount, MaterialSlot slot )
 	{
 		if ( slot?.External is { } external ) return mount.GetMaterial( external ) ?? MaterialConverter.Fallback;
 		if ( slot?.Description is not { } local ) return MaterialConverter.Fallback;
