@@ -7,9 +7,10 @@ namespace Cyberpunk2077;
 /// Streams Night City's sectors in and out around the scene's camera, so the whole city can be explored in one scene.
 /// </summary>
 /// <remarks>
-/// A sector loads when the camera comes within <see cref="DistanceScale"/> times its own size of it, and unloads a little
-/// further out. The game's sector levels do the rest: level 0 holds small detail on a 64 m grid and each level up doubles
-/// the grid and holds larger content, so buildings and terrain appear from kilometers away while props stream in nearby.
+/// A sector loads while the camera is inside its streaming box, the volume the game itself loads it within, grown by
+/// <see cref="StreamingScale"/>, and unloads a little further out. The game's sector levels do the rest: level 0 holds
+/// small detail and each level up holds larger content with a larger box, so buildings and terrain appear from
+/// kilometers away while props stream in nearby.
 /// <para>
 /// Sectors are read and their meshes decoded on worker threads. Models, materials and objects can only be created on the
 /// main thread, which spends at most <see cref="FrameBudget"/> milliseconds a frame on them, nearest sectors first.
@@ -20,11 +21,11 @@ namespace Cyberpunk2077;
 public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 {
 	/// <summary>
-	/// How far away sectors load, as a multiple of their size: 2 loads 64 m detail sectors within 128 m. The game's own
-	/// streaming distances are about 1.5 to 2 times a sector's size.
+	/// Grows each sector's streaming box about its center: 1 loads sectors exactly where the game does, larger loads
+	/// them earlier, before they come into view.
 	/// </summary>
-	[Property, Range( 1, 8 )]
-	public float DistanceScale { get; set; } = 2;
+	[Property, Range( 0.5f, 3 )]
+	public float StreamingScale { get; set; } = 1.1f;
 
 	/// <summary>
 	/// How far an object stays visible, as a multiple of its radius: 60 draws a prop 1 m across to 30 m and a building
@@ -46,9 +47,9 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 	public int MaxConcurrentReads { get; set; } = 8;
 
 	/// <summary>
-	/// Sectors unload this much further out than they load, so they don't churn at the edge.
+	/// Sectors unload once outside their box grown this much further, so they don't churn at its edge.
 	/// </summary>
-	const float UnloadMargin = 1.25f;
+	const float UnloadMargin = 1.2f;
 
 	/// <summary>
 	/// Seconds between recomputing which sectors are wanted.
@@ -210,18 +211,17 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 
 		foreach ( var sector in _mount.WorldSectors )
 		{
-			var distance = sector.Distance( camera.x, camera.y );
-			var radius = sector.Size * DistanceScale;
+			var center = Vector2.DistanceBetween( sector.Center, new Vector2( camera.x, camera.y ) );
 
 			if ( _sectors.TryGetValue( sector, out var streamed ) )
 			{
-				streamed.Distance = distance;
-				if ( distance > radius * UnloadMargin )
+				streamed.Distance = center;
+				if ( sector.Distance( camera, StreamingScale * UnloadMargin ) > 0 )
 					Unload( streamed );
 			}
-			else if ( distance <= radius )
+			else if ( sector.Distance( camera, StreamingScale ) <= 0 )
 			{
-				_queue.Add( (sector, distance) );
+				_queue.Add( (sector, center) );
 			}
 		}
 

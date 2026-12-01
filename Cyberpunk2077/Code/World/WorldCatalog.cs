@@ -36,7 +36,11 @@ internal static class WorldCatalog
 	/// </summary>
 	const int CellSize = 256;
 
-	readonly record struct Descriptor( RedResourceRef Sector, int X, int Y, int Size, bool[] Ranges, string District );
+	/// <summary>
+	/// A sector and the box the game streams it within. The x and y in a sector's name aren't a plain grid index,
+	/// so the box is the only reliable place for it.
+	/// </summary>
+	readonly record struct Descriptor( RedResourceRef Sector, BBox Box, int Size, bool[] Ranges, string District );
 
 	public static void Register( GameMount mount, MountContext context )
 	{
@@ -53,7 +57,7 @@ internal static class WorldCatalog
 
 		mount.WorldSectors = descriptors
 			.OrderBy( d => d.Sector.Path, StringComparer.Ordinal )
-			.Select( d => new WorldSector( new WorldCellSector( d.Sector, false, d.Ranges ), (float)d.X * d.Size, (float)d.Y * d.Size, d.Size ) )
+			.Select( d => new WorldSector( new WorldCellSector( d.Sector, false, d.Ranges ), d.Box, d.Size ) )
 			.ToArray();
 
 		if ( mount.WorldSectors.Count > 0 )
@@ -75,7 +79,7 @@ internal static class WorldCatalog
 				continue;
 			}
 
-			var key = (FloorDiv( (long)descriptor.X * descriptor.Size, CellSize ), FloorDiv( (long)descriptor.Y * descriptor.Size, CellSize ));
+			var key = (FloorDiv( (long)MathF.Floor( descriptor.Box.Center.x ), CellSize ), FloorDiv( (long)MathF.Floor( descriptor.Box.Center.y ), CellSize ));
 			if ( !owned.TryGetValue( key, out var list ) )
 				owned[key] = list = [];
 
@@ -107,11 +111,9 @@ internal static class WorldCatalog
 		return cells;
 	}
 
-	static bool Covers( Descriptor sector, int cellX, int cellY )
-	{
-		var span = sector.Size / CellSize;
-		return cellX >= sector.X * span && cellX < (sector.X + 1) * span && cellY >= sector.Y * span && cellY < (sector.Y + 1) * span;
-	}
+	static bool Covers( Descriptor sector, int cellX, int cellY ) =>
+		sector.Box.Mins.x < (cellX + 1) * CellSize && sector.Box.Maxs.x > cellX * CellSize &&
+		sector.Box.Mins.y < (cellY + 1) * CellSize && sector.Box.Maxs.y > cellY * CellSize;
 
 	/// <summary>
 	/// The sector's grid cell, from its name ("exterior_x_y_z_level.streamingsector"), and the node ranges a scene builds.
@@ -149,7 +151,25 @@ internal static class WorldCatalog
 
 		refs.Add( descriptor.String( "questPrefabNodeRef" ) );
 
-		return new Descriptor( sector, x, y, baseSize << level, ranges, refs.Select( District ).FirstOrDefault( d => d is not null ) );
+		var size = baseSize << level;
+		var box = Box( descriptor.Object( "streamingBox" ) ) ?? new BBox( new Vector3( x * size, y * size, -size ), new Vector3( (x + 1) * size, (y + 1) * size, size ) );
+
+		return new Descriptor( sector, box, size, ranges, refs.Select( District ).FirstOrDefault( d => d is not null ) );
+	}
+
+	/// <summary>
+	/// A streaming box, or null if it's missing or not a finite, non-empty box.
+	/// </summary>
+	static BBox? Box( RedObject box )
+	{
+		if ( box?.Object( "Min" ) is not { } min || box.Object( "Max" ) is not { } max ) return null;
+
+		var mins = new Vector3( min.Float( "X" ), min.Float( "Y" ), min.Float( "Z" ) );
+		var maxs = new Vector3( max.Float( "X" ), max.Float( "Y" ), max.Float( "Z" ) );
+		if ( !float.IsFinite( mins.x + mins.y + mins.z + maxs.x + maxs.y + maxs.z ) ) return null;
+		if ( maxs.x <= mins.x || maxs.y <= mins.y || maxs.z <= mins.z ) return null;
+
+		return new BBox( mins, maxs );
 	}
 
 	/// <summary>

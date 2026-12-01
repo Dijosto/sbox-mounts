@@ -41,38 +41,41 @@ internal sealed record WorldCellSector( RedResourceRef Sector, bool Clip, bool[]
 }
 
 /// <summary>
-/// A sector of the whole city for streaming: its grid square in game meters and how to read it.
+/// A sector of the whole city for streaming: the box the game streams it within, in game meters, and how to read it.
 /// Identity matters: the streamer keys its state by instance.
 /// </summary>
 internal sealed class WorldSector
 {
-	readonly float _minX;
-	readonly float _minY;
-
-	public WorldSector( WorldCellSector source, float minX, float minY, float size )
+	public WorldSector( WorldCellSector source, BBox box, float size )
 	{
 		Source = source;
+		Box = box;
 		Size = size;
-		_minX = minX;
-		_minY = minY;
 	}
 
 	public WorldCellSector Source { get; }
 
 	/// <summary>
-	/// Side length in meters: 64 m at exterior level 0, doubling with each level. Larger sectors hold larger content.
+	/// The game loads the sector while the camera is inside this box: its content, grown by how far it's seen from.
+	/// </summary>
+	public BBox Box { get; }
+
+	/// <summary>
+	/// Grid size in meters: 64 m at exterior level 0, doubling with each level. Larger sectors hold larger content.
 	/// </summary>
 	public float Size { get; }
 
-	public Vector2 Center => new( _minX + Size * 0.5f, _minY + Size * 0.5f );
+	public Vector2 Center => new( Box.Center.x, Box.Center.y );
 
 	/// <summary>
-	/// Horizontal distance in meters from a game-space point to the sector's square; 0 inside it.
+	/// Distance in meters from a game-space point to the streaming box, scaled by <paramref name="scale"/> about its
+	/// center; 0 inside it.
 	/// </summary>
-	public float Distance( float x, float y )
+	public float Distance( Vector3 point, float scale = 1 )
 	{
-		var dx = MathF.Max( MathF.Max( _minX - x, x - (_minX + Size) ), 0 );
-		var dy = MathF.Max( MathF.Max( _minY - y, y - (_minY + Size) ), 0 );
-		return MathF.Sqrt( dx * dx + dy * dy );
+		var center = Box.Center;
+		var extents = Box.Size * 0.5f * scale;
+		var outside = ((point - center).Abs() - extents).ComponentMax( Vector3.Zero );
+		return outside.Length;
 	}
 }
