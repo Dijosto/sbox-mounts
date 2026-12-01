@@ -49,10 +49,10 @@ internal static class MeshConverter
 	const float SwitchPerInch = 100f / 1920f;
 
 	/// <summary>
-	/// The game's LOD distances are meters; switching at three quarters of them keeps the triangle count of a city
-	/// block down, and fog hides the pops further out.
+	/// The game's LOD distances are meters at its own quality scale, which runs further than the raw values on PC:
+	/// doubling them matches the high preset, so detail holds through the near and middle distance as in the game.
 	/// </summary>
-	const float SwitchPerMeter = SwitchPerInch * RedSpace.MetersToInches * 0.75f;
+	const float SwitchPerMeter = SwitchPerInch * RedSpace.MetersToInches * 2f;
 
 	/// <summary>
 	/// Without stored distances, LOD n switches at this many bounding radii times n.
