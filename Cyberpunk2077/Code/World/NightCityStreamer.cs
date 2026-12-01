@@ -474,6 +474,8 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 			sector.Probes.Add( WorldProbes.Create( sector.Root, content.Probes[sector.NextProbe] ) );
 		}
 
+		WorldWater.Create( sector.Root, content.Water );
+
 		sector.Built = true;
 		sector.SinceBuilt = 0;
 		sector.Content = null;

@@ -19,6 +19,12 @@ internal readonly record struct LightPlacement( RedObject Light, Transform Trans
 internal readonly record struct ProbePlacement( RedObject Probe, Transform Transform );
 
 /// <summary>
+/// A worldWaterPatchNode above sea level: a 10 m square of water surface (canals, reservoirs, pools), centred on its
+/// transform. Patches at sea level are left out; the ocean covers them.
+/// </summary>
+internal readonly record struct WaterPlacement( Transform Transform );
+
+/// <summary>
 /// A mesh bent along a curve (road and rail segments); its shape is unique to the placement.
 /// </summary>
 internal readonly record struct BendedPlacement( BendedEntry Entry, Transform Transform );
@@ -32,6 +38,7 @@ internal sealed class SectorContent( string name )
 	public List<MeshPlacement> Meshes { get; } = [];
 	public List<LightPlacement> Lights { get; } = [];
 	public List<ProbePlacement> Probes { get; } = [];
+	public List<WaterPlacement> Water { get; } = [];
 	public List<BendedPlacement> Bended { get; } = [];
 
 	/// <summary>
@@ -116,6 +123,13 @@ internal sealed class SectorReader
 	/// </summary>
 	const float TerrainProxySink = 0.005f;
 
+	/// <summary>
+	/// Height in meters of the game's sea, which nearly all of its water patches tile, and how far off it a patch
+	/// still counts as sea.
+	/// </summary>
+	internal const float SeaLevel = 0;
+	const float SeaLevelTolerance = 0.25f;
+
 	SectorReader( GameMount mount, Cr2wFile file, Vector3 origin, WorldCell clipTo, SectorContent content )
 	{
 		_mount = mount;
@@ -173,14 +187,15 @@ internal sealed class SectorReader
 	/// A node instance: its node, entry (for nodes placing several things), position and transform, and the distance in
 	/// meters the game shows it within (0 if unset).
 	/// </summary>
-	readonly record struct NodeRecord( int Node, uint Entry, float X, float Y, Transform Transform, float StreamingDistance );
+	readonly record struct NodeRecord( int Node, uint Entry, float X, float Y, float Z, Transform Transform, float StreamingDistance );
 
 	NodeRecord ReadRecord( ReadOnlySpan<byte> record )
 	{
 		var x = Float( record, 0 );
 		var y = Float( record, 4 );
+		var z = Float( record, 8 );
 		var transform = new Transform(
-			RedSpace.Position( x, y, Float( record, 8 ) ) - _origin,
+			RedSpace.Position( x, y, z ) - _origin,
 			RedSpace.Rotation( Float( record, 16 ), Float( record, 20 ), Float( record, 24 ), Float( record, 28 ) ),
 			RedSpace.Scale( Float( record, 32 ), Float( record, 36 ), Float( record, 40 ) ) );
 
@@ -189,7 +204,7 @@ internal sealed class SectorReader
 		return new NodeRecord(
 			BinaryPrimitives.ReadUInt16LittleEndian( record[112..] ),
 			BinaryPrimitives.ReadUInt32LittleEndian( record[128..] ),
-			x, y, transform,
+			x, y, z, transform,
 			float.IsFinite( streamingDistance ) && streamingDistance is > 0 and < 1e6f ? streamingDistance : 0 );
 	}
 
@@ -210,6 +225,10 @@ internal sealed class SectorReader
 					break;
 				case "worldReflectionProbeNode":
 					_content.Probes.Add( new ProbePlacement( node, record.Transform ) );
+					break;
+				case "worldWaterPatchNode":
+					if ( MathF.Abs( record.Z - SeaLevel ) > SeaLevelTolerance )
+						_content.Water.Add( new WaterPlacement( record.Transform ) );
 					break;
 				case "worldTerrainMeshNode":
 					AddMesh( node.Ref( "meshRef" ), record.Transform );
