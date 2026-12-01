@@ -50,6 +50,12 @@ internal sealed class MaterialDescription
 	public Vector2 MetalnessRange = new( 0, 0 );
 	public float NormalStrength = 1;
 	public Vector3 Emission;
+
+	/// <summary>
+	/// Lit windows: a room's width and height in inches, the share of rooms left dark, and how far their light's colour
+	/// temperature varies. <see cref="Emission"/> then only shows at night, room by room. Zero for anything else.
+	/// </summary>
+	public Vector4 WindowRooms;
 	public float Opacity = 1;
 
 	/// <summary>

@@ -92,6 +92,14 @@ PS
 	float g_flGradientMode < Default( 0 ); >;
 	float g_flBillboard < Default( 0 ); >;
 
+	// Rooms behind lit windows (window_parallax_interior, window_very_long_distance): x and y a room's width and
+	// height in inches, z the share of rooms left dark, w how far their light's colour temperature varies. Zero for
+	// anything else. Their emission only shows at night.
+	float4 g_vWindowRooms < Default4( 0, 0, 0, 0 ); >;
+
+	// How dark it is, set scene-wide by NightCityAtmosphere: 0 by day, 1 after dusk
+	float g_flCp2077Night < Attribute( "Cp2077Night" ); Default( 0 ); >;
+
 	float3 Linearize( float3 color, float srgb )
 	{
 		return srgb > 0.5 ? SrgbGammaToLinear( color ) : color;
@@ -108,6 +116,26 @@ PS
 
 		// Neighbouring views are 45 degrees apart: full strength within about 18 degrees of a card, gone by 37
 		return smoothstep( 0.8, 0.95, abs( dot( across, toCamera ) ) );
+	}
+
+	float WindowHash( float3 cell )
+	{
+		return frac( sin( dot( cell, float3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 );
+	}
+
+	// A window's light at night: the room cell it looks into (along the facade, up it, and which facade) is either
+	// left dark or lit, at a colour temperature of its own.
+	float3 WindowLight( float3 positionWs, float3 normalWs )
+	{
+		float3 across = normalize( cross( float3( 0, 0, 1 ), normalWs ) + float3( 1e-4, 1e-4, 0 ) );
+		float3 cell = floor( float3(
+			dot( positionWs, across ) / g_vWindowRooms.x,
+			positionWs.z / g_vWindowRooms.y,
+			dot( positionWs, normalWs ) / g_vWindowRooms.x + 0.5 ) );
+
+		float lit = step( g_vWindowRooms.z, WindowHash( cell ) );
+		float temperature = ( WindowHash( cell + 17.0 ) - 0.5 ) * g_vWindowRooms.w;
+		return lit * float3( 1.0 + temperature * 0.3, 1.0, 1.0 - temperature * 0.5 );
 	}
 
 	float4 MainPs( PixelInput i ) : SV_Target0
@@ -141,6 +169,8 @@ PS
 		m.Roughness = lerp( g_vRoughnessRange.x, g_vRoughnessRange.y, g_tRoughness.Sample( g_sWrap, colorUv ).r );
 		m.Metalness = lerp( g_vMetalnessRange.x, g_vMetalnessRange.y, g_tMetalness.Sample( g_sWrap, colorUv ).r );
 		m.Emission = Linearize( g_tEmissive.Sample( g_sWrap, colorUv ).rgb, g_flEmissiveSrgb ) * g_vEmission;
+		if ( g_vWindowRooms.x > 0 )
+			m.Emission *= WindowLight( i.vPositionWithOffsetWs.xyz + g_vHighPrecisionLightingOffsetWs.xyz, normalize( i.vNormalWs ) ) * g_flCp2077Night;
 		m.Opacity = color.a * g_tOpacity.Sample( g_sWrap, uv ).r * g_flOpacity;
 		if ( g_flBillboard > 0.5 )
 			m.Opacity *= BillboardFade( i.vPositionWithOffsetWs.xyz );

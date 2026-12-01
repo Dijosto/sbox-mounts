@@ -67,6 +67,11 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 	/// </summary>
 	static readonly Color SmogColor = new( 0.82f, 0.84f, 0.86f );
 
+	/// <summary>
+	/// Scene-wide shader attribute holding how dark it is, 0 by day to 1 after dusk (<c>g_flCp2077Night</c>).
+	/// </summary>
+	const string NightAttribute = "Cp2077Night";
+
 	Vector3 _capturedSun;
 
 	protected override void OnUpdate() => Apply();
@@ -81,6 +86,9 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 		// Civil twilight to full day, and the warm long light of the last few degrees above the horizon
 		var daylight = SmoothStep( -6, 8, elevation );
 		var lowSun = 1 - SmoothStep( 2, 30, elevation );
+
+		// Night-lit materials (windows) read how dark it is
+		Scene.RenderAttributes.Set( NightAttribute, 1 - daylight );
 
 		var sunColor = Color.Lerp( NoonSun, HorizonSun, lowSun );
 		Sun.LightColor = Scaled( sunColor, SunIntensity * daylight );

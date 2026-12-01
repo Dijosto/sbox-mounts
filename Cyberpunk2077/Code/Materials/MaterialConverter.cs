@@ -83,6 +83,7 @@ internal static class MaterialConverter
 		material.Set( "g_vMetalnessRange", description.MetalnessRange );
 		material.Set( "g_flNormalStrength", description.NormalStrength );
 		material.Set( "g_vEmission", description.Emission );
+		material.Set( "g_vWindowRooms", description.WindowRooms );
 		material.Set( "g_flOpacity", description.Opacity );
 		material.Set( "g_flGradientMode", (float)description.GradientMode );
 		material.Set( "g_flBillboard", description.Billboard ? 1f : 0f );

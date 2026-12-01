@@ -44,6 +44,12 @@ internal static class MaterialMapping
 	const float WindowInteriorRoughness = 0.8f;
 
 	/// <summary>
+	/// The game lights a picture of a room behind each window, which on average is far darker than its lamps. Drawn as
+	/// a flat lit pane, a window gets this share of its emissive strength.
+	/// </summary>
+	const float LitRoomShare = 0.35f;
+
+	/// <summary>
 	/// Terrain proxies have no roughness maps; open ground is matte.
 	/// </summary>
 	const float BakedTerrainRoughness = 0.9f;
@@ -247,14 +253,23 @@ internal static class MaterialMapping
 		}
 		else if ( template.StartsWith( "window_parallax" ) )
 		{
-			// Rooms behind the facade's glass, building proxies' windows among them: hidden, they'd leave holes
-			description.ColorMap = null;
-			description.NormalMap = null;
-			description.Tint = WindowInterior;
-			description.RoughnessMap = null;
-			description.RoughnessRange = Constant( WindowInteriorRoughness );
-			description.MetalnessMap = null;
-			description.MetalnessRange = default;
+			// Rooms behind the facade's glass, building proxies' windows among them: hidden, they'd leave holes. At
+			// night most light up.
+			var night = (Tint( parameters, "TintColorAtNight" ) ?? Vector3.One) * EmissiveScale( parameters.Float( "EmissiveEV" ) ?? 4 );
+			var rooms = new Vector4(
+				(parameters.Float( "roomWidth" ) is > 0 and var width ? width : 6) * RedSpace.MetersToInches,
+				(parameters.Float( "roomHeight" ) is > 0 and var height ? height : 4) * RedSpace.MetersToInches,
+				Math.Clamp( parameters.Float( "AmountTurnOffAtNight" ) ?? 0.2f, 0, 1 ),
+				Math.Clamp( parameters.Float( "LightsTempVariationAtNight" ) ?? 0, 0, 1 ) );
+			Windows( description, night, rooms );
+			visible = true;
+		}
+		else if ( template.StartsWith( "window_very_long_distance" ) )
+		{
+			// Skyline buildings' facades: windows of one size, lit at night
+			var size = (parameters.Float( "WindowsSize" ) is > 0 and var windowSize ? windowSize : 3) * RedSpace.MetersToInches;
+			var strength = Math.Min( EmissiveScale( parameters.Float( "EmissiveEV" ) ?? 1 ) * (parameters.Float( "LightsIntensityMultiplier" ) ?? 10), MaxEmissiveScale );
+			Windows( description, new Vector3( strength ), new Vector4( size, size, Math.Clamp( parameters.Float( "TurnedOff" ) ?? 0.45f, 0, 1 ), 0 ) );
 			visible = true;
 		}
 		else if ( description.ColorMap is null && parameters.Ref( "WorldColorMap" ) is not null )
@@ -530,5 +545,23 @@ internal static class MaterialMapping
 	/// Game emissives are in exposure values relative to the scene; s&amp;box has no matching exposure, so
 	/// brighter EVs are clamped to stay readable instead of blowing out.
 	/// </summary>
+	/// <summary>
+	/// Windows onto rooms: a dim matte interior by day, and at night the light of the rooms behind it,
+	/// <paramref name="rooms"/> deciding which are lit (see <see cref="MaterialDescription.WindowRooms"/>).
+	/// </summary>
+	static void Windows( MaterialDescription description, Vector3 night, Vector4 rooms )
+	{
+		description.ColorMap = null;
+		description.NormalMap = null;
+		description.Tint = WindowInterior;
+		description.RoughnessMap = null;
+		description.RoughnessRange = Constant( WindowInteriorRoughness );
+		description.MetalnessMap = null;
+		description.MetalnessRange = default;
+		description.EmissiveMap = null;
+		description.Emission = night * LitRoomShare;
+		description.WindowRooms = rooms;
+	}
+
 	static float EmissiveScale( float ev ) => Math.Min( MathF.Pow( 2, ev ), MaxEmissiveScale );
 }
