@@ -31,12 +31,29 @@ internal static class MaterialMapping
 	static readonly Vector3 UntexturedGrey = new( 0.5f );
 	static readonly Vector3 ScreenGlass = new( 0.02f );
 
+	/// <summary>
+	/// Glass reflects and tints what's behind it; its own diffuse colour is close to black.
+	/// </summary>
+	const float GlassAlbedo = 0.06f;
+
+	/// <summary>
+	/// A room seen through a window by day: the game's parallax rooms are projected by its own shader, so a dim
+	/// interior stands in for them.
+	/// </summary>
+	static readonly Vector3 WindowInterior = new( 0.035f, 0.033f, 0.03f );
+	const float WindowInteriorRoughness = 0.8f;
+
+	/// <summary>
+	/// Terrain proxies have no roughness maps; open ground is matte.
+	/// </summary>
+	const float BakedTerrainRoughness = 0.9f;
+
 	public static MaterialDescription Describe( GameMount mount, MaterialParameters parameters, string name )
 	{
 		var description = new MaterialDescription { Name = name };
 		var template = parameters.TemplateName;
 
-		if ( parameters.Ref( "MultilayerSetup" ) is { } setup )
+		if ( parameters.Ref( "MultilayerSetup" ) is { } setup && !IsBakedTerrain( parameters ) )
 		{
 			var globalNormal = Real( parameters.Ref( "GlobalNormal", "BakedNormal" ) );
 			description.Multilayer = Multilayer.Describe( mount, setup, parameters.Ref( "MultilayerMask" ), globalNormal );
@@ -210,7 +227,25 @@ internal static class MaterialMapping
 
 			// Black is the "no tint" default of most glass instances.
 			var glassTint = Tint( parameters, "TintColor" );
-			description.Tint = glassTint is { } t && t.Length > 0.01f ? t : Vector3.One;
+			description.Tint = (glassTint is { } t && t.Length > 0.01f ? t : Vector3.One) * GlassAlbedo;
+			visible = true;
+		}
+		else if ( template.StartsWith( "window_parallax" ) )
+		{
+			// Rooms behind the facade's glass, building proxies' windows among them: hidden, they'd leave holes
+			description.ColorMap = null;
+			description.NormalMap = null;
+			description.Tint = WindowInterior;
+			description.RoughnessMap = null;
+			description.RoughnessRange = Constant( WindowInteriorRoughness );
+			description.MetalnessMap = null;
+			description.MetalnessRange = default;
+			visible = true;
+		}
+		else if ( parameters.Ref( "WorldColorMap" ) is not null )
+		{
+			// Proxies without maps of their own (metal_base_proxy) are coloured from a top-down map of the city by a
+			// projection in the game's shader; drawn in the template's default colour rather than left out
 			visible = true;
 		}
 		else if ( template.StartsWith( "speedtree" ) || template.Contains( "foliage" ) )
@@ -218,11 +253,27 @@ internal static class MaterialMapping
 			description.AlphaTest = CutoutReference;
 			description.Billboard = template.Contains( "billboard" );
 		}
+		else if ( template.Contains( "terrain" ) )
+		{
+			description.RoughnessMap = null;
+			description.RoughnessRange = Constant( BakedTerrainRoughness );
+			description.MetalnessMap = null;
+			description.MetalnessRange = default;
+		}
 
 		// Unconfigured materials (template defaults, editor placeholder maps): the game hides these chunks or never
 		// shows them; drawn, they'd be flat white or grey cards.
 		if ( !visible ) description.Hidden = true;
 	}
+
+	/// <summary>
+	/// Terrain proxies (terrain_*_prefab_lodN) carry the game's own bake of their tile, colour and normals, made to be
+	/// seen from afar. Re-blending the terrain's 16 tiling layers (8 at most here) over kilometres strays from it: grey
+	/// sand, red cliffs.
+	/// </summary>
+	static bool IsBakedTerrain( MaterialParameters parameters ) =>
+		parameters.TemplateName.Contains( "terrain" ) &&
+		Real( parameters.Ref( "BaseColor" ) )?.Path?.Contains( "_prefab_lod", StringComparison.OrdinalIgnoreCase ) == true;
 
 	/// <summary>
 	/// A map with scale/bias parameters, or a constant from a scalar parameter or a placeholder map.
