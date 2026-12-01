@@ -97,7 +97,7 @@ internal static class MaterialConverter
 		if ( description.TwoSided ) material.SetFeature( "F_RENDER_BACKFACES", 1 );
 
 		material.Set( "g_flLayerCount", (float)multilayer.Layers.Count );
-		material.Set( "g_flAntiTile", description.AntiTile ? 1f : 0f );
+		material.Set( "g_flAntiTile", description.Terrain ? 1f : 0f );
 		material.Set( "g_tMasks", multilayer.Mask?.Texture ?? EmptyMasks );
 		material.Set( "g_tGlobalNormal", LoadTexture( mount, multilayer.GlobalNormal ) ?? FlatNormal );
 
@@ -113,7 +113,7 @@ internal static class MaterialConverter
 			material.Set( $"g_vLayerUv{i}", layer.Uv );
 			material.Set( $"g_vLayerTint{i}", new Vector4( layer.Tint, layer.ColorSrgb ? 1 : 0 ) );
 			material.Set( $"g_vLayerRoughness{i}", layer.RoughnessLevels );
-			material.Set( $"g_vLayerMetalness{i}", layer.MetalnessLevels );
+			material.Set( $"g_vLayerMetalness{i}", description.Terrain ? new Vector4( layer.MetalnessLevels.x, layer.MetalnessLevels.y, 0, 0 ) : layer.MetalnessLevels );
 			material.Set( $"g_vLayerParams{i}", new Vector2( layer.NormalStrength, layer.Opacity ) );
 		}
 
