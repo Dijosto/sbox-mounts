@@ -96,19 +96,50 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	internal const string WorldTag = "cp2077_world";
 
 	/// <summary>
+	/// Grid size in meters of exterior level 0, the finest sectors.
+	/// </summary>
+	const int MinCellSize = 64;
+
+	/// <summary>
 	/// A placed object and the band of camera distances it's drawn within, squared inches around its bounds' center.
 	/// </summary>
-	sealed class Placed( SceneModel model, Vector3 center, float minSquared, float maxSquared )
+	sealed class Placed
 	{
-		public SceneModel Model { get; } = model;
+		readonly Vector3 _center;
+		readonly Vector3 _gameCenter;
+		readonly float _minSquared;
+		readonly float _maxSquared;
+
+		// Whether the far end of the band is where a coarser stand-in takes over, rather than where the object becomes
+		// too small to matter
+		readonly bool _handsOver;
+		readonly WorldSector[] _replacements;
+
+		public Placed( SceneModel model, Vector3 center, float minSquared, float maxSquared, bool handsOver, WorldSector[] replacements )
+		{
+			Model = model;
+			_center = center;
+			_gameCenter = RedSpace.ToGame( center );
+			_minSquared = minSquared;
+			_maxSquared = maxSquared;
+			_handsOver = handsOver;
+			_replacements = replacements;
+		}
+
+		public SceneModel Model { get; }
 
 		/// <summary>
-		/// Show or hide it for the camera's distance; true if it's drawn.
+		/// Show or hide it for the camera's distance; true if it's drawn. A swap only happens once what takes over is
+		/// there: a proxy stays up close while the sectors replacing it are still to be built, and an object handing
+		/// over to a coarser stand-in stays out far while that stand-in's sector is (<paramref name="standInPending"/>).
 		/// </summary>
-		public bool Update( Vector3 camera )
+		public bool Update( NightCityStreamer streamer, bool standInPending )
 		{
-			var distance = center.DistanceSquared( camera );
-			var visible = distance >= minSquared && distance <= maxSquared;
+			var distance = _center.DistanceSquared( streamer._camera );
+			var visible = distance < _minSquared
+				? streamer.ReplacementPending( _replacements, _gameCenter )
+				: distance <= _maxSquared || (_handsOver && standInPending);
+
 			if ( visible != Model.RenderingEnabled )
 				Model.RenderingEnabled = visible;
 
@@ -163,6 +194,11 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		public GameObject Root;
 		public List<Placed> Objects = [];
 		public bool Built;
+
+		/// <summary>
+		/// <see cref="StandInPending(WorldSector)"/> as of the last visibility pass.
+		/// </summary>
+		public bool StandInPending;
 	}
 
 	GameMount _mount;
@@ -176,12 +212,26 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	readonly List<StreamedSector> _leaving = [];
 
 	readonly Dictionary<ulong, int> _modelUsers = [];
+
+	/// <summary>
+	/// Exterior sectors by grid size and the cell their box is centered in, for <see cref="SectorCells"/>.
+	/// </summary>
+	Dictionary<(int Size, int X, int Y), List<WorldSector>> _cells;
+	IReadOnlyList<WorldSector> _cellsOf;
+	int _maxCellSize;
+
+	/// <summary>
+	/// <see cref="Replacements"/> by the proxy's sector size and its 64 m cell, which fixes every coarser cell too.
+	/// </summary>
+	readonly Dictionary<(int Size, int X, int Y), WorldSector[]> _replacementsByCell = [];
+
 	readonly WorldWater _water = new();
 	readonly Stopwatch _frame = new();
 	TimeSince _sinceUpdate;
 	TimeSince _sinceCapture;
 	int _nextQueued;
 	Vector3 _camera;
+	Vector3 _gameCamera;
 
 	// For the overlay: objects placed and drawn as of the last visibility pass, and main thread time last frame
 	int _objectCount;
@@ -219,10 +269,11 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		if ( ViewCamera is not { } camera ) return;
 
 		_camera = camera.WorldPosition;
+		_gameCamera = RedSpace.ToGame( _camera );
 		if ( _sinceUpdate >= UpdateInterval )
 		{
 			_sinceUpdate = 0;
-			UpdateWanted( RedSpace.ToGame( _camera ) );
+			UpdateWanted( _gameCamera );
 			UpdateVisibility();
 		}
 
@@ -255,7 +306,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 			if ( _sectors.TryGetValue( sector, out var streamed ) )
 			{
 				streamed.Distance = center;
-				if ( !IsAlwaysLoaded( sector ) && sector.Distance( camera, StreamingScale * UnloadMargin ) > 0 )
+				if ( !IsAlwaysLoaded( sector ) && sector.Distance( camera, StreamingScale * UnloadMargin ) > 0 && !StandInPending( sector ) )
 					Unload( streamed );
 			}
 			else if ( IsAlwaysLoaded( sector ) || sector.Distance( camera, StreamingScale ) <= 0 )
@@ -270,6 +321,98 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	}
 
 	static bool IsAlwaysLoaded( WorldSector sector ) => sector.Size >= AlwaysLoadedSize;
+
+	bool IsBuilt( WorldSector sector ) => _sectors.TryGetValue( sector, out var streamed ) && streamed.Built;
+
+	static int Cell( float coordinate, int size ) => (int)MathF.Floor( coordinate / size );
+
+	/// <summary>
+	/// Exterior sectors indexed by grid size and cell. Sector names aren't a plain grid index, so the cell is the one
+	/// the streaming box (the content grown evenly by its view distance) is centered in.
+	/// </summary>
+	Dictionary<(int Size, int X, int Y), List<WorldSector>> SectorCells
+	{
+		get
+		{
+			if ( _cellsOf == _mount.WorldSectors ) return _cells;
+
+			_cells = [];
+			_maxCellSize = MinCellSize;
+			_replacementsByCell.Clear();
+			foreach ( var sector in _mount.WorldSectors )
+			{
+				if ( sector.Source.Sector.Path?.Contains( @"\exterior_", StringComparison.Ordinal ) != true ) continue;
+
+				var size = (int)sector.Size;
+				var key = (size, Cell( sector.Box.Center.x, size ), Cell( sector.Box.Center.y, size ));
+				if ( !_cells.TryGetValue( key, out var sectors ) ) _cells[key] = sectors = [];
+				sectors.Add( sector );
+				_maxCellSize = Math.Max( _maxCellSize, size );
+			}
+
+			_cellsOf = _mount.WorldSectors;
+			return _cells;
+		}
+	}
+
+	/// <summary>
+	/// The finer exterior sectors whose cells hold a proxy's position: what the game shows in its place up close.
+	/// Null when there are none, or the placement isn't a proxy.
+	/// </summary>
+	WorldSector[] Replacements( WorldSector owner, Vector3 point )
+	{
+		var cells = SectorCells;
+		var key = ((int)owner.Size, Cell( point.x, MinCellSize ), Cell( point.y, MinCellSize ));
+		if ( _replacementsByCell.TryGetValue( key, out var replacements ) ) return replacements;
+
+		List<WorldSector> found = null;
+		for ( var size = MinCellSize; size < owner.Size; size *= 2 )
+		{
+			if ( cells.TryGetValue( (size, Cell( point.x, size ), Cell( point.y, size )), out var sectors ) )
+				(found ??= []).AddRange( sectors );
+		}
+
+		return _replacementsByCell[key] = found?.ToArray();
+	}
+
+	/// <summary>
+	/// Whether a proxy at a game-space point must stay up: a sector replacing it loads there but isn't built yet.
+	/// Sectors load wherever the camera is inside their box, so standing at the proxy always gets it replaced.
+	/// </summary>
+	bool ReplacementPending( WorldSector[] replacements, Vector3 point )
+	{
+		if ( replacements is null ) return false;
+
+		foreach ( var sector in replacements )
+		{
+			if ( sector.Distance( point, StreamingScale ) <= 0 && !IsBuilt( sector ) )
+				return true;
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Whether a coarser sector covering this one is wanted but not built yet. Until it is, nothing stands in for the
+	/// sector's content, so the sector neither unloads nor hides its objects by distance.
+	/// </summary>
+	bool StandInPending( WorldSector sector )
+	{
+		var cells = SectorCells;
+		var center = sector.Box.Center;
+		for ( var size = (int)sector.Size * 2; size <= _maxCellSize; size *= 2 )
+		{
+			if ( !cells.TryGetValue( (size, Cell( center.x, size ), Cell( center.y, size )), out var coarser ) ) continue;
+
+			foreach ( var candidate in coarser )
+			{
+				if ( candidate.Distance( _gameCamera, StreamingScale ) <= 0 && !IsBuilt( candidate ) )
+					return true;
+			}
+		}
+
+		return false;
+	}
 
 	/// <summary>
 	/// Capture the nearest settled probe that hasn't been captured, at most one per interval. Not in the editor: the
@@ -313,9 +456,10 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		foreach ( var sector in _sectors.Values )
 		{
 			_objectCount += sector.Objects.Count;
+			sector.StandInPending = StandInPending( sector.Sector );
 			foreach ( var placed in sector.Objects )
 			{
-				if ( placed.Update( _camera ) )
+				if ( placed.Update( this, sector.StandInPending ) )
 					_visibleCount++;
 			}
 		}
@@ -337,12 +481,14 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 		var bySize = MathF.Max( radius * DrawDistanceScale, MinDrawDistance );
 		var min = hideWithin * RedSpace.MetersToInches;
-		var max = hideBeyond > 0 ? hideBeyond * RedSpace.MetersToInches
-			: streamingDistance > 0 ? MathF.Min( streamingDistance * RedSpace.MetersToInches, bySize )
-			: bySize;
+		var handover = hideBeyond > 0 ? hideBeyond * RedSpace.MetersToInches
+			: streamingDistance > 0 && streamingDistance * RedSpace.MetersToInches <= bySize ? streamingDistance * RedSpace.MetersToInches
+			: 0;
+		var max = handover > 0 ? handover : bySize;
 
-		var placed = new Placed( scene, bounds.Center, min * min, max * max );
-		placed.Update( _camera );
+		var replacements = min > 0 ? Replacements( sector.Sector, RedSpace.ToGame( bounds.Center ) ) : null;
+		var placed = new Placed( scene, bounds.Center, min * min, max * max, handover > 0, replacements );
+		placed.Update( this, sector.StandInPending );
 		sector.Objects.Add( placed );
 	}
 
@@ -426,6 +572,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 		sector.Root = new GameObject( GameObject, true, sector.Content.Name ) { NetworkMode = NetworkMode.Never };
 		sector.Root.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.Hidden;
+		sector.StandInPending = StandInPending( sector.Sector );
 		return true;
 	}
 
