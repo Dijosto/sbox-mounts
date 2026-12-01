@@ -52,8 +52,9 @@ PS
 	StaticCombo( S_TRANSLUCENT, F_TRANSLUCENT, Sys( ALL ) );
 
 	// Every texture is uploaded raw: base colours are sRGB-encoded but sampled as linear data, so the
-	// g_fl*Srgb switches linearize them here. Normal maps are BC5 tangent-space XY (DirectX convention,
-	// +Y along increasing V); Z is reconstructed.
+	// g_fl*Srgb switches linearize them here. Normal maps are tangent-space XY with +Y pointing up the image,
+	// towards decreasing V (the game's own maps measure that way, SpeedTree billboards most visibly), so Y is
+	// negated against the engine's tangent frame, whose bitangent runs along increasing V; Z is reconstructed.
 	CreateInputTexture2D( TextureColor, Linear, 8, "None", "_color", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
 	CreateInputTexture2D( TextureNormal, Linear, 8, "None", "_normal", ",0/,0/0", Default4( 0.5, 0.5, 1, 1 ) );
 	CreateInputTexture2D( TextureRoughness, Linear, 8, "None", "_rough", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
@@ -131,7 +132,7 @@ PS
 			color.rgb = Linearize( color.rgb, g_flColorSrgb );
 		}
 
-		float2 normalXy = ( g_tNormal.Sample( g_sWrap, normalUv ).rg * 2.0 - 1.0 ) * g_flNormalStrength;
+		float2 normalXy = ( g_tNormal.Sample( g_sWrap, normalUv ).rg * 2.0 - 1.0 ) * float2( 1, -1 ) * g_flNormalStrength;
 		float3 normalTs = normalize( float3( normalXy, sqrt( saturate( 1.0 - dot( normalXy, normalXy ) ) ) ) );
 
 		Material m = Material::Init( i );

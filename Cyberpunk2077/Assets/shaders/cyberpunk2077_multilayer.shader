@@ -201,7 +201,7 @@ PS
 	{
 		LayerSample l;
 		l.Albedo = color.SampleGrad( g_sWrap, uv, dx, dy ).rgb;
-		l.NormalXy = normal.SampleGrad( g_sWrap, uv, dx, dy ).rg * 2.0 - 1.0;
+		l.NormalXy = ( normal.SampleGrad( g_sWrap, uv, dx, dy ).rg * 2.0 - 1.0 ) * float2( 1, -1 );
 		l.Roughness = roughness.SampleGrad( g_sWrap, uv, dx, dy ).r;
 		l.Metalness = metalness.SampleGrad( g_sWrap, uv, dx, dy ).r;
 		return l;
@@ -309,7 +309,7 @@ PS
 		BlendLayer( s, ( g_flLayerCount > 7.5 ) ? g_tMasks.Sample( g_sMask, float3( uv, 6 ) ).r * g_vLayerParams7.y : 0.0, uv, dx, dy, g_vLayerUv7, g_tLayerColor7, g_tLayerNormal7, g_tLayerRoughness7, g_tLayerMetalness7, g_vLayerTint7, g_vLayerRoughness7, g_vLayerMetalness7, g_vLayerParams7.x );
 
 		// Whiteout blend: the mesh's own normal map carries the shape, the layers add surface detail.
-		float3 meshNormal = UnpackNormal( g_tGlobalNormal.Sample( g_sWrap, uv ).rg * 2.0 - 1.0, 1.0 );
+		float3 meshNormal = UnpackNormal( ( g_tGlobalNormal.Sample( g_sWrap, uv ).rg * 2.0 - 1.0 ) * float2( 1, -1 ), 1.0 );
 		float3 detail = normalize( s.Normal );
 		float3 normalTs = normalize( float3( meshNormal.xy + detail.xy, meshNormal.z * detail.z ) );
 
