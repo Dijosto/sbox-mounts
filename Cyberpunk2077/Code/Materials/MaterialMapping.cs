@@ -49,6 +49,12 @@ internal static class MaterialMapping
 	const float BakedTerrainRoughness = 0.9f;
 
 	/// <summary>
+	/// Terrain proxies' baked maps run north to south the other way from the texture coordinates terrain is given,
+	/// which follow its layer masks (checked against the baked normals and the mesh's own slopes): V is mirrored.
+	/// </summary>
+	static readonly Vector4 BakedTerrainUv = new( 1, -1, 0, 1 );
+
+	/// <summary>
 	/// Road proxies have no maps of their own: the game colours them from a top-down map of the city (WorldColorMap)
 	/// by a projection in its shader. Seen from afar that's asphalt.
 	/// </summary>
@@ -104,7 +110,9 @@ internal static class MaterialMapping
 		if ( description.Translucent && description.Opacity <= HiddenOpacity ) description.Hidden = true;
 		description.TwoSided |= IsTwoSided( template );
 
-		description.ColorSrgb = description.ColorMap is null || TextureConverter.NeedsShaderSrgbDecode( mount, description.ColorMap );
+		// Terrain proxies' baked colour maps carry no isGamma flag, but hold sRGB colour: read as linear, sand would
+		// reflect about 60% of the light and the desert would bleach white
+		description.ColorSrgb = description.ColorMap is null || TextureConverter.NeedsShaderSrgbDecode( mount, description.ColorMap ) || IsBakedTerrain( parameters );
 		description.EmissiveSrgb = description.EmissiveMap is null || TextureConverter.NeedsShaderSrgbDecode( mount, description.EmissiveMap );
 		description.GradientSrgb = description.GradientPixels is not null || (description.GradientMap is not null && TextureConverter.NeedsShaderSrgbDecode( mount, description.GradientMap ));
 
@@ -269,6 +277,12 @@ internal static class MaterialMapping
 			description.RoughnessRange = Constant( BakedTerrainRoughness );
 			description.MetalnessMap = null;
 			description.MetalnessRange = default;
+
+			if ( IsBakedTerrain( parameters ) )
+			{
+				description.ColorUv = BakedTerrainUv;
+				description.NormalUv = BakedTerrainUv;
+			}
 		}
 
 		// Unconfigured materials (template defaults, editor placeholder maps): the game hides these chunks or never

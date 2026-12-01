@@ -46,11 +46,15 @@ internal static class TextureConverter
 	/// <summary>
 	/// Whether a shader sampling this texture with <c>SrgbRead( false )</c> must convert it from sRGB to linear.
 	/// Reads only the resource's first segment (header and objects, not pixels) and caches the answer per hash.
+	/// Textures embedded in a mesh (proxies' baked maps) are read from the mesh, which must have been opened first.
 	/// False for missing or unreadable textures.
 	/// </summary>
 	internal static bool NeedsShaderSrgbDecode( GameMount mount, RedResourceRef texture )
 	{
-		if ( texture is null || texture.IsEmpty || mount.Archives is not { } archives || !archives.Contains( texture.Hash ) ) return false;
+		if ( texture is null || texture.IsEmpty || mount.Archives is not { } archives ) return false;
+
+		if ( !archives.Contains( texture.Hash ) )
+			return mount.OpenResource( texture )?.Object( "setup" )?.Bool( "isGamma" ) ?? false;
 
 		return _srgb.GetOrAdd( texture.Hash, _ =>
 		{
