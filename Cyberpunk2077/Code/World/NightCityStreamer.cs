@@ -476,23 +476,35 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	}
 
 	/// <summary>
-	/// Whether a proxy at a game-space point must stay up: a sector replacing it there is wanted (streaming, or the
-	/// camera is inside its box) but not built yet. Sectors the camera won't load from where it is don't hold it up,
-	/// or it would linger over detail that has long arrived.
+	/// Where the detail replacing a proxy at a game-space point stands. Pending while a sector replacing it there is
+	/// wanted (streaming, or the camera is inside its box) but not built yet; sectors the camera won't load from where it
+	/// is don't hold it up, or a proxy would linger over detail that has long arrived. Built once every sector of the
+	/// level just finer than the proxy's there is: that's where the buildings a proxy stands in for live (a 256 m
+	/// sector's proxies cover 128 m sectors' detail), while finer levels hold props, which can't replace a building.
 	/// </summary>
-	bool ReplacementPending( WorldSector[] replacements, Vector3 point )
+	PlacementSet.Replacement ReplacementState( WorldSector[] replacements, Vector3 point )
 	{
-		if ( replacements is null ) return false;
+		if ( replacements is null ) return PlacementSet.Replacement.None;
 
+		var level = 0f;
+		foreach ( var sector in replacements )
+			level = Math.Max( level, sector.Size );
+
+		var covered = false;
+		var levelBuilt = true;
 		foreach ( var sector in replacements )
 		{
 			if ( !sector.Contains( point, StreamingScale ) ) continue;
 
-			var pending = _sectors.TryGetValue( sector, out var streamed ) ? !streamed.Built : sector.Contains( _gameCamera, StreamingScale );
-			if ( pending ) return true;
+			var isBuilt = _sectors.TryGetValue( sector, out var streamed ) && streamed.Built;
+			if ( !isBuilt && (streamed is not null || sector.Contains( _gameCamera, StreamingScale )) ) return PlacementSet.Replacement.Pending;
+
+			if ( sector.Size != level ) continue;
+			covered = true;
+			levelBuilt &= isBuilt;
 		}
 
-		return false;
+		return covered && levelBuilt ? PlacementSet.Replacement.Built : PlacementSet.Replacement.None;
 	}
 
 	/// <summary>
@@ -553,11 +565,12 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 	/// <summary>
 	/// Place a model. Proxies are drawn between <paramref name="hideWithin"/> and <paramref name="hideBeyond"/> meters
-	/// from the camera. Everything else is drawn out to the game's <paramref name="streamingDistance"/>, where it hands
-	/// over to a proxy, but no further than a distance that grows with its size, so small props drop out sooner.
-	/// Copies of an opaque <paramref name="mesh"/> join their area's batch. Drawn from the next visibility pass.
+	/// from the camera, and those that <paramref name="yieldsToDetail"/> give way to their detail wherever it's built.
+	/// Everything else is drawn out to the game's <paramref name="streamingDistance"/>, where it hands over to a proxy,
+	/// but no further than a distance that grows with its size, so small props drop out sooner. Copies of an opaque
+	/// <paramref name="mesh"/> join their area's batch. Drawn from the next visibility pass.
 	/// </summary>
-	void Place( StreamedSector sector, Model model, Transform transform, RedResourceRef mesh = null, float hideWithin = 0, float hideBeyond = 0, float streamingDistance = 0 )
+	void Place( StreamedSector sector, Model model, Transform transform, RedResourceRef mesh = null, float hideWithin = 0, float hideBeyond = 0, float streamingDistance = 0, bool yieldsToDetail = false )
 	{
 		var bounds = model.Bounds.Transform( transform );
 		var radius = bounds.Size.Length * 0.5f;
@@ -600,7 +613,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 			sector.SceneModels.Add( scene );
 		}
 
-		sector.Placements.Add( bounds.Center, min, max, handover > 0, replacements, group, target );
+		sector.Placements.Add( bounds.Center, min, max, handover > 0, replacements, yieldsToDetail, group, target );
 	}
 
 	void StartReads()
@@ -773,7 +786,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 			// The game's far-hide hands a stand-in over to a coarser one; the coarsest have nothing to hand over to
 			var hideBeyond = placement.HideBeyond > 0 && IsAlwaysLoaded( sector.Sector ) ? float.PositiveInfinity : placement.HideBeyond;
-			Place( sector, model, placement.Transform, placement.Mesh, placement.HideWithin, hideBeyond, placement.StreamingDistance );
+			Place( sector, model, placement.Transform, placement.Mesh, placement.HideWithin, hideBeyond, placement.StreamingDistance, placement.YieldsToDetail );
 		}
 
 		for ( ; sector.NextBended < sector.Bended.Length; sector.NextBended++ )

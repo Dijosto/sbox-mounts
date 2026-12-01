@@ -40,7 +40,7 @@ public sealed partial class NightCityStreamer
 	/// </summary>
 	float _visibilityScale;
 
-	Func<WorldSector[], Vector3, bool> _replacementPending;
+	Func<WorldSector[], Vector3, PlacementSet.Replacement> _replacementState;
 
 	void Travel( Vector3 camera )
 	{
@@ -71,7 +71,7 @@ public sealed partial class NightCityStreamer
 				sector.ForceVisibility = true;
 		}
 
-		_replacementPending ??= ReplacementPending;
+		_replacementState ??= ReplacementState;
 
 		var start = _frame.Elapsed.TotalMilliseconds;
 		_visibilityCursor %= count;
@@ -80,7 +80,7 @@ public sealed partial class NightCityStreamer
 		{
 			var sector = _visibilityOrder[_visibilityCursor];
 			var force = sector.ForceVisibility || (sector.Placements.DependsOnStreaming && sector.SeenStreamingChanges != _streamingChanges);
-			var pass = new PlacementSet.Pass( _camera, _travel, force, sector.StandInPending, sector.BatchLods, _replacementPending, StreamingScale );
+			var pass = new PlacementSet.Pass( _camera, _travel, force, sector.StandInPending, sector.BatchLods, _replacementState, StreamingScale );
 
 			if ( sector.Placements.IsDue( pass ) )
 			{

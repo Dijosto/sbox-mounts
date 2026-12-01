@@ -31,7 +31,18 @@ internal sealed class PlacementSet
 	/// <see cref="NearScale"/>, which matches it to how far out the detail replacing them streams in.
 	/// </summary>
 	public readonly record struct Pass( Vector3 Camera, float Travel, bool Force, bool StandInPending, List<float[]> GroupLods,
-		Func<WorldSector[], Vector3, bool> ReplacementPending, float NearScale = 1 );
+		Func<WorldSector[], Vector3, Replacement> Replacements, float NearScale = 1 );
+
+	/// <summary>
+	/// Where the detail a proxy stands in for is, at the proxy's position: nowhere from this camera, wanted but still
+	/// streaming, or built.
+	/// </summary>
+	public enum Replacement : byte
+	{
+		None,
+		Pending,
+		Built,
+	}
 
 	[Flags]
 	enum Kind : byte
@@ -44,14 +55,19 @@ internal sealed class PlacementSet
 		HandsOver = 1,
 
 		/// <summary>
-		/// A proxy that only hides up close once the sectors replacing it are built.
+		/// A proxy that hides up close only once the sectors replacing it are built.
 		/// </summary>
 		Gated = 2,
 
 		/// <summary>
-		/// A gated proxy inside its band's near edge as of the last pass: whether it shows depends on what's streaming.
+		/// A gated proxy whose state depends on what's streaming as of the last pass.
 		/// </summary>
 		Waiting = 4,
+
+		/// <summary>
+		/// A gated proxy that also gives way inside its band wherever the detail it stands in for is built.
+		/// </summary>
+		Yields = 8,
 	}
 
 	struct Entry
@@ -99,10 +115,11 @@ internal sealed class PlacementSet
 
 	/// <summary>
 	/// Add a placement, hidden until the next pass. Its band runs from <paramref name="min"/> to
-	/// <paramref name="max"/> inches from <paramref name="center"/>; <paramref name="replacements"/> gate a proxy's
-	/// near edge (see <see cref="Pass.ReplacementPending"/>).
+	/// <paramref name="max"/> inches from <paramref name="center"/>; <paramref name="replacements"/> gate a proxy
+	/// (see <see cref="Pass.Replacements"/>), and one that <paramref name="yieldsToDetail"/> hides in its band once
+	/// they're built.
 	/// </summary>
-	public void Add( Vector3 center, float min, float max, bool handsOver, WorldSector[] replacements, int group, int target )
+	public void Add( Vector3 center, float min, float max, bool handsOver, WorldSector[] replacements, bool yieldsToDetail, int group, int target )
 	{
 		if ( Count == _entries.Length )
 		{
@@ -113,7 +130,7 @@ internal sealed class PlacementSet
 		var kind = handsOver ? Kind.HandsOver : Kind.None;
 		if ( replacements is not null && min > 0 )
 		{
-			kind |= Kind.Gated;
+			kind |= yieldsToDetail ? Kind.Gated | Kind.Yields : Kind.Gated;
 			(_replacements ??= [])[Count] = replacements;
 		}
 
@@ -187,18 +204,22 @@ internal sealed class PlacementSet
 		var min = entry.Min * pass.NearScale;
 		sbyte state;
 		float margin;
-		var waiting = false;
+		var gated = (entry.Kind & Kind.Gated) != 0;
+		var waiting = gated && (distance < min || ((entry.Kind & Kind.Yields) != 0 && distance <= entry.Max));
+		var replacement = waiting ? pass.Replacements( _replacements[index], RedSpace.ToGame( entry.Center ) ) : Replacement.None;
 
 		if ( distance < min )
 		{
+			// Up close it only stays while the detail is still on its way
 			margin = min - distance;
-			waiting = (entry.Kind & Kind.Gated) != 0;
-			state = waiting && pass.ReplacementPending( _replacements[index], RedSpace.ToGame( entry.Center ) ) ? (sbyte)0 : Hidden;
+			state = replacement == Replacement.Pending ? (sbyte)0 : Hidden;
 		}
 		else if ( distance <= entry.Max )
 		{
+			// Like the game, a building's proxy gives way wherever the detail it stands in for has streamed in, not just
+			// inside its near edge, which is only a fallback: otherwise it covers the buildings it replaces
 			margin = MathF.Min( distance - min, entry.Max - distance );
-			state = 0;
+			state = replacement == Replacement.Built ? Hidden : (sbyte)0;
 		}
 		else
 		{
