@@ -52,6 +52,13 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 	const float UnloadMargin = 1.2f;
 
 	/// <summary>
+	/// Sectors on this grid size or larger (exterior levels 5 and 6) are loaded everywhere and never unload: they hold
+	/// the coarsest stand-ins for the whole map, the terrain and skyline seen from anywhere. Their stand-ins aren't
+	/// hidden by distance either, since nothing coarser takes over beyond the game's far-hide distance.
+	/// </summary>
+	const float AlwaysLoadedSize = 2048;
+
+	/// <summary>
 	/// Seconds between recomputing which sectors are wanted.
 	/// </summary>
 	const float UpdateInterval = 0.25f;
@@ -221,10 +228,10 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 			if ( _sectors.TryGetValue( sector, out var streamed ) )
 			{
 				streamed.Distance = center;
-				if ( sector.Distance( camera, StreamingScale * UnloadMargin ) > 0 )
+				if ( !IsAlwaysLoaded( sector ) && sector.Distance( camera, StreamingScale * UnloadMargin ) > 0 )
 					Unload( streamed );
 			}
-			else if ( sector.Distance( camera, StreamingScale ) <= 0 )
+			else if ( IsAlwaysLoaded( sector ) || sector.Distance( camera, StreamingScale ) <= 0 )
 			{
 				_queue.Add( (sector, center) );
 			}
@@ -234,6 +241,8 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 		// detail around the camera arrives
 		_queue.Sort( ( a, b ) => (a.Distance / a.Sector.Size).CompareTo( b.Distance / b.Sector.Size ) is var order and not 0 ? order : b.Sector.Size.CompareTo( a.Sector.Size ) );
 	}
+
+	static bool IsAlwaysLoaded( WorldSector sector ) => sector.Size >= AlwaysLoadedSize;
 
 	/// <summary>
 	/// Capture the nearest settled probe that hasn't been captured, at most one per interval.
@@ -405,7 +414,9 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 			var placement = content.Meshes[sector.NextPlacement];
 			if ( sector.Models.GetValueOrDefault( placement.Mesh.Hash ) is not { IsError: false } model ) continue;
 
-			Place( sector, model, placement.Transform, placement.HideWithin, placement.HideBeyond );
+			// The game's far-hide hands a stand-in over to a coarser one; the coarsest have nothing to hand over to
+			var hideBeyond = placement.HideBeyond > 0 && IsAlwaysLoaded( sector.Sector ) ? float.PositiveInfinity : placement.HideBeyond;
+			Place( sector, model, placement.Transform, placement.HideWithin, hideBeyond );
 		}
 
 		for ( ; sector.NextBended < sector.Bended.Length; sector.NextBended++ )
