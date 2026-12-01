@@ -44,24 +44,35 @@ internal sealed record WorldCellSector( RedResourceRef Sector, bool Clip, bool[]
 /// A sector of the whole city for streaming: its grid square in game meters and how to read it.
 /// Identity matters: the streamer keys its state by instance.
 /// </summary>
-internal sealed class WorldSector( WorldCellSector source, float minX, float minY, float size )
+internal sealed class WorldSector
 {
-	public WorldCellSector Source { get; } = source;
+	readonly float _minX;
+	readonly float _minY;
+
+	public WorldSector( WorldCellSector source, float minX, float minY, float size )
+	{
+		Source = source;
+		Size = size;
+		_minX = minX;
+		_minY = minY;
+	}
+
+	public WorldCellSector Source { get; }
 
 	/// <summary>
 	/// Side length in meters: 64 m at exterior level 0, doubling with each level. Larger sectors hold larger content.
 	/// </summary>
-	public float Size { get; } = size;
+	public float Size { get; }
 
-	public Vector2 Center => new( minX + Size * 0.5f, minY + Size * 0.5f );
+	public Vector2 Center => new( _minX + Size * 0.5f, _minY + Size * 0.5f );
 
 	/// <summary>
 	/// Horizontal distance in meters from a game-space point to the sector's square; 0 inside it.
 	/// </summary>
 	public float Distance( float x, float y )
 	{
-		var dx = MathF.Max( MathF.Max( minX - x, x - (minX + Size) ), 0 );
-		var dy = MathF.Max( MathF.Max( minY - y, y - (minY + Size) ), 0 );
+		var dx = MathF.Max( MathF.Max( _minX - x, x - (_minX + Size) ), 0 );
+		var dy = MathF.Max( MathF.Max( _minY - y, y - (_minY + Size) ), 0 );
 		return MathF.Sqrt( dx * dx + dy * dy );
 	}
 }
