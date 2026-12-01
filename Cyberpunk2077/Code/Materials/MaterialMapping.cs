@@ -215,6 +215,7 @@ internal static class MaterialMapping
 		else if ( template.StartsWith( "speedtree" ) || template.Contains( "foliage" ) )
 		{
 			description.AlphaTest = CutoutReference;
+			description.Billboard = template.Contains( "billboard" );
 		}
 
 		// Unconfigured materials (template defaults, editor placeholder maps): the game hides these chunks or never

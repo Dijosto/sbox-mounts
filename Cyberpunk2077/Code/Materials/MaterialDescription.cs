@@ -61,6 +61,11 @@ internal sealed class MaterialDescription
 	public bool TwoSided;
 
 	/// <summary>
+	/// A SpeedTree billboard: a star of one-sided cards, one per view of the tree, faded in only while facing the camera.
+	/// </summary>
+	public bool Billboard;
+
+	/// <summary>
 	/// 0: color map. 1: color map red looked up in the gradient. 2: hair, see the shader.
 	/// </summary>
 	public int GradientMode;

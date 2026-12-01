@@ -85,6 +85,7 @@ internal static class MaterialConverter
 		material.Set( "g_vEmission", description.Emission );
 		material.Set( "g_flOpacity", description.Opacity );
 		material.Set( "g_flGradientMode", (float)description.GradientMode );
+		material.Set( "g_flBillboard", description.Billboard ? 1f : 0f );
 		if ( description.AlphaTest > 0 && !description.Translucent ) material.Set( "g_flAlphaTestReference", description.AlphaTest );
 
 		return material;

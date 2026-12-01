@@ -89,10 +89,24 @@ PS
 	float3 g_vEmission < Default3( 0, 0, 0 ); >;
 	float g_flOpacity < Default( 1 ); >;
 	float g_flGradientMode < Default( 0 ); >;
+	float g_flBillboard < Default( 0 ); >;
 
 	float3 Linearize( float3 color, float srgb )
 	{
 		return srgb > 0.5 ? SrgbGammaToLinear( color ) : color;
+	}
+
+	// SpeedTree billboards are a star of vertical one-sided cards, each a view of the tree from its own direction. The
+	// game shows only the cards facing the camera; drawn all at once, the oblique ones smear across each other. The
+	// card's plane comes from the position derivatives, since its vertex normals are bent for lighting.
+	float BillboardFade( float3 positionWithOffsetWs )
+	{
+		float3 face = cross( ddx( positionWithOffsetWs ), ddy( positionWithOffsetWs ) );
+		float2 across = normalize( face.xy + 1e-6 );
+		float2 toCamera = normalize( -positionWithOffsetWs.xy + 1e-6 );
+
+		// Neighbouring views are 45 degrees apart: full strength within about 18 degrees of a card, gone by 37
+		return smoothstep( 0.8, 0.95, abs( dot( across, toCamera ) ) );
 	}
 
 	float4 MainPs( PixelInput i ) : SV_Target0
@@ -127,6 +141,8 @@ PS
 		m.Metalness = lerp( g_vMetalnessRange.x, g_vMetalnessRange.y, g_tMetalness.Sample( g_sWrap, colorUv ).r );
 		m.Emission = Linearize( g_tEmissive.Sample( g_sWrap, colorUv ).rgb, g_flEmissiveSrgb ) * g_vEmission;
 		m.Opacity = color.a * g_tOpacity.Sample( g_sWrap, uv ).r * g_flOpacity;
+		if ( g_flBillboard > 0.5 )
+			m.Opacity *= BillboardFade( i.vPositionWithOffsetWs.xyz );
 		m.AmbientOcclusion = 1.0;
 		m.Transmission = 0.0;
 		m.TextureCoords = colorUv;
