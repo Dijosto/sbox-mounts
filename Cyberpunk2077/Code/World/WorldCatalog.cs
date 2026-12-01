@@ -27,6 +27,11 @@ internal static class WorldCatalog
 	const string ScenePrefix = "base/worlds/03_night_city/";
 
 	/// <summary>
+	/// The whole city as one scene, streaming sectors in around the camera.
+	/// </summary>
+	const string StreamedScene = "base/worlds/night_city";
+
+	/// <summary>
 	/// Side length of a scene's cell in meters: the exterior grid of streaming level 2.
 	/// </summary>
 	const int CellSize = 256;
@@ -40,11 +45,21 @@ internal static class WorldCatalog
 		var root = mount.OpenCr2w( NightCityBlock )?.Root;
 		if ( root?.Type != "worldStreamingBlock" ) throw new InvalidDataException( $"{NightCityBlock} isn't a streaming block." );
 
-		var cells = Group( root.Objects( "descriptors" ).Select( Describe ).OfType<Descriptor>() );
+		var descriptors = root.Objects( "descriptors" ).Select( Describe ).OfType<Descriptor>().ToList();
+
+		var cells = Group( descriptors );
 		foreach ( var cell in cells )
 			context.Add( ResourceType.Scene, $"{ScenePrefix}x{cell.X}_y{cell.Y}", new WorldCellLoader( cell ) );
 
-		Log.Info( $"Cyberpunk 2077: registered {cells.Count} Night City scenes" );
+		mount.WorldSectors = descriptors
+			.OrderBy( d => d.Sector.Path, StringComparer.Ordinal )
+			.Select( d => new WorldSector( new WorldCellSector( d.Sector, false, d.Ranges ), (float)d.X * d.Size, (float)d.Y * d.Size, d.Size ) )
+			.ToArray();
+
+		if ( mount.WorldSectors.Count > 0 )
+			context.Add( ResourceType.Scene, StreamedScene, new NightCityLoader() );
+
+		Log.Info( $"Cyberpunk 2077: registered {cells.Count} Night City scenes and a streamed scene of {mount.WorldSectors.Count} sectors" );
 	}
 
 	static List<WorldCell> Group( IEnumerable<Descriptor> descriptors )

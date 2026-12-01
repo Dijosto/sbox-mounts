@@ -39,3 +39,29 @@ internal sealed record WorldCellSector( RedResourceRef Sector, bool Clip, bool[]
 {
 	public bool IncludesRange( int range ) => range >= 0 && range < Ranges.Length && Ranges[range];
 }
+
+/// <summary>
+/// A sector of the whole city for streaming: its grid square in game meters and how to read it.
+/// Identity matters: the streamer keys its state by instance.
+/// </summary>
+internal sealed class WorldSector( WorldCellSector source, float minX, float minY, float size )
+{
+	public WorldCellSector Source { get; } = source;
+
+	/// <summary>
+	/// Side length in meters: 64 m at exterior level 0, doubling with each level. Larger sectors hold larger content.
+	/// </summary>
+	public float Size { get; } = size;
+
+	public Vector2 Center => new( minX + Size * 0.5f, minY + Size * 0.5f );
+
+	/// <summary>
+	/// Horizontal distance in meters from a game-space point to the sector's square; 0 inside it.
+	/// </summary>
+	public float Distance( float x, float y )
+	{
+		var dx = MathF.Max( MathF.Max( minX - x, x - (minX + Size) ), 0 );
+		var dy = MathF.Max( MathF.Max( minY - y, y - (minY + Size) ), 0 );
+		return MathF.Sqrt( dx * dx + dy * dy );
+	}
+}

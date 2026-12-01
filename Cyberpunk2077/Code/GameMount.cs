@@ -20,6 +20,11 @@ public sealed partial class GameMount : BaseGameMount
 
 	internal ArchiveSet Archives { get; private set; }
 
+	/// <summary>
+	/// Every Night City sector the streamed scene can load, set while mounting.
+	/// </summary>
+	internal IReadOnlyList<WorldSector> WorldSectors { get; set; } = [];
+
 	protected override void Initialize( InitializeContext context )
 	{
 		FileSystem = context.IsAppInstalled( AppId ) ? context.GetFileSystem( AppId ) : null;
@@ -58,6 +63,7 @@ public sealed partial class GameMount : BaseGameMount
 		// Detach first, so loads that start now find nothing instead of a disposed archive
 		var archives = Archives;
 		Archives = null;
+		WorldSectors = [];
 		ClearAssetCache();
 		archives?.Dispose();
 		FileSystem = null;

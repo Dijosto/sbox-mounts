@@ -41,6 +41,11 @@ public sealed partial class GameMount
 	/// </summary>
 	internal bool HasModel( RedResourceRef resource ) => resource is not null && _models.ContainsKey( resource.Hash );
 
+	/// <summary>
+	/// Forget a converted model, so it can be freed once nothing renders it. A later request converts it again.
+	/// </summary>
+	internal void ReleaseModel( ulong hash ) => _models.TryRemove( hash, out _ );
+
 	internal Model GetModel( string depotPath ) => GetModel( RedResourceRef.FromPath( depotPath ) );
 
 	/// <summary>

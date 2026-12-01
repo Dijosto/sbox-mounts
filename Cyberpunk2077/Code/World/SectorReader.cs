@@ -8,7 +8,7 @@ internal readonly record struct MeshPlacement( RedResourceRef Mesh, Transform Tr
 internal readonly record struct LightPlacement( RedObject Light, Transform Transform );
 
 /// <summary>
-/// What a scene builds from one streaming sector, in scene space (recentered on the cell).
+/// What one streaming sector places, in scene space (shifted by the reader's origin).
 /// </summary>
 internal sealed class SectorContent( string name )
 {
@@ -61,8 +61,7 @@ internal sealed class SectorReader
 
 	readonly GameMount _mount;
 	readonly Cr2wFile _file;
-	readonly WorldCell _cell;
-	readonly bool _clip;
+	readonly WorldCell _clipTo;
 	readonly Vector3 _origin;
 	readonly SectorContent _content;
 
@@ -72,17 +71,25 @@ internal sealed class SectorReader
 	readonly HashSet<int> _failed = [];
 	string _firstFailure;
 
-	SectorReader( GameMount mount, Cr2wFile file, WorldCell cell, bool clip, SectorContent content )
+	SectorReader( GameMount mount, Cr2wFile file, Vector3 origin, WorldCell clipTo, SectorContent content )
 	{
 		_mount = mount;
 		_file = file;
-		_cell = cell;
-		_clip = clip;
-		_origin = cell.Origin;
+		_origin = origin;
+		_clipTo = clipTo;
 		_content = content;
 	}
 
-	public static SectorContent Read( GameMount mount, WorldCellSector sector, WorldCell cell )
+	/// <summary>
+	/// Read a sector for a cell's scene: recentered on the cell, and clipped to it when the sector is shared with neighbors.
+	/// </summary>
+	public static SectorContent Read( GameMount mount, WorldCellSector sector, WorldCell cell ) => Read( mount, sector, cell.Origin, sector.Clip ? cell : null );
+
+	/// <summary>
+	/// Read a sector, subtracting <paramref name="origin"/> from every placement and, when <paramref name="clipTo"/> is set,
+	/// keeping only the placements inside that cell.
+	/// </summary>
+	public static SectorContent Read( GameMount mount, WorldCellSector sector, Vector3 origin, WorldCell clipTo )
 	{
 		var file = mount.OpenCr2w( sector.Sector ) ?? throw new FileNotFoundException( $"{sector.Sector} isn't in the archives." );
 		var root = file.Root;
@@ -94,7 +101,7 @@ internal sealed class SectorReader
 
 		var rangeStarts = root.Array( "variantIndices" ).Select( v => Convert.ToInt64( v ) ).ToArray();
 		var content = new SectorContent( System.IO.Path.GetFileNameWithoutExtension( sector.Sector.Path ?? sector.Sector.ToString() ) );
-		var reader = new SectorReader( mount, file, cell, sector.Clip, content );
+		var reader = new SectorReader( mount, file, origin, clipTo, content );
 
 		var range = 0;
 		for ( var i = 0; i < data.Length / RecordSize; i++ )
@@ -136,7 +143,7 @@ internal sealed class SectorReader
 		if ( _failed.Contains( record.Node ) || !node.Bool( "isVisibleInGame", true ) ) return;
 
 		// Instanced mesh records sit at the origin and are clipped per instance instead.
-		if ( _clip && node.Type != "worldInstancedMeshNode" && !_cell.Contains( record.X, record.Y ) ) return;
+		if ( _clipTo is not null && node.Type != "worldInstancedMeshNode" && !_clipTo.Contains( record.X, record.Y ) ) return;
 
 		try
 		{
@@ -246,7 +253,7 @@ internal sealed class SectorReader
 			var data = instanced.Transforms.AsSpan( i * InstanceTransformSize, InstanceTransformSize );
 			var x = BinaryPrimitives.ReadInt32LittleEndian( data ) * FixedPointScale;
 			var y = BinaryPrimitives.ReadInt32LittleEndian( data[4..] ) * FixedPointScale;
-			if ( _clip && !_cell.Contains( x, y ) ) continue;
+			if ( _clipTo is not null && !_clipTo.Contains( x, y ) ) continue;
 
 			var instance = new Transform(
 				RedSpace.Position( x, y, BinaryPrimitives.ReadInt32LittleEndian( data[8..] ) * FixedPointScale ) - _origin,

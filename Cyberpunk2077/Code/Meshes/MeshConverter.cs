@@ -58,6 +58,11 @@ internal static class MeshConverter
 	}
 
 	/// <summary>
+	/// Drop one prefetched mesh that won't be loaded after all, e.g. its sector streamed out before it was built.
+	/// </summary>
+	public static void DiscardPrefetched( GameMount mount, RedResourceRef resource ) => Prefetched.TryRemove( (mount, resource.Hash), out _ );
+
+	/// <summary>
 	/// Drop prefetched meshes that were never loaded. Call when the mount shuts down.
 	/// </summary>
 	public static void ClearPrefetched( GameMount mount )

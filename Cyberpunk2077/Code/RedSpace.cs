@@ -29,4 +29,9 @@ internal static class RedSpace
 	/// A rotation quaternion (i, j, k, r). The rotation axis is a direction, the angle is unchanged.
 	/// </summary>
 	public static Rotation Rotation( float i, float j, float k, float r ) => new( j, -i, k, r );
+
+	/// <summary>
+	/// The inverse of <see cref="Position(float, float, float)"/>: an s&amp;box position back in game meters.
+	/// </summary>
+	public static Vector3 ToGame( Vector3 position ) => new Vector3( -position.y, position.x, position.z ) / MetersToInches;
 }
