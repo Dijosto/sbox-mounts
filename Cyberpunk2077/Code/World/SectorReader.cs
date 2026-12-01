@@ -3,9 +3,19 @@ using System.Buffers.Binary;
 
 namespace Cyberpunk2077;
 
-internal readonly record struct MeshPlacement( RedResourceRef Mesh, Transform Transform );
+/// <summary>
+/// A mesh placed in the world, visible between <paramref name="HideWithin"/> and <paramref name="HideBeyond"/> meters
+/// of the camera (0 for no limit). Proxies, the game's low detail stand-ins, use both: they hide up close where the
+/// detailed content takes over, and far away where coarser proxies do.
+/// </summary>
+internal readonly record struct MeshPlacement( RedResourceRef Mesh, Transform Transform, float HideWithin = 0, float HideBeyond = 0 );
 
 internal readonly record struct LightPlacement( RedObject Light, Transform Transform );
+
+/// <summary>
+/// A mesh bent along a curve (road and rail segments); its shape is unique to the placement.
+/// </summary>
+internal readonly record struct BendedPlacement( BendedEntry Entry, Transform Transform );
 
 /// <summary>
 /// What one streaming sector places, in scene space (shifted by the reader's origin).
@@ -15,6 +25,12 @@ internal sealed class SectorContent( string name )
 	public string Name { get; } = name;
 	public List<MeshPlacement> Meshes { get; } = [];
 	public List<LightPlacement> Lights { get; } = [];
+	public List<BendedPlacement> Bended { get; } = [];
+
+	/// <summary>
+	/// The sector file and its in-place companion, which embed the bended meshes' source meshes.
+	/// </summary>
+	public Cr2wFile[] Containers { get; set; } = [];
 }
 
 /// <summary>
@@ -42,8 +58,9 @@ internal sealed class SectorReader
 
 	/// <summary>
 	/// Nodes placing a single mesh from their "mesh" property at the record's transform.
-	/// Bended meshes (roads, cables) need per-vertex deformation and are skipped; the road proxies stand in for roads.
-	/// Other proxies are lower detail copies of content that's built anyway, occluders and decals aren't drawn.
+	/// Proxies stand in for content further away: building and terrain proxies for whole blocks (the skyline before the
+	/// detail streams in), road proxies for the bended roads, entity proxies for entities, which aren't built at all.
+	/// Cooked generic proxies keep their meshes in an undecoded tail, and occluders and decals aren't drawn.
 	/// </summary>
 	static readonly HashSet<string> MeshNodes =
 	[
@@ -57,7 +74,13 @@ internal sealed class SectorReader
 		"worldBakedDestructionNode",
 		"worldAdvertisementNode",
 		"worldRoadProxyMeshNode",
+		"worldBuildingProxyMeshNode",
+		"worldTerrainProxyMeshNode",
+		"worldEntityProxyMeshNode",
+		"worldDestructibleEntityProxyMeshNode",
 	];
+
+	readonly Dictionary<int, BendedEntry[]> _cookedBended = [];
 
 	readonly GameMount _mount;
 	readonly Cr2wFile _file;
@@ -102,6 +125,9 @@ internal sealed class SectorReader
 		var rangeStarts = root.Array( "variantIndices" ).Select( v => Convert.ToInt64( v ) ).ToArray();
 		var content = new SectorContent( System.IO.Path.GetFileNameWithoutExtension( sector.Sector.Path ?? sector.Sector.ToString() ) );
 		var reader = new SectorReader( mount, file, origin, clipTo, content );
+
+		var inplace = root.Ref( "externInplaceResource" ) is { IsEmpty: false } inplaceRef ? mount.OpenCr2w( inplaceRef ) : null;
+		content.Containers = inplace is null ? [file] : [file, inplace];
 
 		var range = 0;
 		for ( var i = 0; i < data.Length / RecordSize; i++ )
@@ -167,9 +193,15 @@ internal sealed class SectorReader
 				case "worldFoliageNode":
 					PlaceFoliage( node, record );
 					break;
+				case "worldCookedBendedMeshNode":
+					PlaceCookedBended( node, record );
+					break;
+				case "worldBendedMeshNode":
+					if ( BendedMesh.Read( node ) is { } bended ) _content.Bended.Add( new BendedPlacement( bended, record.Transform ) );
+					break;
 				default:
 					if ( MeshNodes.Contains( node.Type ) )
-						AddMesh( node.Ref( "mesh" ), record.Transform );
+						AddMesh( node.Ref( "mesh" ), record.Transform, node.Float( "nearAutoHideDistance" ), node.Float( "forceAutoHideDistance" ) );
 					break;
 			}
 		}
@@ -180,11 +212,24 @@ internal sealed class SectorReader
 		}
 	}
 
-	void AddMesh( RedResourceRef mesh, in Transform transform )
+	void AddMesh( RedResourceRef mesh, in Transform transform, float hideWithin = 0, float hideBeyond = 0 )
 	{
-		if ( mesh is null || mesh.IsEmpty ) return;
+		// Destruction nodes can reference a .physicalscene instead of a mesh
+		if ( mesh is null || mesh.IsEmpty || mesh.Path?.EndsWith( ".mesh", StringComparison.Ordinal ) == false ) return;
 
-		_content.Meshes.Add( new MeshPlacement( mesh, transform ) );
+		_content.Meshes.Add( new MeshPlacement( mesh, transform, hideWithin, hideBeyond ) );
+	}
+
+	/// <summary>
+	/// A cooked bended mesh node batches many bended entries; each record places one at its own transform.
+	/// </summary>
+	void PlaceCookedBended( RedObject node, in NodeRecord record )
+	{
+		if ( !_cookedBended.TryGetValue( record.Node, out var entries ) )
+			_cookedBended[record.Node] = entries = BendedMesh.ReadCooked( Native( node ) );
+
+		if ( record.Entry < entries.Length )
+			_content.Bended.Add( new BendedPlacement( entries[record.Entry], record.Transform ) );
 	}
 
 	/// <summary>

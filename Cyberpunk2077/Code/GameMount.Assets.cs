@@ -42,6 +42,11 @@ public sealed partial class GameMount
 	internal bool HasModel( RedResourceRef resource ) => resource is not null && _models.ContainsKey( resource.Hash );
 
 	/// <summary>
+	/// True if this texture has already been converted (or attempted), so prefetching it would be wasted.
+	/// </summary>
+	internal bool HasTexture( RedResourceRef resource ) => resource is not null && _textures.ContainsKey( resource.Hash );
+
+	/// <summary>
 	/// Forget a converted model, so it can be freed once nothing renders it. A later request converts it again.
 	/// </summary>
 	internal void ReleaseModel( ulong hash ) => _models.TryRemove( hash, out _ );
@@ -76,6 +81,7 @@ public sealed partial class GameMount
 		_materials.Clear();
 		_models.Clear();
 		MeshConverter.ClearPrefetched( this );
+		TextureConverter.ClearPrefetched( this );
 		MaterialConverter.ClearCache();
 	}
 }
