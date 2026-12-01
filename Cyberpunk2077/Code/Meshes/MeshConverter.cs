@@ -37,11 +37,10 @@ internal static class MeshConverter
 	/// <summary>
 	/// s&amp;box picks a LOD by comparing its switch value with 100 · tan( fov / 2 ) · distance / viewport width
 	/// (Source's "50 over the pixel width of a half unit sphere"). At 1920 pixels and a 90 degree field of view
-	/// that's 100 / 1920 per inch. The game's LOD distances are meters at its own quality scale, which runs further
-	/// than the raw values on PC; doubling them matches the high preset closely enough to keep LOD pops out of
-	/// the near field.
+	/// that's 100 / 1920 per inch. The game's LOD distances are meters; switching at three quarters of them keeps
+	/// the triangle count of a city block down, and fog hides the pops further out.
 	/// </summary>
-	const float SwitchPerMeter = 100f / 1920f * RedSpace.MetersToInches * 2f;
+	const float SwitchPerMeter = 100f / 1920f * RedSpace.MetersToInches * 0.75f;
 
 	/// <summary>
 	/// Without stored distances, LOD n switches at this many bounding radii times n.

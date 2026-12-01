@@ -23,18 +23,18 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 	/// How thick the city's smog is, from clear desert air to dense haze.
 	/// </summary>
 	[Property, Range( 0, 1 )]
-	public float Haze { get; set; } = 0.45f;
+	public float Haze { get; set; } = 0.6f;
 
 	/// <summary>
 	/// Distance in meters at which fog hides about 63% of the scene, in clear air and in dense haze.
 	/// </summary>
-	const float ClearVisibility = 6000;
-	const float HazyVisibility = 900;
+	const float ClearVisibility = 2500;
+	const float HazyVisibility = 450;
 
 	/// <summary>
 	/// Meters from the camera before any fog, so the street around you stays crisp.
 	/// </summary>
-	const float FogStart = 40;
+	const float FogStart = 20;
 
 	static readonly Color NoonSun = new( 1f, 0.96f, 0.9f );
 	static readonly Color HorizonSun = new( 1f, 0.56f, 0.3f );
@@ -71,7 +71,7 @@ public sealed class NightCityAtmosphere : Component, Component.ExecuteInEditor
 		Fog.Mode = Sandbox.Rendering.FogMode.Exponential;
 		Fog.StartDistance = FogStart * RedSpace.MetersToInches;
 		Fog.AttenuationDistance = visibility * RedSpace.MetersToInches;
-		Fog.MaximumOpacity = MathX.Lerp( 0.7f, 0.95f, Haze );
+		Fog.MaximumOpacity = MathX.Lerp( 0.85f, 1f, Haze );
 		Fog.ColorSource = FogColorSource.SceneSky;
 		Fog.Color = Color.Lerp( Color.White, sunColor, 0.4f * lowSun );
 

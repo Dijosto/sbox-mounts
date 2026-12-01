@@ -5,7 +5,7 @@ namespace Cyberpunk2077;
 
 /// <summary>
 /// Converts cooked textures (<c>CBitmapTexture</c> .xbm, <c>CTextureArray</c> .texarray) to engine textures.
-/// The cooked PC render blob already holds GPU-ready data, so pixels are uploaded as stored, with every mip.
+/// The cooked PC render blob already holds GPU-ready data, so pixels are uploaded as stored, from a reduced top mip.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -196,10 +196,39 @@ internal static class TextureConverter
 		if ( slices > 1 && sliceSize <= 0 )
 			throw new InvalidDataException( $"{resource} has {slices} slices of no size" );
 
+		// Upload from a smaller mip: the top one is dropped, and later ones skipped until it fits, so the city's
+		// thousands of textures fit in video memory and stream faster
+		var skip = type == "TEXTYPE_3D" ? 0 : MipsToSkip( width, height, mipCount );
+		width = MipSize( width, skip );
+		height = MipSize( height, skip );
+		placements = placements[skip..];
+		mipCount -= skip;
+
 		var source = blob.Buffer( "textureData" )?.Data ?? throw new InvalidDataException( $"{resource} has no texture data" );
 		var data = Repack( resource, source, format, placements, width, height, depth, slices, sliceSize );
 
 		return new Decoded( type, format.Format, width, height, depth, slices, mipCount, data );
+	}
+
+	/// <summary>
+	/// Textures larger than this are uploaded at half resolution or less.
+	/// </summary>
+	const int HalveAbove = 256;
+
+	/// <summary>
+	/// The largest width or height uploaded.
+	/// </summary>
+	const int MaxSize = 1024;
+
+	static int MipsToSkip( int width, int height, int mipCount )
+	{
+		var skip = 0;
+		var size = Math.Max( width, height );
+
+		if ( size > HalveAbove ) skip++;
+		while ( size >> skip > MaxSize ) skip++;
+
+		return Math.Min( skip, mipCount - 1 );
 	}
 
 	/// <summary>

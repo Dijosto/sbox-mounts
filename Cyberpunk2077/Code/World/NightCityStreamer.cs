@@ -27,11 +27,11 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 	public float DistanceScale { get; set; } = 2;
 
 	/// <summary>
-	/// How far an object stays visible, as a multiple of its radius: 150 draws a 1 m prop to 150 m and a 40 m building
-	/// to 6 km. Proxies use the game's own distances instead.
+	/// How far an object stays visible, as a multiple of its radius: 60 draws a prop 1 m across to 30 m and a building
+	/// 80 m across to 2.4 km. Proxies use the game's own distances instead.
 	/// </summary>
-	[Property, Range( 25, 500 )]
-	public float DrawDistanceScale { get; set; } = 150;
+	[Property, Range( 10, 500 )]
+	public float DrawDistanceScale { get; set; } = 60;
 
 	/// <summary>
 	/// Milliseconds of main thread time spent per frame building streamed sectors.
@@ -61,9 +61,9 @@ public sealed class NightCityStreamer : Component, Component.ExecuteInEditor
 	const int PlacementsPerCheck = 256;
 
 	/// <summary>
-	/// Objects are drawn at least this far (inches, about 50 m), however small.
+	/// Objects are drawn at least this far (inches, about 25 m), however small.
 	/// </summary>
-	const float MinDrawDistance = 2000;
+	const float MinDrawDistance = 1000;
 
 	/// <summary>
 	/// Objects smaller than this radius (inches, about 1.5 m) don't cast shadows: each caster is drawn again into every
