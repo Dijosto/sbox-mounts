@@ -66,6 +66,12 @@ internal sealed class MaterialDescription
 	public bool Billboard;
 
 	/// <summary>
+	/// Break up visible repetition of tiled layers with random rotations and offsets. Only for surfaces without a
+	/// direction to their texture, like terrain: bricks, planks and road markings would come out crooked.
+	/// </summary>
+	public bool AntiTile;
+
+	/// <summary>
 	/// 0: color map. 1: color map red looked up in the gradient. 2: hair, see the shader.
 	/// </summary>
 	public int GradientMode;

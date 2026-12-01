@@ -43,6 +43,7 @@ internal static class MaterialMapping
 			if ( description.Multilayer is not null )
 			{
 				description.TwoSided = IsTwoSided( template );
+				description.AntiTile = template.Contains( "terrain" ) || setup.Path?.Contains( "terrain", StringComparison.OrdinalIgnoreCase ) == true;
 				return description;
 			}
 		}

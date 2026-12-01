@@ -74,7 +74,7 @@ PS
 	#define MATERIAL_ALPHA_TEXTURE g_tColor
 	#include "common/pixel.hlsl"
 
-	SamplerState g_sWrap < Filter( ANISO ); AddressU( WRAP ); AddressV( WRAP ); MaxAniso( 8 ); >;
+	SamplerState g_sWrap < Filter( ANISOTROPIC ); AddressU( WRAP ); AddressV( WRAP ); MaxAniso( 16 ); >;
 	SamplerState g_sClamp < Filter( BILINEAR ); AddressU( CLAMP ); AddressV( CLAMP ); >;
 
 	float4 g_vColorUv < Default4( 1, 1, 0, 0 ); >;

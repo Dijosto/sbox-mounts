@@ -119,10 +119,14 @@ PS
 
 	#include "common/pixel.hlsl"
 
-	SamplerState g_sWrap < Filter( ANISO ); AddressU( WRAP ); AddressV( WRAP ); MaxAniso( 8 ); >;
+	SamplerState g_sWrap < Filter( ANISOTROPIC ); AddressU( WRAP ); AddressV( WRAP ); MaxAniso( 16 ); >;
 	SamplerState g_sMask < Filter( BILINEAR ); AddressU( WRAP ); AddressV( WRAP ); >;
 
 	float g_flLayerCount < Default( 1 ); >;
+
+	// 1 breaks up visible tiling (terrain): each layer is sampled under two random rotations and offsets, crossfaded
+	// by smooth noise over its tile grid.
+	float g_flAntiTile < Default( 0 ); >;
 	float4 g_vLayerUv0 < Default4( 1, 1, 0, 0 ); >;
 	float4 g_vLayerTint0 < Default4( 1, 1, 1, 1 ); >;
 	float4 g_vLayerRoughness0 < Default4( 0, 1, 0, 1 ); >;
@@ -179,10 +183,81 @@ PS
 		return lerp( levels.z, levels.w, t );
 	}
 
-	float3 UnpackNormal( float2 rg, float strength )
+	float3 UnpackNormal( float2 xy, float strength )
 	{
-		float2 xy = ( rg * 2.0 - 1.0 ) * strength;
+		xy *= strength;
 		return float3( xy, sqrt( saturate( 1.0 - dot( xy, xy ) ) ) );
+	}
+
+	struct LayerSample
+	{
+		float3 Albedo;
+		float2 NormalXy;
+		float Roughness;
+		float Metalness;
+	};
+
+	LayerSample SampleLayer( float2 uv, float2 dx, float2 dy, Texture2D color, Texture2D normal, Texture2D roughness, Texture2D metalness )
+	{
+		LayerSample l;
+		l.Albedo = color.SampleGrad( g_sWrap, uv, dx, dy ).rgb;
+		l.NormalXy = normal.SampleGrad( g_sWrap, uv, dx, dy ).rg * 2.0 - 1.0;
+		l.Roughness = roughness.SampleGrad( g_sWrap, uv, dx, dy ).r;
+		l.Metalness = metalness.SampleGrad( g_sWrap, uv, dx, dy ).r;
+		return l;
+	}
+
+	float Hash( float2 p )
+	{
+		return frac( sin( dot( p, float2( 127.1, 311.7 ) ) ) * 43758.5453 );
+	}
+
+	float ValueNoise( float2 p )
+	{
+		float2 i = floor( p );
+		float2 f = frac( p );
+		f = f * f * ( 3.0 - 2.0 * f );
+		return lerp( lerp( Hash( i ), Hash( i + float2( 1, 0 ) ), f.x ), lerp( Hash( i + float2( 0, 1 ) ), Hash( i + float2( 1, 1 ) ), f.x ), f.y );
+	}
+
+	/// One of the random tilings: rotated by any angle and shifted.
+	float2x2 TileRotation( float variant )
+	{
+		float s, c;
+		sincos( Hash( float2( variant, 17.0 ) ) * 6.2831853, s, c );
+		return float2x2( c, -s, s, c );
+	}
+
+	float2 TileOffset( float variant )
+	{
+		return sin( float2( 3.0, 7.0 ) * variant );
+	}
+
+	/// Repeats stop lining up: smooth noise over the tile grid (one cell every few tiles) picks between eight random
+	/// tilings, and neighbouring ones crossfade, leaning on whichever is brighter so the seam follows the texture.
+	LayerSample SampleLayerVaried( float2 uv, float2 dx, float2 dy, Texture2D color, Texture2D normal, Texture2D roughness, Texture2D metalness )
+	{
+		float k = ValueNoise( uv * 0.3 ) * 8.0;
+		float variantA = floor( k );
+		float variantB = variantA + 1.0;
+		float2x2 rotationA = TileRotation( variantA );
+		float2x2 rotationB = TileRotation( variantB );
+
+		LayerSample a = SampleLayer( mul( rotationA, uv ) + TileOffset( variantA ), mul( rotationA, dx ), mul( rotationA, dy ), color, normal, roughness, metalness );
+		LayerSample b = SampleLayer( mul( rotationB, uv ) + TileOffset( variantB ), mul( rotationB, dx ), mul( rotationB, dy ), color, normal, roughness, metalness );
+
+		// Normals were sampled in each tiling's rotated frame; turn them back to the surface's
+		a.NormalXy = mul( a.NormalXy, rotationA );
+		b.NormalXy = mul( b.NormalXy, rotationB );
+
+		float w = smoothstep( 0.2, 0.8, frac( k ) - 0.1 * dot( a.Albedo - b.Albedo, float3( 1, 1, 1 ) ) );
+
+		LayerSample l;
+		l.Albedo = lerp( a.Albedo, b.Albedo, w );
+		l.NormalXy = lerp( a.NormalXy, b.NormalXy, w );
+		l.Roughness = lerp( a.Roughness, b.Roughness, w );
+		l.Metalness = lerp( a.Metalness, b.Metalness, w );
+		return l;
 	}
 
 	/// Layers are skipped where their mask is empty, so their samples take gradients worked out up front.
@@ -196,14 +271,20 @@ PS
 		float2 layerDx = dx * transform.xy;
 		float2 layerDy = dy * transform.xy;
 
-		float3 albedo = color.SampleGrad( g_sWrap, layerUv, layerDx, layerDy ).rgb;
+		LayerSample l;
+		if ( g_flAntiTile > 0.5 )
+			l = SampleLayerVaried( layerUv, layerDx, layerDy, color, normal, roughness, metalness );
+		else
+			l = SampleLayer( layerUv, layerDx, layerDy, color, normal, roughness, metalness );
+
+		float3 albedo = l.Albedo;
 		if ( tint.a > 0.5 )
 			albedo = SrgbGammaToLinear( albedo );
 
 		s.Color = lerp( s.Color, albedo * tint.rgb, weight );
-		s.Normal = lerp( s.Normal, UnpackNormal( normal.SampleGrad( g_sWrap, layerUv, layerDx, layerDy ).rg, normalStrength ), weight );
-		s.Roughness = lerp( s.Roughness, Levels( roughness.SampleGrad( g_sWrap, layerUv, layerDx, layerDy ).r, roughnessLevels ), weight );
-		s.Metalness = lerp( s.Metalness, Levels( metalness.SampleGrad( g_sWrap, layerUv, layerDx, layerDy ).r, metalnessLevels ), weight );
+		s.Normal = lerp( s.Normal, UnpackNormal( l.NormalXy, normalStrength ), weight );
+		s.Roughness = lerp( s.Roughness, Levels( l.Roughness, roughnessLevels ), weight );
+		s.Metalness = lerp( s.Metalness, Levels( l.Metalness, metalnessLevels ), weight );
 	}
 
 	float4 MainPs( PixelInput i ) : SV_Target0
@@ -228,7 +309,7 @@ PS
 		BlendLayer( s, ( g_flLayerCount > 7.5 ) ? g_tMasks.Sample( g_sMask, float3( uv, 6 ) ).r * g_vLayerParams7.y : 0.0, uv, dx, dy, g_vLayerUv7, g_tLayerColor7, g_tLayerNormal7, g_tLayerRoughness7, g_tLayerMetalness7, g_vLayerTint7, g_vLayerRoughness7, g_vLayerMetalness7, g_vLayerParams7.x );
 
 		// Whiteout blend: the mesh's own normal map carries the shape, the layers add surface detail.
-		float3 meshNormal = UnpackNormal( g_tGlobalNormal.Sample( g_sWrap, uv ).rg, 1.0 );
+		float3 meshNormal = UnpackNormal( g_tGlobalNormal.Sample( g_sWrap, uv ).rg * 2.0 - 1.0, 1.0 );
 		float3 detail = normalize( s.Normal );
 		float3 normalTs = normalize( float3( meshNormal.xy + detail.xy, meshNormal.z * detail.z ) );
 

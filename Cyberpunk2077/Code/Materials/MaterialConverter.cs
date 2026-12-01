@@ -97,6 +97,7 @@ internal static class MaterialConverter
 		if ( description.TwoSided ) material.SetFeature( "F_RENDER_BACKFACES", 1 );
 
 		material.Set( "g_flLayerCount", (float)multilayer.Layers.Count );
+		material.Set( "g_flAntiTile", description.AntiTile ? 1f : 0f );
 		material.Set( "g_tMasks", multilayer.Mask?.Texture ?? EmptyMasks );
 		material.Set( "g_tGlobalNormal", LoadTexture( mount, multilayer.GlobalNormal ) ?? FlatNormal );
 
