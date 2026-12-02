@@ -148,10 +148,7 @@ public sealed partial class Left4Dead : ValveGameMount
 	}
 
 	protected internal override bool UseDrawSequenceDuration => true;
-	internal override SourceModelWeaponData CreateWeaponData( VmtParameters script, VmtNode root ) => new L4d.WeaponData( script )
-	{
-		SeparateHandsModel = root.GetBlock( "CharacterViewmodelAddon" )?.Values.GetValueOrDefault( "NamVet" )
-	};
+	internal override SourceModelWeaponData CreateWeaponData( VmtParameters script, VmtNode root ) => new L4d.WeaponData( script, root.GetBlock( "CharacterViewmodelAddon" )?.Values );
 
 	private protected override (string Title, int? Capacity) AmmoDefaults( string ammo ) => ammo.ToUpperInvariant() switch
 	{

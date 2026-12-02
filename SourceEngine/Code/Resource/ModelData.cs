@@ -174,6 +174,7 @@ public class SourceModelWeaponData
 	public string MuzzleFlashStyle { get; set; }
 	public string WorldMuzzleParticle { get; set; }
 	public string SeparateHandsModel { get; set; }
+	internal virtual string HandsFor( Model wearer ) => SeparateHandsModel;
 	public string MagazineModel { get; set; }
 	public Vector3 MagazineEjectForce { get; set; }
 	public float? MuzzleFlashScale { get; set; }

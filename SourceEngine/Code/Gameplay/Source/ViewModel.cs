@@ -542,11 +542,11 @@ public class ViewModel : BaseWeaponModel
 		if ( !Renderer.IsValid() || !Renderer.SceneModel.IsValid() ) return;
 		ConfigureSequences();
 		UpdateMirror();
-		var separateHands = WeaponSetup.Of( _weapon )?.Data?.SeparateHandsModel;
+		var data = WeaponSetup.Of( _weapon )?.Data;
 		if ( _configuredHands != (ReplaceHands ? Hands : null) ) UpdateHands();
 		var hands = GetComponent<ViewModelHands>();
-		if ( hands.IsValid() && !hands.Prepare( !string.IsNullOrEmpty( separateHands ) ) ) return;
-		UpdateSeparateHands( hands?.HasReplacement == true ? null : separateHands );
+		if ( hands.IsValid() && !hands.Prepare( !string.IsNullOrEmpty( data?.SeparateHandsModel ) ) ) return;
+		UpdateSeparateHands( hands?.HasReplacement == true ? null : data?.HandsFor( _weapon.Holder?.Renderer?.Model ) );
 		var ready = _animation.IsReady || _animation.Ensure( Renderer, _choices, Stance( _pending ?? IdleClip ) );
 		_animation.HideWhilePreparing( GameObject );
 		if ( !ready ) return;

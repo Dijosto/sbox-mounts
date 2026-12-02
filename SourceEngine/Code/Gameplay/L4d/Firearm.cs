@@ -15,8 +15,24 @@ internal sealed class WeaponData : SourceModelWeaponData
 	public Vector2 PelletScatter { get; }
 	public float VerticalPunch { get; }
 
-	public WeaponData( VmtParameters script )
+	readonly IReadOnlyDictionary<string, string> _survivorArms;
+
+	internal override string HandsFor( Model wearer )
 	{
+		var survivor = wearer?.Name switch
+		{
+			"mount://l4d/models/survivors/survivor_teenangst.mdl.vmdl" => "TeenGirl",
+			"mount://l4d/models/survivors/survivor_manager.mdl.vmdl" => "Manager",
+			"mount://l4d/models/survivors/survivor_biker.mdl.vmdl" => "Biker",
+			_ => null
+		};
+		return survivor is null ? SeparateHandsModel : _survivorArms?.GetValueOrDefault( survivor ) ?? SeparateHandsModel;
+	}
+
+	public WeaponData( VmtParameters script, IReadOnlyDictionary<string, string> survivorArms )
+	{
+		_survivorArms = survivorArms;
+		SeparateHandsModel = survivorArms?.GetValueOrDefault( "NamVet" );
 		Standing = script.Float( "MinStandingSpread" );
 		Crouching = script.Float( "MinDuckingSpread" );
 		Airborne = script.Float( "MinInAirSpread" );
