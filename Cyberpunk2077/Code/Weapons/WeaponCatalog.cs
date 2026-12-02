@@ -35,7 +35,26 @@ internal static class WeaponCatalog
 		"w_gun_rifle_power_ajax",
 		go => go.AddComponent<AjaxRifle>() );
 
-	public static readonly IReadOnlyList<WeaponDefinition> All = [Unity, Ajax];
+	public static readonly WeaponDefinition Lexington = new( "lexington", "Lexington",
+		new WeaponAssets( @"base\weapons\firearms\handgun\militech_lexington\w_handgun__militech_lexington.app",
+			@"base\animations\weapon\firearms\handgun\militech_lexington\pwa_w_handgun__militech_lexington.anims" ),
+		"w_gun_pistol_power_lexington",
+		go => go.AddComponent<LexingtonPistol>() );
+
+	public static readonly WeaponDefinition Copperhead = new( "copperhead", "Copperhead",
+		new WeaponAssets( @"base\weapons\firearms\rifle_assault\nokota_copperhead\w_rifle_assault__nokota_copperhead.app",
+			@"base\animations\weapon\firearms\rifle_assault\nokota_copperhead\pwa_w_rifle_assault__nokota_copperhead.anims" ),
+		"w_gun_rifle_power_copperhead",
+		go => go.AddComponent<CopperheadRifle>() );
+
+	public static readonly WeaponDefinition Overture = new( "overture", "Overture",
+		new WeaponAssets( @"base\weapons\firearms\revolver\malorian_overture\w_revolver__malorian_overture.app",
+			@"base\animations\weapon\firearms\revolver\malorian_overture\pwa_w_revolver__malorian_overture.anims" ),
+		"w_gun_revol_power_overture",
+		go => go.AddComponent<OvertureRevolver>() );
+
+	// A property rather than a field: hotloading keeps static fields' old values, so weapons added since wouldn't register
+	public static IReadOnlyList<WeaponDefinition> All => [Unity, Ajax, Lexington, Copperhead, Overture];
 
 	public static void Register( MountContext context )
 	{
