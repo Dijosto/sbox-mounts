@@ -105,6 +105,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 		int? modelPoint;
 		GameObject emissionPoint;
 		SourceParticleSphereWarp sphereWarp;
+		SourceParticleRadiusAlpha radiusAlpha;
 		PcfFile.Element box;
 		PcfFile.Element sequenceLifetime;
 		PcfFile.Element boneLock;
@@ -182,7 +183,13 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 					CurveB = SourceParticleMath.Timeline( alphaGraphs, alphaMax )
 				};
 			}
-			else if ( alphaOperators.Count > 0 ) root.AddComponent<SourceParticleAlpha>().Operators = alphaOperators.ToArray();
+			else if ( alphaOperators.Count > 0 || radiusAlpha is not null )
+			{
+				var alpha = root.AddComponent<SourceParticleAlpha>();
+				alpha.Operators = alphaOperators.ToArray();
+				alpha.RadiusAlpha = radiusAlpha;
+				effect.ApplyAlpha = false;
+			}
 			ApplyRadius();
 			ApplyRotation();
 			ApplyColorFades();
@@ -420,7 +427,18 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 					else Skip( op, $"output field {noiseField}" );
 					break;
 				case "remap initial scalar":
-					RemapCreationTime( op );
+					if ( (int)op.Number( "input field", 8 ) == RadiusField && (int)op.Number( "output field", RadiusField ) == AlphaField
+						&& (op.Number( "emitter lifetime start time (seconds)", -1 ) == -1 || op.Number( "emitter lifetime end time (seconds)", -1 ) == -1)
+						&& Ops( "initializers" ).Last() == op )
+					{
+						// A final remap can read StartScale throughout the fade, without storing a second alpha per particle.
+						radiusAlpha = AddInitializer<SourceParticleRadiusAlpha>();
+						radiusAlpha.Radius = new( op.Number( "input minimum" ), op.Number( "input maximum", 1 ) );
+						radiusAlpha.Output = new( op.Number( "output minimum" ).Clamp( 0, 1 ), op.Number( "output maximum", 1 ).Clamp( 0, 1 ) );
+						radiusAlpha.ScaleInitial = op.Boolean( "output is scalar of initial random range" );
+						radiusAlpha.OnlyInRange = op.Boolean( "only active within specified input range" );
+					}
+					else RemapCreationTime( op );
 					break;
 				default:
 					Skip( op );
