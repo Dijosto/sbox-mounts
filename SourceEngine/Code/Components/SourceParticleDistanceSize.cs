@@ -2,14 +2,14 @@ namespace Source1;
 
 /// <summary>Sets the initial sprite size from its spawn distance to the effect origin.</summary>
 [Category( "Source 1" )]
-public sealed class SourceParticleDistanceSize : ParticleController
+public sealed class SourceParticleDistanceSize : SourceParticleInitializer
 {
 	[Property] public Vector2 Distance { get; set; }
 	[Property] public Vector2 Radius { get; set; }
 	[Property] public bool ScaleInitial { get; set; }
 	[Property] public bool OnlyInRange { get; set; }
 
-	protected override void OnParticleCreated( Particle particle )
+	internal override void Initialize( Particle particle )
 	{
 		var distance = particle.Position.Distance( WorldPosition );
 		if ( OnlyInRange && (distance < Distance.x || distance > Distance.y) ) return;
