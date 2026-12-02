@@ -45,7 +45,7 @@ public class Pistol : Firearm
 		DestroyViewModel();
 		CreateViewModel();
 		CreateWorldModel();
-		(WeaponModel as ViewModel)?.Play( Pickup );
+		(WeaponModel as ViewModel)?.PlaySequence( Pickup );
 	}
 
 	internal override string SelectAttackClip( WeaponClips clips ) => HasPair

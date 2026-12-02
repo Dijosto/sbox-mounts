@@ -151,10 +151,11 @@ public class ViewModel : BaseWeaponModel
 		TracerEffect = null;
 		_mount = MountContent.Of( model );
 		_sourceMount = Sandbox.Mounting.Directory.Get( _mount ) as SourceGameMount;
-		var sequences = ModelSequences.Of( model ).All;
+		var lookup = ModelSequences.Of( model );
+		var sequences = lookup.All;
 		var clips = model.AnimationClips();
 		SourceModelSequenceData[] Activities( string activity ) =>
-			sequences.Where( s => !s.Delta && s.Activity == activity && clips.ContainsKey( s.Name ) ).ToArray();
+			lookup.WithActivity( activity ).Where( s => !s.Delta && clips.ContainsKey( s.Name ) ).ToArray();
 		_hitSwings = _weapon is MeleeWeapon ? Activities( "ACT_VM_HITCENTER" ) : [];
 		_missSwings = _weapon is MeleeWeapon ? Activities( "ACT_VM_MISSCENTER" ) : [];
 		_flashType = WeaponEffects.FlashType( sequences );
@@ -168,7 +169,6 @@ public class ViewModel : BaseWeaponModel
 		_silencedClips = _plainClips.AttachSilencer is null ? null : WeaponClips.Resolve( model, this, "_SILENCED" );
 		_silencedAttacks = _silencedClips is null ? [] : Activities( "ACT_VM_PRIMARYATTACK_SILENCED" );
 		_clips = _plainClips;
-		var lookup = ModelSequences.Of( model );
 		var suffix = (_weapon as Weapon)?.DeployedActivitySuffix ?? "_DEPLOYED";
 		_deployedFire = lookup.FindActivity( "ACT_VM_PRIMARYATTACK" + suffix );
 		_deployClip = lookup.FindActivity( (_weapon as Weapon)?.DeployActivity ?? "ACT_VM_DEPLOY" );
@@ -208,7 +208,7 @@ public class ViewModel : BaseWeaponModel
 		foreach ( var (name, _) in _choices )
 			if ( lookup.Get( name )?.Activity is { } activity && ActionLayerActivity( activity ) is { } layer )
 			{
-				var variants = sequences.Where( s => s.Activity == layer && clips.ContainsKey( s.Name ) ).ToArray();
+				var variants = lookup.WithActivity( layer ).Where( s => clips.ContainsKey( s.Name ) ).ToArray();
 				if ( variants.Length > 0 ) _animation.ActionLayers[name] = variants;
 			}
 		_animation.ActionBase = _clips.Idle;
@@ -437,7 +437,7 @@ public class ViewModel : BaseWeaponModel
 			lifetime: 20, bounce: null, casing: false, viewModelLayer: true );
 	}
 
-	internal void Play( string name, bool redraw = false, bool restart = true, bool blend = false )
+	void Play( string name, bool redraw = false, bool restart = true, bool blend = false )
 	{
 		// The checks go by the clip's standing name; only the clip played is its crouch variant.
 		var played = Stance( name );
