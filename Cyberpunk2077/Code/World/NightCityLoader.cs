@@ -84,7 +84,7 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		// Nearly all of the game's water patches tile the sea at height 0; an endless ocean stands in for them
 		var ocean = new GameObject( true, "Ocean" ) { WorldPosition = Vector3.Up * SectorReader.SeaLevel * RedSpace.MetersToInches };
 		ocean.AddComponent<WaterBody>().Ocean = true;
-		ocean.GetComponent<WaterBody>().Material = Material.Load( "materials/water/dark.water.vmat" );
+		ocean.GetComponent<WaterBody>().Material = WorldWater.CreateSurface();
 
 		var start = StartPoint( Host.WorldSectors );
 		var camera = new GameObject( true, "Camera" )

@@ -44,6 +44,7 @@ internal sealed class WorldWater
 
 	readonly Dictionary<(int Height, int Yaw), List<Grid>> _grids = [];
 	readonly HashSet<Grid> _changed = [];
+	Material _surface;
 
 	public void Add( IReadOnlyList<WaterPlacement> patches ) => Count( patches, 1 );
 
@@ -65,7 +66,7 @@ internal sealed class WorldWater
 			}
 
 			foreach ( var rectangle in rectangles.Where( r => !grid.Bodies.ContainsKey( r ) ) )
-				grid.Bodies[rectangle] = CreateBody( parent, grid.Frame, rectangle );
+				grid.Bodies[rectangle] = CreateBody( parent, grid.Frame, rectangle, _surface ??= CreateSurface() );
 		}
 
 		_changed.Clear();
@@ -102,7 +103,20 @@ internal sealed class WorldWater
 		}
 	}
 
-	static GameObject CreateBody( GameObject parent, Transform frame, (int X, int Y, int Width, int Height) rectangle )
+	/// <summary>
+	/// The material of the game's water surfaces: the engine's dark water, made opaque from above. A surface that can be
+	/// seen through has the engine render the scene again every frame for what shows through it, the whole city however
+	/// little of it is under water, which was half of all the draw calls. This water is too murky to see into anyway.
+	/// From below it stays clear, so the world still shows through the surface when swimming.
+	/// </summary>
+	public static Material CreateSurface()
+	{
+		var surface = Material.Load( "materials/water/dark.water.vmat" ).CreateCopy();
+		surface.Set( "Opacity", 1f );
+		return surface;
+	}
+
+	static GameObject CreateBody( GameObject parent, Transform frame, (int X, int Y, int Width, int Height) rectangle, Material surface )
 	{
 		var center = new Vector3( (rectangle.X + (rectangle.Width - 1) * 0.5f) * TileSize, (rectangle.Y + (rectangle.Height - 1) * 0.5f) * TileSize, 0 );
 		var go = new GameObject( parent, true, "Water" )
@@ -115,7 +129,7 @@ internal sealed class WorldWater
 		var water = go.AddComponent<WaterBody>();
 		water.Size = new Vector2( rectangle.Width * TileSize, rectangle.Height * TileSize );
 		water.Depth = Depth;
-		water.Material = Material.Load( "materials/water/dark.water.vmat" );
+		water.Material = surface;
 		return go;
 	}
 
