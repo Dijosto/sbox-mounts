@@ -1,4 +1,5 @@
 using Cyberpunk2077.Red;
+using System.Collections.Concurrent;
 
 namespace Cyberpunk2077;
 
@@ -17,9 +18,9 @@ public sealed partial class GameMount
 	/// <summary>
 	/// Resources stored inside another file rather than in the archives, by path hash, and how many open files embed
 	/// each: proxy meshes carry their own baked textures. Only there while their container is being read, since
-	/// nothing else can find them.
+	/// nothing else can find them. Looked up from every decoding thread at once; only changes take the lock.
 	/// </summary>
-	readonly Dictionary<ulong, (RedObject Root, int Files)> _embedded = [];
+	readonly ConcurrentDictionary<ulong, (RedObject Root, int Files)> _embedded = new();
 
 	internal TextureCache Textures { get; private set; }
 
@@ -55,14 +56,8 @@ public sealed partial class GameMount
 	/// <summary>
 	/// The root object of a resource, from the archives or embedded in a file that's open. Null if neither has it.
 	/// </summary>
-	internal RedObject OpenResource( RedResourceRef resource )
-	{
-		if ( OpenCr2w( resource )?.Root is { } root ) return root;
-		if ( resource is null ) return null;
-
-		lock ( _embedded )
-			return _embedded.GetValueOrDefault( resource.Hash ).Root;
-	}
+	internal RedObject OpenResource( RedResourceRef resource ) =>
+		OpenCr2w( resource )?.Root ?? (resource is null ? null : _embedded.GetValueOrDefault( resource.Hash ).Root);
 
 	/// <summary>
 	/// Make the resources embedded in <paramref name="file"/> available to <see cref="OpenResource"/>, until a
@@ -91,7 +86,7 @@ public sealed partial class GameMount
 				if ( entry.Files > 1 )
 					_embedded[hash] = (entry.Root, entry.Files - 1);
 				else
-					_embedded.Remove( hash );
+					_embedded.TryRemove( hash, out _ );
 			}
 		}
 	}
@@ -99,14 +94,8 @@ public sealed partial class GameMount
 	/// <summary>
 	/// True if the archives have this resource, or a file that's open embeds it.
 	/// </summary>
-	internal bool Exists( RedResourceRef resource )
-	{
-		if ( resource is not { IsEmpty: false } || Archives is not { } archives ) return false;
-		if ( archives.Contains( resource.Hash ) ) return true;
-
-		lock ( _embedded )
-			return _embedded.ContainsKey( resource.Hash );
-	}
+	internal bool Exists( RedResourceRef resource ) =>
+		resource is { IsEmpty: false } && Archives is { } archives && (archives.Contains( resource.Hash ) || _embedded.ContainsKey( resource.Hash ));
 
 	/// <summary>
 	/// A texture to hand out of the mount. Null if it's missing or unreadable.
@@ -166,9 +155,7 @@ public sealed partial class GameMount
 		Textures.Clear();
 		CreateAssetCaches();
 
-		lock ( _embedded )
-			_embedded.Clear();
-
+		_embedded.Clear();
 		MaterialConverter.ClearCache();
 	}
 
