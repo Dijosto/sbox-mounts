@@ -14,10 +14,10 @@ internal sealed record WeaponAssets( string Appearance, string ArmsClips );
 /// <remarks>
 /// Everything goes on one <see cref="WeaponSkeleton"/>. The arms are the player skeleton, which the arm clips animate,
 /// plus the helper joints of its deformation rig that the arms mesh is skinned to as well; the game drives those at
-/// runtime, here the wrist joints roll with the hands (<see cref="ForearmTwist"/>) and the rest follow their parents. The
-/// game's arm IK isn't reproduced either: the hands follow the clips' arm bones, not the IK targets the game also
-/// animates. The view model's origin is the first-person camera, looking down +X; the weapon alone has its grip at the
-/// origin, pointing down +X as it's held.
+/// runtime, and here the forearms' and hands' are driven too (<see cref="DeformationGraph"/>) while the rest follow
+/// their parents. The game's arm IK isn't reproduced either: the hands follow the clips' arm bones, not the IK targets
+/// the game also animates. The view model's origin is the first-person camera, looking down +X; the weapon alone has
+/// its grip at the origin, pointing down +X as it's held.
 /// </remarks>
 internal static class WeaponModelBuilder
 {
@@ -28,6 +28,7 @@ internal static class WeaponModelBuilder
 
 	const string PlayerSkeleton = @"base\characters\entities\player\player_woman_skeleton.rig";
 	const string ArmsDeformations = @"base\characters\entities\player\deformations_rigs_wa\player_woman_base_deformations.rig";
+	const string ArmsDeformationGraph = @"base\characters\entities\player\deformations_rigs_wa\player_woman_base_deformations.animgraph";
 	const string ArmsMesh = @"base\characters\common\player_base_bodies\player_female_average\arms_hq\a0_000_pwa_base_hq__full.mesh";
 
 	/// <summary>
@@ -38,7 +39,7 @@ internal static class WeaponModelBuilder
 	public static Model BuildViewModel( GameMount mount, string name, WeaponAssets assets )
 	{
 		var arms = Arms( mount, assets.ArmsClips );
-		var skeleton = new WeaponSkeleton( arms, Parts( mount, assets ), WeaponSkeleton.CameraOrigin( arms ) );
+		var skeleton = new WeaponSkeleton( arms, Parts( mount, assets ), WeaponSkeleton.CameraOrigin( arms ), Deformations( mount, arms.Rig ) );
 		var builder = Begin( mount, name, skeleton, BBox.FromPositionAndSize( 0, ViewBoundsSize ) );
 
 		foreach ( var sequence in WeaponSequence.All )
@@ -88,6 +89,29 @@ internal static class WeaponModelBuilder
 		var mesh = RedResourceRef.FromPath( ArmsMesh );
 		var bones = MeshConverter.Open( mount, mesh )?.Array( "boneNames" ).OfType<string>().ToHashSet() ?? [];
 		return new WeaponRigPart( null, rig, set, TryReadRig( mount, set.Rig ) ?? skeleton, [mesh], bones );
+	}
+
+	/// <summary>
+	/// The constraints the game runs on the arms' helper joints, or null if they can't be read, which leaves the helpers
+	/// following their parents.
+	/// </summary>
+	/// <remarks>
+	/// Only the forearms and hands take them: that's what's in view, and where they reproduce the rig. The shoulders'
+	/// and chest's orbit and spline setups don't yet, and would throw those joints out by centimeters.
+	/// </remarks>
+	static DeformationGraph Deformations( GameMount mount, AnimRig rig )
+	{
+		try
+		{
+			return mount.OpenResource( RedResourceRef.FromPath( ArmsDeformationGraph ) ) is { } graph
+				? DeformationGraph.Read( graph, rig, new HashSet<string> { "LeftForeArm", "RightForeArm" } )
+				: null;
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( e, $"Couldn't read {ArmsDeformationGraph}" );
+			return null;
+		}
 	}
 
 	static List<WeaponRigPart> Parts( GameMount mount, WeaponAssets assets ) => WeaponAppearance.Read( mount, assets.Appearance ).Select( part =>
