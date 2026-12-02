@@ -40,6 +40,18 @@ internal sealed class MaterialDescription
 	public Vector4 ColorUv = new( 1, 1, 0, 0 );
 
 	public Vector4 NormalUv = new( 1, 1, 0, 0 );
+
+	/// <summary>
+	/// A sheet of frames played across the color and normal maps: columns, rows and frames per second, with
+	/// <see cref="ColorUv"/> and <see cref="NormalUv"/> framing the first. Zero speed for none.
+	/// </summary>
+	public Vector3 Flipbook = new( 1, 1, 0 );
+
+	/// <summary>
+	/// Scrolling of the color and normal maps, in UVs per second.
+	/// </summary>
+	public Vector2 UvScroll;
+
 	public Vector3 Tint = Vector3.One;
 
 	/// <summary>

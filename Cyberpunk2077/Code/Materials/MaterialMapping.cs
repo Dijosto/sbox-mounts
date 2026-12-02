@@ -11,7 +11,7 @@ namespace Cyberpunk2077;
 /// </summary>
 internal static class MaterialMapping
 {
-	enum Kind { Standard, Hidden, Hair, Light, Sign, Screen, ScreenOff, Fluid }
+	enum Kind { Standard, Hidden, Hair, Light, Sign, Screen, ScreenOff, Diodes, Fluid }
 
 	static readonly string[] ColorKeys = ["BaseColor", "DiffuseTexture", "Albedo", "DiffuseMap", "Diffuse", "MainTexture", "ColorTexture", "BaseTexture"];
 	static readonly string[] TintKeys = ["BaseColorScale", "DiffuseColor", "BaseColor", "Color", "ColorScale"];
@@ -106,6 +106,9 @@ internal static class MaterialMapping
 			case Kind.ScreenOff:
 				ScreenOff( parameters, description );
 				break;
+			case Kind.Diodes:
+				Diodes( parameters, description );
+				break;
 			case Kind.Fluid:
 				Fluid( parameters, description );
 				break;
@@ -138,6 +141,7 @@ internal static class MaterialMapping
 		if ( template.StartsWith( "parallaxscreen" ) || template.StartsWith( "television" ) ) return Kind.Screen;
 		if ( template.StartsWith( "metal_base_ui" ) ) return Kind.ScreenOff;
 		if ( template.StartsWith( "lights_" ) || template.StartsWith( "emissive" ) || template.StartsWith( "device_diode" ) ) return Kind.Light;
+		if ( template.StartsWith( "diode_pavements" ) ) return Kind.Diodes;
 		if ( template.StartsWith( "fillable_fluid" ) ) return Kind.Fluid;
 
 		// Other effect shaders (dissolves, distortions, particles on meshes) have nothing a lit surface can show.
@@ -239,6 +243,7 @@ internal static class MaterialMapping
 		{
 			description.Translucent = true;
 			description.Opacity *= Math.Clamp( parameters.Float( "DiffuseAlpha" ) ?? 1, 0, 1 );
+			Flipbook( description, parameters.Float( "AnimationFramesWidth" ), parameters.Float( "AnimationFramesHeight" ), parameters.Float( "AnimationSpeed" ) );
 
 			if ( template.Contains( "emissive" ) )
 			{
@@ -413,7 +418,7 @@ internal static class MaterialMapping
 	}
 
 	/// <summary>
-	/// Screens and ads: dark glass showing their image as emission. Flipbooks show their first frame.
+	/// Screens and ads: dark glass showing their image as emission, playing it if it's a sheet of frames.
 	/// </summary>
 	static void Screen( MaterialParameters parameters, MaterialDescription description )
 	{
@@ -428,12 +433,11 @@ internal static class MaterialMapping
 			? HsvToRgb( hsv.x, Math.Clamp( hsv.y, 0, 1 ) )
 			: Tint( parameters, "Color" ) ?? Vector3.One;
 		var ev = parameters.Float( "EmissiveEV" ) ?? parameters.Float( "Emissive" ) ?? 3;
-		var tilesX = parameters.Float( "TilesWidth" ) is >= 1 and var tx ? tx : 1;
-		var tilesY = parameters.Float( "TilesHeight" ) is >= 1 and var ty ? ty : 1;
 
 		description.Tint = ScreenGlass;
 		description.RoughnessRange = Constant( 0.1f );
-		description.ColorUv = new Vector4( 1 / tilesX, 1 / tilesY, 0, 0 );
+		description.ColorUv = new Vector4( 1, 1, parameters.Float( "TextureOffsetX" ) ?? 0, parameters.Float( "TextureOffsetY" ) ?? 0 );
+		Flipbook( description, parameters.Float( "TilesWidth" ), parameters.Float( "TilesHeight" ), parameters.Float( "PlaySpeed" ) );
 		description.EmissiveMap = image;
 		description.Emission = tint * EmissiveScale( ev );
 
@@ -444,6 +448,45 @@ internal static class MaterialMapping
 			description.ColorMap = image;
 			description.Tint = Vector3.Zero;
 		}
+	}
+
+	/// <summary>
+	/// LED boards set into pavements and road medians (diode_pavements): a picture glowing through a grid of diodes,
+	/// scrolling across it. The picture can be one row of a sheet of signs.
+	/// </summary>
+	static void Diodes( MaterialParameters parameters, MaterialDescription description )
+	{
+		var sign = Real( parameters.Ref( "SignTexture" ) );
+		if ( sign is null )
+		{
+			description.Hidden = true;
+			return;
+		}
+
+		var rows = parameters.Float( "NumberOfRows" ) is >= 1 and var n ? n : 1;
+		var tilingAndScroll = parameters.Vector( "DiodesTilingAndScrollSpeed" ) ?? default;
+
+		description.Tint = ScreenGlass;
+		description.RoughnessRange = Constant( 0.3f );
+		description.EmissiveMap = sign;
+		description.ColorUv = new Vector4( 1, 1 / rows, 0, (parameters.Float( "DisplayRow" ) ?? 0) / rows );
+		description.UvScroll = new Vector2( tilingAndScroll.z, tilingAndScroll.w );
+		description.Emission = Vector3.One * EmissiveScale( parameters.Float( "EmissiveEV" ) ?? 3 );
+	}
+
+	/// <summary>
+	/// Frames the first tile of a sheet of columns by rows, and plays the sheet at a frame rate if it holds more than
+	/// one whole frame. Fractional counts (1.66 on some holo signs) only scale the image; below 1 counts as 1.
+	/// </summary>
+	static void Flipbook( MaterialDescription description, float? columns, float? rows, float? framesPerSecond )
+	{
+		var x = columns is >= 1 and var c ? c : 1;
+		var y = rows is >= 1 and var r ? r : 1;
+		description.ColorUv = new Vector4( description.ColorUv.x / x, description.ColorUv.y / y, description.ColorUv.z, description.ColorUv.w );
+		description.NormalUv = new Vector4( description.NormalUv.x / x, description.NormalUv.y / y, description.NormalUv.z, description.NormalUv.w );
+
+		if ( framesPerSecond is > 0 and var fps && MathF.Floor( x ) * MathF.Floor( y ) > 1 )
+			description.Flipbook = new Vector3( x, y, fps );
 	}
 
 	/// <summary>

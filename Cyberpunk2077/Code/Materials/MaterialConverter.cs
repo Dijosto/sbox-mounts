@@ -77,6 +77,8 @@ internal static class MaterialConverter
 
 		material.Set( "g_vColorUv", description.ColorUv );
 		material.Set( "g_vNormalUv", description.NormalUv );
+		material.Set( "g_vFlipbook", description.Flipbook );
+		material.Set( "g_vUvScroll", description.UvScroll );
 		material.Set( "g_vColorTint", description.Tint );
 		material.Set( "g_flColorSrgb", description.ColorSrgb );
 		material.Set( "g_flEmissiveSrgb", description.EmissiveSrgb );

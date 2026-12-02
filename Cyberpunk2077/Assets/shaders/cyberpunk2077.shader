@@ -80,6 +80,9 @@ PS
 
 	float4 g_vColorUv < Default4( 1, 1, 0, 0 ); >;
 	float4 g_vNormalUv < Default4( 1, 1, 0, 0 ); >;
+	// A sheet of x columns by y rows played at z frames per second (zero for none), and scrolling in UVs per second
+	float3 g_vFlipbook < Default3( 1, 1, 0 ); >;
+	float2 g_vUvScroll < Default2( 0, 0 ); >;
 	float3 g_vColorTint < Default3( 1, 1, 1 ); >;
 	float g_flColorSrgb < Default( 1 ); >;
 	float g_flEmissiveSrgb < Default( 1 ); >;
@@ -146,11 +149,26 @@ PS
 		return lit * float3( 1.0 + temperature * 0.3, 1.0, 1.0 - temperature * 0.5 );
 	}
 
+	// Where the color and normal maps have moved to by now: the current frame's tile, plus the scroll
+	float2 UvAnimation()
+	{
+		float2 offset = frac( g_vUvScroll * g_flTime );
+		if ( g_vFlipbook.z > 0 )
+		{
+			float2 whole = floor( g_vFlipbook.xy );
+			float frame = fmod( floor( g_flTime * g_vFlipbook.z ), whole.x * whole.y );
+			offset += float2( fmod( frame, whole.x ), floor( frame / whole.x ) ) / g_vFlipbook.xy;
+		}
+
+		return offset;
+	}
+
 	float4 MainPs( PixelInput i ) : SV_Target0
 	{
 		float2 uv = i.vTextureCoords.xy;
-		float2 colorUv = uv * g_vColorUv.xy + g_vColorUv.zw;
-		float2 normalUv = uv * g_vNormalUv.xy + g_vNormalUv.zw;
+		float2 animation = UvAnimation();
+		float2 colorUv = uv * g_vColorUv.xy + g_vColorUv.zw + animation;
+		float2 normalUv = uv * g_vNormalUv.xy + g_vNormalUv.zw + animation;
 
 		float4 color = g_tColor.Sample( g_sWrap, colorUv );
 		if ( g_flColorGrey > 0.5 )
