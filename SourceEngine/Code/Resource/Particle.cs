@@ -442,6 +442,22 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 					}
 					else RemapCreationTime( op );
 					break;
+				case "remap scalar to vector":
+					if ( op.Number( "input field", 8 ) != 8 || op.Number( "output field" ) != 0 || op.Boolean( "output is scalar of initial random range" )
+						|| op.Number( "control_point_number" ) != 0 || Ops( "emitters" ).ToArray() is not [var sourceEmitter]
+						|| Name( sourceEmitter ) is not ("emit_continuously" or "emit_instantaneously") )
+					{
+						Skip( op, "requires creation time mapped to position from a single emitter at control point zero" );
+						break;
+					}
+					var remap = AddInitializer<SourceParticleCreationPosition>();
+					remap.StartTime = emissionStart;
+					remap.InputRange = new( op.Number( "input minimum" ), op.Number( "input maximum", 1 ) );
+					remap.Start = Vector( op, "output minimum" );
+					remap.End = Vector( op, "output maximum", Vector3.One );
+					remap.LocalSpace = op.Boolean( "use local system", true );
+					remap.ActiveTime = new( op.Number( "emitter lifetime start time (seconds)", -1 ), op.Number( "emitter lifetime end time (seconds)", -1 ) );
+					break;
 				default:
 					Skip( op );
 					break;
@@ -1067,6 +1083,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 			var fade = continuous && (noisy || fadeIn != Vector2.Zero || fadeOut != Vector2.Zero) ? root.AddComponent<SourceParticleEmissionFade>() : null;
 			if ( !continuous ) CheckStrengthFade( op );
 			var emitter = Shape();
+			foreach ( var remap in initializers.OfType<SourceParticleCreationPosition>() ) remap.Emitter = emitter;
 			var duration = op.Number( "emission_duration" );
 			emitter.Loop = continuous && duration <= 0;
 			emitter.Duration = emitter.Loop ? 86400 : MathF.Max( 0, duration );
