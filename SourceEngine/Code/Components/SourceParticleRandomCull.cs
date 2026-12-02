@@ -15,9 +15,12 @@ public sealed class SourceParticleRandomCull : ParticleController
 		for ( int i = particles.Count - 1; i >= 0; i-- )
 		{
 			var p = particles[i];
-			if ( p.LifeDelta < AgeRange.x || p.LifeDelta > AgeRange.y || random.NextSingle() >= Chance ) continue;
+			// LifeDelta was sampled before this step advanced the particle's age.
+			var lifetime = p.DeathTime - p.BornTime;
+			var age = lifetime > 0 ? (p.Age / lifetime).Clamp( 0, 1 ) : 1;
+			if ( age < AgeRange.x || age > AgeRange.y || random.NextSingle() >= Chance ) continue;
 			var threshold = AgeRange.x + (AgeRange.y - AgeRange.x) * System.MathF.Pow( random.NextSingle(), Exponent );
-			if ( p.LifeDelta >= threshold ) ParticleEffect.Terminate( p );
+			if ( age >= threshold ) ParticleEffect.Terminate( p );
 		}
 	}
 }
