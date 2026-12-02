@@ -47,23 +47,25 @@ internal sealed class ViewModelHandRig
 		var mesh = new HandPose.HandMesh( model );
 		var referenceMesh = new HandPose.HandMesh( reference );
 		var wristMesh = new HandPose.HandMesh( wristReference );
-		var hasLeft = FindSourceBone( "ValveBiped.Bip01_L_Hand" ) >= 0;
-		var hasRight = FindSourceBone( "ValveBiped.Bip01_R_Hand" ) >= 0;
-		var recoveredLeft = !hasLeft ? HandPose.RecoverHand( mesh, wristMesh, true ) : null;
-		var recoveredRight = !hasRight ? HandPose.RecoverHand( mesh, wristMesh, false ) : null;
-		var leftArm = recoveredLeft.HasValue ? HandPose.RecoverForearm( mesh, wristMesh, true ) : null;
-		var rightArm = recoveredRight.HasValue ? HandPose.RecoverForearm( mesh, wristMesh, false ) : null;
-		var leftAnchor = hasLeft ? FindSourceBone( "ValveBiped.Bip01_L_Hand" ) : FindAnchor( recoveredLeft, wristReference, "L" );
-		var rightAnchor = hasRight ? FindSourceBone( "ValveBiped.Bip01_R_Hand" ) : FindAnchor( recoveredRight, wristReference, "R" );
-		hasLeft |= recoveredLeft.HasValue && leftAnchor >= 0;
-		hasRight |= recoveredRight.HasValue && rightAnchor >= 0;
+		(int Anchor, Transform? Hand, Transform? Forearm) ResolveArm( bool left )
+		{
+			var side = left ? "L" : "R";
+			var hand = FindSourceBone( $"ValveBiped.Bip01_{side}_Hand" );
+			if ( hand >= 0 ) return (hand, null, null);
+			var recovered = HandPose.RecoverHand( mesh, wristMesh, left );
+			return recovered.HasValue
+				? (FindAnchor( recovered.Value, wristReference, side ), recovered, HandPose.RecoverForearm( mesh, wristMesh, left ))
+				: (-1, null, null);
+		}
+		var leftArm = ResolveArm( true );
+		var rightArm = ResolveArm( false );
 		for ( var i = 0; i < bones.Count; i++ )
 		{
 			ref var joint = ref _joints[i];
 			var bone = bones[i];
 			joint.IsFinger = bone.Name.StartsWith( "finger_" );
 			joint.AimChild = joint.IsFinger && bone.HasChildren ? bone.Children[0].Index : -1;
-			joint.Supported = (!bone.Name.Contains( "_L" ) || hasLeft) && (!bone.Name.Contains( "_R" ) || hasRight);
+			joint.Supported = (!bone.Name.Contains( "_L" ) || leftArm.Anchor >= 0) && (!bone.Name.Contains( "_R" ) || rightArm.Anchor >= 0);
 			joint.Arm = (-1, -1);
 			if ( bone.Name.StartsWith( "arm_" ) && !bone.Name.Contains( "twist" ) )
 			{
@@ -83,11 +85,11 @@ internal sealed class ViewModelHandRig
 			var sourceName = SourceBone( bone.Name );
 			joint.Source = FindSourceBone( sourceName );
 			joint.HasContact = joint.Source >= 0;
-			var left = bone.Name.EndsWith( "_L" );
-			var recovered = left ? recoveredLeft : recoveredRight;
+			var arm = bone.Name.EndsWith( "_L" ) ? leftArm : rightArm;
+			var recovered = arm.Hand;
 			if ( bone.Name.StartsWith( "arm_" ) || bone.Name.StartsWith( "clavicle_" ) )
-				recovered = (left ? leftArm : rightArm) ?? recovered;
-			joint.Anchor = left ? leftAnchor : rightAnchor;
+				recovered = arm.Forearm ?? arm.Hand;
+			joint.Anchor = arm.Anchor;
 			var roll = bone.Name.EndsWith( "_L" ) ? 90 : -90;
 			// Thumbs flex around the opposite axis to the other fingers.
 			if ( bone.Name.StartsWith( "finger_thumb_" ) ) roll = -roll;
@@ -135,10 +137,11 @@ internal sealed class ViewModelHandRig
 		if ( side is null ) return null;
 		var part = name[..^2] switch { "clavicle" => "Clavicle", "arm_upper" => "UpperArm", "arm_lower" => "Forearm", "hand" => "Hand", _ => null };
 		if ( part is not null ) return $"ValveBiped.Bip01_{side}_{part}";
-		for ( var digit = 0; digit < Digits.Length; digit++ )
-			for ( var joint = 0; joint < 3; joint++ )
-				if ( name == $"finger_{Digits[digit]}_{joint}_{side}" ) return $"ValveBiped.Bip01_{side}_Finger{digit}{(joint == 0 ? "" : joint.ToString())}";
-		return null;
+		if ( name.Split( '_' ) is not ["finger", var finger, "0" or "1" or "2", _] ) return null;
+		var digit = Array.IndexOf( Digits, finger );
+		if ( digit < 0 ) return null;
+		var segment = name[^3];
+		return $"ValveBiped.Bip01_{side}_Finger{digit}{(segment == '0' ? "" : segment.ToString())}";
 	}
 
 	int FindSourceBone( string name )
@@ -335,10 +338,9 @@ internal sealed class ViewModelHandRig
 		return builder.Create();
 	}
 
-	int FindAnchor( Transform? recovered, Model reference, string side )
+	int FindAnchor( Transform recovered, Model reference, string side )
 	{
-		if ( !recovered.HasValue ) return -1;
-		var hand = recovered.Value.PointToWorld( reference.Bones.GetBone( $"ValveBiped.Bip01_{side}_Hand" ).LocalTransform.Position );
+		var hand = recovered.PointToWorld( reference.Bones.GetBone( $"ValveBiped.Bip01_{side}_Hand" ).LocalTransform.Position );
 		// Collapsed hands move with the nearby weapon/handle control. Humanoid
 		// bones belong to the other, still articulated hand and are not anchors.
 		return SourceModel.Bones.AllBones.Where( b => !b.Name.Contains( "Bip01" ) )
