@@ -1,11 +1,12 @@
 namespace Cyberpunk2077;
 
 /// <summary>
-/// The water bodies for the game's water patches above sea level, shared by every streamed sector. Each patch is a
-/// 10 m square of surface, and a canal or reservoir is a run of them on one grid, often spread over many sectors. The
-/// patches loaded on each grid are covered with as few rectangles as fit exactly, each one <see cref="WaterBody"/> (one
-/// surface to draw): about 30 for the whole city, where building them per sector takes hundreds. A bounding box would
-/// be fewer still, but it would spill water over the land beside a canal.
+/// The city's water: an endless ocean at sea level, which nearly all of the game's water patches tile, and the water
+/// bodies for the patches above it, shared by every streamed sector. Each patch is a 10 m square of surface, and a
+/// canal or reservoir is a run of them on one grid, often spread over many sectors. The patches loaded on each grid
+/// are covered with as few rectangles as fit exactly, each one <see cref="WaterBody"/> (one surface to draw): about
+/// 30 for the whole city, where building them per sector takes hundreds. A bounding box would be fewer still, but it
+/// would spill water over the land beside a canal.
 /// </summary>
 internal sealed class WorldWater
 {
@@ -45,10 +46,20 @@ internal sealed class WorldWater
 	readonly Dictionary<(int Height, int Yaw), List<Grid>> _grids = [];
 	readonly HashSet<Grid> _changed = [];
 	Material _surface;
+	GameObject _ocean;
 
 	public void Add( IReadOnlyList<WaterPlacement> patches ) => Count( patches, 1 );
 
 	public void Remove( IReadOnlyList<WaterPlacement> patches ) => Count( patches, -1 );
+
+	/// <summary>
+	/// Fill the ocean, if it isn't there yet.
+	/// </summary>
+	public void FillOcean( GameObject parent )
+	{
+		if ( !_ocean.IsValid() )
+			_ocean = CreateOcean( parent, _surface ??= CreateSurface() );
+	}
 
 	/// <summary>
 	/// Rebuild the grids whose tiles changed since the last update, keeping the bodies that still fit.
@@ -109,11 +120,31 @@ internal sealed class WorldWater
 	/// little of it is under water, which was half of all the draw calls. This water is too murky to see into anyway.
 	/// From below it stays clear, so the world still shows through the surface when swimming.
 	/// </summary>
-	public static Material CreateSurface()
+	/// <remarks>
+	/// It's a copy made at runtime, which a saved scene can't refer to: that's why the water bodies are created here,
+	/// while the scene runs, and never saved with it.
+	/// </remarks>
+	static Material CreateSurface()
 	{
 		var surface = Material.Load( "materials/water/dark.water.vmat" ).CreateCopy();
 		surface.Set( "Opacity", 1f );
 		return surface;
+	}
+
+	static GameObject CreateOcean( GameObject parent, Material surface )
+	{
+		var go = new GameObject( parent, true, "Ocean" )
+		{
+			WorldPosition = Vector3.Up * SectorReader.SeaLevel * RedSpace.MetersToInches,
+			WorldRotation = Rotation.Identity,
+			NetworkMode = NetworkMode.Never,
+		};
+		go.Flags |= GameObjectFlags.NotSaved;
+
+		var water = go.AddComponent<WaterBody>();
+		water.Ocean = true;
+		water.Material = surface;
+		return go;
 	}
 
 	static GameObject CreateBody( GameObject parent, Transform frame, (int X, int Y, int Width, int Height) rectangle, Material surface )
@@ -125,6 +156,7 @@ internal sealed class WorldWater
 			WorldRotation = frame.Rotation,
 			NetworkMode = NetworkMode.Never,
 		};
+		go.Flags |= GameObjectFlags.NotSaved;
 
 		var water = go.AddComponent<WaterBody>();
 		water.Size = new Vector2( rectangle.Width * TileSize, rectangle.Height * TileSize );

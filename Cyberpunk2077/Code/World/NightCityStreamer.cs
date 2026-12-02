@@ -353,6 +353,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		ReleaseLeaving();
 		StartReads();
 		Build();
+		_water.FillOcean( GameObject );
 		_water.Update( GameObject );
 		_lastFrameMs = _frame.Elapsed.TotalMilliseconds;
 	}
