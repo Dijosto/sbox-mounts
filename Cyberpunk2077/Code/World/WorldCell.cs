@@ -109,8 +109,8 @@ internal sealed class WorldSector
 	}
 
 	/// <summary>
-	/// Where the sector places things, game meters, once it has been read: the origins of its meshes and lights.
-	/// Null until then, and for a sector with nothing to place.
+	/// Where the sector places things, game meters, once it has been read: the origins of its meshes, lights and
+	/// probes. Null until then, and for a sector with nothing to place.
 	/// </summary>
 	public BBox? Content { get; private set; }
 

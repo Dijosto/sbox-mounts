@@ -18,6 +18,11 @@ internal readonly record struct MeshPlacement( RedResourceRef Mesh, Transform Tr
 internal readonly record struct LightPlacement( RedObject Light, Transform Transform );
 
 /// <summary>
+/// A worldReflectionProbeNode: its box is the node's scale, in meters, around its position.
+/// </summary>
+internal readonly record struct ProbePlacement( RedObject Probe, Transform Transform );
+
+/// <summary>
 /// A worldWaterPatchNode above sea level: a 10 m square of water surface (canals, reservoirs, pools), centred on its
 /// transform. Patches at sea level are left out; the ocean covers them.
 /// </summary>
@@ -36,6 +41,7 @@ internal sealed class SectorContent( string name )
 	public string Name { get; } = name;
 	public List<MeshPlacement> Meshes { get; } = [];
 	public List<LightPlacement> Lights { get; } = [];
+	public List<ProbePlacement> Probes { get; } = [];
 	public List<WaterPlacement> Water { get; } = [];
 	public List<BendedPlacement> Bended { get; } = [];
 
@@ -220,6 +226,9 @@ internal sealed class SectorReader
 			{
 				case "worldStaticLightNode":
 					_content.Lights.Add( new LightPlacement( node, record.Transform ) );
+					break;
+				case "worldReflectionProbeNode":
+					_content.Probes.Add( new ProbePlacement( node, record.Transform ) );
 					break;
 				case "worldWaterPatchNode":
 					if ( MathF.Abs( record.Z - SeaLevel ) > SeaLevelTolerance )
