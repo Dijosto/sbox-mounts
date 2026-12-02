@@ -17,6 +17,7 @@ internal sealed class ViewModelHandRig
 		public bool Supported;
 		public bool HasContact;
 		public int AimChild;
+		public float FingerScale;
 		public (int End, int Hand) Arm;
 		public int Source;
 		public int Parent;
@@ -35,7 +36,7 @@ internal sealed class ViewModelHandRig
 	readonly Transform[] _pose;
 	readonly Transform?[] _mapped;
 
-	internal ViewModelHandRig( Model model, Model arms, Model reference, Model wristReference, bool mirrored )
+	internal ViewModelHandRig( Model model, Model arms, Model reference, Model wristReference, bool mirrored, bool separateArms )
 	{
 		SourceModel = model;
 		_mirrored = mirrored;
@@ -109,6 +110,7 @@ internal sealed class ViewModelHandRig
 			}
 		}
 		_armBones = bones.Where( b => _joints[b.Index].Arm.End >= 0 ).Select( b => b.Index ).ToArray();
+		if ( separateArms ) FitFingerLengths();
 		FitRigAxes( arms );
 		// Finger roots describe the palm's actual contact frame. Fit once in
 		// model space, then carry that correction with the animated source wrist.
@@ -185,6 +187,25 @@ internal sealed class ViewModelHandRig
 
 	/// <summary>Reflects a model space transform across the viewmodel's forward-up plane, as a proper rotation.</summary>
 	static Transform Mirror( Transform t ) => new( t.Position * new Vector3( 1, -1, 1 ), new Rotation( -t.Rotation.x, t.Rotation.y, -t.Rotation.z, t.Rotation.w ), t.Scale );
+
+	// Separate arm skins share the weapon's finger skeleton. Match its proportions so
+	// the fingertips stay on the grip. The mesh past the last knuckle follows the last segment.
+	void FitFingerLengths()
+	{
+		foreach ( ref var joint in _joints.AsSpan() )
+		{
+			if ( !joint.IsFinger || joint.Source < 0 ) continue;
+			if ( joint.AimChild < 0 )
+			{
+				if ( joint.Parent >= 0 ) joint.FingerScale = _joints[joint.Parent].FingerScale;
+				continue;
+			}
+			ref readonly var child = ref _joints[joint.AimChild];
+			var length = child.BindLocal.Position.Length;
+			if ( child.Source >= 0 && length > 0.0001f )
+				joint.FingerScale = SourceBind( joint.Source ).Position.Distance( SourceBind( child.Source ).Position ) / length;
+		}
+	}
 
 	/// <summary>Aligns the source and target bind frames using the palm and joint directions.</summary>
 	void FitRigAxes( Model arms )
@@ -383,8 +404,10 @@ internal sealed class ViewModelHandRig
 			var pose = joint.Parent < 0 ? joint.BindLocal : _pose[joint.Parent].ToWorld( joint.BindLocal );
 			if ( _mapped[i] is { } mapped )
 			{
-				// Transfer the curl while keeping the replacement fingers attached at their own joint lengths.
-				pose = joint.IsFinger && (!joint.HasContact || joint.Parent >= 0 && _joints[joint.Parent].HasContact && _joints[joint.Parent].IsFinger) ? pose.WithRotation( mapped.Rotation ) : mapped;
+				if ( joint.FingerScale > 0 ) pose = mapped.WithScale( mapped.Scale * joint.FingerScale );
+				else if ( joint.IsFinger && (!joint.HasContact || joint.Parent >= 0 && _joints[joint.Parent].HasContact && _joints[joint.Parent].IsFinger) )
+					pose = pose.WithRotation( mapped.Rotation );
+				else pose = mapped;
 				var arm = joint.Arm;
 				if ( arm.End >= 0 && _mapped[arm.End] is { } end && _mapped[arm.Hand] is { } hand )
 				{
