@@ -82,7 +82,11 @@ internal static class MaterialMapping
 		{
 			var globalNormal = Real( parameters.Ref( "GlobalNormal", "BakedNormal" ) );
 			var macroColor = template.Contains( "terrain" ) ? Real( parameters.Ref( "BaseColor" ) ) : null;
-			description.Multilayer = Multilayer.Describe( mount, setup, parameters.Ref( "MultilayerMask" ), globalNormal, macroColor );
+
+			// The template's default mask doesn't decode (its tile table is cut short): without a mask of its own a
+			// material is its base layer, as it is for any mask that can't be read
+			var mask = named.IsSet( "MultilayerMask" ) && named.Ref( "MultilayerMask" ) is { } own && mount.Exists( own ) ? own : null;
+			description.Multilayer = Multilayer.Describe( mount, setup, mask, globalNormal, macroColor );
 			if ( description.Multilayer is not null )
 			{
 				description.TwoSided = IsTwoSided( template );
@@ -200,7 +204,10 @@ internal static class MaterialMapping
 		(description.RoughnessMap, description.RoughnessRange) = Scalar( parameters, RoughnessKeys, "RoughnessBias", "RoughnessScale", DefaultRoughness );
 		(description.MetalnessMap, description.MetalnessRange) = Scalar( parameters, MetalnessKeys, "MetalnessBias", "MetalnessScale", 0 );
 
-		if ( parameters.Ref( EmissiveKeys ) is { } emissive && PlaceholderValue( emissive, srgb: true ) is not 0 )
+		// Templates default to a white emissive map as often as a black one, and what they make of it is their
+		// shader's business: lights_interactive glows by zone, gradient-mapped metal through a second gradient. Only a
+		// map the material sets itself is taken for its glow
+		if ( EmissiveKeys.Any( parameters.IsSet ) && parameters.Ref( EmissiveKeys ) is { } emissive && PlaceholderValue( emissive, srgb: true ) is not 0 )
 		{
 			var emissiveColor = Tint( parameters, "EmissiveColor" ) ?? Vector3.One;
 			if ( emissiveColor != Vector3.Zero )
@@ -537,12 +544,14 @@ internal static class MaterialMapping
 	}
 
 	/// <summary>
-	/// Editor placeholder maps stand for a constant: 1, 0, 0.5 grey or a flat normal.
+	/// Editor placeholder maps stand for a constant: 1, 0, 0.5 grey or a flat normal. Templates also default to test
+	/// maps (level design checkers), which stand for nothing.
 	/// </summary>
 	static bool IsPlaceholder( RedResourceRef texture ) => texture?.Path is { } path && (
 		path.StartsWith( @"engine\textures\", StringComparison.OrdinalIgnoreCase ) ||
 		path.StartsWith( @"base\materials\placeholder\", StringComparison.OrdinalIgnoreCase ) ||
-		path.StartsWith( @"base\surfaces\materials\default\", StringComparison.OrdinalIgnoreCase ));
+		path.StartsWith( @"base\surfaces\materials\default\", StringComparison.OrdinalIgnoreCase ) ||
+		path.StartsWith( @"test\", StringComparison.OrdinalIgnoreCase ));
 
 	/// <summary>
 	/// The map unless it's a placeholder.

@@ -184,6 +184,12 @@ internal abstract class RedValueReader( byte[] data )
 
 	RedType ParseType( string name )
 	{
+		// A fixed-size array, "[3]Uint32" or "[3]array:handle:CMaterialParameter", is stored like any other array.
+		// Checked first: taken for a prefix before the colon, "[3]array" would name no type at all, and a material
+		// template's parameters, with every default they carry, would stay undecoded bytes
+		if ( name.StartsWith( '[' ) && name.IndexOf( ']' ) is var close and > 1 )
+			return new RedType { Name = name, Kind = RedType.Kinds.Array, Element = Type( name[(close + 1)..] ) };
+
 		var colon = name.IndexOf( ':' );
 		if ( colon >= 0 )
 		{
@@ -199,9 +205,6 @@ internal abstract class RedValueReader( byte[] data )
 				_ => new RedType { Name = name, Kind = RedType.Kinds.Unknown },
 			};
 		}
-
-		if ( name.StartsWith( '[' ) && name.IndexOf( ']' ) is var close and > 1 )
-			return new RedType { Name = name, Kind = RedType.Kinds.Array, Element = Type( name[(close + 1)..] ) };
 
 		var kind = name switch
 		{
