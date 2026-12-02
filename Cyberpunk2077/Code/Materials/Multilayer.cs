@@ -5,7 +5,8 @@ namespace Cyberpunk2077;
 
 /// <summary>
 /// One surface layer of a multilayered material: a tiled .mltemplate with the setup's overrides applied.
-/// Levels are ( in low, in high, out low, out high ).
+/// Levels are ( in scale, in offset, out scale, out offset ): the texture's value times the scale plus the offset, in
+/// then out.
 /// </summary>
 internal sealed record LayerDefinition( RedResourceRef Color, RedResourceRef Normal, RedResourceRef Roughness, RedResourceRef Metalness,
 	bool ColorSrgb, Vector4 Uv, Vector3 Tint, Vector4 RoughnessLevels, Vector4 MetalnessLevels, float NormalStrength, float Opacity );
@@ -13,7 +14,7 @@ internal sealed record LayerDefinition( RedResourceRef Color, RedResourceRef Nor
 /// <summary>
 /// What <c>shaders/cyberpunk2077_multilayer.shader</c> draws: the layers kept, base first, the mask array holding
 /// layer k's coverage in slice k - 1, and the mesh's own normal map. Terrain also has <paramref name="MacroColor"/>,
-/// the cell's colour baked from above, which it fades to away from the camera.
+/// the cell's bake from above: mostly its colour, on some cells only its shading in grey.
 /// </summary>
 internal sealed record MultilayerDescription( IReadOnlyList<LayerDefinition> Layers, MultilayerMaskTexture Mask, RedResourceRef GlobalNormal, RedResourceRef MacroColor );
 
@@ -79,7 +80,7 @@ internal static class Multilayer
 			if ( template is null )
 			{
 				definitions.Add( new LayerDefinition( null, null, null, null, false, new Vector4( 1, 1, 0, 0 ), new Vector3( 0.5f ),
-					new Vector4( 0, 1, 0.5f, 0.5f ), new Vector4( 0, 1, 0, 0 ), 0, layer.Float( "opacity", 1 ) ) );
+					new Vector4( 1, 0, 0, 0.5f ), new Vector4( 1, 0, 0, 0 ), 0, layer.Float( "opacity", 1 ) ) );
 				continue;
 			}
 
@@ -176,8 +177,8 @@ internal static class Multilayer
 
 	static Vector4 Levels( Dictionary<string, Vector2> inputs, Dictionary<string, Vector2> outputs, string inName, string outName )
 	{
-		var input = Lookup( inputs, inName, new Vector2( 0, 1 ) );
-		var output = Lookup( outputs, outName, new Vector2( 0, 1 ) );
+		var input = Lookup( inputs, inName, new Vector2( 1, 0 ) );
+		var output = Lookup( outputs, outName, new Vector2( 1, 0 ) );
 		return new Vector4( input.x, input.y, output.x, output.y );
 	}
 
@@ -202,9 +203,9 @@ internal static class Multilayer
 	}
 
 	/// <summary>
-	/// Levels are stored as [high, low]; returned as ( low, high ).
+	/// Levels are stored as [scale, offset], applied as value × scale + offset; the neutral "null" entry is [1, 0].
 	/// </summary>
-	static Vector2 Range( RedObject entry ) => Floats( entry ) is { Length: >= 2 } v ? new Vector2( v[1], v[0] ) : new Vector2( 0, 1 );
+	static Vector2 Range( RedObject entry ) => Floats( entry ) is { Length: >= 2 } v ? new Vector2( v[0], v[1] ) : new Vector2( 1, 0 );
 
 	static float[] Floats( RedObject entry ) => entry.Array( "v" ).Select( v => v switch
 	{

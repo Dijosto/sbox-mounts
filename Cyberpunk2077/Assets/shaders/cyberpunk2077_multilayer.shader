@@ -190,11 +190,10 @@ PS
 		float Metalness;
 	};
 
-	/// Input levels then output levels, each stored as ( low, high ).
+	/// Input levels then output levels, each ( scale, offset ) as the game stores them: value × scale + offset.
 	float Levels( float value, float4 levels )
 	{
-		float t = saturate( ( value - levels.x ) / max( levels.y - levels.x, 0.0001 ) );
-		return lerp( levels.z, levels.w, t );
+		return saturate( ( value * levels.x + levels.y ) * levels.z + levels.w );
 	}
 
 	float3 UnpackNormal( float2 xy, float strength )
