@@ -49,6 +49,38 @@ internal sealed class MaterialParameters
 	/// </summary>
 	public bool IsSet( string key ) => _instanceValues.ContainsKey( key );
 
+	/// <summary>
+	/// These parameters without the resources the game doesn't ship. Materials name maps that aren't there, hundreds of
+	/// proxies an emissive mask: taken at their word they'd be drawn with a blank white map, glowing all over. A
+	/// parameter naming one reads as the template's default instead. It still counts as set: the material chose a map
+	/// for it, only one that isn't there.
+	/// </summary>
+	public MaterialParameters Shipped( GameMount mount )
+	{
+		var defaults = Shipped( mount, _templateDefaults, null );
+		var values = Shipped( mount, _instanceValues, defaults );
+		return values == _instanceValues && defaults == _templateDefaults ? this : new MaterialParameters( Template, values, defaults );
+	}
+
+	/// <summary>
+	/// The values with each resource that isn't shipped replaced by its <paramref name="fallback"/>, or without
+	/// fallbacks, left out. The same dictionary when there are none.
+	/// </summary>
+	static Dictionary<string, object> Shipped( GameMount mount, Dictionary<string, object> values, Dictionary<string, object> fallback )
+	{
+		Dictionary<string, object> shipped = null;
+		foreach ( var (key, value) in values )
+		{
+			if ( value is not RedResourceRef { IsEmpty: false } resource || mount.Exists( resource ) ) continue;
+
+			shipped ??= new( values, StringComparer.OrdinalIgnoreCase );
+			if ( fallback is null ) shipped.Remove( key );
+			else shipped[key] = fallback.GetValueOrDefault( key );
+		}
+
+		return shipped ?? values;
+	}
+
 	public RedResourceRef Ref( params string[] keys )
 	{
 		foreach ( var key in keys )

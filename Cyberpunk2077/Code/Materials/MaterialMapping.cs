@@ -73,7 +73,12 @@ internal static class MaterialMapping
 		var description = new MaterialDescription();
 		var template = parameters.TemplateName;
 
-		if ( parameters.Ref( "MultilayerSetup" ) is { } setup && !IsBakedTerrain( parameters ) )
+		// Unshipped maps read as their template's defaults (see Shipped), but not what a material is there for: a
+		// sign's or a screen's picture, or its layers. Those go by what the material names, and without it, it's hidden
+		var named = parameters;
+		parameters = parameters.Shipped( mount );
+
+		if ( named.Ref( "MultilayerSetup" ) is { } setup && mount.Exists( setup ) && !IsBakedTerrain( parameters ) )
 		{
 			var globalNormal = Real( parameters.Ref( "GlobalNormal", "BakedNormal" ) );
 			var macroColor = template.Contains( "terrain" ) ? Real( parameters.Ref( "BaseColor" ) ) : null;
@@ -98,16 +103,16 @@ internal static class MaterialMapping
 				Light( parameters, description );
 				break;
 			case Kind.Sign:
-				Sign( mount, parameters, description );
+				Sign( mount, named, description );
 				break;
 			case Kind.Screen:
-				Screen( parameters, description );
+				Screen( mount, named, description );
 				break;
 			case Kind.ScreenOff:
 				ScreenOff( description );
 				break;
 			case Kind.Diodes:
-				Diodes( parameters, description );
+				Diodes( mount, named, description );
 				break;
 			case Kind.Fluid:
 				Fluid( parameters, description );
@@ -397,8 +402,8 @@ internal static class MaterialMapping
 	/// </summary>
 	static void ImageSign( GameMount mount, MaterialParameters parameters, MaterialDescription description )
 	{
-		var image = Real( parameters.Ref( "BaseColor" ) );
-		if ( image is null || !mount.Exists( image ) )
+		var image = Picture( mount, parameters.Ref( "BaseColor" ) );
+		if ( image is null )
 		{
 			description.Hidden = true;
 			return;
@@ -420,9 +425,9 @@ internal static class MaterialMapping
 	/// <summary>
 	/// Screens and ads: dark glass showing their image as emission, playing it if it's a sheet of frames.
 	/// </summary>
-	static void Screen( MaterialParameters parameters, MaterialDescription description )
+	static void Screen( GameMount mount, MaterialParameters parameters, MaterialDescription description )
 	{
-		var image = Real( parameters.Ref( ScreenKeys ) );
+		var image = Picture( mount, parameters.Ref( ScreenKeys ) );
 		if ( image is null )
 		{
 			description.Hidden = true;
@@ -454,9 +459,9 @@ internal static class MaterialMapping
 	/// LED boards set into pavements and road medians (diode_pavements): a picture glowing through a grid of diodes,
 	/// scrolling across it. The picture can be one row of a sheet of signs.
 	/// </summary>
-	static void Diodes( MaterialParameters parameters, MaterialDescription description )
+	static void Diodes( GameMount mount, MaterialParameters parameters, MaterialDescription description )
 	{
-		var sign = Real( parameters.Ref( "SignTexture" ) );
+		var sign = Picture( mount, parameters.Ref( "SignTexture" ) );
 		if ( sign is null )
 		{
 			description.Hidden = true;
@@ -543,6 +548,12 @@ internal static class MaterialMapping
 	/// The map unless it's a placeholder.
 	/// </summary>
 	static RedResourceRef Real( RedResourceRef texture ) => texture is null || IsPlaceholder( texture ) ? null : texture;
+
+	/// <summary>
+	/// The picture a sign or a screen shows, if it has a real one that's shipped. Some aren't, and the sign would be a
+	/// blank glowing slab.
+	/// </summary>
+	static RedResourceRef Picture( GameMount mount, RedResourceRef texture ) => Real( texture ) is { } real && mount.Exists( real ) ? real : null;
 
 	/// <summary>
 	/// The constant a placeholder map stands for; null for real maps and placeholders without one.
