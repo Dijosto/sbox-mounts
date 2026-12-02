@@ -16,12 +16,16 @@ public sealed class WeaponViewModel : ViewModel
 
 	float _stride;
 	float _pitch;
-	float? _laggedYaw;
+	float? _previousYaw;
 
 	protected override void OnUpdate()
 	{
+		if ( GetComponentInParent<PlayerController>() is { } owner ) UpdatePose( owner );
 		base.OnUpdate();
-		if ( GetComponentInParent<PlayerController>() is not { } owner ) return;
+	}
+
+	void UpdatePose( PlayerController owner )
+	{
 		UpdateAim( owner );
 		var velocity = owner.Velocity.WithZ( 0 );
 		var speed = velocity.Length;
@@ -54,8 +58,8 @@ public sealed class WeaponViewModel : ViewModel
 		_pitch = _pitch.Approach( pitch, 10 * Time.Delta );
 		SetPoseParameter( "ver_aims", _pitch );
 
-		var yawDelta = Angles.NormalizeAngle( eyes.yaw - (_laggedYaw ?? eyes.yaw) );
-		_laggedYaw = Angles.NormalizeAngle( eyes.yaw - yawDelta * 0.85f );
+		var yawDelta = Angles.NormalizeAngle( eyes.yaw - (_previousYaw ?? eyes.yaw) );
+		_previousYaw = eyes.yaw;
 		SetPoseParameter( "hor_aims", (yawDelta / 90f).Clamp( -1, 1 ) );
 	}
 }
