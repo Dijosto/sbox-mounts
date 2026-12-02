@@ -101,7 +101,8 @@ internal static class Multilayer
 				layer.Float( "opacity", 1 ),
 				layer.Ref( "microblend" ) is { } microblend && mount.Exists( microblend ) ? microblend : null,
 				new Vector4( Positive( layer.Float( "mbTile", 1 ) ), Positive( layer.Float( "mbTile", 1 ) ), layer.Float( "microblendOffsetU" ), layer.Float( "microblendOffsetV" ) ),
-				layer.Float( "microblendContrast", 1 ),
+				// RED leaves out values at the class default, and Multilayer_Layer's contrast defaults to 0.5, not 1
+				layer.Float( "microblendContrast", 0.5f ),
 				layer.Float( "microblendNormalStrength", 1 ) ) );
 		}
 

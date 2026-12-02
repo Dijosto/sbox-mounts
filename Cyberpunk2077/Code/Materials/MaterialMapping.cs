@@ -219,7 +219,9 @@ internal static class MaterialMapping
 		var explicitTint = TintKeys.Any( parameters.IsSet );
 		description.Tint = (tint ?? (description.ColorMap is null && colorValue is null ? UntexturedGrey : Vector3.One)) * (colorValue ?? 1);
 
-		if ( parameters.Ref( "GradientMap" ) is { } gradient && description.ColorMap is not null )
+		// Decal templates name a white gradient by default and switch it on with UseGradientMap: off, the gradient would
+		// turn every sticker on a sheet the same flat colour
+		if ( parameters.Ref( "GradientMap" ) is { } gradient && description.ColorMap is not null && parameters.Float( "UseGradientMap" ) is not 0f )
 		{
 			description.GradientMode = 1;
 			description.GradientMap = gradient;
