@@ -144,6 +144,7 @@ internal sealed partial class SourceModelBuilder( SourceGameMount mount, string 
 			var sequences = animations.StoredSequences();
 			Host.ConfigureSequenceEvents( sequences );
 			builder.WithData( sequences );
+			if ( mdl.JiggleBones.Length > 0 ) builder.WithData( mdl.JiggleBones );
 			builder.WithData( animations.Clips.Where( animation => animation.PoseLayer is not null ).Select( animation => animation.PoseLayer ).Distinct().ToArray() );
 			builder.WithData( animations.PoseParameters );
 			// IK target bones ride on the bone their rule is relative to; the clips animate them.

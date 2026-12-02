@@ -14,6 +14,7 @@ public sealed class WeaponViewModel : ViewModel
 		return (activity == primary || activity.StartsWith( primary + "_" ) ? "ACT_VM_SHOOT" + activity[primary.Length..] : activity) + "_LAYER";
 	}
 
+	readonly JiggleBones _jiggle = new();
 	float _stride;
 	float _pitch;
 	float? _previousYaw;
@@ -22,6 +23,13 @@ public sealed class WeaponViewModel : ViewModel
 	{
 		if ( GetComponentInParent<PlayerController>() is { } owner ) UpdatePose( owner );
 		base.OnUpdate();
+		_jiggle.Update( Renderer );
+	}
+
+	protected override void OnDisabled()
+	{
+		_jiggle.Clear();
+		base.OnDisabled();
 	}
 
 	void UpdatePose( PlayerController owner )
