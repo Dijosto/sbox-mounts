@@ -131,8 +131,14 @@ PS
 	// Whether it's dark enough for lights to be on, a scene-wide attribute: 0 by day (the default), 1 at night
 	float g_flCp2077Night < Attribute( "Cp2077Night" ); Default( 0 ); >;
 
-	// How much of the daylight falling on a window lights the room behind it. Rooms are far darker than the street.
-	static const float DaylightInside = 0.45;
+	// A room by day glows with its picture: the sun never reaches it, and drawn as a lit surface it would come out as
+	// bright as the street. Its lamps (the picture's alpha, in its top eighth) glow far brighter than the rest.
+	static const float RoomByDay = 0.08;
+	static const float LampsByDay = 1.5;
+	// What the glass reflects head-on and, at most, seen along it. Office glass is tinted: it reflects far more than
+	// clear glass head-on, and swallows some of what it reflects even at a grazing angle.
+	static const float GlassReflectance = 0.12;
+	static const float GlassGrazing = 0.6;
 	static const float InchesToMeters = 0.0254;
 
 	float3 Linearize( float3 color, float srgb )
@@ -225,6 +231,10 @@ PS
 		float lamps = walls.a * walls.a * 1.5;
 		float3 night = day * lamps;
 
+		// By day only the ceiling lamps stand out, as the game has it: the picture's brightest parts near the top
+		float ceiling = pow( saturate( hit.y * 4.0 - 3.0 ), 2.2 );
+		float3 lampsByDay = day * pow( walls.a, 6.0 ) * 4.0 * ceiling * LampsByDay;
+
 		// Furniture and curtains stand on planes across the room, where the ray reaches them before a side wall
 		if ( g_vFurniture.y > 0.5 )
 		{
@@ -255,6 +265,7 @@ PS
 		// The game draws a room darker towards its window, which hides where its walls meet the frame
 		day *= depth;
 		night *= depth;
+		lampsByDay *= depth;
 
 		float grime = 0.0;
 		if ( g_vRoomHas.y > 0.5 )
@@ -289,12 +300,16 @@ PS
 		float facing = 1.0 + ( view.z * view.z - 1.0 ) * saturate( ( meters - 4.0 ) / 4.0 );
 		float reflection = max( pow( 1.0 - facing, 3.0 ), 0.1 );
 
+		// The glass is a tinted mirror over the room: the room shows through what it doesn't reflect
+		float3 inside = lerp( day * RoomByDay + lampsByDay, night * light * g_vRoomEmission, g_flCp2077Night );
+
 		Material m = Material::Init( i );
-		m.Albedo = lerp( day * district * DaylightInside, float3( 1, 1, 1 ), reflection );
+		float reflectance = lerp( GlassReflectance, GlassGrazing, reflection );
+		m.Albedo = reflectance.xxx;
 		m.Normal = normalize( i.vNormalWs );
 		m.Roughness = lerp( saturate( facing * 0.2 ), 0.6, grime );
-		m.Metalness = reflection * ( 1.0 - grime );
-		m.Emission = night * district * light * g_vRoomEmission * g_flCp2077Night * ( 1.0 - reflection );
+		m.Metalness = 1.0 - grime;
+		m.Emission = inside * district * ( 1.0 - reflectance );
 		m.Opacity = 1.0;
 		m.AmbientOcclusion = 1.0;
 		m.Transmission = 0.0;
