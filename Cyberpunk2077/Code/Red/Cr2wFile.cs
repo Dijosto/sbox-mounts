@@ -72,7 +72,14 @@ internal sealed class Cr2wFile
 	/// </summary>
 	public RedBuffer Buffer( int index ) => index >= 1 && index <= _buffers.Length ? _buffers[index - 1] : null;
 
-	public static Cr2wFile Read( byte[] file )
+	/// <summary>
+	/// Where a buffer of the file is kept, when it isn't in the file's own bytes: given its offset in the whole file
+	/// and its stored size, the buffer, or null to read it from the file after all.
+	/// </summary>
+	public delegate RedBuffer BufferSource( uint offset, uint storedSize, uint size );
+
+	/// <param name="file">The whole file, or only what comes before its buffers when <paramref name="source"/> has those.</param>
+	public static Cr2wFile Read( byte[] file, BufferSource source = null )
 	{
 		ArgumentNullException.ThrowIfNull( file );
 
@@ -91,7 +98,7 @@ internal sealed class Cr2wFile
 			var offset = BinaryPrimitives.ReadUInt32LittleEndian( entry[8..] );
 			var diskSize = BinaryPrimitives.ReadUInt32LittleEndian( entry[12..] );
 			var memorySize = BinaryPrimitives.ReadUInt32LittleEndian( entry[16..] );
-			buffers[i] = new RedBuffer( () => LoadBuffer( file, offset, diskSize, memorySize ) );
+			buffers[i] = source?.Invoke( offset, diskSize, memorySize ) ?? InFile( file, offset, diskSize, memorySize );
 		}
 
 		var reader = new Reader( file, names, imports, buffers, layout.Exports );
@@ -126,13 +133,20 @@ internal sealed class Cr2wFile
 		return ReadImports( file, layout, names, true );
 	}
 
-	static byte[] LoadBuffer( byte[] file, uint offset, uint diskSize, uint memorySize )
+	/// <summary>
+	/// A buffer stored in the file's own bytes. Only checked when it's read: most buffers never are.
+	/// </summary>
+	static RedBuffer InFile( byte[] file, uint offset, uint diskSize, uint memorySize )
 	{
-		if ( offset > file.Length || diskSize > file.Length - offset )
-			throw new InvalidDataException( $"Buffer at {offset} ({diskSize} bytes) is outside the {file.Length} byte file." );
 		if ( memorySize > Array.MaxLength ) throw new InvalidDataException( "Buffer is too large." );
 
-		return Kark.Decompress( file.AsSpan( (int)offset, (int)diskSize ), (int)memorySize );
+		return new RedBuffer( (int)memorySize, destination =>
+		{
+			if ( offset > file.Length || diskSize > file.Length - offset )
+				throw new InvalidDataException( $"Buffer at {offset} ({diskSize} bytes) is outside the {file.Length} byte file." );
+
+			Kark.Decompress( file.AsSpan( (int)offset, (int)diskSize ), destination.AsSpan( 0, (int)memorySize ) );
+		} );
 	}
 
 	/// <summary>
@@ -489,7 +503,7 @@ internal sealed class Cr2wFile
 			var start = position;
 			Take( ref position, ReadCount( value, position, limit ), limit );
 			var data = Data;
-			return new RedBuffer( () => data.AsSpan( start, (int)value ).ToArray() );
+			return new RedBuffer( (int)value, destination => data.AsSpan( start, (int)value ).CopyTo( destination ) );
 		}
 
 		/// <summary>

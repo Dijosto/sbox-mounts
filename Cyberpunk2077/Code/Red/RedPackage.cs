@@ -284,7 +284,7 @@ internal static class RedPackage
 			if ( (size & 0x80000000) != 0 ) throw new InvalidDataException( "RED packages can't reference buffer tables." );
 
 			var data = Take( ref position, ReadCount( size, position, limit ), limit ).ToArray();
-			return new RedBuffer( () => data );
+			return new RedBuffer( data );
 		}
 
 		protected override RedBuffer ReadDeferredBuffer( ref int position, int limit ) => throw new InvalidDataException( "serializationDeferredDataBuffer isn't supported in RED packages." );

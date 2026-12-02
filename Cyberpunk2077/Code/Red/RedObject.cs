@@ -107,13 +107,69 @@ internal sealed record RedResourceRef( string Path, ulong Hash )
 }
 
 /// <summary>
-/// A data buffer, loaded and decompressed on first use.
+/// A data buffer, read and decompressed when asked for.
 /// </summary>
-internal sealed class RedBuffer( Func<byte[]> load )
+internal sealed class RedBuffer
 {
-	readonly Lazy<byte[]> _data = new( load );
+	readonly object _lock = new();
+	readonly Action<byte[]> _read;
+	byte[] _data;
 
-	public byte[] Data => _data.Value;
+	/// <param name="size">The buffer's size in bytes.</param>
+	/// <param name="read">Thread-safe. Fills the first <paramref name="size"/> bytes of an array.</param>
+	public RedBuffer( int size, Action<byte[]> read )
+	{
+		Size = size;
+		_read = read;
+	}
+
+	/// <summary>
+	/// A buffer that's in memory already.
+	/// </summary>
+	public RedBuffer( byte[] data )
+	{
+		Size = data.Length;
+		_data = data;
+	}
+
+	public int Size { get; }
+
+	/// <summary>
+	/// The buffer's bytes, read on first use and kept.
+	/// </summary>
+	public byte[] Data
+	{
+		get
+		{
+			lock ( _lock )
+			{
+				if ( _data is null )
+				{
+					var data = new byte[Size];
+					_read( data );
+					_data = data;
+				}
+
+				return _data;
+			}
+		}
+	}
+
+	/// <summary>
+	/// Read the buffer into the first <see cref="Size"/> bytes of <paramref name="destination"/> without keeping it:
+	/// for large buffers decoded once into something else, into an array from <see cref="Scratch"/>.
+	/// </summary>
+	public void ReadInto( byte[] destination )
+	{
+		byte[] data;
+		lock ( _lock )
+			data = _data;
+
+		if ( data is not null )
+			data.CopyTo( destination, 0 );
+		else
+			_read( destination );
+	}
 }
 
 /// <summary>
