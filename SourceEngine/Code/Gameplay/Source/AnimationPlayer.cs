@@ -841,13 +841,15 @@ public sealed class AnimationPlayer : IDisposable
 			// Flush the last interval before changing clips, including cycle-one
 			// events when the caller switches to idle on the finishing frame.
 			if ( Current is not null ) DispatchEvents();
-			_fade = _sequences.Get( Current ?? "" ) is { } outgoing && _sequences.Get( name ) is { } incoming
-				? incoming.Snap && !blend ? 0 : MathF.Min( outgoing.FadeOut, incoming.FadeIn ) : 0.08f;
-			Current = name;
+			var outgoing = _action ?? _sequences.Get( Current ?? "" );
 			if ( ActionLayers.TryGetValue( name, out var variants ) )
 				_action = variants.Length == 1 ? variants[0] : _sequences.Get( ModelSequences.Pick( variants, Random.Shared, _action?.Name ) );
 			else
 				_action = null;
+			var incoming = _action ?? _sequences.Get( name );
+			_fade = incoming is null || outgoing is null ? 0.08f
+				: incoming.Snap && !blend ? 0 : MathF.Min( outgoing.FadeOut, incoming.FadeIn );
+			Current = name;
 			var played = _action?.Name ?? name;
 			Duration = ClipDuration( played );
 			_elapsed = 0;

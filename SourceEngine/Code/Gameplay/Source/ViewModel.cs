@@ -446,7 +446,8 @@ public class ViewModel : BaseWeaponModel
 		if ( !_animation.IsReady || string.IsNullOrEmpty( played ) ) return;
 		var rate = !redraw && !_reloading && (name == _clips.Draw || name == _clips.EmptyDraw) ? DrawPlaybackRate : 1f;
 		var weapon = _weapon;
-		if ( _reloading && weapon.IsValid() && Renderer.Model.AnimationClips().TryGetValue( played, out var clip ) )
+		// The weapon times shell insertion. Its independently authored action layer plays at its own rate.
+		if ( _reloading && weapon.IsValid() && !_animation.ActionLayers.ContainsKey( played ) && Renderer.Model.AnimationClips().TryGetValue( played, out var clip ) )
 		{
 			if ( name == _clips.Reload && weapon is BulletWeapon { AutomaticPump: false } && ReloadPlaybackRate > 0 )
 				rate = ReloadPlaybackRate;
