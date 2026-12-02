@@ -196,6 +196,15 @@ PS
 		return saturate( ( value * levels.x + levels.y ) * levels.z + levels.w );
 	}
 
+	/// A texture's average colour, from its last mip: 4x4 for block-compressed textures, which go no smaller (see
+	/// TextureConverter.Decode), 1x1 otherwise. Asked for a level past the last, sampling read black or false colour.
+	float3 AverageColor( Texture2D texture, SamplerState state )
+	{
+		uint width, height, levels;
+		texture.GetDimensions( 0, width, height, levels );
+		return texture.SampleLevel( state, float2( 0.5, 0.5 ), (float)levels - 1.0 ).rgb;
+	}
+
 	float3 UnpackNormal( float2 xy, float strength )
 	{
 		xy *= strength;
@@ -291,7 +300,7 @@ PS
 			l = SampleLayer( layerUv, layerDx, layerDy, color, normal, roughness, metalness );
 
 		float3 albedo = l.Albedo;
-		float3 average = color.SampleLevel( g_sWrap, layerUv, 16 ).rgb;
+		float3 average = AverageColor( color, g_sWrap );
 		if ( tint.a > 0.5 )
 		{
 			albedo = SrgbGammaToLinear( albedo );
@@ -365,8 +374,8 @@ PS
 			float3 baked = macro * clamp( dot( s.Color, luma ) / max( dot( s.Average, luma ), 0.01 ), 0.6, 1.5 );
 
 			// Others bake only shading in grey (drainage, erosion), which the game multiplies into the layers' colour;
-			// taken for the colour, it turns the ground pale grey. Its smallest mip, its average, tells the two apart.
-			float3 average = SrgbGammaToLinear( g_tMacroColor.SampleLevel( g_sClamp, macroUv, 16 ).rgb );
+			// taken for the colour, it turns the ground pale grey. Its average tells the two apart.
+			float3 average = SrgbGammaToLinear( AverageColor( g_tMacroColor, g_sClamp ) );
 			float chroma = ( max( average.r, max( average.g, average.b ) ) - min( average.r, min( average.g, average.b ) ) ) / max( max( average.r, max( average.g, average.b ) ), 0.001 );
 			float3 shaded = s.Color * clamp( dot( macro, luma ) / max( dot( average, luma ), 0.01 ), 0.5, 1.5 );
 

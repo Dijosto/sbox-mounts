@@ -132,6 +132,7 @@ internal sealed record MaterialDescription
 		if ( Multilayer is null ) yield break;
 
 		if ( Multilayer.GlobalNormal is not null ) yield return Multilayer.GlobalNormal;
+		if ( Multilayer.MacroColor is not null ) yield return Multilayer.MacroColor;
 		foreach ( var layer in Multilayer.Layers )
 		{
 			RedResourceRef[] layerMaps = [layer.Color, layer.Normal, layer.Roughness, layer.Metalness];
