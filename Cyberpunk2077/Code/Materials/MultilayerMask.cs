@@ -24,9 +24,22 @@ namespace Cyberpunk2077;
 internal static class MultilayerMask
 {
 	/// <summary>
-	/// Coverage per layer, <see cref="Width"/> × <see cref="Height"/> bytes each; null for layers without data.
+	/// Coverage per layer: the first <see cref="Width"/> × <see cref="Height"/> bytes of each array, which is borrowed
+	/// from <see cref="Scratch"/> until the images are disposed. Null for layers without data.
 	/// </summary>
-	public sealed record Images( int Width, int Height, byte[][] Layers );
+	public sealed record Images( int Width, int Height, byte[][] Layers ) : IDisposable
+	{
+		public ReadOnlySpan<byte> Layer( int layer ) => Layers[layer].AsSpan( 0, Width * Height );
+
+		public void Dispose()
+		{
+			for ( var layer = 0; layer < Layers.Length; layer++ )
+			{
+				if ( Layers[layer] is { } image ) Scratch.Return( image );
+				Layers[layer] = null;
+			}
+		}
+	}
 
 	/// <summary>
 	/// The mask's per-layer coverage, or null if it's neither in the archives nor embedded in a file read so far.
@@ -54,29 +67,54 @@ internal static class MultilayerMask
 		if ( atlasWidth <= 0 || atlasHeight <= 0 || width <= 0 || height <= 0 || tileSize <= 0 || layerCount is <= 0 or > 32 || lowWidth < 0 || lowHeight < 0 )
 			throw new InvalidDataException( $"{resource} has an invalid mask header." );
 
-		var atlas = DecodeBc4( blob.Buffer( "atlasData" )?.Data ?? throw new InvalidDataException( $"{resource} has no mask atlas." ), atlasWidth, atlasHeight );
+		var atlasData = blob.Buffer( "atlasData" )?.Data ?? throw new InvalidDataException( $"{resource} has no mask atlas." );
 		var tiles = blob.Buffer( "tilesData" )?.Data ?? throw new InvalidDataException( $"{resource} has no mask tiles." );
 
 		var full = new Level( width, height, tileSize, 0 );
 		var low = new Level( lowWidth, lowHeight, tileSize, full.TileCount );
 		if ( (long)(full.TileCount + low.TileCount) * 8 > tiles.Length ) throw new InvalidDataException( $"{resource} tile table is truncated." );
 
-		var layers = new byte[layerCount][];
-		var fullBits = full.LayerBits( tiles );
-		var lowBits = low.LayerBits( tiles );
-
-		for ( var layer = 1; layer < layerCount; layer++ )
+		// A mask's images run to megabytes each and are only passed through, into its texture: all scratch memory
+		var images = new Images( width, height, new byte[layerCount][] );
+		var atlas = Scratch.Rent( atlasWidth * atlasHeight );
+		var lowImage = low.TileCount > 0 ? Scratch.Rent( lowWidth * lowHeight ) : null;
+		try
 		{
-			var bit = 1u << layer;
-			if ( (fullBits & bit) != 0 )
-				layers[layer] = full.Extract( tiles, atlas, atlasWidth, atlasHeight, layer );
-			else if ( (lowBits & bit) != 0 && low.TileCount > 0 )
-				layers[layer] = Upscale( low.Extract( tiles, atlas, atlasWidth, atlasHeight, layer ), lowWidth, lowHeight, width, height );
+			DecodeBc4( atlasData, atlasWidth, atlasHeight, atlas );
+			var fullBits = full.LayerBits( tiles );
+			var lowBits = low.LayerBits( tiles );
 
-			if ( layers[layer] is { } image ) FlipRows( image, width, height );
+			for ( var layer = 1; layer < layerCount; layer++ )
+			{
+				var bit = 1u << layer;
+				if ( (fullBits & bit) == 0 && ((lowBits & bit) == 0 || lowImage is null) ) continue;
+
+				var image = images.Layers[layer] = Scratch.Rent( width * height );
+				if ( (fullBits & bit) != 0 )
+				{
+					full.Extract( tiles, atlas, atlasWidth, atlasHeight, layer, image );
+				}
+				else
+				{
+					low.Extract( tiles, atlas, atlasWidth, atlasHeight, layer, lowImage );
+					Upscale( lowImage, lowWidth, lowHeight, image, width, height );
+				}
+
+				FlipRows( image, width, height );
+			}
+
+			return images;
 		}
-
-		return new Images( width, height, layers );
+		catch
+		{
+			images.Dispose();
+			throw;
+		}
+		finally
+		{
+			Scratch.Return( atlas );
+			if ( lowImage is not null ) Scratch.Return( lowImage );
+		}
 	}
 
 	/// <summary>
@@ -95,10 +133,13 @@ internal static class MultilayerMask
 			return bits;
 		}
 
-		public byte[] Extract( byte[] table, byte[] atlas, int atlasWidth, int atlasHeight, int layer )
+		/// <summary>
+		/// One layer's coverage, into the first <see cref="Width"/> × <see cref="Height"/> bytes of <paramref name="image"/>.
+		/// </summary>
+		public void Extract( byte[] table, byte[] atlas, int atlasWidth, int atlasHeight, int layer, byte[] image )
 		{
 			var cell = TileSize + 2;
-			var image = new byte[Width * Height];
+			image.AsSpan( 0, Width * Height ).Clear();
 
 			for ( var tile = 0; tile < TileCount; tile++ )
 			{
@@ -121,8 +162,6 @@ internal static class MultilayerMask
 				for ( var row = 0; row < rows; row++ )
 					atlas.AsSpan( (cellY + row) * atlasWidth + cellX, columns ).CopyTo( image.AsSpan( (y0 + row) * Width + x0 ) );
 			}
-
-			return image;
 		}
 
 		static uint PopCount( uint bits )
@@ -139,13 +178,15 @@ internal static class MultilayerMask
 		}
 	}
 
-	static byte[] DecodeBc4( byte[] data, int width, int height )
+	/// <summary>
+	/// Decode a BC4 image into the first <paramref name="width"/> × <paramref name="height"/> bytes of <paramref name="pixels"/>.
+	/// </summary>
+	static void DecodeBc4( byte[] data, int width, int height, byte[] pixels )
 	{
 		var blocksX = (width + 3) / 4;
 		var blocksY = (height + 3) / 4;
 		if ( data.Length < blocksX * blocksY * 8 ) throw new InvalidDataException( "Mask atlas is smaller than its BC4 size." );
 
-		var pixels = new byte[width * height];
 		Span<byte> palette = stackalloc byte[8];
 
 		for ( var by = 0; by < blocksY; by++ )
@@ -177,16 +218,13 @@ internal static class MultilayerMask
 				}
 			}
 		}
-
-		return pixels;
 	}
 
 	/// <summary>
 	/// Bilinear, texel centres aligned.
 	/// </summary>
-	static byte[] Upscale( byte[] source, int sourceWidth, int sourceHeight, int width, int height )
+	static void Upscale( byte[] source, int sourceWidth, int sourceHeight, byte[] image, int width, int height )
 	{
-		var image = new byte[width * height];
 		for ( var y = 0; y < height; y++ )
 		{
 			var sy = Math.Clamp( (y + 0.5f) * sourceHeight / height - 0.5f, 0, sourceHeight - 1 );
@@ -206,8 +244,6 @@ internal static class MultilayerMask
 				image[y * width + x] = (byte)Math.Clamp( MathF.Round( top * (1 - fy) + bottom * fy ), 0, 255 );
 			}
 		}
-
-		return image;
 	}
 
 	static void FlipRows( byte[] image, int width, int height )

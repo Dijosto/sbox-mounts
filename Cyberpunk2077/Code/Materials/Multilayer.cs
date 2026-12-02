@@ -126,23 +126,11 @@ internal static class Multilayer
 	/// </summary>
 	static Selection Select( GameMount mount, RedResourceRef setup, LayerDefinition[] layers, RedResourceRef mask )
 	{
-		MultilayerMask.Images images = null;
-		if ( mask is not null && !mask.IsEmpty )
-		{
-			try
-			{
-				images = MultilayerMask.Read( mount, mask );
-			}
-			catch ( Exception e ) when ( e is InvalidDataException or NotSupportedException )
-			{
-				Log.Warning( $"Couldn't read multilayer mask {mask}: {e.Message}" );
-			}
-		}
-
+		using var images = ReadMask( mount, mask );
 		if ( images is null ) return new Selection( [layers[0]], null );
 
 		var covered = Enumerable.Range( 1, Math.Min( layers.Length, images.Layers.Length ) - 1 )
-			.Select( i => (Index: i, Coverage: Coverage( images.Layers[i] ) * layers[i].Opacity) )
+			.Select( i => (Index: i, Coverage: Coverage( images, i ) * layers[i].Opacity) )
 			.Where( l => l.Coverage > MinCoverage )
 			.OrderByDescending( l => l.Coverage )
 			.Take( MaxLayers - 1 )
@@ -155,10 +143,32 @@ internal static class Multilayer
 		return new Selection( [layers[0], .. covered.Select( i => layers[i] )], new MultilayerMaskTexture( mask, setup, covered, images ) );
 	}
 
-	static float Coverage( byte[] image )
+	/// <summary>
+	/// A mask's images. Null when there's no mask, or it can't be read, which is logged.
+	/// </summary>
+	static MultilayerMask.Images ReadMask( GameMount mount, RedResourceRef mask )
 	{
-		if ( image is null || image.Length == 0 ) return 0;
+		if ( mask is null || mask.IsEmpty ) return null;
 
+		try
+		{
+			return MultilayerMask.Read( mount, mask );
+		}
+		catch ( Exception e ) when ( e is InvalidDataException or NotSupportedException )
+		{
+			Log.Warning( $"Couldn't read multilayer mask {mask}: {e.Message}" );
+			return null;
+		}
+	}
+
+	/// <summary>
+	/// The share of the surface a layer of the mask covers.
+	/// </summary>
+	static float Coverage( MultilayerMask.Images images, int layer )
+	{
+		if ( images.Layers[layer] is null ) return 0;
+
+		var image = images.Layer( layer );
 		long sum = 0;
 		foreach ( var value in image ) sum += value;
 		return sum / (255f * image.Length);
@@ -249,7 +259,7 @@ internal sealed class MultilayerMaskTexture
 			}
 		}
 
-		var images = MultilayerMask.Read( mount, _mask ) ?? throw new FileNotFoundException( $"Multilayer mask {_mask} not found" );
+		using var images = MultilayerMask.Read( mount, _mask ) ?? throw new FileNotFoundException( $"Multilayer mask {_mask} not found" );
 		return Pack( images, _layers );
 	}
 
@@ -274,7 +284,7 @@ internal sealed class MultilayerMaskTexture
 		var data = new byte[total];
 		for ( var slice = 0; slice < layers.Length; slice++ )
 		{
-			images.Layers[layers[slice]].CopyTo( data, mipStart[0] + slice * width * height );
+			images.Layer( layers[slice] ).CopyTo( data.AsSpan( mipStart[0] + slice * width * height ) );
 
 			for ( var mip = 1; mip < mipCount; mip++ )
 			{
