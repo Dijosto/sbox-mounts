@@ -15,8 +15,9 @@ internal static class MeshConverter
 	/// <summary>
 	/// <see cref="Lods"/>: the model LOD levels the chunk is drawn in, as a bit mask; 0 for every level.
 	/// <see cref="Weights"/>: the vertices' bone influences, for meshes prepared to stay skinned.
+	/// <see cref="Chunk"/>: the render chunk it was decoded from, which components can hide.
 	/// </summary>
-	internal sealed record Part( Vertex[] Vertices, int[] Indices, BBox Bounds, int MaterialSlot, bool TwoSided, int Lods, RenderMeshDecoder.BoneWeights[] Weights = null );
+	internal sealed record Part( Vertex[] Vertices, int[] Indices, BBox Bounds, int MaterialSlot, bool TwoSided, int Lods, RenderMeshDecoder.BoneWeights[] Weights = null, int Chunk = 0 );
 
 	/// <summary>
 	/// A chunk's material, by the name it goes by in messages. No description when it couldn't be read; the fallback
@@ -91,8 +92,9 @@ internal static class MeshConverter
 	/// <param name="skin">Per-bone transforms applied to the vertices in game space, or null.</param>
 	/// <param name="bounds">The model's bounds in engine space, when known better than the mesh's own box.</param>
 	/// <param name="weights">Keep the vertices' bone influences, for a mesh that stays skinned.</param>
-	public static MeshDescription Prepare( GameMount mount, RedObject mesh, string name, RedMatrix[] skin, BBox? bounds, bool weights = false ) =>
-		Describe( mount, mesh, name, name, skin, bounds, weights );
+	/// <param name="appearance">The mesh appearance whose materials to use, rather than its first.</param>
+	public static MeshDescription Prepare( GameMount mount, RedObject mesh, string name, RedMatrix[] skin, BBox? bounds, bool weights = false, string appearance = null ) =>
+		Describe( mount, mesh, name, name, skin, bounds, weights, appearance );
 
 	/// <summary>
 	/// A mesh resource's CMesh, with the resources it embeds made available for as long as the mount is mounted.
@@ -117,7 +119,7 @@ internal static class MeshConverter
 		return Describe( mount, mesh, name, resource.ToString(), null, null, false );
 	}
 
-	static MeshDescription Describe( GameMount mount, RedObject mesh, string name, string resource, RedMatrix[] skin, BBox? knownBounds, bool weights )
+	static MeshDescription Describe( GameMount mount, RedObject mesh, string name, string resource, RedMatrix[] skin, BBox? knownBounds, bool weights, string appearance = null )
 	{
 		if ( mesh?.Type != "CMesh" ) throw new InvalidDataException( $"{resource} is a {mesh?.Type ?? "empty file"}, not a CMesh." );
 
@@ -126,7 +128,7 @@ internal static class MeshConverter
 
 		var header = blob.Object( "header" ) ?? throw new InvalidDataException( $"{resource} has no render mesh header." );
 		var renderBuffer = blob.Buffer( "renderBuffer" ) ?? throw new InvalidDataException( $"{resource} has no render buffer." );
-		var materials = new MeshMaterials( mount, mesh, name );
+		var materials = new MeshMaterials( mount, mesh, name, appearance );
 		var firstLod = MostDetailedLod( header.Objects( "renderChunkInfos" ) );
 
 		// The render buffer is only read from here, and can be megabytes: it goes through scratch memory
@@ -176,7 +178,7 @@ internal static class MeshConverter
 		for ( var i = 0; i < chunks.Count; i++ )
 		{
 			var chunk = chunks[i];
-			if ( !RendersInScene( chunk ) ) continue;
+			if ( !RendersInScene( chunk ) || chunk.Integer( "numVertices" ) <= 0 ) continue;
 
 			// Model LOD 0 is the mesh's most detailed one, whichever bit that is.
 			var lods = chunk.Has( "lodMask" ) ? (int)((chunk.Integer( "lodMask" ) >> firstLod) & 0xff) : 0;
@@ -197,7 +199,7 @@ internal static class MeshConverter
 			}
 
 			var twoSided = chunk.Get<string[]>( "renderMask" )?.Contains( "MCF_IsTwoSided" ) == true;
-			parts.Add( new Part( geometry.Vertices, geometry.Indices, geometry.Bounds, slot, twoSided, lods, geometry.Weights ) );
+			parts.Add( new Part( geometry.Vertices, geometry.Indices, geometry.Bounds, slot, twoSided, lods, geometry.Weights, i ) );
 		}
 
 		return parts;
@@ -330,11 +332,13 @@ internal static class MeshConverter
 	}
 
 	/// <summary>
-	/// Resolves chunk material names through the first appearance and the mesh's material entries.
+	/// Resolves chunk material names through an appearance (the named one, or else the first) and the mesh's material
+	/// entries.
 	/// </summary>
-	sealed class MeshMaterials( GameMount mount, RedObject mesh, string meshName )
+	sealed class MeshMaterials( GameMount mount, RedObject mesh, string meshName, string appearance )
 	{
-		readonly List<string> _chunkMaterials = mesh.Objects( "appearances" ).FirstOrDefault()?.Array( "chunkMaterials" ).OfType<string>().ToList() ?? [];
+		readonly List<string> _chunkMaterials = (mesh.Objects( "appearances" ).FirstOrDefault( a => appearance is not null && a.String( "name" ) == appearance )
+			?? mesh.Objects( "appearances" ).FirstOrDefault())?.Array( "chunkMaterials" ).OfType<string>().ToList() ?? [];
 		readonly List<RedObject> _entries = mesh.Objects( "materialEntries" ).ToList();
 		readonly Dictionary<string, int> _slotsByName = new( StringComparer.Ordinal );
 		readonly List<MaterialSlot> _slots = [];

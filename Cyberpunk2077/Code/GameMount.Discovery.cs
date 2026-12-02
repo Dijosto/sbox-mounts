@@ -35,6 +35,7 @@ public sealed partial class GameMount
 		}
 
 		WeaponCatalog.Register( context );
+		VehicleCatalog.Register( context );
 	}
 
 	void RegisterAssets( MountContext context, DepotNames.Result names )
