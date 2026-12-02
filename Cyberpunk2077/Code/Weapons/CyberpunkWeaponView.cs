@@ -82,9 +82,10 @@ public sealed class CyberpunkWeaponView : BaseWeaponModel
 			_aiming = Weapon.IsAiming;
 			WeaponSounds.Play( Weapon.Definition.Sound( _aiming ? "aim_enter" : "aim_exit" ), null, 0.6f );
 
-			// Raise or lower the sights straight away when idle, turn back when already on the way, otherwise do it
-			// once the draw, shot or reload is over
+			// Raise or lower the sights straight away when idle or shooting, turn back when already on the way, otherwise
+			// do it once the draw or reload is over
 			if ( _looping && _hasSights ) Settle();
+			else if ( IsShot( _sequence ) && _hasSights ) Play( Sighted ? "aim_in" : "aim_out", blend: true );
 			else if ( IsTransition( _sequence ) ) Play( Sighted ? "aim_in" : "aim_out", blend: true, from: 1 - Renderer.Sequence.TimeNormalized );
 		}
 
@@ -92,6 +93,8 @@ public sealed class CyberpunkWeaponView : BaseWeaponModel
 	}
 
 	static bool IsTransition( string sequence ) => sequence is "aim_in" or "aim_out";
+
+	static bool IsShot( string sequence ) => sequence is "fire" or "aim_fire";
 
 	/// <summary>
 	/// Rest in the idle that matches the sights, raising or lowering them first if the last sequence left them otherwise.
