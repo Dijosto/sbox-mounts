@@ -9,9 +9,9 @@ public sealed class WeaponViewModel : ViewModel
 
 	internal static string LayerActivity( string activity )
 	{
-		const string primary = "ACT_VM_PRIMARYATTACK_";
+		const string primary = "ACT_VM_PRIMARYATTACK";
 		if ( activity?.StartsWith( "ACT_VM_" ) != true || activity.StartsWith( "ACT_VM_IDLE" ) || activity.EndsWith( "_LAYER" ) ) return null;
-		return (activity.StartsWith( primary ) ? "ACT_VM_SHOOT_" + activity[primary.Length..] : activity) + "_LAYER";
+		return (activity == primary || activity.StartsWith( primary + "_" ) ? "ACT_VM_SHOOT" + activity[primary.Length..] : activity) + "_LAYER";
 	}
 
 	float _stride;
