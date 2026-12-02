@@ -48,6 +48,8 @@ public sealed partial class Left4Dead
 
 	internal override void ApplyWeaponDefaults( BaseCombatWeapon weapon, WeaponSetup setup, string worldModel )
 	{
+		if ( weapon is L4d.Firearm { PrimaryAutomatic: true, Ballistics.Pellets: 1 } automatic )
+			automatic.TracerFrequency = 1;
 		if ( weapon is L4d.Firearm gun && setup.Data?.WorldMuzzleParticle is { } flash )
 			gun.MuzzleFlashParticle = flash + "_fp";
 	}
