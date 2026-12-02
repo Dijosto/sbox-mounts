@@ -33,7 +33,7 @@ internal sealed class WorldCellLoader( WorldCell cell ) : SceneLoader<GameMount>
 			{
 				if ( models.GetValueOrDefault( placement.Mesh.Hash ) is not { IsError: false } model ) continue;
 
-				var go = new GameObject( parent, true, Name( placement.Mesh ) ) { WorldTransform = placement.Transform };
+				var go = new GameObject( parent, true, ObjectName( placement.Mesh ) ) { WorldTransform = placement.Transform };
 				go.AddComponent<ModelRenderer>().Model = model;
 			}
 
@@ -79,5 +79,5 @@ internal sealed class WorldCellLoader( WorldCell cell ) : SceneLoader<GameMount>
 		return models;
 	}
 
-	static string Name( RedResourceRef mesh ) => mesh.Path is { } path ? System.IO.Path.GetFileNameWithoutExtension( path ) : $"{mesh.Hash:x16}";
+	static string ObjectName( RedResourceRef mesh ) => mesh.Path is { } path ? System.IO.Path.GetFileNameWithoutExtension( path ) : $"{mesh.Hash:x16}";
 }

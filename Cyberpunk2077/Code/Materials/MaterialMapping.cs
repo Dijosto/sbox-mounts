@@ -104,7 +104,7 @@ internal static class MaterialMapping
 				Screen( parameters, description );
 				break;
 			case Kind.ScreenOff:
-				ScreenOff( parameters, description );
+				ScreenOff( description );
 				break;
 			case Kind.Diodes:
 				Diodes( parameters, description );
@@ -492,7 +492,7 @@ internal static class MaterialMapping
 	/// <summary>
 	/// In-game UI screens render dynamic UI that doesn't exist here: show them switched off.
 	/// </summary>
-	static void ScreenOff( MaterialParameters parameters, MaterialDescription description )
+	static void ScreenOff( MaterialDescription description )
 	{
 		description.Tint = ScreenGlass;
 		description.RoughnessRange = Constant( 0.1f );
@@ -634,10 +634,6 @@ internal static class MaterialMapping
 	public static Vector2 Constant( float value ) => new( Math.Clamp( value, 0, 1 ), Math.Clamp( value, 0, 1 ) );
 
 	/// <summary>
-	/// Game emissives are in exposure values relative to the scene; s&amp;box has no matching exposure, so
-	/// brighter EVs are clamped to stay readable instead of blowing out.
-	/// </summary>
-	/// <summary>
 	/// Windows onto rooms: a dim matte interior by day, and at night the light of the rooms behind it,
 	/// <paramref name="rooms"/> deciding which are lit (see <see cref="MaterialDescription.WindowRooms"/>).
 	/// </summary>
@@ -655,5 +651,9 @@ internal static class MaterialMapping
 		description.WindowRooms = rooms;
 	}
 
+	/// <summary>
+	/// Game emissives are in exposure values relative to the scene; s&amp;box has no matching exposure, so
+	/// brighter EVs are clamped to stay readable instead of blowing out.
+	/// </summary>
 	static float EmissiveScale( float ev ) => Math.Min( MathF.Pow( 2, ev ), MaxEmissiveScale );
 }
