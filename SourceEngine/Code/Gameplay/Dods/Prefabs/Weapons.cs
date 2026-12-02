@@ -14,8 +14,7 @@ public static class Weapons
 					w.UsesAmmo = w.UsesClips = false;
 					w.PrimaryAutomatic = w.SecondaryAutomatic = true;
 					w.PrimaryDelay = w.SecondaryDelay = 0.1f;
-				},
-				view => view.ReplaceHands = false ),
+				} ),
 			new EntityDefinition( "dods", EntityKind.Pickup, "bomb_target", "TNT Target", BombTarget.TargetModel, null )
 			{
 				Build = p =>
@@ -83,7 +82,7 @@ public static class Weapons
 			w.LivePrefab = liveName is null ? null : $"mount://dods/entities/weapons/{liveName}.prefab";
 			w.FuseTime = fuse;
 			w.ThrownModel = $"models/weapons/w_{model}.mdl";
-		}, view => view.ReplaceHands = false );
+		} );
 
 	static IEnumerable<EntityDefinition> Melee( string name, string title, string model ) =>
 		EntityPrefab.WeaponSet<Melee>( "dods", name, title, $"models/weapons/w_{model}.mdl", $"models/weapons/v_{model}.mdl", w =>
@@ -91,7 +90,7 @@ public static class Weapons
 			w.DisplayName = title;
 			w.HoldType = "knife";
 			w.Range = 48;
-		}, view => view.ReplaceHands = false );
+		} );
 
 	static IEnumerable<EntityDefinition> Gun<T>( string name, string title, string hold, float force, bool automatic = false,
 		bool emptyReload = false, string worldModel = null, string viewModel = null, System.Action<T> configure = null ) where T : Firearm, new() =>
@@ -102,9 +101,5 @@ public static class Weapons
 			w.PrimaryAutomatic = automatic;
 			w.Ballistics = w.Ballistics with { Force = force };
 			configure?.Invoke( w );
-		}, view =>
-		{
-			view.ReplaceHands = false;
-			view.UseEmptyReload = emptyReload;
-		} );
+		}, view => view.UseEmptyReload = emptyReload );
 }
