@@ -100,6 +100,7 @@ PS
 	Texture2D g_tDistricts < Channel( RGBA, Box( TextureDistricts ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
 
 	#include "common/pixel.hlsl"
+	#include "cyberpunk2077_sun.hlsl"
 
 	SamplerState g_sAtlas < Filter( ANISOTROPIC ); AddressU( CLAMP ); AddressV( CLAMP ); MaxAniso( 8 ); >;
 	SamplerState g_sPane < Filter( ANISOTROPIC ); AddressU( WRAP ); AddressV( WRAP ); MaxAniso( 8 ); >;
@@ -315,6 +316,6 @@ PS
 		m.Transmission = 0.0;
 		m.TextureCoords = i.vTextureCoords.xy;
 
-		return ShadingModelStandard::Shade( i, m );
+		return ShadeWithDistantSun( i, m );
 	}
 }

@@ -74,6 +74,7 @@ PS
 
 	#define MATERIAL_ALPHA_TEXTURE g_tColor
 	#include "common/pixel.hlsl"
+	#include "cyberpunk2077_sun.hlsl"
 
 	SamplerState g_sWrap < Filter( ANISOTROPIC ); AddressU( WRAP ); AddressV( WRAP ); MaxAniso( 16 ); >;
 	SamplerState g_sClamp < Filter( BILINEAR ); AddressU( CLAMP ); AddressV( CLAMP ); >;
@@ -223,6 +224,6 @@ PS
 		m.Transmission = 0.0;
 		m.TextureCoords = colorUv;
 
-		return ShadingModelStandard::Shade( i, m );
+		return ShadeWithDistantSun( i, m );
 	}
 }

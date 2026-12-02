@@ -120,6 +120,7 @@ PS
 	Texture2D g_tMacroColor < Channel( RGBA, Box( TextureMacroColor ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
 
 	#include "common/pixel.hlsl"
+	#include "cyberpunk2077_sun.hlsl"
 
 	SamplerState g_sWrap < Filter( ANISOTROPIC ); AddressU( WRAP ); AddressV( WRAP ); MaxAniso( 16 ); >;
 	SamplerState g_sMask < Filter( BILINEAR ); AddressU( WRAP ); AddressV( WRAP ); >;
@@ -369,6 +370,6 @@ PS
 		m.Transmission = 0.0;
 		m.Opacity = 1.0;
 
-		return ShadingModelStandard::Shade( i, m );
+		return ShadeWithDistantSun( i, m );
 	}
 }
