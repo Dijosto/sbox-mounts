@@ -94,6 +94,7 @@ public static class Weapons
 			w.DisplayName = title;
 			w.HoldType = hold;
 			w.PrimaryAutomatic = automatic;
+			w.TracerFrequency = 1;
 		}, vm =>
 		{
 			vm.UseEmptyReload = name is "pumpshotgun" or "autoshotgun";

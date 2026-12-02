@@ -58,6 +58,8 @@ public class Firearm : BulletWeapon
 
 	internal virtual string WorldShellAttachment => "shell";
 
+	internal override bool PerPelletTracers => true;
+
 	protected override void DrawTracer( Vector3 start, Vector3 end ) =>
 		MountedEffects.Spawn( "weapon_tracers", new Transform( start ), "l4d", end );
 

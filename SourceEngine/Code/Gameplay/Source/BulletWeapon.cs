@@ -31,6 +31,7 @@ public class BulletWeapon : Weapon
 
 	/// <summary>Draw a tracer every N eligible bullets. Zero disables tracers.</summary>
 	[Property, Feature( "Shooting" )] public int TracerFrequency { get; set; } = 2;
+	internal virtual bool PerPelletTracers => Secondary == SecondaryFires.DoubleShot;
 	static uint _tracerShots;
 	bool _remoteVolleyTracer;
 
@@ -829,7 +830,7 @@ public class BulletWeapon : Weapon
 	void DrawPelletTracer( in ShotEffect shot, int pelletCount, bool first )
 	{
 		if ( Application.IsDedicatedServer || TracerFrequency <= 0 || (!shot.Hit && shot.HitPosition == default) ) return;
-		if ( Secondary != SecondaryFires.DoubleShot )
+		if ( !PerPelletTracers )
 		{
 			if ( !first ) return;
 			pelletCount = 1;
