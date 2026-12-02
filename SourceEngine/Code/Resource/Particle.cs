@@ -1301,6 +1301,8 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 			renderer.Lighting = source.ShaderName.Equals( "VertexLitGeneric", StringComparison.OrdinalIgnoreCase );
 			renderer.DepthFeather = parameters.DepthFeather( source.ShaderName );
 			renderer.FogStrength = parameters.Boolean( "$nofog" ) ? 0 : 1;
+			if ( source.ShaderName.Equals( "SpriteCard", StringComparison.OrdinalIgnoreCase ) )
+				renderer.ApparentSizeFade = new( parameters.Float( "$startfadesize", 10 ), parameters.Float( "$endfadesize", 20 ) );
 			return renderer;
 		}
 	}
