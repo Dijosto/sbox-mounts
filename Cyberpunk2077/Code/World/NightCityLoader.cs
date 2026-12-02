@@ -22,7 +22,7 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 	/// Sunlight, from the sky's own sun: its irradiance over π, which keeps the sky's balance of sun to skylight (about
 	/// 9 to 1 on open ground) against the skybox's image based lighting.
 	/// </summary>
-	static readonly Color SunLight = new( 2.66f, 2.48f, 2.25f );
+	static readonly Color SunLight = new( 1.0f, 1.0f, 1.0f );
 
 	/// <summary>
 	/// Volumetric haze over the whole map, which the sun lights into shafts near the camera. The engine only draws
@@ -49,17 +49,19 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		// in its reflections through the engine's image based lighting.
 		var sky = new GameObject( true, "Sky" );
 		var skyBox = sky.AddComponent<SkyBox2D>();
-		skyBox.SkyMaterial = Cloud.Material( "scene.ph_qwantani_mid_morning_puresky_2k" );
+		skyBox.SkyMaterial = Cloud.Material( "scene.ph_table_mountain_2_puresky_2k" );
 		skyBox.SkyIndirectLighting = true;
 
 		// The sky's sun sits 40 degrees up at 216 degrees round (where its image puts it, in the engine's lat-long
 		// convention), so the light travels the other way: behind the classic view of downtown from the Badlands edge
-		var sun = new GameObject( true, "Sun" ) { WorldRotation = Rotation.From( 40.1f, 36.1f, 0 ) };
+		var sun = new GameObject( true, "Sun" ) { WorldRotation = Rotation.From( 10f, -44.0f, 0 ) };
 		var light = sun.AddComponent<DirectionalLight>();
 		light.LightColor = SunLight;
 		light.Shadows = true;
 		light.ShadowCascadeCount = 4;
 		light.ContactShadows = true;
+		light.Temperature = 4000;
+		light.Intensity = 3.0f;
 
 		var haze = new GameObject( true, "Haze" ).AddComponent<VolumetricFogVolume>();
 		haze.Bounds = HazeBounds;
@@ -71,10 +73,10 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		fog.SkyBlur = 0;
 		fog.SkyBlurDistanceEnabled = false;
 		fog.Mode = Sandbox.Rendering.FogMode.Exponential;
-		fog.StartDistance = 10000f;
-		fog.AttenuationDistance = 64000f;
-		fog.MaximumOpacity = 1.0f;
-		fog.SkyAffect = 1.0f;
+		fog.StartDistance = 0f;
+		fog.AttenuationDistance = 256000f;
+		fog.MaximumOpacity = 0.5f;
+		fog.SkyAffect = 0.0f;
 		fog.ColorSource = FogColorSource.SceneSky;
 
 		CreatePostProcessing();
@@ -114,7 +116,7 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		// The exposure puts sunlit desert at its own colour, as the game shows it (the baked terrain colour and the
 		// game's sand in daylight agree to within a few levels).
 		var tonemapping = go.AddComponent<Tonemapping>();
-		tonemapping.Mode = Tonemapping.TonemappingMode.ReinhardJodie;
+		tonemapping.Mode = Tonemapping.TonemappingMode.ACES;
 		tonemapping.MinimumExposure = 0.5f;
 		tonemapping.MaximumExposure = 2.5f;
 		tonemapping.ExposureCompensation = -1.4f;
@@ -125,8 +127,8 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		occlusion.Intensity = 0.6f;
 
 		var bloom = go.AddComponent<Bloom>();
-		bloom.Threshold = 1.1f;
-		bloom.Strength = 1.0f;
+		bloom.Threshold = 0.1f;
+		bloom.Strength = 0.5f;
 
 		var vignette = go.AddComponent<Vignette>();
 		vignette.Intensity = 0.05f;
