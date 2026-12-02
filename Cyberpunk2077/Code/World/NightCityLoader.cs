@@ -73,7 +73,7 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		fog.SkyBlur = 0;
 		fog.SkyBlurDistanceEnabled = false;
 		fog.Mode = Sandbox.Rendering.FogMode.Exponential;
-		fog.StartDistance = 0f;
+		fog.StartDistance = 10000f;
 		fog.AttenuationDistance = 256000f;
 		fog.MaximumOpacity = 0.5f;
 		fog.SkyAffect = 0.0f;
@@ -112,9 +112,9 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		// game's sand in daylight agree to within a few levels).
 		var tonemapping = go.AddComponent<Tonemapping>();
 		tonemapping.Mode = Tonemapping.TonemappingMode.ACES;
-		tonemapping.MinimumExposure = 0.5f;
-		tonemapping.MaximumExposure = 2.5f;
-		tonemapping.ExposureCompensation = -1.4f;
+		tonemapping.MinimumExposure = 0.0f;
+		tonemapping.MaximumExposure = 3.0f;
+		tonemapping.ExposureCompensation = 0.0f;
 
 		// Contact shading, not blackened corners
 		var occlusion = go.AddComponent<AmbientOcclusion>();
