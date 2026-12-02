@@ -6,10 +6,11 @@ namespace Cyberpunk2077;
 /// A view model sequence: an arm clip, an additive arm clip on top if set, and the clip the weapon's parts play (the
 /// arm clip's name if not set; parts without it stay at rest). A transition moves the arms from the first pose of the
 /// <paramref name="From"/> clip to the first pose of the arm clip, over <paramref name="Duration"/> seconds along
-/// <paramref name="Ease"/>.
+/// <paramref name="Ease"/>, and pushes them away from the camera by <see cref="PushDistance"/> times
+/// <paramref name="Push"/> on the way.
 /// </summary>
 internal readonly record struct WeaponSequence( string Name, string Clip, string Layer = null, string PartClip = null, bool Looping = false,
-	string From = null, float Duration = 0, Func<float, float> Ease = null )
+	string From = null, float Duration = 0, Func<float, float> Ease = null, Func<float, float> Push = null )
 {
 	/// <summary>
 	/// The arms' resting pose with the weapon raised.
@@ -22,10 +23,30 @@ internal readonly record struct WeaponSequence( string Name, string Clip, string
 	public const string AimClip = "idlepose_ironsight";
 
 	/// <summary>
-	/// Raising the sights runs slightly past them and settles back.
+	/// Raising the sights pushes the weapon out into the middle of the screen, then pulls it back to the eye, settling
+	/// just past it; lowering them pushes it out first, then drops it back to the shoulder. The second move starts a
+	/// little before the first ends.
 	/// </summary>
-	const float RaiseTime = 0.3f;
-	const float LowerTime = 0.2f;
+	const float RaiseTime = 0.35f;
+	const float LowerTime = 0.25f;
+
+	/// <summary>
+	/// How far the weapon is pushed out, in meters.
+	/// </summary>
+	public const float PushDistance = 0.05f;
+
+	/// <summary>
+	/// How far through a transition its first move ends; the second starts as far from the end.
+	/// </summary>
+	const float FirstMoveEnds = 0.6f;
+
+	static Func<float, float> First( Func<float, float> ease ) => t => ease( Math.Min( t / FirstMoveEnds, 1 ) );
+	static Func<float, float> Second( Func<float, float> ease ) => t => ease( Math.Max( (t - (1 - FirstMoveEnds)) / FirstMoveEnds, 0 ) );
+
+	/// <summary>
+	/// Out with the first move, back with the second.
+	/// </summary>
+	static Func<float, float> OutAndBack( Func<float, float> outward, Func<float, float> back ) => t => First( outward )( t ) - Second( back )( t );
 
 	/// <summary>
 	/// An ease out that overshoots by about 5% two thirds of the way through and settles at 1 (an "ease out back").
@@ -47,8 +68,10 @@ internal readonly record struct WeaponSequence( string Name, string Clip, string
 		new( "fire", RestClip, Layer: "add_recoil_single_shot_shoulder", PartClip: "recoil_shoulder" ),
 		new( "aim_idle", AimClip, Layer: "add_idle_ironsight", PartClip: RestClip, Looping: true ),
 		new( "aim_fire", AimClip, Layer: "add_recoil_single_shot_ironsight", PartClip: "recoil_shoulder" ),
-		new( "aim_in", AimClip, PartClip: RestClip, From: RestClip, Duration: RaiseTime, Ease: Settle ),
-		new( "aim_out", RestClip, PartClip: RestClip, From: AimClip, Duration: LowerTime, Ease: Sandbox.Utility.Easing.EaseInOut ),
+		new( "aim_in", AimClip, PartClip: RestClip, From: RestClip, Duration: RaiseTime,
+			Ease: First( Sandbox.Utility.Easing.CubicOut ), Push: OutAndBack( Sandbox.Utility.Easing.CubicOut, Settle ) ),
+		new( "aim_out", RestClip, PartClip: RestClip, From: AimClip, Duration: LowerTime,
+			Ease: Second( Sandbox.Utility.Easing.EaseInOut ), Push: OutAndBack( Sandbox.Utility.Easing.EaseInOut, Sandbox.Utility.Easing.EaseInOut ) ),
 		new( "reload", "reload" ),
 		new( "reload_empty", "empty_reload" ),
 		new( "holster", "unequip" ),
@@ -279,9 +302,12 @@ internal sealed class WeaponSkeleton
 					? part.Pose( sequence.Clip, time )
 					: AnimClip.Blend( part.Pose( sequence.From, 0 ), part.Pose( sequence.Clip, 0 ), weight );
 
+				// The camera looks down +Y
 				var aim = sequence.From is null ? Aim( sequence.Clip ) : Aim( sequence.From ) + (Aim( sequence.Clip ) - Aim( sequence.From )) * weight;
+				var push = sequence.Push is null ? 0 : sequence.Push( time / duration ) * WeaponSequence.PushDistance;
+				var shift = sightOffset * aim + new Vector3( 0, push, 0 );
 				for ( var b = 0; b < pose.Length; b++ )
-					if ( part.Rig.Parents[b] < 0 ) pose[b] = pose[b].WithPosition( pose[b].Position + sightOffset * aim );
+					if ( part.Rig.Parents[b] < 0 ) pose[b] = pose[b].WithPosition( pose[b].Position + shift );
 
 				var posed = layer is null ? pose : AnimClip.Add( pose, part.Pose( sequence.Layer, time ) );
 				_deformations?.Apply( posed );
