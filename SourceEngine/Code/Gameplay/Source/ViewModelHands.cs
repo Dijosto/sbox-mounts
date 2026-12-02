@@ -47,6 +47,15 @@ public sealed class ViewModelHands : Component
 	/// <summary>The viewmodel is drawn mirrored (see <see cref="ViewModel"/>); the hands are then fitted to its mirror image.</summary>
 	bool SourceMirrored => Source.GameObject.LocalScale.y < 0;
 
+	/// <summary>Hides the first mounted glove material and returns its slot, or -1.</summary>
+	public static int HideOriginalHands( SkinnedModelRenderer renderer )
+	{
+		var slot = Array.FindIndex( renderer.Model.Materials.ToArray(), IsGlove );
+		if ( slot >= 0 && !renderer.Materials.HasOverride( slot ) )
+			renderer.Materials.SetOverride( slot, HiddenHandsMaterial() );
+		return slot;
+	}
+
 	void HideOriginalHands()
 	{
 		Material hidden = null;
@@ -55,17 +64,20 @@ public sealed class ViewModelHands : Component
 		{
 			if ( IsGlove( material ) && !Source.Materials.HasOverride( slot ) )
 			{
-				if ( hidden is null )
-				{
-					hidden = Material.Create( "hidden_viewmodel_hands", "shaders/complex.shader" );
-					hidden.SetFeature( "F_ALPHA_TEST", 1 );
-					hidden.Set( "g_tColor", Texture.Transparent );
-				}
+				hidden ??= HiddenHandsMaterial();
 				Source.Materials.SetOverride( slot, hidden );
 				_handMaterials.Add( slot );
 			}
 			slot++;
 		}
+	}
+
+	static Material HiddenHandsMaterial()
+	{
+		var hidden = Material.Create( "hidden_viewmodel_hands", "shaders/complex.shader" );
+		hidden.SetFeature( "F_ALPHA_TEST", 1 );
+		hidden.Set( "g_tColor", Texture.Transparent );
+		return hidden;
 	}
 
 	protected override void OnDisabled()
