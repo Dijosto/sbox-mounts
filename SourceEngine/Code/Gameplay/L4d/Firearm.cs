@@ -40,6 +40,14 @@ public class Firearm : BulletWeapon
 	TimeSince _sinceShot;
 	bool _emptyTube, _heldThroughChamber;
 
+	internal override void OnViewModelSequenceEvent( ViewModel model, SourceModelSequenceData.Event e )
+	{
+		if ( e.Name != "AE_CL_CREATE_PARTICLE_BRASS" || string.IsNullOrWhiteSpace( e.Options ) ) return;
+		var args = e.Options.Split( ' ', StringSplitOptions.RemoveEmptyEntries );
+		var port = model.Renderer.GetAttachmentObject( args.Length >= 3 ? args[2] : "shell" );
+		if ( port.IsValid() ) MountedEffects.Spawn( args[0], model.EffectAnchor( port ).WorldTransform, "l4d" );
+	}
+
 	protected override void OnReloadStarted()
 	{
 		_emptyTube = Clip1 == 0 && Setup.EmptyTubeReadyTime > 0;

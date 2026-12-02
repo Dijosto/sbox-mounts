@@ -120,16 +120,31 @@ public sealed partial class Left4Dead : ValveGameMount
 {
 	internal override void ConfigureSequenceEvents( SourceModelSequenceData[] sequences )
 	{
-		// L4D plays reload sounds on the viewmodel's matching action layer.
-		var reloads = sequences.Where( s => s.Activity?.StartsWith( "ACT_VM_RELOAD", StringComparison.Ordinal ) == true ).ToArray();
-		foreach ( var sequence in reloads )
+		// Gameplay selects the full activity. L4D puts its sounds, flash and brass on the viewmodel action layer.
+		foreach ( var sequence in sequences )
 		{
-			var layerActivity = sequence.Activity + "_LAYER";
-			var layer = Array.Find( reloads, s => s.Activity == layerActivity );
-			if ( layer?.Events is not { Length: > 0 } events || !events.Any( Sounds.IsSoundEvent ) ) continue;
-			sequence.Events = (sequence.Events ?? []).Where( e => !Sounds.IsSoundEvent( e ) )
-				.Concat( events.Where( Sounds.IsSoundEvent ) ).OrderBy( e => e.Cycle ).ToArray();
+			if ( sequence.Delta || L4d.WeaponViewModel.LayerActivity( sequence.Activity ) is not { } activity ) continue;
+			var layer = Array.Find( sequences, s => s.Activity == activity );
+			if ( layer?.Events is not { Length: > 0 } events ) continue;
+			bool FromLayer( SourceModelSequenceData.Event e ) => Sounds.IsSoundEvent( e ) || AnimEvents.IsMuzzleFlash( e ) || e.Name == "AE_CL_CREATE_PARTICLE_BRASS";
+			var added = events.Where( FromLayer ).DistinctBy( e => (e.Cycle, e.Name, e.Id, e.Options) ).ToArray();
+			if ( added.Length == 0 ) continue;
+			var hasSound = added.Any( Sounds.IsSoundEvent );
+			var hasFlash = added.Any( AnimEvents.IsMuzzleFlash );
+			var hasBrass = added.Any( e => e.Name == "AE_CL_CREATE_PARTICLE_BRASS" );
+			sequence.Events = (sequence.Events ?? []).Where( e => !(hasSound && Sounds.IsSoundEvent( e ))
+					&& !(hasFlash && AnimEvents.IsMuzzleFlash( e )) && !(hasBrass && e.Name == "AE_CL_CREATE_PARTICLE_BRASS" ) )
+				.Concat( added.Select( e => ResolveBrassPort( sequence.Activity, e ) ) ).OrderBy( e => e.Cycle ).ToArray();
 		}
+	}
+
+	// The dual model has separate shell ports even when its event names the single pistol's port.
+	static SourceModelSequenceData.Event ResolveBrassPort( string activity, SourceModelSequenceData.Event e )
+	{
+		if ( e.Name != "AE_CL_CREATE_PARTICLE_BRASS" || !activity.EndsWith( "_DUAL_PISTOL" ) ) return e;
+		var particle = e.Options?.Split( ' ', StringSplitOptions.RemoveEmptyEntries ).FirstOrDefault();
+		var port = activity.StartsWith( "ACT_VM_SECONDARYATTACK_" ) ? "shell_r" : "shell_l";
+		return new() { Cycle = e.Cycle, Name = e.Name, Id = e.Id, Options = $"{particle} start_at_attachment {port}" };
 	}
 
 	protected internal override bool UseDrawSequenceDuration => true;
