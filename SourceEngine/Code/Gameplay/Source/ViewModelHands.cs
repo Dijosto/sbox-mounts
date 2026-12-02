@@ -35,7 +35,7 @@ public sealed class ViewModelHands : Component
 	(int Lower, int Hand)[] _upperArms;
 	AnimationPlayer _player;
 	Skeleton _skeleton;
-	string[] _targetTracks;
+	int[] _gripTracks;
 	readonly Dictionary<string, string> _gripHands = new();
 	bool _waitingForPose;
 	bool _renderGame;
@@ -275,10 +275,9 @@ public sealed class ViewModelHands : Component
 		if ( side is null ) return null;
 		var part = name[..^2] switch { "clavicle" => "Clavicle", "arm_upper" => "UpperArm", "arm_lower" => "Forearm", "hand" => "Hand", _ => null };
 		if ( part is not null ) return $"ValveBiped.Bip01_{side}_{part}";
-		var fingers = new[] { "thumb", "index", "middle", "ring", "pinky" };
-		for ( var digit = 0; digit < fingers.Length; digit++ )
+		for ( var digit = 0; digit < Digits.Length; digit++ )
 			for ( var joint = 0; joint < 3; joint++ )
-				if ( name == $"finger_{fingers[digit]}_{joint}_{side}" ) return $"ValveBiped.Bip01_{side}_Finger{digit}{(joint == 0 ? "" : joint.ToString())}";
+				if ( name == $"finger_{Digits[digit]}_{joint}_{side}" ) return $"ValveBiped.Bip01_{side}_Finger{digit}{(joint == 0 ? "" : joint.ToString())}";
 		return null;
 	}
 
@@ -383,13 +382,16 @@ public sealed class ViewModelHands : Component
 			for ( var bone = target; bone is not null; bone = bone.Parent ) tracks.Add( bone );
 		}
 		var ordered = tracks.OrderBy( b => b.Index ).ToArray();
-		_targetTracks = ordered.Select( b => b.Name ).ToArray();
+		// The copied Source tracks follow the replacement skeleton's own bones.
+		_gripTracks = new int[_sourceModel.BoneCount];
+		var next = arms.BoneCount;
 		foreach ( var bone in ordered )
 		{
+			_gripTracks[bone.Index] = next++;
 			var local = bone.Parent is null ? bone.LocalTransform : bone.Parent.LocalTransform.ToLocal( bone.LocalTransform );
 			skeleton.AddBone( bone.Name, _mirrored ? Mirror( local ) : local, bone.Parent?.Name );
 		}
-		if ( ordered.Length > 0 ) SkeletonLoader.AddActionGripMasks( skeleton, arms.Bones.AllBones.Select( b => b.Name ).Concat( _targetTracks ), sequences );
+		if ( ordered.Length > 0 ) SkeletonLoader.AddActionGripMasks( skeleton, arms.Bones.AllBones.Select( b => b.Name ).Concat( ordered.Select( b => b.Name ) ), sequences );
 		foreach ( var (target, name) in _gripHands )
 		{
 			var i = arms.Bones.GetBone( name ).Index;
@@ -413,8 +415,7 @@ public sealed class ViewModelHands : Component
 		var bones = source.Skeleton.Bones;
 		var indices = bones.Select( bone => _sourceModel.Bones.GetBone( bone.Name )?.Index ?? -1 ).ToArray();
 		var sourcePose = new Transform[bones.Count];
-		var tracks = _targetTracks.Select( name => bones.First( b => b.Name == name ).Index ).ToArray();
-		for ( var i = _pose.Length + tracks.Length; i < target.Length; i++ )
+		for ( var i = _pose.Length; i < target.Length; i++ )
 			target[i] = additive ? new Transform( Vector3.Zero, Rotation.Identity, Vector3.Zero ) : _skeleton.Bones[i].LocalTransform;
 		foreach ( var bone in _sourceModel.Bones.AllBones ) _sourcePose[bone.Index] = SourceBind( bone.Index );
 		Transform ParentLocal( int i ) => _parents[i] < 0 ? _pose[i] : !_supported[_parents[i]] ? _local[i] : _pose[_parents[i]].ToLocal( _pose[i] );
@@ -446,6 +447,9 @@ public sealed class ViewModelHands : Component
 			foreach ( var bone in bones )
 			{
 				var local = source.GetLocalTransform( cycle, bone.Index );
+				var modelIndex = indices[bone.Index];
+				if ( modelIndex >= 0 && _gripTracks[modelIndex] is > 0 and var track )
+					target[track] = _mirrored ? Mirror( local ) : local;
 				if ( additive )
 				{
 					var bind = baseLocals[bone.Index];
@@ -459,11 +463,6 @@ public sealed class ViewModelHands : Component
 				var local = ParentLocal( i );
 				target[i] = reference is null ? local : new Transform( local.Position - reference[i].Position,
 					reference[i].Rotation.Inverse * local.Rotation, local.Scale - reference[i].Scale );
-			}
-			for ( var i = 0; i < tracks.Length; i++ )
-			{
-				var local = source.GetLocalTransform( cycle, tracks[i] );
-				target[_pose.Length + i] = _mirrored ? Mirror( local ) : local;
 			}
 			builder.AddFrame( target );
 		}
