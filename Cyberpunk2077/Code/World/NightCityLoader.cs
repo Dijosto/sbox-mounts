@@ -29,7 +29,7 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 	/// volumetric fog close by, so one volume covers everywhere rather than one following the camera.
 	/// </summary>
 	static readonly BBox HazeBounds = new( new Vector3( -20000, -20000, -200 ) * RedSpace.MetersToInches, new Vector3( 20000, 20000, 1500 ) * RedSpace.MetersToInches );
-	const float HazeStrength = 0.12f;
+	const float HazeStrength = 0.03f;
 	static readonly Color HazeColor = new( 0.87f, 0.87f, 0.86f );
 
 	/// <summary>
@@ -54,7 +54,7 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 
 		// The sky's sun sits 40 degrees up at 216 degrees round (where its image puts it, in the engine's lat-long
 		// convention), so the light travels the other way: behind the classic view of downtown from the Badlands edge
-		var sun = new GameObject( true, "Sun" ) { WorldRotation = Rotation.From( 10f, -44.0f, 0 ) };
+		var sun = new GameObject( true, "Sun" ) { WorldRotation = Rotation.From( 28f, -44.0f, 0 ) };
 		var light = sun.AddComponent<DirectionalLight>();
 		light.LightColor = SunLight;
 		light.Shadows = true;
@@ -68,16 +68,17 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		haze.Strength = HazeStrength;
 		haze.Color = HazeColor;
 
-		// The city fades into the sky's own horizon, whatever its brightness
+		// The city fades into a warm desert smog rather than the pale sky horizon, which washed it out to white
 		var fog = sky.AddComponent<Fog>();
 		fog.SkyBlur = 0;
 		fog.SkyBlurDistanceEnabled = false;
 		fog.Mode = Sandbox.Rendering.FogMode.Exponential;
 		fog.StartDistance = 10000f;
-		fog.AttenuationDistance = 256000f;
-		fog.MaximumOpacity = 0.5f;
+		fog.AttenuationDistance = 320000f;
+		fog.MaximumOpacity = 0.45f;
 		fog.SkyAffect = 0.0f;
-		fog.ColorSource = FogColorSource.SceneSky;
+		fog.ColorSource = FogColorSource.Constant;
+		fog.Color = new Color( 0.78f, 0.72f, 0.62f );
 
 		CreatePostProcessing();
 
@@ -114,7 +115,7 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		tonemapping.Mode = Tonemapping.TonemappingMode.ACES;
 		tonemapping.MinimumExposure = 0.0f;
 		tonemapping.MaximumExposure = 3.0f;
-		tonemapping.ExposureCompensation = 0.0f;
+		tonemapping.ExposureCompensation = -0.4f;
 
 		// Contact shading, not blackened corners
 		var occlusion = go.AddComponent<AmbientOcclusion>();
@@ -122,8 +123,8 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		occlusion.Intensity = 0.6f;
 
 		var bloom = go.AddComponent<Bloom>();
-		bloom.Threshold = 0.1f;
-		bloom.Strength = 0.5f;
+		bloom.Threshold = 1.0f;
+		bloom.Strength = 0.25f;
 
 		var vignette = go.AddComponent<Vignette>();
 		vignette.Intensity = 0.05f;
