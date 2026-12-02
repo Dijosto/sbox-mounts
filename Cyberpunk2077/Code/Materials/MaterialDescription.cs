@@ -111,6 +111,11 @@ internal sealed record MaterialDescription
 	public MultilayerDescription Multilayer;
 
 	/// <summary>
+	/// Set for windows onto rooms, which use their own shader and ignore the single-layer fields.
+	/// </summary>
+	public InteriorDescription Interior;
+
+	/// <summary>
 	/// Every texture the built material samples.
 	/// </summary>
 	public IEnumerable<RedResourceRef> Textures()
@@ -118,6 +123,11 @@ internal sealed record MaterialDescription
 		RedResourceRef[] maps = [ColorMap, NormalMap, RoughnessMap, MetalnessMap, EmissiveMap, OpacityMap, MaskMap, GradientPixels is null ? GradientMap : null];
 		foreach ( var map in maps )
 			if ( map is not null ) yield return map;
+
+		if ( Interior is not null )
+		{
+			foreach ( var map in Interior.Textures() ) yield return map;
+		}
 
 		if ( Multilayer is null ) yield break;
 

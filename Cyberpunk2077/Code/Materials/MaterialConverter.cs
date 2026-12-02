@@ -13,6 +13,7 @@ internal static class MaterialConverter
 {
 	public const string ShaderPath = "shaders/cyberpunk2077.shader";
 	public const string MultilayerShaderPath = "shaders/cyberpunk2077_multilayer.shader";
+	public const string InteriorShaderPath = "shaders/cyberpunk2077_interior.shader";
 
 	/// <summary>
 	/// The multilayer shader's parameters for one layer.
@@ -21,6 +22,7 @@ internal static class MaterialConverter
 		string RoughnessLevels, string MetalnessLevels, string Params );
 
 	static readonly string[] Samplers = ["g_tColor", "g_tNormal", "g_tRoughness", "g_tMetalness", "g_tEmissive", "g_tOpacity", "g_tMask", "g_tGradient"];
+	static readonly string[] InteriorSamplers = ["g_tRooms", "g_tFurniture", "g_tCurtains", "g_tGlass", "g_tDistricts"];
 
 	static readonly LayerParameters[] Layers = Enumerable.Range( 0, Multilayer.MaxLayers )
 		.Select( i => new LayerParameters( $"g_tLayerColor{i}", $"g_tLayerNormal{i}", $"g_tLayerRoughness{i}", $"g_tLayerMetalness{i}",
@@ -72,6 +74,7 @@ internal static class MaterialConverter
 	public static Material Build( TextureCache textures, MaterialDescription description, Texture gradient = null )
 	{
 		if ( description.Multilayer is { } multilayer ) return BuildMultilayer( textures, description, multilayer );
+		if ( description.Interior is { } interior ) return BuildInterior( textures, description, interior );
 
 		var alphaTest = description.AlphaTest > 0 && !description.Translucent;
 		var material = Create( ShaderPath, description.Translucent, alphaTest, description.TwoSided );
@@ -115,6 +118,37 @@ internal static class MaterialConverter
 	/// would come out red.
 	/// </summary>
 	static bool IsSingleChannel( Texture texture ) => texture?.ImageFormat is ImageFormat.ATI1N or ImageFormat.I8 or ImageFormat.R32F;
+
+	/// <summary>
+	/// A window onto rooms. Without its pictures of rooms it looks into the dark; the other maps are done without.
+	/// </summary>
+	static Material BuildInterior( TextureCache textures, MaterialDescription description, InteriorDescription interior )
+	{
+		var material = Create( InteriorShaderPath, twoSided: description.TwoSided );
+
+		var furniture = Find( textures, interior.Furniture );
+		var curtains = Find( textures, interior.Curtains );
+		var glass = Find( textures, interior.Glass );
+		var districts = Find( textures, interior.Districts );
+		material.Set( "g_tRooms", Find( textures, interior.Rooms ) ?? Texture.Black );
+		material.Set( "g_tFurniture", furniture ?? Texture.Black );
+		material.Set( "g_tCurtains", curtains ?? Texture.Black );
+		material.Set( "g_tGlass", glass ?? Texture.Black );
+		material.Set( "g_tDistricts", districts ?? Texture.White );
+
+		material.Set( "g_vRoomSize", interior.RoomSize );
+		material.Set( "g_vRoomLayout", interior.Layout );
+		material.Set( "g_vRoomAtlas", new Vector4( interior.Pictures.x, interior.Pictures.y, interior.Perspective.x, interior.Perspective.y ) );
+		material.Set( "g_vFurniture", new Vector2( interior.FurnitureNearness, furniture is null ? 0 : 1 ) );
+		material.Set( "g_vCurtains", interior.Blinds );
+		material.Set( "g_vRoomSrgb", new Vector4( interior.RoomsSrgb ? 1 : 0, interior.FurnitureSrgb ? 1 : 0, interior.CurtainsSrgb ? 1 : 0, interior.GlassSrgb ? 1 : 0 ) );
+		material.Set( "g_flDistrictsSrgb", interior.DistrictsSrgb );
+		material.Set( "g_vRoomHas", new Vector3( curtains is null ? 0 : 1, glass is null ? 0 : 1, districts is null ? 0 : 1 ) );
+		material.Set( "g_vRoomEmission", interior.Emission );
+		material.Set( "g_vRoomLights", interior.Lights );
+
+		return material;
+	}
 
 	static Material BuildMultilayer( TextureCache textures, MaterialDescription description, MultilayerDescription multilayer )
 	{
@@ -160,6 +194,14 @@ internal static class MaterialConverter
 	/// </summary>
 	public static void Unbind( Material material, MaterialDescription description )
 	{
+		if ( description.Interior is not null )
+		{
+			foreach ( var sampler in InteriorSamplers )
+				material.Set( sampler, Texture.White );
+
+			return;
+		}
+
 		if ( description.Multilayer is null )
 		{
 			foreach ( var sampler in Samplers )

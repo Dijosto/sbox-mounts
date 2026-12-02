@@ -51,6 +51,18 @@ internal static class MaterialMapping
 	static readonly Vector3 LitRoom = new Vector3( 1, 0.75f, 0.5f ) * 0.07f;
 
 	/// <summary>
+	/// A picture of a room is dim but for its lamps. Drawn through the pane at night, it glows with this share of the
+	/// window's emission, which at the game's usual EV 4 leaves the lamps a few times brighter than a lit wall.
+	/// </summary>
+	const float RoomLamps = 0.25f;
+
+	/// <summary>
+	/// The size a square room's back wall has in its picture, for each AtlasDepth from 1 to 4: the deeper the room
+	/// against how far off its picture was taken from, the smaller.
+	/// </summary>
+	static readonly float[] AtlasBackWalls = [0.5f, 0.333f, 0.25f, 0.195f];
+
+	/// <summary>
 	/// Terrain proxies have no roughness maps; open ground is matte.
 	/// </summary>
 	const float BakedTerrainRoughness = 0.9f;
@@ -125,6 +137,11 @@ internal static class MaterialMapping
 				Standard( parameters, description );
 				break;
 		}
+
+		// A window with pictures of rooms to show is drawn through its pane, rather than as the flat pane that
+		// Windows made of it
+		if ( template.StartsWith( "window_parallax_interior" ) && !description.Hidden )
+			description.Interior = Rooms( mount, parameters );
 
 		if ( description.Translucent ) description.AlphaTest = 0;
 		if ( description.Translucent && description.Opacity <= HiddenOpacity ) description.Hidden = true;
@@ -669,6 +686,66 @@ internal static class MaterialMapping
 		description.EmissiveMap = null;
 		description.Emission = night * LitRoom;
 		description.WindowRooms = rooms;
+	}
+
+	/// <summary>
+	/// The rooms behind a window (window_parallax_interior and its proxy), see <see cref="InteriorDescription"/>.
+	/// Null without pictures of rooms.
+	/// </summary>
+	static InteriorDescription Rooms( GameMount mount, MaterialParameters parameters )
+	{
+		if ( Real( parameters.Ref( "RoomAtlas" ) ) is not { } rooms ) return null;
+
+		// The grid counts the atlas's rows, then its columns, then gives a picture's proportions. Materials that
+		// leave it all zero get the template's: four square pictures in a row.
+		var grid = parameters.Vector( "AtlasGridUvRatio" ) is { x: >= 1, y: >= 1 } set ? set : new Vector4( 1, 4, 1, 1 );
+		var backWall = AtlasBackWalls[Math.Clamp( (int)(parameters.Float( "AtlasDepth" ) ?? 1), 1, AtlasBackWalls.Length ) - 1];
+
+		// A picture is taken from as far off as its room is wide (or high, if that's more), so the back wall of a
+		// wide room comes out larger in it than a square room's
+		var depth = 1 / (1 - backWall) - 1;
+		var widest = Math.Max( Math.Max( grid.z, grid.w ), 0.01f );
+
+		var furniture = Real( parameters.Ref( "LayerAtlas" ) );
+		var curtains = Real( parameters.Ref( "Curtain" ) );
+		var glass = Real( parameters.Ref( "WindowTexture" ) );
+		var districts = Real( parameters.Ref( "ColorOverlayTexture" ) );
+
+		float Length( string key, float fallback ) => parameters.Float( key ) is > 0 and var length ? length : fallback;
+		float Share( string key, float fallback ) => Math.Clamp( parameters.Float( key ) ?? fallback, 0, 1 );
+
+		// The game gives a plane's depth as a share d, 0 at the pane and 1 endlessly far in: d / (1 - d) meters
+		float Nearness( string key, float fallback )
+		{
+			var share = Math.Clamp( parameters.Float( key ) ?? fallback, 0.02f, 0.98f );
+			return (1 - share) / share;
+		}
+
+		bool Srgb( RedResourceRef texture ) => texture is null || TextureConverter.NeedsShaderSrgbDecode( mount, texture );
+
+		return new InteriorDescription
+		{
+			Rooms = rooms,
+			Furniture = furniture,
+			Curtains = curtains,
+			Glass = glass,
+			Districts = districts,
+			RoomsSrgb = Srgb( rooms ),
+			FurnitureSrgb = Srgb( furniture ),
+			CurtainsSrgb = Srgb( curtains ),
+			GlassSrgb = Srgb( glass ),
+			DistrictsSrgb = Srgb( districts ),
+			RoomSize = new Vector3( Length( "roomWidth", 6 ), Length( "roomHeight", 4 ), Length( "roomDepth", 4 ) ),
+			Layout = new Vector4(
+				parameters.Float( "positionXoffset" ) ?? 0, parameters.Float( "positionYoffset" ) ?? 0,
+				Math.Max( parameters.Float( "scaleXrandomization" ) ?? 0, 0 ), Math.Max( parameters.Float( "positionXrandomization" ) ?? 0, 0 ) ),
+			Pictures = new Vector2( MathF.Floor( grid.y ), MathF.Floor( grid.x ) ),
+			Perspective = new Vector2( depth, widest / (widest + 1 / depth) ),
+			FurnitureNearness = Nearness( "LayerDepth", 0.4f ),
+			Blinds = new Vector4( Nearness( "CurtainDepth", 0.3f ), Share( "CurtainMaxCover", 0.4f ), Math.Max( parameters.Float( "CurtainCoverRandomize" ) ?? 0.5f, 0 ), Share( "CurtainAlpha", 0.9f ) ),
+			Emission = (Tint( parameters, "TintColorAtNight" ) ?? Vector3.One) * EmissiveScale( parameters.Float( "EmissiveEV" ) ?? 4 ) * RoomLamps,
+			Lights = new Vector2( Share( "AmountTurnOffAtNight", 0.2f ), Share( "LightsTempVariationAtNight", 0 ) ),
+		};
 	}
 
 	/// <summary>
