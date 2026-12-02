@@ -136,9 +136,20 @@ internal abstract class RedValueReader( byte[] data )
 		}
 	}
 
-	object[] ReadArray( RedType element, ref int position, int limit )
+	/// <summary>
+	/// Byte arrays stay a view of the file rather than a value per element: a mesh's ray tracing opacity micromaps
+	/// alone run to megabytes.
+	/// </summary>
+	object ReadArray( RedType element, ref int position, int limit )
 	{
 		var count = ReadCount( ReadUInt32( ref position, limit ), position, limit );
+		if ( element.Kind is RedType.Kinds.UInt8 or RedType.Kinds.Int8 )
+		{
+			var start = position;
+			Take( ref position, count, limit );
+			return new ReadOnlyMemory<byte>( Data, start, count );
+		}
+
 		var values = new object[count];
 		for ( var i = 0; i < values.Length; i++ )
 			values[i] = ReadValue( element, ref position, limit, -1 );

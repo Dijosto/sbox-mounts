@@ -204,7 +204,7 @@ internal static class RenderMeshDecoder
 	{
 		var vertexChunk = chunk.Object( "chunkVertices" ) ?? throw new InvalidDataException( "Render chunk has no vertex data." );
 		var layout = vertexChunk.Object( "vertexLayout" ) ?? throw new InvalidDataException( "Render chunk has no vertex layout." );
-		var strides = layout.Array( "slotStrides" ).Select( ToInt ).ToArray();
+		var strides = layout.Bytes( "slotStrides" );
 		var streamOffsets = vertexChunk.Array( "byteOffsets" ).Select( ToInt ).ToArray();
 		var cursors = new int[strides.Length];
 		var elements = new Dictionary<(string, long), Element>();

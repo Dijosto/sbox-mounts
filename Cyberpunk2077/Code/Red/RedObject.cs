@@ -15,7 +15,8 @@ namespace Cyberpunk2077.Red;
 /// <item>a "LocalizationString" <see cref="RedObject"/> with id (ulong) and value (string)</item>
 /// <item>string[] for bitfields (the set flag names)</item>
 /// <item><see cref="RedObject"/> for inline structs and classes, and for handle/whandle targets (null for an empty handle)</item>
-/// <item><see cref="IReadOnlyList{T}"/> of object for array, static and fixed arrays</item>
+/// <item><see cref="IReadOnlyList{T}"/> of object for array, static and fixed arrays; <see cref="ReadOnlyMemory{T}"/>
+/// of byte, a view of the file, when their elements are Uint8 or Int8</item>
 /// <item><see cref="RedResourceRef"/> for rRef and raRef</item>
 /// <item><see cref="RedBuffer"/> for DataBuffer, SharedDataBuffer and serializationDeferredDataBuffer</item>
 /// <item><see cref="RedVariant"/> for Variant</item>
@@ -47,6 +48,11 @@ internal sealed class RedObject( string type )
 	public RedBuffer Buffer( string name ) => Get<RedBuffer>( name );
 
 	public IReadOnlyList<object> Array( string name ) => Get<IReadOnlyList<object>>( name ) ?? [];
+
+	/// <summary>
+	/// An array of Uint8 or Int8. Empty when missing.
+	/// </summary>
+	public ReadOnlySpan<byte> Bytes( string name ) => Get<ReadOnlyMemory<byte>>( name ).Span;
 
 	public IEnumerable<RedObject> Objects( string name ) => Array( name ).OfType<RedObject>();
 
