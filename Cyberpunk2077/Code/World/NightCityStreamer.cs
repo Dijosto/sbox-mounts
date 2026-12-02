@@ -423,12 +423,12 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 	/// <summary>
 	/// Whether the camera is close enough for a sector to load, or with <paramref name="margin"/> above 1, to stay:
-	/// inside its streaming box at <see cref="StreamingScale"/>, or for an interior, within
+	/// inside its streaming box at <see cref="StreamingScale"/> or above it, or for an interior, within
 	/// <see cref="InteriorDistance"/> of its content.
 	/// </summary>
 	bool InLoadRange( WorldSector sector, Vector3 camera, float margin = 1 ) => sector.IsInterior
 		? sector.IsNear( camera, InteriorDistance * margin )
-		: sector.Contains( camera, StreamingScale * margin );
+		: sector.InRange( camera, StreamingScale * margin );
 
 	/// <summary>
 	/// Half the extents of the region <see cref="InLoadRange"/> loads a sector within.
@@ -536,7 +536,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 	/// <summary>
 	/// Where the detail replacing a proxy at a game-space point stands. Pending while a sector replacing it there is
-	/// wanted (streaming, or the camera is inside its box) but not built yet; sectors the camera won't load from where it
+	/// wanted (streaming, or the camera is in its range) but not built yet; sectors the camera won't load from where it
 	/// is don't hold it up, or a proxy would linger over detail that has long arrived. Built once every sector of the
 	/// level just finer than the proxy's there is: that's where the buildings a proxy stands in for live (a 256 m
 	/// sector's proxies cover 128 m sectors' detail), while finer levels hold props, which can't replace a building.
@@ -556,7 +556,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 			if ( !sector.Contains( point, StreamingScale ) ) continue;
 
 			var isBuilt = _sectors.TryGetValue( sector, out var streamed ) && streamed.Built;
-			if ( !isBuilt && (streamed is not null || sector.Contains( _gameCamera, StreamingScale )) ) return PlacementSet.Replacement.Pending;
+			if ( !isBuilt && (streamed is not null || sector.InRange( _gameCamera, StreamingScale )) ) return PlacementSet.Replacement.Pending;
 
 			if ( sector.Size != level ) continue;
 			covered = true;
@@ -580,7 +580,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 			foreach ( var candidate in coarser )
 			{
-				if ( candidate.Contains( _gameCamera, StreamingScale ) && !IsBuilt( candidate ) )
+				if ( candidate.InRange( _gameCamera, StreamingScale ) && !IsBuilt( candidate ) )
 					return true;
 			}
 		}

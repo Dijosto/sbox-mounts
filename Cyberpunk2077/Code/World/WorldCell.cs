@@ -87,6 +87,17 @@ internal sealed class WorldSector
 		MathF.Abs( point.z - _center.z ) <= _extents.z * scale;
 
 	/// <summary>
+	/// Whether a camera at a game-space point is in the sector's streaming range: inside the streaming box scaled by
+	/// <paramref name="scale"/> about its center, or anywhere above it. The game sets its boxes for a camera at street
+	/// level. Held to their height, a camera flying over the city drops the sectors under it while their stand-ins,
+	/// which hide by their own distances, are still hidden, and the ground opens up.
+	/// </summary>
+	public bool InRange( Vector3 camera, float scale = 1 ) =>
+		MathF.Abs( camera.x - _center.x ) <= _extents.x * scale &&
+		MathF.Abs( camera.y - _center.y ) <= _extents.y * scale &&
+		_center.z - camera.z <= _extents.z * scale;
+
+	/// <summary>
 	/// Half the extents of the sector's content as far as it's known: its grid cell about the streaming box's center
 	/// (the box is the content grown evenly by its view distance), grown by <paramref name="margin"/> meters, and no
 	/// larger than the box.

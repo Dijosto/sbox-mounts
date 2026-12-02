@@ -5,11 +5,20 @@ namespace Cyberpunk2077;
 /// visibility pass streams through. It decides what's drawn and at which LOD; the streamer applies the changes.
 /// </summary>
 /// <remarks>
+/// <para>
+/// A band is measured from the camera to the placement, counting height only when the placement is above the camera
+/// (see <see cref="Reach"/>). The game sets its distances for a camera at street level, where the levels of a spot
+/// hand over to each other without gaps: detail to its proxy, a proxy to a coarser one. Counting the height of a
+/// camera flying over the city, they come apart: the ground below is past where its detail is drawn and still inside
+/// where the stand-ins hide, and it opens up. From above, then, a spot is drawn as it would be from beside it.
+/// </para>
+/// <para>
 /// A placement only changes when the camera crosses one of its band edges or LOD switches, so each remembers how much
 /// further the camera can travel before that could happen. Chunks of placements and the set as a whole remember the
 /// soonest of those, so a pass skips whatever can't have changed, which in practice is nearly everything. Two things change placements without the camera moving:
 /// the coarser sector standing in for the set being built, and the sectors replacing a proxy being built. The
 /// streamer forces a pass for those.
+/// </para>
 /// </remarks>
 internal sealed class PlacementSet
 {
@@ -190,6 +199,18 @@ internal sealed class PlacementSet
 	}
 
 	/// <summary>
+	/// The distance a placement's band is measured by: to the camera, but only as high as the camera is. It can't
+	/// change by more than the camera has travelled, which is what lets placements wait out their margins.
+	/// </summary>
+	static float Reach( Vector3 center, Vector3 camera )
+	{
+		var x = center.x - camera.x;
+		var y = center.y - camera.y;
+		var rise = MathF.Max( center.z - camera.z, 0 );
+		return MathF.Sqrt( x * x + y * y + rise * rise );
+	}
+
+	/// <summary>
 	/// Decide one placement if it may have changed, and fold when it next needs a look into <paramref name="next"/>.
 	/// </summary>
 	void Revisit( ref Entry entry, int index, in Pass pass, bool force, ref float next, List<Change> changes )
@@ -200,7 +221,7 @@ internal sealed class PlacementSet
 			return;
 		}
 
-		var distance = entry.Center.Distance( pass.Camera );
+		var distance = Reach( entry.Center, pass.Camera );
 		var min = entry.Min * pass.NearScale;
 		sbyte state;
 		float margin;
@@ -229,11 +250,13 @@ internal sealed class PlacementSet
 
 		if ( state == 0 && entry.Group >= 0 && pass.GroupLods[entry.Group] is { Length: > 1 } lods )
 		{
+			// Detail follows how far away the placement really is: there's always a coarser LOD to draw
+			var away = entry.Center.Distance( pass.Camera );
 			var lod = 0;
-			while ( lod + 1 < lods.Length && lods[lod + 1] <= distance ) lod++;
+			while ( lod + 1 < lods.Length && lods[lod + 1] <= away ) lod++;
 
-			margin = MathF.Min( margin, distance - lods[lod] );
-			if ( lod + 1 < lods.Length ) margin = MathF.Min( margin, lods[lod + 1] - distance );
+			margin = MathF.Min( margin, away - lods[lod] );
+			if ( lod + 1 < lods.Length ) margin = MathF.Min( margin, lods[lod + 1] - away );
 			state = (sbyte)lod;
 		}
 
