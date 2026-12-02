@@ -131,6 +131,7 @@ public class ViewModel : BaseWeaponModel
 	string _mount;
 	SourceGameMount _sourceMount;
 
+	protected virtual string ActionLayerActivity( string activity ) => null;
 	protected virtual bool UsesIdleGrid( SourceModelSequenceData idle ) => false;
 
 	void ConfigureSequences()
@@ -204,6 +205,13 @@ public class ViewModel : BaseWeaponModel
 		var deltaBase = lookup.FindActivity( "ACT_VM_ADS_IN" );
 		// Titanfall's viewmodels blend their idles and shots by ads_blend and their draws and reloads' run_layer by velocity.
 		_animation = new() { DeltaBase = deltaBase, DeltaBaseCrouch = lookup.FindActivity( "ACT_VM_ADS_IN", Crouch ), UseBlendGrids = deltaBase is not null || UsesIdleGrid( lookup.Get( _clips.Idle ) ), UseDeltaGrids = deltaBase is not null };
+		foreach ( var (name, _) in _choices )
+			if ( lookup.Get( name )?.Activity is { } activity && ActionLayerActivity( activity ) is { } layer )
+			{
+				var variants = sequences.Where( s => s.Activity == layer && clips.ContainsKey( s.Name ) ).ToArray();
+				if ( variants.Length > 0 ) _animation.ActionLayers[name] = variants;
+			}
+		_animation.ActionBase = _clips.Idle;
 		_animation.EventFired += OnSequenceEvent;
 		Renderer.RenderOptions.Overlay = true;
 		UpdateHands();
@@ -429,7 +437,7 @@ public class ViewModel : BaseWeaponModel
 			lifetime: 20, bounce: null, casing: false, viewModelLayer: true );
 	}
 
-	void Play( string name, bool redraw = false, bool restart = true, bool blend = false )
+	internal void Play( string name, bool redraw = false, bool restart = true, bool blend = false )
 	{
 		// The checks go by the clip's standing name; only the clip played is its crouch variant.
 		var played = Stance( name );
@@ -478,15 +486,12 @@ public class ViewModel : BaseWeaponModel
 			GetComponent<ViewModelHands>()?.Destroy();
 			return;
 		}
-		// Hide the mounted glove on the model's first visible frame, before the hands have loaded.
-		ViewModelHands.HideOriginalHands( Renderer );
 		GetOrAddComponent<ViewModelHands>().Source = Renderer;
 	}
 
 	// Games with c_hands author the weapon and arms on the same skeleton.
-	void UpdateSeparateHands()
+	void UpdateSeparateHands( string path )
 	{
-		var path = WeaponSetup.Of( _weapon )?.Data?.SeparateHandsModel;
 		if ( _separateHands.IsValid() && (_separateHands.ModelPath != path || _separateHands.Renderer.BoneMergeTarget != Renderer) )
 		{
 			_separateHands.GameObject.Destroy();
@@ -532,10 +537,11 @@ public class ViewModel : BaseWeaponModel
 		if ( !Renderer.IsValid() || !Renderer.SceneModel.IsValid() ) return;
 		ConfigureSequences();
 		UpdateMirror();
-		UpdateSeparateHands();
+		var separateHands = WeaponSetup.Of( _weapon )?.Data?.SeparateHandsModel;
 		if ( _configuredHands != (ReplaceHands ? Hands : null) ) UpdateHands();
 		var hands = GetComponent<ViewModelHands>();
-		if ( hands.IsValid() && !hands.Prepare() ) return;
+		if ( hands.IsValid() && !hands.Prepare( !string.IsNullOrEmpty( separateHands ) ) ) return;
+		UpdateSeparateHands( hands?.HasReplacement == true ? null : separateHands );
 		var ready = _animation.IsReady || _animation.Ensure( Renderer, _choices, Stance( _pending ?? IdleClip ) );
 		_animation.HideWhilePreparing( GameObject );
 		if ( !ready ) return;
@@ -849,6 +855,8 @@ public class ViewModel : BaseWeaponModel
 			return;
 		}
 		_reloading = false;
+		// A magazine can be ready while the action layer is still returning the hand to the grip.
+		if ( !_clips.Incremental && _animation?.Current is { } current && _animation.ActionLayers.ContainsKey( current ) ) return;
 		Play( ReloadStages.End ?? IdleClip );
 	}
 

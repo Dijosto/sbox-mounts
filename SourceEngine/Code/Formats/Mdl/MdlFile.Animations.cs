@@ -568,10 +568,10 @@ internal sealed partial class MdlFile
 				if ( !metadata.Movement.IsNearlyZero() )
 					(metadata.MovementPath, metadata.MovementYaw) = MovementPath( source, index, frameCount, metadata.Movement );
 				var ramp = delta ? null : PoseBlend( source, index );
-				if ( !delta )
-					metadata.IkTargets = IkTargets( source, index, ramp );
-				else if ( IsBlendGrid( source, index ) )
+				if ( delta && IsBlendGrid( source, index ) )
 					metadata.IkTargets = LayerLocks( source, index );
+				else if ( !delta || (sequence.NumIkRules > 0 && metadata.Activity?.StartsWith( "ACT_VM_" ) == true) )
+					metadata.IkTargets = IkTargets( source, index, ramp );
 				var mask = BoneMask( source, index, metadata.IkTargets );
 				masked = mask >= 0;
 				metadata.BoneMask = masked ? $"weights/{mask}" : null;

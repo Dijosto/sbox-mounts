@@ -105,6 +105,8 @@ internal sealed class SkeletonLoader : ResourceLoader<SourceGameMount>
 			builder.AddBone( bone.Name, bone.Local, bone.Parent ?? (animations.HasModelSpaceTargets ? SourceAnimations.ModelSpace : null) );
 		}
 
+		AddActionGripMasks( builder, animations.Bones.Select( b => b.Name ), animations.Clips.Values.Select( c => c.Metadata ) );
+
 		foreach ( var mask in animations.Masks )
 		{
 			var weights = new Dictionary<string, float>();
@@ -119,6 +121,18 @@ internal sealed class SkeletonLoader : ResourceLoader<SourceGameMount>
 
 		return builder.Create( Path );
 	}
+
+	internal static void AddActionGripMasks( Sandbox.Animation.SkeletonBuilder skeleton, IEnumerable<string> bones, IEnumerable<SourceModelSequenceData> sequences )
+	{
+		var targets = sequences.Where( s => s is { Delta: true, IkTargets.Length: > 0 } && s.Activity?.StartsWith( "ACT_VM_" ) == true )
+			.SelectMany( s => s.IkTargets ).Select( t => t.TargetBone ).Distinct();
+		foreach ( var target in targets )
+		{
+			if ( !bones.Contains( target ) ) continue;
+			skeleton.AddBoneMask( target, bones.ToDictionary( name => name, name => name == target ? 1f : 0f ), 0 );
+		}
+	}
+
 }
 
 internal sealed class ClipLoader( string name ) : ResourceLoader<SourceGameMount>

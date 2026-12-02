@@ -5,6 +5,15 @@ public sealed class WeaponViewModel : ViewModel
 {
 	protected override bool InsertEndsWithAmmo => true;
 	protected override bool UsesIdleGrid( SourceModelSequenceData idle ) => idle?.BlendAxes.Any( axis => axis.Parameter == "move_x" ) == true;
+	protected override string ActionLayerActivity( string activity ) => LayerActivity( activity );
+
+	internal static string LayerActivity( string activity )
+	{
+		const string primary = "ACT_VM_PRIMARYATTACK_";
+		if ( activity?.StartsWith( "ACT_VM_" ) != true || activity.StartsWith( "ACT_VM_IDLE" ) || activity.EndsWith( "_LAYER" ) ) return null;
+		return (activity.StartsWith( primary ) ? "ACT_VM_SHOOT_" + activity[primary.Length..] : activity) + "_LAYER";
+	}
+
 	float _stride;
 	float _pitch;
 	float? _laggedYaw;

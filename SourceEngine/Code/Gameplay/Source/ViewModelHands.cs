@@ -1,6 +1,5 @@
 using System;
 using Sandbox.Animation;
-using System.Runtime.CompilerServices;
 
 namespace Source1;
 
@@ -31,17 +30,13 @@ public sealed class ViewModelHands : Component
 	int[] _parents;
 	Rotation[] _axes;
 	(int Lower, int Hand, float Weight)[] _twists;
-	int _handMaterial = -1;
+	readonly List<int> _handMaterials = new();
 	bool _mirrored;
 	(int Lower, int Hand)[] _upperArms;
 	AnimationPlayer _player;
-	sealed class HandClips
-	{
-		public Skeleton Skeleton;
-		public readonly Dictionary<Clip, Clip> Clips = new();
-	}
-	static readonly ConditionalWeakTable<Model, Dictionary<(Model, bool), HandClips>> Cache = new();
-	HandClips _clips;
+	Skeleton _skeleton;
+	string[] _targetTracks;
+	readonly Dictionary<string, string> _gripHands = new();
 	bool _waitingForPose;
 	bool _renderGame;
 	bool _renderOverlay;
@@ -52,16 +47,25 @@ public sealed class ViewModelHands : Component
 	/// <summary>The viewmodel is drawn mirrored (see <see cref="ViewModel"/>); the hands are then fitted to its mirror image.</summary>
 	bool SourceMirrored => Source.GameObject.LocalScale.y < 0;
 
-	/// <summary>Hides the mounted glove material and returns its slot, or -1.</summary>
-	public static int HideOriginalHands( SkinnedModelRenderer renderer )
+	void HideOriginalHands()
 	{
-		var slot = Array.FindIndex( renderer.Model.Materials.ToArray(), IsGlove );
-		if ( slot < 0 || renderer.Materials.HasOverride( slot ) ) return slot;
-		var hidden = Material.Create( "hl2_hidden_hands", "shaders/complex.shader" );
-		hidden.SetFeature( "F_ALPHA_TEST", 1 );
-		hidden.Set( "g_tColor", Texture.Transparent );
-		renderer.Materials.SetOverride( slot, hidden );
-		return slot;
+		Material hidden = null;
+		var slot = 0;
+		foreach ( var material in Source.Model.Materials )
+		{
+			if ( IsGlove( material ) && !Source.Materials.HasOverride( slot ) )
+			{
+				if ( hidden is null )
+				{
+					hidden = Material.Create( "hidden_viewmodel_hands", "shaders/complex.shader" );
+					hidden.SetFeature( "F_ALPHA_TEST", 1 );
+					hidden.Set( "g_tColor", Texture.Transparent );
+				}
+				Source.Materials.SetOverride( slot, hidden );
+				_handMaterials.Add( slot );
+			}
+			slot++;
+		}
 	}
 
 	protected override void OnDisabled()
@@ -71,17 +75,19 @@ public sealed class ViewModelHands : Component
 		_failedModel = null;
 	}
 
+	internal bool HasReplacement => _hands.IsValid() && _player is not null;
+
 	/// <summary>Wait for the replacement renderer so both graphs can start on the same frame.</summary>
-	internal bool Prepare()
+	internal bool Prepare( bool separateArms )
 	{
 		if ( !Active || !Source.IsValid() || !Source.Model.IsValid() || Source.Model.IsError ) return true;
 		var stale = _sourceModel != Source.Model || _mirrored != SourceMirrored || _player is null;
-		if ( !_loading && _failedModel != Source.Model && stale ) _ = Configure();
+		if ( !_loading && _failedModel != Source.Model && stale ) _ = Configure( separateArms );
 		if ( _hands.IsValid() ) _hands.Enabled = Source.Enabled;
 		return _failedModel == Source.Model || !_loading && _hands.IsValid() && _hands.SceneModel.IsValid();
 	}
 
-	async Task Configure()
+	async Task Configure( bool separateArms )
 	{
 		_loading = true;
 		if ( !_waitingForPose )
@@ -100,14 +106,16 @@ public sealed class ViewModelHands : Component
 		try
 		{
 			var arms = await ModelLoader.LoadAsync( ViewModel.HandsModel );
-			// This mounted reference retains every finger on both hands. Many gun
-			// viewmodels collapse the trigger hand into a rigid weapon control.
+			// Separate-arm weapons animate the hand skeleton directly. Embedded gloves can
+			// collapse joints into the weapon mesh and need reference fingers and wrists.
 			var mountName = MountContent.Of( model );
-			var reference = await ModelLoader.LoadAsync( $"mount://{mountName}/models/weapons/v_grenade.mdl.vmdl" );
-			var wristReference = await ModelLoader.LoadAsync( $"mount://{mountName}/models/weapons/v_pistol.mdl.vmdl" );
+			var articulated = model.Bones.GetBone( "ValveBiped.Bip01_L_Finger42" ) is not null
+				&& model.Bones.GetBone( "ValveBiped.Bip01_R_Finger42" ) is not null;
+			var reference = separateArms || articulated ? model : await ModelLoader.LoadAsync( $"mount://{mountName}/models/weapons/v_grenade.mdl.vmdl" );
+			var wristReference = separateArms || articulated ? model : await ModelLoader.LoadAsync( $"mount://{mountName}/models/weapons/v_pistol.mdl.vmdl" );
 			// The model changed while loading; the newer Configure owns the result.
 			stale = !IsValid || !source.IsValid() || Source != source || source.Model != model || _mirrored != SourceMirrored;
-			if ( stale || arms.IsError || reference.IsError || wristReference.IsError ) return;
+			if ( stale || (separateArms && model.Bones.GetBone( "ValveBiped.Bip01_L_Hand" ) is null && model.Bones.GetBone( "ValveBiped.Bip01_R_Hand" ) is null) || arms.IsError || reference.IsError || wristReference.IsError ) return;
 			// Not the citizen arms these are fitted to: keep the gloves.
 			if ( arms.Bones.GetBone( "hand_L" ) is null || arms.Bones.GetBone( "hand_R" ) is null || arms.Bones.GetBone( "arm_lower_L" ) is null || arms.Bones.GetBone( "arm_lower_R" ) is null ) return;
 			Release();
@@ -226,15 +234,12 @@ public sealed class ViewModelHands : Component
 				if ( fit.HasValue )
 					_palmOffsets[hand.Index] = wrist.WithRotation( wrist.Rotation * _axes[hand.Index] ).ToLocal( fit.Value.ToWorld( hand.LocalTransform ) );
 			}
-			var rigs = Cache.GetOrCreateValue( model );
-			if ( !rigs.TryGetValue( (arms, _mirrored), out _clips ) )
-			{
-				var skeleton = new SkeletonBuilder();
-				foreach ( var bone in bones ) skeleton.AddBone( bone.Name, _local[bone.Index], bone.Parent?.Name );
-				rigs[(arms, _mirrored)] = _clips = new HandClips { Skeleton = skeleton.Create() };
-			}
-			_player = new AnimationPlayer();
-			_handMaterial = HideOriginalHands( Source );
+			var skeleton = new SkeletonBuilder();
+			foreach ( var bone in bones ) skeleton.AddBone( bone.Name, _local[bone.Index], bone.Parent?.Name );
+			AddGripTargets( skeleton, arms );
+			_skeleton = skeleton.Create();
+			_player = new AnimationPlayer { GripHands = _gripHands };
+			HideOriginalHands();
 			_failedModel = null;
 			configured = true;
 		}
@@ -247,8 +252,6 @@ public sealed class ViewModelHands : Component
 				// A mount may omit the reference hand mesh. Restore the authored
 				// viewmodel once, rather than hiding the weapon and retrying every frame.
 				Release();
-				var slot = Array.FindIndex( source.Model.Materials.ToArray(), IsGlove );
-				if ( slot >= 0 ) source.Materials.SetOverride( slot, null );
 				_failedModel = model;
 			}
 		}
@@ -351,10 +354,41 @@ public sealed class ViewModelHands : Component
 		}
 	}
 
-	// Retarget before the viewmodel lens stretches the rendered pose.
-	Clip Retarget( Clip source )
+	// Keep each authored IK target in its weapon-relative space as the aim layers blend.
+	void AddGripTargets( SkeletonBuilder skeleton, Model arms )
 	{
-		if ( _clips.Clips.TryGetValue( source, out var result ) ) return result;
+		var tracks = new HashSet<BoneCollection.Bone>();
+		var sequences = ModelSequences.Of( _sourceModel ).All;
+		var grips = sequences.SelectMany( s => s.IkTargets ?? [] ).DistinctBy( t => (t.Bone, t.TargetBone) );
+		foreach ( var grip in grips )
+		{
+			var source = _sourceModel.Bones.GetBone( grip.Bone );
+			var hand = source is null ? -1 : Array.IndexOf( _mapping, source.Index );
+			var target = _sourceModel.Bones.GetBone( grip.TargetBone );
+			if ( target is null || hand < 0 || !arms.Bones.AllBones[hand].Name.StartsWith( "hand_" ) ) continue;
+			_gripHands[grip.Bone] = arms.Bones.AllBones[hand].Name;
+			for ( var bone = source; bone is not null; bone = bone.Parent ) tracks.Add( bone );
+			for ( var bone = target; bone is not null; bone = bone.Parent ) tracks.Add( bone );
+		}
+		var ordered = tracks.OrderBy( b => b.Index ).ToArray();
+		_targetTracks = ordered.Select( b => b.Name ).ToArray();
+		foreach ( var bone in ordered )
+		{
+			var local = bone.Parent is null ? bone.LocalTransform : bone.Parent.LocalTransform.ToLocal( bone.LocalTransform );
+			skeleton.AddBone( bone.Name, _mirrored ? Mirror( local ) : local, bone.Parent?.Name );
+		}
+		if ( ordered.Length > 0 ) SkeletonLoader.AddActionGripMasks( skeleton, arms.Bones.AllBones.Select( b => b.Name ).Concat( _targetTracks ), sequences );
+		foreach ( var (target, name) in _gripHands )
+		{
+			var i = arms.Bones.GetBone( name ).Index;
+			var offset = new Transform( Vector3.Zero, _axes[i] ).ToWorld( _palmOffsets[i] ?? global::Transform.Zero );
+			skeleton.AddBone( target + "_grip", offset, target );
+		}
+	}
+
+	// Retarget before the viewmodel lens stretches the rendered pose.
+	Clip Retarget( Clip source, Clip baseClip )
+	{
 		// Fitting the elbow and wrist between keys is nonlinear. Keep every authored key and sample
 		// the grip between them so fast swings stay attached when AG2 interpolates the fitted arm.
 		var sourceFrames = source.FrameCount;
@@ -362,19 +396,37 @@ public sealed class ViewModelHands : Component
 		var additive = source.IsAdditive;
 		var subdivisions = sourceFrames == 1 ? 1 : Math.Max( 1, (int)MathF.Ceiling( 60 / rate ) );
 		var frameCount = (sourceFrames - 1) * subdivisions + 1;
-		var builder = new ClipBuilder { Skeleton = _clips.Skeleton, FrameRate = rate * subdivisions, IsAdditive = additive };
-		var target = new Transform[_pose.Length];
+		var builder = new ClipBuilder { Skeleton = _skeleton, FrameRate = rate * subdivisions, IsAdditive = additive };
+		var target = new Transform[_skeleton.Bones.Count];
 		var bones = source.Skeleton.Bones;
 		var indices = bones.Select( bone => _sourceModel.Bones.GetBone( bone.Name )?.Index ?? -1 ).ToArray();
 		var sourcePose = new Transform[bones.Count];
+		var tracks = _targetTracks.Select( name => bones.First( b => b.Name == name ).Index ).ToArray();
+		for ( var i = _pose.Length + tracks.Length; i < target.Length; i++ )
+			target[i] = additive ? new Transform( Vector3.Zero, Rotation.Identity, Vector3.Zero ) : _skeleton.Bones[i].LocalTransform;
 		foreach ( var bone in _sourceModel.Bones.AllBones ) _sourcePose[bone.Index] = SourceBind( bone.Index );
 		Transform ParentLocal( int i ) => _parents[i] < 0 ? _pose[i] : !_supported[_parents[i]] ? _local[i] : _pose[_parents[i]].ToLocal( _pose[i] );
+		void SetSourcePose( Skeleton.Bone bone, Transform local )
+		{
+			var pose = bone.ParentIndex < 0 ? local : sourcePose[bone.ParentIndex].ToWorld( local );
+			sourcePose[bone.Index] = pose;
+			if ( indices[bone.Index] >= 0 ) _sourcePose[indices[bone.Index]] = _mirrored ? Mirror( pose ) : pose;
+		}
+
 		// A delta must be measured against the same fitted grip as the animation.
 		Transform[] reference = null;
+		var baseLocals = additive ? new Transform[bones.Count] : null;
 		if ( additive )
 		{
+			// Action deltas are authored against the weapon idle. Fit that pose before measuring
+			// the human hand's delta, so the reload follows the same arc as the weapon hand.
+			foreach ( var bone in bones )
+			{
+				var local = baseLocals[bone.Index] = baseClip?.GetLocalTransform( 0, bone.Index ) ?? bone.LocalTransform;
+				SetSourcePose( bone, local );
+			}
 			RetargetPose();
-			reference = Enumerable.Range( 0, target.Length ).Select( ParentLocal ).ToArray();
+			reference = Enumerable.Range( 0, _pose.Length ).Select( ParentLocal ).ToArray();
 		}
 		for ( var frame = 0; frame < frameCount; frame++ )
 		{
@@ -384,23 +436,26 @@ public sealed class ViewModelHands : Component
 				var local = source.GetLocalTransform( cycle, bone.Index );
 				if ( additive )
 				{
-					var bind = bone.LocalTransform;
+					var bind = baseLocals[bone.Index];
 					local = new Transform( bind.Position + local.Position, bind.Rotation * local.Rotation, bind.Scale + local.Scale );
 				}
-				var pose = bone.ParentIndex < 0 ? local : sourcePose[bone.ParentIndex].ToWorld( local );
-				sourcePose[bone.Index] = pose;
-				if ( indices[bone.Index] >= 0 ) _sourcePose[indices[bone.Index]] = _mirrored ? Mirror( pose ) : pose;
+				SetSourcePose( bone, local );
 			}
 			RetargetPose();
-			for ( var i = 0; i < target.Length; i++ )
+			for ( var i = 0; i < _pose.Length; i++ )
 			{
 				var local = ParentLocal( i );
 				target[i] = reference is null ? local : new Transform( local.Position - reference[i].Position,
 					reference[i].Rotation.Inverse * local.Rotation, local.Scale - reference[i].Scale );
 			}
+			for ( var i = 0; i < tracks.Length; i++ )
+			{
+				var local = source.GetLocalTransform( cycle, tracks[i] );
+				target[_pose.Length + i] = _mirrored ? Mirror( local ) : local;
+			}
 			builder.AddFrame( target );
 		}
-		return _clips.Clips[source] = builder.Create();
+		return builder.Create();
 	}
 
 	int FindAnchor( Transform? recovered, Model reference, string side )
@@ -485,7 +540,13 @@ public sealed class ViewModelHands : Component
 	internal void Animate( AnimationPlayer weapon, (string Name, bool Loop)[] choices )
 	{
 		if ( _loading || _player is null || !_hands.IsValid() || !_hands.SceneModel.IsValid() ) return;
-		if ( !_player.IsReady && !_player.Ensure( _hands, choices, weapon.Current, _sourceModel, _clips.Skeleton, Retarget ) ) return;
+		if ( !_player.IsReady )
+		{
+			_player.UseBlendGrids = weapon.UseBlendGrids && (_gripHands.Count > 0 || weapon.ActionLayers.Count > 0);
+			_player.ActionLayers = weapon.ActionLayers;
+			_player.ActionBase = weapon.ActionBase;
+		}
+		if ( !_player.IsReady && !_player.Ensure( _hands, choices, weapon.Current, _sourceModel, _skeleton, Retarget ) ) return;
 		weapon.ApplySequence( _hands );
 		if ( _waitingForPose && !_loading )
 		{
@@ -501,15 +562,18 @@ public sealed class ViewModelHands : Component
 	{
 		_player?.Dispose();
 		_player = null;
+		_gripHands.Clear();
+		_skeleton = null;
 		if ( Source.IsValid() && _waitingForPose && !_loading )
 		{
 			Source.RenderOptions.Game = _renderGame;
 			Source.RenderOptions.Overlay = _renderOverlay;
 			_waitingForPose = false;
 		}
-		if ( Source.IsValid() && _handMaterial >= 0 ) Source.Materials.SetOverride( _handMaterial, null );
+		if ( Source.IsValid() )
+			foreach ( var slot in _handMaterials ) Source.Materials.SetOverride( slot, null );
+		_handMaterials.Clear();
 		if ( _hands.IsValid() ) _hands.GameObject.Destroy();
-		_handMaterial = -1;
 		_pose = null;
 	}
 

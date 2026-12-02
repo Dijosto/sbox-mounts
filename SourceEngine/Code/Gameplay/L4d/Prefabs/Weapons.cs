@@ -37,7 +37,6 @@ public static class Weapons
 			w.DeployTime = 0.1f;
 		}, vm =>
 		{
-			vm.ReplaceHands = false;
 			vm.ActivitySuffix = "_GASCAN";
 		} );
 
@@ -54,7 +53,6 @@ public static class Weapons
 			w.StartingAmmo = 1;
 		}, vm =>
 		{
-			vm.ReplaceHands = false;
 			vm.ActivitySuffix = "_" + model.ToUpperInvariant();
 		} );
 
@@ -68,7 +66,6 @@ public static class Weapons
 			w.PrimaryAutomatic = false;
 		}, vm =>
 		{
-			vm.ReplaceHands = false;
 			vm.ActivitySuffix = suffix;
 			if ( use is not null ) vm.Fire = use;
 		} );
@@ -99,8 +96,7 @@ public static class Weapons
 			w.PrimaryAutomatic = automatic;
 		}, vm =>
 		{
-			vm.ReplaceHands = false;
-			vm.UseEmptyReload = true;
+			vm.UseEmptyReload = name is "pumpshotgun" or "autoshotgun";
 			vm.ActivitySuffix = name switch
 			{
 				"hunting_rifle" => "_SNIPER",
