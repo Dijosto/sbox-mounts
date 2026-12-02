@@ -68,13 +68,14 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 
 		// The city fades into the sky's own horizon, whatever its brightness
 		var fog = sky.AddComponent<Fog>();
+		fog.SkyBlur = 0;
+		fog.SkyBlurDistanceEnabled = false;
 		fog.Mode = Sandbox.Rendering.FogMode.Exponential;
-		fog.StartDistance = FogStart * RedSpace.MetersToInches;
-		fog.AttenuationDistance = FogVisibility * RedSpace.MetersToInches;
-		fog.MaximumOpacity = FogOpacity;
+		fog.StartDistance = 10000f;
+		fog.AttenuationDistance = 64000f;
+		fog.MaximumOpacity = 1.0f;
+		fog.SkyAffect = 1.0f;
 		fog.ColorSource = FogColorSource.SceneSky;
-		fog.HeightEnabled = false;
-		fog.SkyAffect = 0;
 
 		CreatePostProcessing();
 
