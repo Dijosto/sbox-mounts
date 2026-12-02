@@ -14,6 +14,7 @@ public sealed class ViewModelHands : Component
 	Model _sourceModel;
 	Transform[] _sourcePose;
 	Model _failedModel;
+	string _handsPath;
 	bool _loading;
 	Transform[] _local;
 	Transform[] _pose;
@@ -94,7 +95,7 @@ public sealed class ViewModelHands : Component
 	{
 		if ( !Active || !Source.IsValid() || !Source.Model.IsValid() || Source.Model.IsError ) return true;
 		var stale = _sourceModel != Source.Model || _mirrored != SourceMirrored || _player is null;
-		if ( !_loading && _failedModel != Source.Model && stale ) _ = Configure( separateArms );
+		if ( !_loading && (_handsPath != ViewModel.Hands || _failedModel != Source.Model && stale) ) _ = Configure( separateArms );
 		if ( _hands.IsValid() ) _hands.Enabled = Source.Enabled;
 		return _failedModel == Source.Model || !_loading && _hands.IsValid() && _hands.SceneModel.IsValid();
 	}
@@ -102,6 +103,8 @@ public sealed class ViewModelHands : Component
 	async Task Configure( bool separateArms )
 	{
 		_loading = true;
+		_handsPath = ViewModel.HandsModel;
+		_failedModel = null;
 		if ( !_waitingForPose )
 		{
 			_renderGame = Source.RenderOptions.Game;
@@ -117,7 +120,7 @@ public sealed class ViewModelHands : Component
 		_mirrored = SourceMirrored;
 		try
 		{
-			var arms = await ModelLoader.LoadAsync( ViewModel.HandsModel );
+			var arms = await ModelLoader.LoadAsync( _handsPath );
 			// Separate-arm weapons animate the hand skeleton directly. Embedded gloves can
 			// collapse joints into the weapon mesh and need reference fingers and wrists.
 			var mountName = MountContent.Of( model );
@@ -126,11 +129,11 @@ public sealed class ViewModelHands : Component
 			var reference = separateArms || articulated ? model : await ModelLoader.LoadAsync( $"mount://{mountName}/models/weapons/v_grenade.mdl.vmdl" );
 			var wristReference = separateArms || articulated ? model : await ModelLoader.LoadAsync( $"mount://{mountName}/models/weapons/v_pistol.mdl.vmdl" );
 			// The model changed while loading; the newer Configure owns the result.
-			stale = !IsValid || !source.IsValid() || Source != source || source.Model != model || _mirrored != SourceMirrored;
+			stale = !Active || !source.IsValid() || Source != source || source.Model != model || _mirrored != SourceMirrored || _handsPath != ViewModel.Hands;
 			if ( stale || (separateArms && model.Bones.GetBone( "ValveBiped.Bip01_L_Hand" ) is null && model.Bones.GetBone( "ValveBiped.Bip01_R_Hand" ) is null) || arms.IsError || reference.IsError || wristReference.IsError ) return;
 			// Not the citizen arms these are fitted to: keep the gloves.
 			if ( arms.Bones.GetBone( "hand_L" ) is null || arms.Bones.GetBone( "hand_R" ) is null || arms.Bones.GetBone( "arm_lower_L" ) is null || arms.Bones.GetBone( "arm_lower_R" ) is null ) return;
-			Release();
+			Release( restoreVisibility: false );
 			_sourceModel = model;
 			_sourcePose = new Transform[model.BoneCount];
 			// Our own arm mesh is never drawn mirrored: it takes the mirrored pose on the opposite arm instead.
@@ -252,7 +255,6 @@ public sealed class ViewModelHands : Component
 			_skeleton = skeleton.Create();
 			_player = new AnimationPlayer { GripHands = _gripHands };
 			HideOriginalHands();
-			_failedModel = null;
 			configured = true;
 		}
 		catch ( Exception e ) { Log.Trace( $"Couldn't retarget HL2 hands: {e.Message}" ); }
@@ -569,13 +571,13 @@ public sealed class ViewModelHands : Component
 		}
 	}
 
-	void Release()
+	void Release( bool restoreVisibility = true )
 	{
 		_player?.Dispose();
 		_player = null;
 		_gripHands.Clear();
 		_skeleton = null;
-		if ( Source.IsValid() && _waitingForPose && !_loading )
+		if ( Source.IsValid() && _waitingForPose && restoreVisibility )
 		{
 			Source.RenderOptions.Game = _renderGame;
 			Source.RenderOptions.Overlay = _renderOverlay;
