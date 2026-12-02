@@ -98,17 +98,6 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	const int PlacementsPerCheck = 256;
 
 	/// <summary>
-	/// Seconds a sector waits after it's built before its reflection probes capture, so the neighbouring sectors they
-	/// see have streamed in too.
-	/// </summary>
-	const float ProbeSettleTime = 3;
-
-	/// <summary>
-	/// Seconds between probe captures: each renders the city six times, so they're spread out.
-	/// </summary>
-	const float ProbeCaptureInterval = 0.2f;
-
-	/// <summary>
 	/// Objects are drawn at least this far (inches, about 50 m), however small.
 	/// </summary>
 	const float MinDrawDistance = 2000;
@@ -171,7 +160,6 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		public int NextMesh;
 		public int NextPlacement;
 		public int NextBended;
-		public int NextProbe;
 
 		/// <summary>
 		/// The sector's lights, lit by <see cref="NightCityStreamer.UpdateLights"/> while the camera is near them.
@@ -187,18 +175,12 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		public int LightsLit;
 
 		/// <summary>
-		/// Reflection probes not captured yet, enabled one at a time by <see cref="CaptureProbes"/>.
-		/// </summary>
-		public List<EnvmapProbe> Probes = [];
-
-		/// <summary>
 		/// Raised water patches the sector added to the shared <see cref="WorldWater"/>, once built.
 		/// </summary>
 		public List<WaterPlacement> Water;
-		public TimeSince SinceBuilt;
 
 		/// <summary>
-		/// Holds the sector's lights and probes. Meshes are bare scene objects: a GameObject and renderer per placement
+		/// Holds the sector's lights. Meshes are bare scene objects: a GameObject and renderer per placement
 		/// costs far more than drawing them, with hundreds of thousands in view. Copies of opaque models are batched by
 		/// model, shadow casting and <see cref="BatchTileSize"/> tile; the rest are scene objects of their own.
 		/// </summary>
@@ -291,7 +273,6 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	readonly Stopwatch _sinceFrame = new();
 	double _budget;
 	TimeSince _sinceUpdate;
-	TimeSince _sinceCapture;
 	int _nextQueued;
 	Vector3 _camera;
 	Vector3 _gameCamera;
@@ -372,7 +353,6 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		ReleaseLeaving();
 		StartReads();
 		Build();
-		CaptureProbes();
 		_water.Update( GameObject );
 		_lastFrameMs = _frame.Elapsed.TotalMilliseconds;
 	}
@@ -608,40 +588,6 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	}
 
 	/// <summary>
-	/// Capture the nearest settled probe that hasn't been captured, at most one per interval. Not in the editor: the
-	/// engine only renders realtime probes for game scenes, and an uncaptured probe blacks out ambient light.
-	/// </summary>
-	void CaptureProbes()
-	{
-		if ( Scene.IsEditor || _sinceCapture < ProbeCaptureInterval ) return;
-
-		StreamedSector nearestSector = null;
-		EnvmapProbe nearest = null;
-		var nearestDistance = float.MaxValue;
-
-		foreach ( var sector in _sectors.Values )
-		{
-			if ( !sector.Built || sector.SinceBuilt < ProbeSettleTime ) continue;
-
-			foreach ( var probe in sector.Probes )
-			{
-				var distance = probe.WorldPosition.DistanceSquared( _camera );
-				if ( distance >= nearestDistance ) continue;
-
-				nearestSector = sector;
-				nearest = probe;
-				nearestDistance = distance;
-			}
-		}
-
-		if ( nearest is null ) return;
-
-		nearestSector.Probes.Remove( nearest );
-		if ( nearest.IsValid() ) nearest.GameObject.Enabled = true;
-		_sinceCapture = 0;
-	}
-
-	/// <summary>
 	/// Place a built model. Proxies are drawn between <paramref name="hideWithin"/> and <paramref name="hideBeyond"/>
 	/// meters from the camera, and those that <paramref name="yieldsToDetail"/> give way to their detail wherever it's
 	/// built. Everything else is drawn out to the game's <paramref name="streamingDistance"/>, where it hands over to a
@@ -775,7 +721,6 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		foreach ( var placement in content.Meshes ) Add( placement.Transform.Position );
 		foreach ( var placement in content.Bended ) Add( placement.Transform.Position );
 		foreach ( var light in content.Lights ) Add( light.Transform.Position );
-		foreach ( var probe in content.Probes ) Add( probe.Transform.Position );
 
 		return count == 0 ? null : new BBox( mins, maxs );
 	}
@@ -882,20 +827,12 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 				Place( sector, asset, content.Bended[sector.NextBended].Transform, shared: false );
 		}
 
-		for ( ; sector.NextProbe < content.Probes.Count; sector.NextProbe++ )
-		{
-			if ( OutOfTime ) return false;
-
-			sector.Probes.Add( WorldProbes.Create( sector.Root, content.Probes[sector.NextProbe] ) );
-		}
-
 		AddLights( sector, content.Lights );
 		sector.Water = content.Water;
 		_water.Add( content.Water );
 
 		sector.Built = true;
 		_streamingChanges++;
-		sector.SinceBuilt = 0;
 		sector.Content = null;
 		sector.Unbuilt = null;
 		data.Content = null;
@@ -947,7 +884,6 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		sector.BatchLods.Clear();
 		sector.BatchKeys.Clear();
 		sector.Placements = new();
-		sector.Probes.Clear();
 
 		if ( sector.Water is not null )
 		{
