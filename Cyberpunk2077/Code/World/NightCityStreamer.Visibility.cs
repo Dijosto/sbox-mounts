@@ -184,7 +184,7 @@ public sealed partial class NightCityStreamer
 		foreach ( var drawn in sector.Objects )
 		{
 			var distance = Reach( drawn.Center, _camera );
-			var visible = distance <= drawn.Far && (distance >= drawn.Near || IsReplaced( drawn.Replacements ));
+			var visible = distance <= drawn.Far && (distance >= drawn.Near || !IsReplaced( drawn.Replacements ));
 			if ( drawn.Visible == visible ) continue;
 
 			drawn.Visible = visible;
