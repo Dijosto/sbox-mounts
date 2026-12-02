@@ -86,7 +86,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 	/// <summary>Maps one system's operators. Fallbacks are the Source SDK's unpack defaults.</summary>
 	sealed class SystemImport( SourceParticlePrefabLoader loader, PcfFile.Element system, GameObject root, SystemImport parentImport )
 	{
-		readonly ParticleEffect effect = root.AddComponent<ParticleEffect>();
+		readonly ParticleEffect effect = CreateEffect( root, system );
 		readonly SourceParticleVelocity velocity = new();
 		readonly List<SourceParticleInitializer> initializers = new();
 		readonly List<SourceParticleAlphaOperator> alphaOperators = new();
@@ -119,6 +119,18 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 		bool emissionForever;
 
 		SortedSet<string> Unsupported => loader.unsupported;
+
+		static ParticleEffect CreateEffect( GameObject root, PcfFile.Element system )
+		{
+			var limit = system.Number( "maximum sim tick rate" );
+			if ( limit <= 0 ) return root.AddComponent<ParticleEffect>();
+
+			var effect = root.AddComponent<SourceParticleEffect>();
+			effect.InitialTimeLimit = limit;
+			effect.MinimumInitialStep = system.Number( "minimum sim tick rate" );
+			effect.MinimumFrames = (int)system.Number( "minimum rendered frames" );
+			return effect;
+		}
 
 		public void Run( float delay )
 		{
@@ -640,6 +652,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 					plane.Offset = op.Number( "Cull plane offset" );
 					break;
 				case "lifespan decay":
+					root.GetOrAddComponent<SourceParticleLifespanDecay>();
 					break;
 				case "alpha fade in random":
 				case "alpha fade out random":
@@ -896,6 +909,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 		{
 			if ( Name( op ).Equals( "Alpha Fade and Decay", StringComparison.OrdinalIgnoreCase ) )
 			{
+				root.GetOrAddComponent<SourceParticleLifespanDecay>();
 				var a = op.Number( "start_fade_in_time" );
 				var b = MathF.Max( a, op.Number( "end_fade_in_time", 0.5f ) );
 				var c = op.Number( "start_fade_out_time", 0.5f );
