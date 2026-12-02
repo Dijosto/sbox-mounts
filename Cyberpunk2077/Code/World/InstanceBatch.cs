@@ -20,6 +20,11 @@ internal sealed class InstanceBatch : SceneCustomObject
 	/// </summary>
 	bool _visible;
 
+	public Model BatchedModel => _model;
+	public bool IsDrawn => _visible;
+	public int Lod => _lod;
+	public int Count => _transforms.Length;
+
 	/// <param name="lodDistances">The camera distances in inches each LOD starts at (<see cref="MeshConverter.LodDistances"/>).</param>
 	public InstanceBatch( SceneWorld world, Model model, float[] lodDistances, bool castShadows ) : base( world )
 	{

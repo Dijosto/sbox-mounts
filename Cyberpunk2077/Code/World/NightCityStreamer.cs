@@ -91,9 +91,9 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 	/// <summary>
 	/// A sector read on a worker thread: its placements, a share of the model of each mesh it places (null for a
-	/// mesh that's missing) and its bended meshes posed and decoded (null for one that couldn't be).
+	/// mesh that's missing), its bended meshes posed and decoded (null for one that couldn't be), and how long it took.
 	/// </summary>
-	sealed record SectorData( SectorContent Content, Dictionary<ulong, ModelAsset> Models, ModelAsset[] Bended );
+	sealed record SectorData( SectorContent Content, Dictionary<ulong, ModelAsset> Models, ModelAsset[] Bended, double ReadMs );
 
 	sealed class StreamedSector( WorldSector sector, Task<SectorData> reading )
 	{
@@ -107,6 +107,11 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		public float Distance;
 		public bool Built;
 		public TimeSince SinceBuilt;
+
+		/// <summary>
+		/// Main thread time its build has taken so far, over every frame it's been built across.
+		/// </summary>
+		public double BuildMs;
 
 		// How far the build has got
 		public ModelAsset[] Models;
@@ -228,21 +233,32 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		_camera = camera.WorldPosition;
 		_gameCamera = RedSpace.ToGame( _camera );
 
+		_phaseStart = 0;
 		if ( _sinceUpdate >= UpdateInterval )
 		{
 			_sinceUpdate = 0;
 			UpdateWanted();
 		}
+		Mark( Phase.Deciding );
 
 		ReleaseLeaving();
+		Mark( Phase.Releasing );
 		StartReads();
+		Mark( Phase.Reads );
 		Build();
+		Mark( Phase.Building );
 		UpdateVisibility();
+		Mark( Phase.Visibility );
 		UpdateLights();
+		Mark( Phase.Lights );
 		CaptureProbes();
+		Mark( Phase.Probes );
 		_water.FillOcean( GameObject );
 		_water.Update( GameObject );
+		Mark( Phase.Water );
+
 		_lastFrameMs = _frame.Elapsed.TotalMilliseconds;
+		RecordFrame( frameLength );
 	}
 
 	/// <summary>
@@ -323,6 +339,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	/// </summary>
 	static SectorData Read( GameMount mount, WorldSector sector )
 	{
+		var started = Stopwatch.GetTimestamp();
 		var content = SectorReader.Read( mount, sector.Source, Vector3.Zero, null );
 		var cache = mount.Models;
 
@@ -347,7 +364,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		}
 
 		content.Containers = [];
-		return new SectorData( content, models, bended );
+		return new SectorData( content, models, bended, ElapsedMs( started ) );
 	}
 
 	/// <summary>
@@ -358,7 +375,12 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		StreamedSector next;
 		while ( !OutOfTime && (next = NextToBuild()) is not null )
 		{
-			if ( !Continue( next ) ) return;
+			var started = _frame.Elapsed.TotalMilliseconds;
+			var built = Continue( next );
+			next.BuildMs += _frame.Elapsed.TotalMilliseconds - started;
+			if ( !built ) return;
+
+			RecordBuilt( next );
 		}
 	}
 
@@ -464,6 +486,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 			Release( _leaving[i] );
 			_leaving.RemoveAt( i );
+			_releasedRate.Add();
 		}
 	}
 
