@@ -1,4 +1,5 @@
 using Cyberpunk2077.Red;
+using System.Collections.Concurrent;
 
 namespace Cyberpunk2077;
 
@@ -74,6 +75,15 @@ internal static class MaterialMapping
 	static readonly Vector4 BakedTerrainUv = new( 1, -1, 0, 1 );
 
 	/// <summary>
+	/// How much colour a terrain bake needs to be taken for the ground's colour rather than its shading: the spread of
+	/// its average across the channels, over the brightest, in linear. Coloured bakes measure 0.4 and up, grey ones 0.1
+	/// and under.
+	/// </summary>
+	const float MinBakeChroma = 0.2f;
+
+	static readonly ConcurrentDictionary<ulong, bool> BakesHoldingColour = new();
+
+	/// <summary>
 	/// Road proxies have no maps of their own: the game colours them from a top-down map of the city (WorldColorMap)
 	/// by a projection in its shader. Seen from afar that's asphalt.
 	/// </summary>
@@ -90,7 +100,7 @@ internal static class MaterialMapping
 		var named = parameters;
 		parameters = parameters.Shipped( mount );
 
-		if ( named.Ref( "MultilayerSetup" ) is { } setup && mount.Exists( setup ) && !IsBakedTerrain( parameters ) )
+		if ( named.Ref( "MultilayerSetup" ) is { } setup && mount.Exists( setup ) && !(IsBakedTerrain( parameters ) && HoldsColour( mount, Real( parameters.Ref( "BaseColor" ) ) )) )
 		{
 			var globalNormal = Real( parameters.Ref( "GlobalNormal", "BakedNormal" ) );
 			var macroColor = template.Contains( "terrain" ) ? Real( parameters.Ref( "BaseColor" ) ) : null;
@@ -363,6 +373,44 @@ internal static class MaterialMapping
 	static bool IsBakedTerrain( MaterialParameters parameters ) =>
 		parameters.TemplateName.Contains( "terrain" ) &&
 		Real( parameters.Ref( "BaseColor" ) )?.Path?.Contains( "_prefab_lod", StringComparison.OrdinalIgnoreCase ) == true;
+
+	/// <summary>
+	/// Whether a terrain bake holds the ground's colour. Some hold only its shading in grey (drainage, erosion), which
+	/// the game multiplies into the terrain's layers: drawn as the colour, the ground turns pale grey. Judged by the
+	/// average of its block colours, so only block-compressed bakes are judged; anything else counts as colour.
+	/// </summary>
+	static bool HoldsColour( GameMount mount, RedResourceRef bake ) =>
+		bake is null || BakesHoldingColour.GetOrAdd( bake.Hash, _ => BakeChroma( mount, bake ) >= MinBakeChroma );
+
+	static float BakeChroma( GameMount mount, RedResourceRef bake )
+	{
+		DecodedTexture texture;
+		try
+		{
+			texture = TextureConverter.Decode( mount, bake );
+		}
+		catch ( Exception e ) when ( e is InvalidDataException or NotSupportedException or FileNotFoundException )
+		{
+			return 1;
+		}
+
+		if ( texture.Format is not (ImageFormat.DXT1 or ImageFormat.DXT1_ONEBITALPHA) ) return 1;
+
+		// Every mip averages to much the same colour, so all of the blocks will do, each two RGB565 end points
+		var sum = Vector3.Zero;
+		var data = texture.Data;
+		for ( var offset = 0; offset + 8 <= data.Length; offset += 8 )
+			sum += Linear565( data[offset] | data[offset + 1] << 8 ) + Linear565( data[offset + 2] | data[offset + 3] << 8 );
+
+		var high = MathF.Max( sum.x, MathF.Max( sum.y, sum.z ) );
+		var low = MathF.Min( sum.x, MathF.Min( sum.y, sum.z ) );
+		return high > 0 ? (high - low) / high : 0;
+	}
+
+	static Vector3 Linear565( int packed ) => new(
+		MathF.Pow( (packed >> 11 & 31) / 31f, 2.2f ),
+		MathF.Pow( (packed >> 5 & 63) / 63f, 2.2f ),
+		MathF.Pow( (packed & 31) / 31f, 2.2f ) );
 
 	/// <summary>
 	/// A map with scale/bias parameters, or a constant from a scalar parameter or a placeholder map.

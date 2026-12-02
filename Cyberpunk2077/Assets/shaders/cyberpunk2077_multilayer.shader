@@ -356,11 +356,21 @@ PS
 		m.Albedo = s.Color;
 		if ( g_flMacroColor > 0.5 )
 		{
-			float3 macro = SrgbGammaToLinear( g_tMacroColor.Sample( g_sClamp, cellUv * g_vMacroUv.xy + g_vMacroUv.zw ).rgb );
-
-			// The layers' light and dark grains vary the baked colour within reason, never washing it out to white
+			float2 macroUv = cellUv * g_vMacroUv.xy + g_vMacroUv.zw;
+			float3 macro = SrgbGammaToLinear( g_tMacroColor.Sample( g_sClamp, macroUv ).rgb );
 			float3 luma = float3( 0.2126, 0.7152, 0.0722 );
-			m.Albedo = macro * clamp( dot( s.Color, luma ) / max( dot( s.Average, luma ), 0.01 ), 0.6, 1.5 );
+
+			// Most cells bake the ground's colour, which the layers' light and dark grains vary within reason, never
+			// washing it out to white
+			float3 baked = macro * clamp( dot( s.Color, luma ) / max( dot( s.Average, luma ), 0.01 ), 0.6, 1.5 );
+
+			// Others bake only shading in grey (drainage, erosion), which the game multiplies into the layers' colour;
+			// taken for the colour, it turns the ground pale grey. Its smallest mip, its average, tells the two apart.
+			float3 average = SrgbGammaToLinear( g_tMacroColor.SampleLevel( g_sClamp, macroUv, 16 ).rgb );
+			float chroma = ( max( average.r, max( average.g, average.b ) ) - min( average.r, min( average.g, average.b ) ) ) / max( max( average.r, max( average.g, average.b ) ), 0.001 );
+			float3 shaded = s.Color * clamp( dot( macro, luma ) / max( dot( average, luma ), 0.01 ), 0.5, 1.5 );
+
+			m.Albedo = lerp( shaded, baked, smoothstep( 0.15, 0.25, chroma ) );
 		}
 		m.Normal = Vec3TsToWsNormalized( normalTs, i.vNormalWs, i.vTangentUWs, i.vTangentVWs );
 		m.Roughness = saturate( s.Roughness );
