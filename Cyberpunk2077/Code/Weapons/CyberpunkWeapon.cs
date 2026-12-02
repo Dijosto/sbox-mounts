@@ -103,6 +103,10 @@ public abstract class CyberpunkWeapon : BaseCombatWeapon
 		view.FieldOfView *= MathX.Lerp( 1, AimFieldOfViewScale, Sandbox.Utility.Easing.EaseInOut( _aimBlend ) );
 	}
 
+	// Gone by the time the sights are halfway up
+	public override void DrawCrosshair( Painter painter, Vector2 center ) =>
+		WeaponCrosshair.Draw( painter, center, SpreadBloom, 1 - Math.Clamp( _aimBlend * 2, 0, 1 ) );
+
 	public override void DryFire()
 	{
 		base.DryFire();
