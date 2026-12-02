@@ -6,10 +6,12 @@ namespace Cyberpunk2077;
 /// <summary>
 /// One surface layer of a multilayered material: a tiled .mltemplate with the setup's overrides applied.
 /// Levels are ( in scale, in offset, out scale, out offset ): the texture's value times the scale plus the offset, in
-/// then out.
+/// then out. The microblend is a tiled detail map whose height (alpha) shapes the edge of the layer's mask, and whose
+/// normal (red, green) adds detail where the layer is partly covered: the lower its contrast, the crisper the edge.
 /// </summary>
 internal sealed record LayerDefinition( RedResourceRef Color, RedResourceRef Normal, RedResourceRef Roughness, RedResourceRef Metalness,
-	bool ColorSrgb, Vector4 Uv, Vector3 Tint, Vector4 RoughnessLevels, Vector4 MetalnessLevels, float NormalStrength, float Opacity );
+	bool ColorSrgb, Vector4 Uv, Vector3 Tint, Vector4 RoughnessLevels, Vector4 MetalnessLevels, float NormalStrength, float Opacity,
+	RedResourceRef Microblend = null, Vector4 MicroblendUv = default, float MicroblendContrast = 1, float MicroblendNormalStrength = 0 );
 
 /// <summary>
 /// What <c>shaders/cyberpunk2077_multilayer.shader</c> draws: the layers kept, base first, the mask array holding
@@ -96,7 +98,11 @@ internal static class Multilayer
 				Levels( template.RoughnessIn, template.RoughnessOut, layer.String( "roughLevelsIn" ), layer.String( "roughLevelsOut" ) ),
 				Levels( template.MetalnessIn, template.MetalnessOut, layer.String( "metalLevelsIn" ), layer.String( "metalLevelsOut" ) ),
 				Lookup( template.NormalStrengths, layer.String( "normalStrength" ), 1f ),
-				layer.Float( "opacity", 1 ) ) );
+				layer.Float( "opacity", 1 ),
+				layer.Ref( "microblend" ) is { } microblend && mount.Exists( microblend ) ? microblend : null,
+				new Vector4( Positive( layer.Float( "mbTile", 1 ) ), Positive( layer.Float( "mbTile", 1 ) ), layer.Float( "microblendOffsetU" ), layer.Float( "microblendOffsetV" ) ),
+				layer.Float( "microblendContrast", 1 ),
+				layer.Float( "microblendNormalStrength", 1 ) ) );
 		}
 
 		return definitions.ToArray();

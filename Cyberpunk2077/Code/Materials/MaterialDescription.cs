@@ -135,7 +135,7 @@ internal sealed record MaterialDescription
 		if ( Multilayer.MacroColor is not null ) yield return Multilayer.MacroColor;
 		foreach ( var layer in Multilayer.Layers )
 		{
-			RedResourceRef[] layerMaps = [layer.Color, layer.Normal, layer.Roughness, layer.Metalness];
+			RedResourceRef[] layerMaps = [layer.Color, layer.Normal, layer.Roughness, layer.Metalness, layer.Microblend];
 			foreach ( var map in layerMaps )
 				if ( map is not null ) yield return map;
 		}

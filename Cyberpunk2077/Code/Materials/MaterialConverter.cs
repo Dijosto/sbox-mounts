@@ -19,14 +19,15 @@ internal static class MaterialConverter
 	/// The multilayer shader's parameters for one layer.
 	/// </summary>
 	sealed record LayerParameters( string Color, string Normal, string Roughness, string Metalness, string Uv, string Tint,
-		string RoughnessLevels, string MetalnessLevels, string Params );
+		string RoughnessLevels, string MetalnessLevels, string Params, string Microblend, string MicroblendUv, string MicroblendParams );
 
 	static readonly string[] Samplers = ["g_tColor", "g_tNormal", "g_tRoughness", "g_tMetalness", "g_tEmissive", "g_tOpacity", "g_tMask", "g_tGradient"];
 	static readonly string[] InteriorSamplers = ["g_tRooms", "g_tFurniture", "g_tCurtains", "g_tGlass", "g_tDistricts"];
 
 	static readonly LayerParameters[] Layers = Enumerable.Range( 0, Multilayer.MaxLayers )
 		.Select( i => new LayerParameters( $"g_tLayerColor{i}", $"g_tLayerNormal{i}", $"g_tLayerRoughness{i}", $"g_tLayerMetalness{i}",
-			$"g_vLayerUv{i}", $"g_vLayerTint{i}", $"g_vLayerRoughness{i}", $"g_vLayerMetalness{i}", $"g_vLayerParams{i}" ) )
+			$"g_vLayerUv{i}", $"g_vLayerTint{i}", $"g_vLayerRoughness{i}", $"g_vLayerMetalness{i}", $"g_vLayerParams{i}",
+			$"g_tLayerMicroblend{i}", $"g_vLayerMicroblendUv{i}", $"g_vLayerMicroblend{i}" ) )
 		.ToArray();
 
 	/// <summary>
@@ -175,6 +176,8 @@ internal static class MaterialConverter
 			material.Set( names.Normal, Find( textures, layer?.Normal ) ?? FlatNormal );
 			material.Set( names.Roughness, Find( textures, layer?.Roughness ) ?? Texture.White );
 			material.Set( names.Metalness, Find( textures, layer?.Metalness ) ?? Texture.Black );
+			var microblend = Find( textures, layer?.Microblend );
+			material.Set( names.Microblend, microblend ?? FlatNormal );
 			if ( layer is null ) continue;
 
 			material.Set( names.Uv, layer.Uv );
@@ -182,6 +185,10 @@ internal static class MaterialConverter
 			material.Set( names.RoughnessLevels, layer.RoughnessLevels );
 			material.Set( names.MetalnessLevels, description.Terrain ? new Vector4( layer.MetalnessLevels.x, layer.MetalnessLevels.y, 0, 0 ) : layer.MetalnessLevels );
 			material.Set( names.Params, new Vector2( layer.NormalStrength, layer.Opacity ) );
+
+			// Without its microblend a layer's mask is drawn as it is: full contrast, no detail normal
+			material.Set( names.MicroblendUv, layer.MicroblendUv );
+			material.Set( names.MicroblendParams, microblend is null ? new Vector2( 1, 0 ) : new Vector2( layer.MicroblendContrast, layer.MicroblendNormalStrength ) );
 		}
 
 		return material;
@@ -219,6 +226,7 @@ internal static class MaterialConverter
 			material.Set( names.Normal, Texture.White );
 			material.Set( names.Roughness, Texture.White );
 			material.Set( names.Metalness, Texture.White );
+			material.Set( names.Microblend, Texture.White );
 		}
 	}
 
