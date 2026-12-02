@@ -1299,7 +1299,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 			renderer.Sprite.EmbeddedResource = new Sandbox.Resources.EmbeddedResource { ResourceCompiler = "embed" };
 			renderer.Additive = parameters.Boolean( "$additive" ) || parameters.Integer( "$spriterendermode", 0 ) == 5;
 			renderer.Lighting = source.ShaderName.Equals( "VertexLitGeneric", StringComparison.OrdinalIgnoreCase );
-			renderer.DepthFeather = parameters.DepthFeather;
+			renderer.DepthFeather = parameters.DepthFeather( source.ShaderName );
 			renderer.FogStrength = parameters.Boolean( "$nofog" ) ? 0 : 1;
 			return renderer;
 		}
