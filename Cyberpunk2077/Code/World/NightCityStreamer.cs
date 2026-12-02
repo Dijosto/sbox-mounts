@@ -13,7 +13,7 @@ namespace Cyberpunk2077;
 /// <see cref="NightCityStreamer.UpdateVisibility"/>).
 /// <para>
 /// Sectors are read and their meshes decoded on worker threads. Models and scene objects can only be created on the
-/// main thread, which spends a bounded slice of each frame on them (<see cref="FrameBudget"/>), nearest sectors first.
+/// main thread, which spends a bounded slice of each frame on them (<see cref="FrameBudget"/>), nearest in view first.
 /// A sector holds a share of every model it places from its read until it's released: models, materials and textures
 /// no streamed sector uses any more are freed (<see cref="ModelCache"/>).
 /// </para>
@@ -105,6 +105,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		/// </summary>
 		public bool IsRead => Reading is null || Reading.IsCompleted;
 		public float Distance;
+		public float Priority;
 		public bool Built;
 		public TimeSince SinceBuilt;
 
@@ -146,9 +147,10 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	readonly List<StreamedSector> _unloading = [];
 
 	/// <summary>
-	/// Sectors in range that aren't streamed yet, nearest first, and the next to start reading.
+	/// Sectors in range that aren't streamed yet, in the order they stream (see <see cref="Priority"/>), and the next
+	/// to start reading.
 	/// </summary>
-	readonly List<(WorldSector Sector, float Distance)> _queue = [];
+	readonly List<(WorldSector Sector, float Distance, float Priority)> _queue = [];
 	int _nextQueued;
 
 	/// <summary>
@@ -170,6 +172,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	TimeSince _sinceCapture;
 	Vector3 _camera;
 	Vector3 _gameCamera;
+	Vector2 _gameForward;
 
 	/// <summary>
 	/// Every enabled streamer: the editor's, and the game's while it plays.
@@ -232,6 +235,8 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 		_camera = camera.WorldPosition;
 		_gameCamera = RedSpace.ToGame( _camera );
+		var ahead = RedSpace.ToGame( _camera + camera.WorldRotation.Forward * RedSpace.MetersToInches ) - _gameCamera;
+		_gameForward = new Vector2( ahead.x, ahead.y ).Normal;
 
 		_phaseStart = 0;
 		if ( _sinceUpdate >= UpdateInterval )
@@ -276,6 +281,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		foreach ( var streamed in _sectors.Values )
 		{
 			streamed.Distance = Vector2.DistanceBetween( streamed.Sector.Center, position );
+			streamed.Priority = Priority( streamed.Sector, streamed.Distance );
 			if ( !InRange( streamed.Sector, UnloadMargin ) ) _unloading.Add( streamed );
 		}
 
@@ -288,12 +294,29 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		foreach ( var sector in _mount.WorldSectors )
 		{
 			if ( !_sectors.ContainsKey( sector ) && InRange( sector ) )
-				_queue.Add( (sector, Vector2.DistanceBetween( sector.Center, position )) );
+			{
+				var distance = Vector2.DistanceBetween( sector.Center, position );
+				_queue.Add( (sector, distance, Priority( sector, distance )) );
+			}
 		}
 
 		// Nearest relative to size first, larger first at a tie: the larger sectors' buildings and terrain make up the
 		// skyline, and stand in until the detail around the camera arrives
-		_queue.Sort( static ( a, b ) => (a.Distance / a.Sector.Size).CompareTo( b.Distance / b.Sector.Size ) is var order and not 0 ? order : b.Sector.Size.CompareTo( a.Sector.Size ) );
+		_queue.Sort( static ( a, b ) => (a.Priority / a.Sector.Size).CompareTo( b.Priority / b.Sector.Size ) is var order and not 0 ? order : b.Sector.Size.CompareTo( a.Sector.Size ) );
+	}
+
+	/// <summary>
+	/// A sector's distance as the camera sees it, which sets the order sectors read and build in: as it is ahead, half
+	/// as far again to the side and twice as far behind, so what's in view arrives first. Only the order follows the
+	/// view, never whether a sector loads, so turning around doesn't unload anything. A sector around the camera
+	/// (within half its size) is as near as it is, whichever way the camera faces.
+	/// </summary>
+	float Priority( WorldSector sector, float distance )
+	{
+		if ( distance <= sector.Size * 0.5f ) return distance;
+
+		var toward = (sector.Center - new Vector2( _gameCamera.x, _gameCamera.y )) / distance;
+		return distance * (1.5f - 0.5f * Vector2.Dot( toward, _gameForward ));
 	}
 
 	/// <summary>
@@ -324,10 +347,10 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		var mount = _mount;
 		for ( ; reading < MaxConcurrentReads && _nextQueued < _queue.Count; _nextQueued++ )
 		{
-			var (sector, distance) = _queue[_nextQueued];
+			var (sector, distance, priority) = _queue[_nextQueued];
 			if ( _sectors.ContainsKey( sector ) ) continue;
 
-			_sectors[sector] = new StreamedSector( sector, GameTask.RunInThreadAsync( () => Read( mount, sector ) ) ) { Distance = distance };
+			_sectors[sector] = new StreamedSector( sector, GameTask.RunInThreadAsync( () => Read( mount, sector ) ) ) { Distance = distance, Priority = priority };
 			reading++;
 		}
 	}
@@ -368,7 +391,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	}
 
 	/// <summary>
-	/// Build the sectors that have been read, nearest first, as far as the frame allows.
+	/// Build the sectors that have been read, nearest in view first (see <see cref="Priority"/>), as far as the frame allows.
 	/// </summary>
 	void Build()
 	{
@@ -389,7 +412,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		StreamedSector nearest = null;
 		foreach ( var sector in _sectors.Values )
 		{
-			if ( !sector.Built && sector.IsRead && (nearest is null || sector.Distance < nearest.Distance) )
+			if ( !sector.Built && sector.IsRead && (nearest is null || sector.Priority < nearest.Priority) )
 				nearest = sector;
 		}
 

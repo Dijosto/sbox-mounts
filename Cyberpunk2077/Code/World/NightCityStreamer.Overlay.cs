@@ -132,7 +132,7 @@ public sealed partial class NightCityStreamer
 
 		for ( var i = _nextQueued; i < _queue.Count; i++ )
 		{
-			var (sector, distance) = _queue[i];
+			var (sector, distance, _) = _queue[i];
 			var level = Level( sector );
 			var counts = levels.GetValueOrDefault( level );
 			counts.Queued++;
