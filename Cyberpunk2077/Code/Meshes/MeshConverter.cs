@@ -1,5 +1,4 @@
 using Cyberpunk2077.Red;
-using System.Collections.Concurrent;
 
 namespace Cyberpunk2077;
 
@@ -8,9 +7,8 @@ namespace Cyberpunk2077;
 /// render chunk and LOD, with the first appearance's materials. Skinned meshes come out in their bind pose.
 /// </summary>
 /// <remarks>
-/// Work is split in two: <see cref="Describe"/> parses and decodes everything and is thread-safe, while
-/// building the model and its materials must run on the main thread. <see cref="Prefetch"/> runs the first part
-/// ahead of time, so loading many meshes (world sectors) can decode in parallel.
+/// Work is split in two: describing a mesh parses and decodes everything and is thread-safe, while building the model
+/// and its materials must run on the main thread. The mount's <see cref="ModelCache"/> does both, once per mesh.
 /// </remarks>
 internal static class MeshConverter
 {
@@ -21,19 +19,21 @@ internal static class MeshConverter
 	internal sealed record Part( Vertex[] Vertices, int[] Indices, BBox Bounds, int MaterialSlot, bool TwoSided, int Lods, RenderMeshDecoder.BoneWeights[] Weights = null );
 
 	/// <summary>
-	/// A chunk's material: a material resource (<see cref="External"/> set) or one embedded in the mesh, and its
-	/// description. No description when it couldn't be read; the fallback material is drawn then.
+	/// A chunk's material, by the name it goes by in messages. No description when it couldn't be read; the fallback
+	/// material is drawn then.
 	/// </summary>
-	internal sealed record MaterialSlot( RedResourceRef External, MaterialDescription Description )
+	internal sealed record MaterialSlot( string Name, MaterialDescription Description )
 	{
 		public bool Hidden => Description?.Hidden == true;
 	}
 
 	/// <summary>
-	/// <see cref="Textures"/>: every texture the materials will load, for prefetching.
+	/// A mesh decoded and ready to build. <see cref="Textures"/> and <see cref="Masks"/>: everything the drawn
+	/// chunks' materials sample, which must be held in the mount's <see cref="TextureCache"/> from before the model is
+	/// built for as long as it's drawn.
 	/// </summary>
-	internal sealed record MeshDescription( string Name, BBox Bounds, IReadOnlyList<Part> Parts, IReadOnlyList<MaterialSlot> Materials, IReadOnlyList<RedResourceRef> Textures,
-		IReadOnlyList<float> LodSwitches );
+	internal sealed record MeshDescription( string Name, BBox Bounds, IReadOnlyList<Part> Parts, IReadOnlyList<MaterialSlot> Materials,
+		IReadOnlyList<RedResourceRef> Textures, IReadOnlyList<MultilayerMaskTexture> Masks, IReadOnlyList<float> LodSwitches );
 
 	/// <summary>
 	/// What drawing a model's copies directly takes: the camera distances in inches its LODs start at (see
@@ -62,22 +62,13 @@ internal static class MeshConverter
 	const int MaxLods = 8;
 	const float NeverSwitch = 1e9f;
 
-	static readonly ConcurrentDictionary<(GameMount Mount, ulong Hash), MeshDescription> Prefetched = new();
-
 	/// <summary>
-	/// Main thread. Uses the prefetched description when there is one.
+	/// How to draw a described mesh's copies directly.
 	/// </summary>
-	public static Model Load( GameMount mount, RedResourceRef resource ) => Load( mount, resource, out _ );
-
-	/// <summary>
-	/// Main thread. Uses the prefetched description when there is one.
-	/// </summary>
-	public static Model Load( GameMount mount, RedResourceRef resource, out DrawInfo info )
+	public static DrawInfo DrawInfoFor( MeshDescription description )
 	{
-		var description = Prefetched.TryRemove( (mount, resource.Hash), out var prefetched ) ? prefetched : Describe( mount, resource );
-		var model = Build( mount, description );
-		info = new DrawInfo( LodDistances( description.LodSwitches ), model.Materials.All( m => m.GetFeature( "F_TRANSLUCENT" ) == 0 ) );
-		return model;
+		var opaque = description.Parts.All( p => description.Materials[p.MaterialSlot]?.Description is not { Translucent: true } );
+		return new DrawInfo( LodDistances( description.LodSwitches ), opaque );
 	}
 
 	/// <summary>
@@ -94,78 +85,18 @@ internal static class MeshConverter
 	}
 
 	/// <summary>
-	/// Thread-safe. Parses and decodes a mesh, describes its materials (multilayer masks included) and prefetches
-	/// their textures, so the main-thread <see cref="Load(GameMount, RedResourceRef)"/> through <see cref="GameMount.GetModel(RedResourceRef)"/>
-	/// only creates GPU resources. Only prefetch meshes that will be loaded; failures are left for that load to report.
-	/// </summary>
-	public static void Prefetch( GameMount mount, RedResourceRef resource )
-	{
-		if ( resource is null || resource.IsEmpty || Prefetched.ContainsKey( (mount, resource.Hash) ) ) return;
-
-		try
-		{
-			var description = Describe( mount, resource );
-			if ( !Prefetched.TryAdd( (mount, resource.Hash), description ) ) return;
-
-			foreach ( var texture in description.Textures )
-				TextureConverter.Prefetch( mount, texture );
-		}
-		catch ( Exception )
-		{
-			// Load converts again and logs the failure through the mount's cache.
-		}
-	}
-
-	/// <summary>
-	/// Drop one prefetched mesh that won't be loaded after all, e.g. its sector streamed out before it was built,
-	/// with the textures it prefetched. A texture shared with another prefetched mesh is dropped too; that mesh then
-	/// decodes it when it loads.
-	/// </summary>
-	public static void DiscardPrefetched( GameMount mount, RedResourceRef resource )
-	{
-		if ( resource is null || !Prefetched.TryRemove( (mount, resource.Hash), out var description ) ) return;
-
-		foreach ( var texture in description.Textures )
-			TextureConverter.DiscardPrefetched( mount, texture );
-	}
-
-	/// <summary>
-	/// Drop prefetched meshes that were never loaded. Call when the mount shuts down.
-	/// </summary>
-	public static void ClearPrefetched( GameMount mount )
-	{
-		foreach ( var key in Prefetched.Keys.Where( k => k.Mount == mount ) )
-			Prefetched.TryRemove( key, out _ );
-	}
-
-	/// <summary>
 	/// Thread-safe. Decodes a mesh that isn't a resource of its own (embedded in a sector) or must be deformed, and
-	/// prefetches its textures. Not cached: build it with <see cref="Build(GameMount, MeshDescription)"/> on the main
-	/// thread, or drop it with <see cref="Discard"/>.
+	/// describes its materials. Not shared: each caller builds its own model from the result.
 	/// </summary>
 	/// <param name="skin">Per-bone transforms applied to the vertices in game space, or null.</param>
 	/// <param name="bounds">The model's bounds in engine space, when known better than the mesh's own box.</param>
 	/// <param name="weights">Keep the vertices' bone influences, for a mesh that stays skinned.</param>
-	public static MeshDescription Prepare( GameMount mount, RedObject mesh, string name, RedMatrix[] skin, BBox? bounds, bool weights = false )
-	{
-		var description = Describe( mount, mesh, name, name, skin, bounds, weights );
-		foreach ( var texture in description.Textures )
-			TextureConverter.Prefetch( mount, texture );
-
-		return description;
-	}
+	public static MeshDescription Prepare( GameMount mount, RedObject mesh, string name, RedMatrix[] skin, BBox? bounds, bool weights = false ) =>
+		Describe( mount, mesh, name, name, skin, bounds, weights );
 
 	/// <summary>
-	/// Drops the textures a <see cref="Prepare"/>d mesh prefetched, when it won't be built after all.
-	/// </summary>
-	public static void Discard( GameMount mount, MeshDescription description )
-	{
-		foreach ( var texture in description.Textures )
-			TextureConverter.DiscardPrefetched( mount, texture );
-	}
-
-	/// <summary>
-	/// A mesh resource's CMesh, with the resources it embeds made available. Null if it's not in the archives.
+	/// A mesh resource's CMesh, with the resources it embeds made available for as long as the mount is mounted.
+	/// Null if it's not in the archives.
 	/// </summary>
 	public static RedObject Open( GameMount mount, RedResourceRef resource )
 	{
@@ -176,9 +107,12 @@ internal static class MeshConverter
 		return file.Root;
 	}
 
-	static MeshDescription Describe( GameMount mount, RedResourceRef resource )
+	/// <summary>
+	/// Thread-safe. Decodes a mesh resource's CMesh and describes its materials (multilayer masks included). The
+	/// resources the mesh embeds must be available (<see cref="GameMount.RegisterEmbedded"/>).
+	/// </summary>
+	public static MeshDescription Describe( GameMount mount, RedObject mesh, RedResourceRef resource )
 	{
-		var mesh = Open( mount, resource ) ?? throw new FileNotFoundException( $"Mesh {resource} isn't in the archives." );
 		var name = resource.Path is null ? $"cyberpunk2077/0x{resource.Hash:x16}" : ResourcePath.ToMountPath( resource.Path );
 		return Describe( mount, mesh, name, resource.ToString(), null, null, false );
 	}
@@ -191,12 +125,52 @@ internal static class MeshConverter
 		if ( blob?.Type != "rendRenderMeshBlob" ) throw new NotSupportedException( $"{resource} has no render mesh blob ({blob?.Type ?? "none"})." );
 
 		var header = blob.Object( "header" ) ?? throw new InvalidDataException( $"{resource} has no render mesh header." );
-		var buffer = blob.Buffer( "renderBuffer" )?.Data ?? throw new InvalidDataException( $"{resource} has no render buffer." );
-		var quantization = new RenderMeshDecoder.Quantization( header.Vector( "quantizationScale" ), header.Vector( "quantizationOffset" ) );
-
+		var renderBuffer = blob.Buffer( "renderBuffer" ) ?? throw new InvalidDataException( $"{resource} has no render buffer." );
 		var materials = new MeshMaterials( mount, mesh, name );
+		var firstLod = MostDetailedLod( header.Objects( "renderChunkInfos" ) );
+
+		// The render buffer is only read from here, and can be megabytes: it goes through scratch memory
+		List<Part> parts;
+		var buffer = Scratch.Rent( renderBuffer.Size );
+		try
+		{
+			renderBuffer.ReadInto( buffer );
+			parts = DecodeParts( header, buffer.AsSpan( 0, renderBuffer.Size ), materials, firstLod, resource, skin, weights );
+		}
+		finally
+		{
+			Scratch.Return( buffer );
+		}
+
+		// Only the materials of drawn chunks are built, so only their textures are needed.
+		var textures = new Dictionary<ulong, RedResourceRef>();
+		var masks = new List<MultilayerMaskTexture>();
+		foreach ( var slot in parts.Select( p => p.MaterialSlot ).Distinct() )
+		{
+			if ( materials.Slots[slot]?.Description is not { } material ) continue;
+
+			foreach ( var texture in material.Textures() )
+				textures.TryAdd( texture.Hash, texture );
+
+			if ( material.Multilayer?.Mask is { } mask && !masks.Contains( mask ) )
+				masks.Add( mask );
+		}
+
+		// Shadow-only meshes and meshes whose chunks are all hidden come out as models with nothing to draw.
+		// A deformed mesh's own box is its undeformed one; its placement's box replaces it.
+		var bounds = knownBounds is not { } known ? Bounds( mesh, parts )
+			: parts.Count > 0 ? BBox.FromBoxes( parts.Select( p => p.Bounds ) ).AddBBox( known ) : known;
+		var lodDistances = header.Array( "renderLODs" ).Count > 0 ? header.Array( "renderLODs" ) : mesh.Array( "lodLevelInfo" );
+		return new MeshDescription( name, bounds, parts, materials.Slots, textures.Values.ToArray(), masks, LodSwitches( parts, lodDistances, firstLod, bounds ) );
+	}
+
+	/// <summary>
+	/// The chunks drawn in the scene, decoded from the render buffer.
+	/// </summary>
+	static List<Part> DecodeParts( RedObject header, ReadOnlySpan<byte> buffer, MeshMaterials materials, int firstLod, string resource, RedMatrix[] skin, bool weights )
+	{
+		var quantization = new RenderMeshDecoder.Quantization( header.Vector( "quantizationScale" ), header.Vector( "quantizationOffset" ) );
 		var chunks = header.Objects( "renderChunkInfos" ).ToList();
-		var firstLod = MostDetailedLod( chunks );
 		var parts = new List<Part>();
 
 		for ( var i = 0; i < chunks.Count; i++ )
@@ -226,28 +200,19 @@ internal static class MeshConverter
 			parts.Add( new Part( geometry.Vertices, geometry.Indices, geometry.Bounds, slot, twoSided, lods, geometry.Weights ) );
 		}
 
-		// Only the materials of drawn chunks are built, so only their textures are prefetched.
-		var textures = new Dictionary<ulong, RedResourceRef>();
-		foreach ( var slot in parts.Select( p => p.MaterialSlot ).Distinct() )
-			foreach ( var texture in materials.Slots[slot]?.Description?.Textures() ?? [] )
-				textures.TryAdd( texture.Hash, texture );
-
-		// Shadow-only meshes and meshes whose chunks are all hidden come out as models with nothing to draw.
-		// A deformed mesh's own box is its undeformed one; its placement's box replaces it.
-		var bounds = knownBounds is not { } known ? Bounds( mesh, parts )
-			: parts.Count > 0 ? BBox.FromBoxes( parts.Select( p => p.Bounds ) ).AddBBox( known ) : known;
-		var lodDistances = header.Array( "renderLODs" ).Count > 0 ? header.Array( "renderLODs" ) : mesh.Array( "lodLevelInfo" );
-		return new MeshDescription( name, bounds, parts, materials.Slots, textures.Values.ToArray(), LodSwitches( parts, lodDistances, firstLod, bounds ) );
+		return parts;
 	}
 
 	/// <summary>
-	/// Main thread.
+	/// Main thread. The description's textures must be held in the <see cref="TextureCache"/> the materials sample.
 	/// </summary>
-	public static Model Build( GameMount mount, MeshDescription description )
+	/// <param name="acquired">
+	/// Receives the description of each material taken from <paramref name="materials"/>, for the caller to release
+	/// once the model is no longer drawn.
+	/// </param>
+	public static Model Build( MaterialCache materials, MeshDescription description, List<MaterialDescription> acquired )
 	{
-		var used = description.Parts.Select( p => p.MaterialSlot ).ToHashSet();
-		var materials = description.Materials.Select( ( slot, i ) => used.Contains( i ) ? BuildMaterial( mount, slot ) : null ).ToArray();
-		var twoSided = new Dictionary<Material, Material>();
+		var built = new Dictionary<(int Slot, bool TwoSided), Material>();
 		var builder = Model.Builder.WithName( description.Name ).WithViewBounds( description.Bounds );
 		// Levels past the mesh's own are never picked; the builder's defaults would switch to them.
 		for ( var lod = 1; lod < MaxLods; lod++ )
@@ -255,18 +220,8 @@ internal static class MeshConverter
 
 		foreach ( var part in description.Parts )
 		{
-			var material = materials[part.MaterialSlot];
-			if ( part.TwoSided && material.GetFeature( "F_RENDER_BACKFACES" ) == 0 )
-			{
-				if ( !twoSided.TryGetValue( material, out var copy ) )
-				{
-					copy = material.CreateCopy();
-					copy.SetFeature( "F_RENDER_BACKFACES", 1 );
-					twoSided[material] = copy;
-				}
-
-				material = copy;
-			}
+			if ( !built.TryGetValue( (part.MaterialSlot, part.TwoSided), out var material ) )
+				built[(part.MaterialSlot, part.TwoSided)] = material = AcquireMaterial( materials, description.Materials[part.MaterialSlot], part.TwoSided, acquired );
 
 			var mesh = new Mesh( material );
 			mesh.CreateVertexBuffer<Vertex>( part.Vertices.Length, part.Vertices );
@@ -291,18 +246,25 @@ internal static class MeshConverter
 		return builder.Create();
 	}
 
-	internal static Material BuildMaterial( GameMount mount, MaterialSlot slot )
+	/// <summary>
+	/// A chunk's material from the cache, drawn from both sides for a two-sided chunk whatever the material says.
+	/// The fallback material if it has no description or can't be built.
+	/// </summary>
+	static Material AcquireMaterial( MaterialCache materials, MaterialSlot slot, bool twoSided, List<MaterialDescription> acquired )
 	{
-		if ( slot?.External is { } external ) return mount.GetMaterial( external ) ?? MaterialConverter.Fallback;
-		if ( slot?.Description is not { } local ) return MaterialConverter.Fallback;
+		if ( slot?.Description is not { } description ) return MaterialConverter.Fallback;
+
+		if ( twoSided && !description.TwoSided ) description = description with { TwoSided = true };
 
 		try
 		{
-			return MaterialConverter.Build( mount, local );
+			var material = materials.Acquire( description );
+			acquired.Add( description );
+			return material;
 		}
 		catch ( Exception e )
 		{
-			Log.Warning( e, $"Couldn't build material {local.Name}" );
+			Log.Warning( e, $"Couldn't build material {slot.Name}" );
 			return MaterialConverter.Fallback;
 		}
 	}
@@ -310,7 +272,7 @@ internal static class MeshConverter
 	/// <summary>
 	/// The index of the lowest LOD bit any chunk has. Chunks without a mask are in every LOD.
 	/// </summary>
-	static int MostDetailedLod( List<RedObject> chunks )
+	static int MostDetailedLod( IEnumerable<RedObject> chunks )
 	{
 		var all = chunks.Where( c => c.Has( "lodMask" ) ).Aggregate( 0L, ( mask, c ) => mask | c.Integer( "lodMask" ) );
 		if ( all == 0 ) return 0;
@@ -404,19 +366,19 @@ internal static class MeshConverter
 
 				try
 				{
-					return new MaterialSlot( reference, MaterialConverter.Describe( mount, reference ) );
+					return new MaterialSlot( reference.ToString(), MaterialConverter.Describe( mount, reference ) );
 				}
-				catch ( Exception )
+				catch ( Exception e )
 				{
-					// Building it through the mount's cache reports the failure and falls back.
-					return new MaterialSlot( reference, null );
+					Log.Warning( e, $"Couldn't read material {reference} of {meshName}" );
+					return null;
 				}
 			}
 
 			try
 			{
 				return LocalMaterial( index ) is { } material
-					? new MaterialSlot( null, MaterialConverter.Describe( mount, material, $"{meshName}/{name}" ) )
+					? new MaterialSlot( $"{meshName}/{name}", MaterialConverter.Describe( mount, material ) )
 					: null;
 			}
 			catch ( Exception e )

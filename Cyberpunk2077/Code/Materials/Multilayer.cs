@@ -36,7 +36,11 @@ internal static class Multilayer
 		Dictionary<string, Vector2> RoughnessIn, Dictionary<string, Vector2> RoughnessOut,
 		Dictionary<string, Vector2> MetalnessIn, Dictionary<string, Vector2> MetalnessOut );
 
-	sealed record Selection( int[] Layers, MultilayerMaskTexture Mask );
+	/// <summary>
+	/// The layers a setup draws under a mask, base first, and their mask array. Kept per pair, so every material using
+	/// them shares one description.
+	/// </summary>
+	sealed record Selection( LayerDefinition[] Layers, MultilayerMaskTexture Mask );
 
 	static readonly ConcurrentDictionary<ulong, LayerTemplate> Templates = new();
 	static readonly ConcurrentDictionary<ulong, LayerDefinition[]> Setups = new();
@@ -58,7 +62,7 @@ internal static class Multilayer
 		if ( layers.Length == 0 ) return null;
 
 		var selection = Selections.GetOrAdd( (setup.Hash, mask?.Hash ?? 0), _ => new Lazy<Selection>( () => Select( mount, setup, layers, mask ) ) ).Value;
-		return new MultilayerDescription( selection.Layers.Select( i => layers[i] ).ToArray(), selection.Mask, globalNormal, macroColor );
+		return new MultilayerDescription( selection.Layers, selection.Mask, globalNormal, macroColor );
 	}
 
 	static LayerDefinition[] ReadSetup( GameMount mount, RedResourceRef setup )
@@ -135,7 +139,7 @@ internal static class Multilayer
 			}
 		}
 
-		if ( images is null ) return new Selection( [0], null );
+		if ( images is null ) return new Selection( [layers[0]], null );
 
 		var covered = Enumerable.Range( 1, Math.Min( layers.Length, images.Layers.Length ) - 1 )
 			.Select( i => (Index: i, Coverage: Coverage( images.Layers[i] ) * layers[i].Opacity) )
@@ -146,11 +150,9 @@ internal static class Multilayer
 			.Order()
 			.ToArray();
 
-		if ( covered.Length == 0 ) return new Selection( [0], null );
+		if ( covered.Length == 0 ) return new Selection( [layers[0]], null );
 
-		var slices = covered.Select( i => images.Layers[i] ).ToArray();
-		var texture = new MultilayerMaskTexture( $"{mask}+{setup}", images.Width, images.Height, slices );
-		return new Selection( [0, .. covered], texture );
+		return new Selection( [layers[0], .. covered.Select( i => layers[i] )], new MultilayerMaskTexture( mask, setup, covered, images ) );
 	}
 
 	static float Coverage( byte[] image )
@@ -205,100 +207,104 @@ internal static class Multilayer
 }
 
 /// <summary>
-/// The coverage slices of a multilayer mask, uploaded on first use and shared by every material using the same
-/// mask and setup. The pixels are dropped once uploaded.
+/// The mask array of a multilayered material: the coverage of each layer drawn above the base, one slice per layer.
+/// Materials using the same mask and setup share it through the mount's <see cref="TextureCache"/>, under
+/// <see cref="Key"/>.
 /// </summary>
 internal sealed class MultilayerMaskTexture
 {
 	readonly object _lock = new();
-	readonly string _name;
-	readonly int _width;
-	readonly int _height;
-	readonly int _slices;
-	byte[][] _pixels;
-	Texture _texture;
+	readonly RedResourceRef _mask;
+	readonly int[] _layers;
+	DecodedTexture _decoded;
 
-	public MultilayerMaskTexture( string name, int width, int height, byte[][] slices )
+	/// <param name="layers">The mask's layers kept, in slice order.</param>
+	/// <param name="images">The mask as read to pick them, so the first <see cref="Decode"/> needn't read it again.</param>
+	public MultilayerMaskTexture( RedResourceRef mask, RedResourceRef setup, int[] layers, MultilayerMask.Images images )
 	{
-		_name = name;
-		_width = width;
-		_height = height;
-		_slices = slices.Length;
-		_pixels = slices;
+		_mask = mask;
+		_layers = layers;
+		_decoded = Pack( images, layers );
+
+		Key = mask.Hash ^ (setup.Hash * 0x9E3779B97F4A7C15ul);
+		Name = $"{mask}+{setup}";
 	}
 
-	/// <summary>
-	/// Main thread.
-	/// </summary>
-	public Texture Texture
-	{
-		get
-		{
-			lock ( _lock )
-			{
-				if ( _texture is null && _pixels is not null )
-				{
-					var mips = MipCount( _width, _height );
-					_texture = Sandbox.Texture.CreateArray( _width, _height, _slices, ImageFormat.I8 )
-						.WithName( _name ).WithMips( mips ).WithStaticUsage().WithData( WithMips( _pixels, _width, _height, mips ) ).Finish();
-					_pixels = null;
-				}
+	public ulong Key { get; }
 
-				return _texture;
+	public string Name { get; }
+
+	/// <summary>
+	/// Thread-safe. The slices with their mips. The mask is read again if the array was freed since it was last made;
+	/// one embedded in a mesh has to be open then (see <see cref="GameMount.RegisterEmbedded"/>).
+	/// </summary>
+	public DecodedTexture Decode( GameMount mount )
+	{
+		lock ( _lock )
+		{
+			if ( _decoded is { } decoded )
+			{
+				_decoded = null;
+				return decoded;
 			}
 		}
-	}
 
-	static int MipCount( int width, int height )
-	{
-		var mips = 1;
-		while ( (width >> mips) > 0 || (height >> mips) > 0 ) mips++;
-		return mips;
+		var images = MultilayerMask.Read( mount, _mask ) ?? throw new FileNotFoundException( $"Multilayer mask {_mask} not found" );
+		return Pack( images, _layers );
 	}
 
 	/// <summary>
-	/// Box-filtered mip chains in the engine's array layout: smallest mip first, each mip holding every slice.
+	/// The layers' images with box-filtered mips, in the engine's array layout: smallest mip first, each mip holding
+	/// every slice.
 	/// </summary>
-	static byte[] WithMips( byte[][] slices, int width, int height, int mipCount )
+	static DecodedTexture Pack( MultilayerMask.Images images, int[] layers )
 	{
-		var chains = slices.Select( slice => MipChain( slice, width, height, mipCount ) ).ToArray();
-		var data = new List<byte>();
+		var (width, height) = (images.Width, images.Height);
+		var mipCount = 1;
+		while ( (width >> mipCount) > 0 || (height >> mipCount) > 0 ) mipCount++;
+
+		var mipStart = new int[mipCount];
+		var total = 0;
 		for ( var mip = mipCount - 1; mip >= 0; mip-- )
-			foreach ( var chain in chains ) data.AddRange( chain[mip] );
-
-		return data.ToArray();
-	}
-
-	static byte[][] MipChain( byte[] image, int width, int height, int mipCount )
-	{
-		var chain = new byte[mipCount][];
-		chain[0] = image;
-
-		for ( var mip = 1; mip < mipCount; mip++ )
 		{
-			var sourceWidth = Math.Max( 1, width >> (mip - 1) );
-			var sourceHeight = Math.Max( 1, height >> (mip - 1) );
-			var mipWidth = Math.Max( 1, width >> mip );
-			var mipHeight = Math.Max( 1, height >> mip );
-			var source = chain[mip - 1];
-			var target = new byte[mipWidth * mipHeight];
-
-			for ( var y = 0; y < mipHeight; y++ )
-			{
-				var y0 = Math.Min( y * 2, sourceHeight - 1 );
-				var y1 = Math.Min( y * 2 + 1, sourceHeight - 1 );
-				for ( var x = 0; x < mipWidth; x++ )
-				{
-					var x0 = Math.Min( x * 2, sourceWidth - 1 );
-					var x1 = Math.Min( x * 2 + 1, sourceWidth - 1 );
-					var sum = source[y0 * sourceWidth + x0] + source[y0 * sourceWidth + x1] + source[y1 * sourceWidth + x0] + source[y1 * sourceWidth + x1];
-					target[y * mipWidth + x] = (byte)((sum + 2) / 4);
-				}
-			}
-
-			chain[mip] = target;
+			mipStart[mip] = total;
+			total += MipSize( width, mip ) * MipSize( height, mip ) * layers.Length;
 		}
 
-		return chain;
+		var data = new byte[total];
+		for ( var slice = 0; slice < layers.Length; slice++ )
+		{
+			images.Layers[layers[slice]].CopyTo( data, mipStart[0] + slice * width * height );
+
+			for ( var mip = 1; mip < mipCount; mip++ )
+			{
+				int sourceWidth = MipSize( width, mip - 1 ), sourceHeight = MipSize( height, mip - 1 );
+				int mipWidth = MipSize( width, mip ), mipHeight = MipSize( height, mip );
+				var source = data.AsSpan( mipStart[mip - 1] + slice * sourceWidth * sourceHeight, sourceWidth * sourceHeight );
+				var target = data.AsSpan( mipStart[mip] + slice * mipWidth * mipHeight, mipWidth * mipHeight );
+				Halve( source, sourceWidth, sourceHeight, target, mipWidth, mipHeight );
+			}
+		}
+
+		return new DecodedTexture( "TEXTYPE_ARRAY", ImageFormat.I8, width, height, 1, layers.Length, mipCount, data );
+	}
+
+	static int MipSize( int size, int mip ) => Math.Max( 1, size >> mip );
+
+	static void Halve( ReadOnlySpan<byte> source, int sourceWidth, int sourceHeight, Span<byte> target, int width, int height )
+	{
+		for ( var y = 0; y < height; y++ )
+		{
+			var top = source.Slice( Math.Min( y * 2, sourceHeight - 1 ) * sourceWidth, sourceWidth );
+			var bottom = source.Slice( Math.Min( y * 2 + 1, sourceHeight - 1 ) * sourceWidth, sourceWidth );
+			var row = target.Slice( y * width, width );
+
+			for ( var x = 0; x < width; x++ )
+			{
+				var x0 = Math.Min( x * 2, sourceWidth - 1 );
+				var x1 = Math.Min( x * 2 + 1, sourceWidth - 1 );
+				row[x] = (byte)((top[x0] + top[x1] + bottom[x0] + bottom[x1] + 2) / 4);
+			}
+		}
 	}
 }

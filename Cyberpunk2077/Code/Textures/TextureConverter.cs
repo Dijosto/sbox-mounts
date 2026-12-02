@@ -4,13 +4,34 @@ using System.Collections.Concurrent;
 namespace Cyberpunk2077;
 
 /// <summary>
+/// A decoded texture: the engine format, size and mip count, and its data in the engine's layout (smallest mip first,
+/// each mip holding all its slices). <see cref="Type"/> is the game's: TEXTYPE_2D, TEXTYPE_ARRAY or TEXTYPE_3D.
+/// </summary>
+internal sealed record DecodedTexture( string Type, ImageFormat Format, int Width, int Height, int Depth, int Slices, int MipCount, byte[] Data )
+{
+	/// <summary>
+	/// Main thread. Creates the engine texture.
+	/// </summary>
+	public Texture Upload( string name ) => Type switch
+	{
+		"TEXTYPE_ARRAY" => Texture.CreateArray( Width, Height, Slices, Format )
+			.WithName( name ).WithMips( MipCount ).WithStaticUsage().WithData( Data ).Finish(),
+		"TEXTYPE_3D" => Texture.CreateVolume( Width, Height, Depth, Format )
+			.WithName( name ).WithMips( MipCount ).WithStaticUsage().WithData( Data ).Finish(),
+		_ => Texture.Create( Width, Height, Format )
+			.WithName( name ).WithMips( MipCount ).WithStaticUsage().WithData( Data ).Finish(),
+	};
+}
+
+/// <summary>
 /// Converts cooked textures (<c>CBitmapTexture</c> .xbm, <c>CTextureArray</c> .texarray) to engine textures.
 /// The cooked PC render blob already holds GPU-ready data, so pixels are uploaded as stored, from a reduced top mip.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Work is split in two: decoding (archive read, decompression, parsing, repacking) is thread-safe and can run ahead
-/// in <see cref="Prefetch"/>; <see cref="Load"/> only creates the engine texture, on the main thread.
+/// Work is split in two: <see cref="Decode"/> (archive read, decompression, parsing, repacking) is thread-safe and runs
+/// ahead on worker threads; <see cref="DecodedTexture.Upload"/> only creates the engine texture, on the main thread.
+/// The mount's <see cref="TextureCache"/> does both, once per texture.
 /// </para>
 /// <para>
 /// Fields read (RTTI names; RED4 omits fields equal to their default, defaults as observed across the game's textures):
@@ -84,68 +105,9 @@ internal static class TextureConverter
 	}
 
 	/// <summary>
-	/// A decoded texture: the engine format, size and mip count, and its data in the engine's layout.
+	/// Thread-safe. Reads, decompresses and repacks a texture resource.
 	/// </summary>
-	sealed record Decoded( string Type, ImageFormat Format, int Width, int Height, int Depth, int Slices, int MipCount, byte[] Data );
-
-	static readonly ConcurrentDictionary<(GameMount Mount, ulong Hash), Decoded> Prefetched = new();
-
-	/// <summary>
-	/// Main thread. Uses the prefetched decode when there is one, so only the engine upload happens here.
-	/// </summary>
-	public static Texture Load( GameMount mount, RedResourceRef resource )
-	{
-		var texture = Prefetched.TryRemove( (mount, resource.Hash), out var prefetched ) ? prefetched : Decode( mount, resource );
-		var name = resource.ToString();
-
-		return texture.Type switch
-		{
-			"TEXTYPE_ARRAY" => Texture.CreateArray( texture.Width, texture.Height, texture.Slices, texture.Format )
-				.WithName( name ).WithMips( texture.MipCount ).WithStaticUsage().WithData( texture.Data ).Finish(),
-			"TEXTYPE_3D" => Texture.CreateVolume( texture.Width, texture.Height, texture.Depth, texture.Format )
-				.WithName( name ).WithMips( texture.MipCount ).WithStaticUsage().WithData( texture.Data ).Finish(),
-			_ => Texture.Create( texture.Width, texture.Height, texture.Format )
-				.WithName( name ).WithMips( texture.MipCount ).WithStaticUsage().WithData( texture.Data ).Finish(),
-		};
-	}
-
-	/// <summary>
-	/// Thread-safe. Reads, decompresses and repacks a texture ahead of the main-thread <see cref="Load"/> through
-	/// <see cref="GameMount.GetTexture(RedResourceRef)"/>. Only prefetch textures that will be loaded; failures are
-	/// left for that load to report.
-	/// </summary>
-	public static void Prefetch( GameMount mount, RedResourceRef resource )
-	{
-		if ( resource is null || resource.IsEmpty || mount.HasTexture( resource ) || Prefetched.ContainsKey( (mount, resource.Hash) ) ) return;
-
-		try
-		{
-			Prefetched.TryAdd( (mount, resource.Hash), Decode( mount, resource ) );
-		}
-		catch ( Exception )
-		{
-			// Load decodes again and logs the failure through the mount's cache.
-		}
-	}
-
-	/// <summary>
-	/// Drop one prefetched texture that won't be loaded after all.
-	/// </summary>
-	public static void DiscardPrefetched( GameMount mount, RedResourceRef resource )
-	{
-		if ( resource is not null ) Prefetched.TryRemove( (mount, resource.Hash), out _ );
-	}
-
-	/// <summary>
-	/// Drop prefetched textures that were never loaded. Call when the mount shuts down.
-	/// </summary>
-	public static void ClearPrefetched( GameMount mount )
-	{
-		foreach ( var key in Prefetched.Keys.Where( k => k.Mount == mount ) )
-			Prefetched.TryRemove( key, out _ );
-	}
-
-	static Decoded Decode( GameMount mount, RedResourceRef resource )
+	public static DecodedTexture Decode( GameMount mount, RedResourceRef resource )
 	{
 		var root = mount.OpenResource( resource ) ?? throw new FileNotFoundException( $"Texture {resource} not found" );
 
@@ -208,10 +170,20 @@ internal static class TextureConverter
 		placements = placements[skip..];
 		mipCount -= skip;
 
-		var source = blob.Buffer( "textureData" )?.Data ?? throw new InvalidDataException( $"{resource} has no texture data" );
-		var data = Repack( resource, source, format, placements, width, height, depth, slices, sliceSize );
+		var textureData = blob.Buffer( "textureData" ) ?? throw new InvalidDataException( $"{resource} has no texture data" );
 
-		return new Decoded( type, format.Format, width, height, depth, slices, mipCount, data );
+		// The stored data holds every mip, in another order than the engine's: it's only passed through
+		var source = Scratch.Rent( textureData.Size );
+		try
+		{
+			textureData.ReadInto( source );
+			var data = Repack( resource, source.AsSpan( 0, textureData.Size ), format, placements, width, height, depth, slices, sliceSize );
+			return new DecodedTexture( type, format.Format, width, height, depth, slices, mipCount, data );
+		}
+		finally
+		{
+			Scratch.Return( source );
+		}
 	}
 
 	/// <summary>
@@ -239,7 +211,7 @@ internal static class TextureConverter
 	/// Reorder the game's slice-major data (each slice: largest mip first) into the engine's layout: smallest mip
 	/// first, each mip holding all its slices.
 	/// </summary>
-	static byte[] Repack( RedResourceRef resource, byte[] source, SourceFormat format, RedObject[] placements, int width, int height, int depth, int slices, int sliceSize )
+	static byte[] Repack( RedResourceRef resource, ReadOnlySpan<byte> source, SourceFormat format, RedObject[] placements, int width, int height, int depth, int slices, int sliceSize )
 	{
 		var total = 0;
 		for ( var mip = 0; mip < placements.Length; mip++ )
@@ -265,7 +237,7 @@ internal static class TextureConverter
 				if ( offset < 0 || start + size > source.Length )
 					throw new InvalidDataException( $"{resource} mip {mip} slice {slice} lies outside its {source.Length} byte buffer" );
 
-				var from = source.AsSpan( (int)start, size );
+				var from = source.Slice( (int)start, size );
 				var to = data.AsSpan( output, upload );
 
 				if ( format.ExpandRg )

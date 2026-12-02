@@ -1,4 +1,3 @@
-using Cyberpunk2077.Red;
 using System.Diagnostics;
 
 namespace Cyberpunk2077;
@@ -12,9 +11,10 @@ namespace Cyberpunk2077;
 /// small detail and each level up holds larger content with a larger box, so buildings and terrain appear from
 /// kilometers away while props stream in nearby.
 /// <para>
-/// Sectors are read and their meshes decoded on worker threads. Models, materials and objects can only be created on the
-/// main thread, which spends at most <see cref="FrameBudget"/> milliseconds a frame on them, nearest sectors first.
-/// Models no streamed sector uses any more are released so they can be freed.
+/// Sectors are read and their meshes and textures decoded on worker threads. Models, materials and objects can only be
+/// created on the main thread, which spends a bounded slice of each frame on them (<see cref="FrameBudget"/>), nearest
+/// sectors first. A sector holds a share of every model it places, from its read until it's released: models,
+/// materials and textures no streamed sector uses any more are freed (<see cref="ModelCache"/>).
 /// </para>
 /// </remarks>
 [Title( "Night City Streamer" ), Category( "Cyberpunk 2077" ), Icon( "location_city" )]
@@ -36,16 +36,17 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 	/// <summary>
 	/// Milliseconds of main thread time the streamer spends per frame: deciding what's drawn, then building streamed
-	/// sectors with what's left.
+	/// sectors with what's left. Slow frames get <see cref="SlowFrameShare"/> of their length instead, when that's more.
 	/// </summary>
 	[Property, Range( 1, 16 )]
 	public float FrameBudget { get; set; } = 8;
 
 	/// <summary>
-	/// Sectors read on worker threads at the same time.
+	/// Sectors read on worker threads at the same time. The thread pool runs as many as the machine has cores to
+	/// spare, so a high limit doesn't oversubscribe a small one.
 	/// </summary>
 	[Property, Range( 1, 32 )]
-	public int MaxConcurrentReads { get; set; } = 4;
+	public int MaxConcurrentReads { get; set; } = 8;
 
 	/// <summary>
 	/// Interiors (what's inside buildings) load only once the camera is this many meters from their content, and
@@ -68,9 +69,28 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	const float AlwaysLoadedSize = 2048;
 
 	/// <summary>
+	/// The share of a frame the streamer may take when frames run long. A fixed few milliseconds is next to nothing
+	/// of a slow frame, and the city would take minutes to appear at the frame rates it loads at; this way building
+	/// costs a slow frame a third more at most.
+	/// </summary>
+	const float SlowFrameShare = 0.25f;
+
+	/// <summary>
+	/// The longest frame <see cref="SlowFrameShare"/> is taken of, milliseconds: a hitch mustn't buy an even longer
+	/// frame after it.
+	/// </summary>
+	const float LongestSharedFrame = 200;
+
+	/// <summary>
 	/// Seconds between recomputing which sectors are wanted.
 	/// </summary>
 	const float UpdateInterval = 0.25f;
+
+	/// <summary>
+	/// Sectors that may wait, read and decoded, for the main thread to build them. Reads pause at that many: decoded
+	/// meshes and textures are large, and reading further ahead than the build keeps up with would only pile them up.
+	/// </summary>
+	const int MaxWaitingSectors = 16;
 
 	/// <summary>
 	/// Placements created between checks of the frame budget.
@@ -116,10 +136,21 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	const float BatchTileSize = 128 * RedSpace.MetersToInches;
 
 	/// <summary>
-	/// A sector read on a worker thread: its placements, its bended meshes already posed and decoded, and where it
-	/// places things in game space (<see cref="WorldSector.Content"/>).
+	/// A sector read on a worker thread: its placements, a share of the model of each mesh it places (null for a mesh
+	/// that's missing), its bended meshes posed and decoded (null for one that couldn't be), and where it places things
+	/// in game space (<see cref="WorldSector.Content"/>). The models are decoded, ready to build.
 	/// </summary>
-	sealed record SectorData( SectorContent Content, MeshConverter.MeshDescription[] Bended, BBox? Placed );
+	sealed class SectorData( SectorContent content, Dictionary<ulong, ModelAsset> models, ModelAsset[] bended, BBox? placed )
+	{
+		/// <summary>
+		/// Dropped once the sector is built.
+		/// </summary>
+		public SectorContent Content = content;
+
+		public Dictionary<ulong, ModelAsset> Models { get; } = models;
+		public ModelAsset[] Bended { get; } = bended;
+		public BBox? Placed { get; } = placed;
+	}
 
 	sealed class StreamedSector( WorldSector sector, Task<SectorData> reading )
 	{
@@ -134,16 +165,26 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 		// Set once building starts, cleared once it's done
 		public SectorContent Content;
-		public MeshConverter.MeshDescription[] Bended;
-		public Dictionary<ulong, Model> Models;
+		public ModelAsset[] Unbuilt;
 
-		// Unique meshes in build order; the first NextMesh of them hold a model reference
-		public RedResourceRef[] Meshes;
+		// How far the build has got
 		public int NextMesh;
 		public int NextPlacement;
 		public int NextBended;
-		public int NextLight;
 		public int NextProbe;
+
+		/// <summary>
+		/// The sector's lights, lit by <see cref="NightCityStreamer.UpdateLights"/> while the camera is near them.
+		/// </summary>
+		public StreamedLight[] Lights = [];
+
+		/// <summary>
+		/// The box around the lights' positions, and the furthest any of them is lit from: beyond that from the box,
+		/// the whole sector's lights are skipped.
+		/// </summary>
+		public BBox LightBounds;
+		public float LightReach;
+		public int LightsLit;
 
 		/// <summary>
 		/// Reflection probes not captured yet, enabled one at a time by <see cref="CaptureProbes"/>.
@@ -157,16 +198,16 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		public TimeSince SinceBuilt;
 
 		/// <summary>
-		/// Holds the sector's lights. Meshes are bare scene objects: a GameObject and renderer per placement costs far
-		/// more than drawing them, with hundreds of thousands in view. Copies of opaque models are batched by model,
-		/// shadow casting and <see cref="BatchTileSize"/> tile; the rest are scene objects of their own.
+		/// Holds the sector's lights and probes. Meshes are bare scene objects: a GameObject and renderer per placement
+		/// costs far more than drawing them, with hundreds of thousands in view. Copies of opaque models are batched by
+		/// model, shadow casting and <see cref="BatchTileSize"/> tile; the rest are scene objects of their own.
 		/// </summary>
 		public GameObject Root;
 		public PlacementSet Placements = new();
-		public List<SceneModel> SceneModels = [];
+		public List<SceneObject> Objects = [];
 		public List<InstanceBatch> Batches = [];
 		public List<float[]> BatchLods = [];
-		public Dictionary<(ulong Mesh, bool Shadows, int X, int Y), int> BatchKeys = [];
+		public Dictionary<(ModelAsset Model, bool Shadows, int X, int Y), int> BatchKeys = [];
 		public bool Built;
 
 		/// <summary>
@@ -187,6 +228,12 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	}
 
 	GameMount _mount;
+
+	/// <summary>
+	/// The mount's models as of the last frame. The mount replaces them when it mounts again, which frees what the
+	/// streamed sectors were drawn with.
+	/// </summary>
+	ModelCache _models;
 	readonly Dictionary<WorldSector, StreamedSector> _sectors = [];
 	readonly List<(WorldSector Sector, float Distance)> _queue = [];
 
@@ -195,8 +242,6 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	/// doesn't stall on deleting tens of thousands of objects at once.
 	/// </summary>
 	readonly List<StreamedSector> _leaving = [];
-
-	readonly Dictionary<ulong, int> _modelUsers = [];
 
 	/// <summary>
 	/// Exterior sectors by grid size and the cell their box is centered in, for <see cref="SectorCells"/>.
@@ -238,7 +283,13 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	readonly List<StreamedSector> _ready = [];
 
 	readonly WorldWater _water = new();
+
+	/// <summary>
+	/// Time since this frame's update began, and since the last one did: the length of a frame.
+	/// </summary>
 	readonly Stopwatch _frame = new();
+	readonly Stopwatch _sinceFrame = new();
+	double _budget;
 	TimeSince _sinceUpdate;
 	TimeSince _sinceCapture;
 	int _nextQueued;
@@ -250,11 +301,14 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	int _visibleCount;
 	double _lastFrameMs;
 
-	bool OutOfTime => _frame.Elapsed.TotalMilliseconds >= FrameBudget;
+	bool OutOfTime => _frame.Elapsed.TotalMilliseconds >= _budget;
 
-	protected override void OnEnabled()
+	protected override void OnEnabled() => FindMount();
+
+	void FindMount()
 	{
-		_mount = Sandbox.Mounting.Directory.Get( "cyberpunk2077" ) as GameMount;
+		_mount = Sandbox.Mounting.Directory.Get( GameMount.MountIdent ) as GameMount;
+		_models = _mount?.Models;
 		_sinceUpdate = UpdateInterval;
 	}
 
@@ -262,15 +316,14 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 	protected override void OnUpdate()
 	{
-		// A remount (after a code reload, say) replaces the mount and leaves this one unmounted: drop what came from it
-		// and pick up the new one. Reads still running belong to the old mount, whose prefetches went with it, and a code
-		// reload can leave them never finishing: forget them, or they'd count against the read limit for good.
-		if ( _mount is not { IsMounted: true } )
+		// A remount (after a code reload, say) replaces the mount or its models, and frees what the sectors were drawn
+		// with: drop them and start over. Reads still running belong to the old mount, and a code reload can leave them
+		// never finishing: forget them, or they'd count against the read limit for good.
+		if ( _mount is not { IsMounted: true } || _mount.Models != _models )
 		{
 			UnloadAll();
 			_leaving.Clear();
-			_mount = Sandbox.Mounting.Directory.Get( "cyberpunk2077" ) as GameMount;
-			_sinceUpdate = UpdateInterval;
+			FindMount();
 		}
 
 		// While the game runs, its own copy of the scene streams; the editor's would only double the work and memory
@@ -282,7 +335,11 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 		if ( ViewCamera is not { } camera ) return;
 
+		var frameLength = Math.Min( _sinceFrame.Elapsed.TotalMilliseconds, LongestSharedFrame );
+		_sinceFrame.Restart();
 		_frame.Restart();
+		_budget = Math.Max( FrameBudget, frameLength * SlowFrameShare );
+
 		Travel( camera.WorldPosition );
 		if ( _sinceUpdate >= UpdateInterval )
 		{
@@ -291,6 +348,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		}
 
 		UpdateVisibility();
+		UpdateLights();
 		ReleaseLeaving();
 		StartReads();
 		Build();
@@ -564,15 +622,15 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	}
 
 	/// <summary>
-	/// Place a model. Proxies are drawn between <paramref name="hideWithin"/> and <paramref name="hideBeyond"/> meters
-	/// from the camera, and those that <paramref name="yieldsToDetail"/> give way to their detail wherever it's built.
-	/// Everything else is drawn out to the game's <paramref name="streamingDistance"/>, where it hands over to a proxy,
-	/// but no further than a distance that grows with its size, so small props drop out sooner. Copies of an opaque
-	/// <paramref name="mesh"/> join their area's batch. Drawn from the next visibility pass.
+	/// Place a built model. Proxies are drawn between <paramref name="hideWithin"/> and <paramref name="hideBeyond"/>
+	/// meters from the camera, and those that <paramref name="yieldsToDetail"/> give way to their detail wherever it's
+	/// built. Everything else is drawn out to the game's <paramref name="streamingDistance"/>, where it hands over to a
+	/// proxy, but no further than a distance that grows with its size, so small props drop out sooner. Copies of an
+	/// opaque model that's <paramref name="shared"/> join their area's batch. Drawn from the next visibility pass.
 	/// </summary>
-	void Place( StreamedSector sector, Model model, Transform transform, RedResourceRef mesh = null, float hideWithin = 0, float hideBeyond = 0, float streamingDistance = 0, bool yieldsToDetail = false )
+	void Place( StreamedSector sector, ModelAsset asset, Transform transform, bool shared, float hideWithin = 0, float hideBeyond = 0, float streamingDistance = 0, bool yieldsToDetail = false )
 	{
-		var bounds = model.Bounds.Transform( transform );
+		var bounds = asset.Model.Bounds.Transform( transform );
 		var radius = bounds.Size.Length * 0.5f;
 		var castShadows = radius >= MinShadowRadius;
 
@@ -586,17 +644,17 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 		int group;
 		int target;
-		if ( _mount.GetModelDrawInfo( mesh ) is { Opaque: true } draw )
+		if ( shared && asset.Draw.Opaque )
 		{
-			var key = (mesh.Hash, castShadows, (int)MathF.Floor( bounds.Center.x / BatchTileSize ), (int)MathF.Floor( bounds.Center.y / BatchTileSize ));
+			var key = (asset, castShadows, (int)MathF.Floor( bounds.Center.x / BatchTileSize ), (int)MathF.Floor( bounds.Center.y / BatchTileSize ));
 			if ( !sector.BatchKeys.TryGetValue( key, out group ) )
 			{
-				var batch = new InstanceBatch( Scene.SceneWorld, model, draw.LodDistances.Length, castShadows );
+				var batch = new InstanceBatch( Scene.SceneWorld, asset.Model, asset.Draw.LodDistances.Length, castShadows );
 				batch.Tags.Add( WorldTag );
 
 				group = sector.Batches.Count;
 				sector.Batches.Add( batch );
-				sector.BatchLods.Add( draw.LodDistances );
+				sector.BatchLods.Add( asset.Draw.LodDistances );
 				sector.BatchKeys[key] = group;
 			}
 
@@ -604,13 +662,13 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		}
 		else
 		{
-			var scene = new SceneModel( Scene.SceneWorld, model, transform ) { RenderingEnabled = false };
+			var scene = new SceneObject( Scene.SceneWorld, asset.Model, transform ) { RenderingEnabled = false };
 			scene.Flags.CastShadows = castShadows;
 			scene.Tags.Add( WorldTag );
 
 			group = -1;
-			target = sector.SceneModels.Count;
-			sector.SceneModels.Add( scene );
+			target = sector.Objects.Count;
+			sector.Objects.Add( scene );
 		}
 
 		sector.Placements.Add( bounds.Center, min, max, handover > 0, replacements, yieldsToDetail, group, target );
@@ -621,10 +679,17 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		if ( _nextQueued >= _queue.Count ) return;
 
 		var reading = 0;
+		var waiting = 0;
 		foreach ( var sector in _sectors.Values )
-			if ( sector.Reading is { IsCompleted: false } ) reading++;
+		{
+			if ( !sector.IsRead ) reading++;
+			else if ( !sector.Built ) waiting++;
+		}
+
 		foreach ( var sector in _leaving )
 			if ( !sector.IsRead ) reading++;
+
+		if ( waiting >= MaxWaitingSectors ) return;
 
 		var mount = _mount;
 		for ( ; reading < MaxConcurrentReads && _nextQueued < _queue.Count; _nextQueued++ )
@@ -640,25 +705,28 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	}
 
 	/// <summary>
-	/// Worker thread: read the sector's placements, decode the meshes it needs that aren't converted yet, and pose its
-	/// bended meshes. A bended mesh that can't be read is left out rather than failing the sector.
+	/// Worker thread: read the sector's placements, take a share of each model it places, which decodes those that
+	/// weren't in use yet, and pose its bended meshes. A bended mesh that can't be read is left out rather than failing
+	/// the sector.
 	/// </summary>
 	static SectorData Read( GameMount mount, WorldSector sector )
 	{
 		var content = SectorReader.Read( mount, sector.Source, Vector3.Zero, null );
+		var cache = mount.Models;
 
-		foreach ( var mesh in UniqueMeshes( content ) )
+		var models = new Dictionary<ulong, ModelAsset>();
+		foreach ( var placement in content.Meshes )
 		{
-			if ( !mount.HasModel( mesh ) )
-				MeshConverter.Prefetch( mount, mesh );
+			if ( !models.ContainsKey( placement.Mesh.Hash ) )
+				models[placement.Mesh.Hash] = cache.Acquire( placement.Mesh );
 		}
 
-		var bended = new MeshConverter.MeshDescription[content.Bended.Count];
+		var bended = new ModelAsset[content.Bended.Count];
 		for ( var i = 0; i < bended.Length; i++ )
 		{
 			try
 			{
-				bended[i] = BendedMesh.Prepare( mount, content.Bended[i].Entry, content.Containers );
+				bended[i] = cache.Hold( BendedMesh.Prepare( mount, content.Bended[i].Entry, content.Containers ) );
 			}
 			catch ( Exception e ) when ( e is InvalidDataException or FileNotFoundException or NotSupportedException )
 			{
@@ -667,7 +735,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		}
 
 		content.Containers = [];
-		return new SectorData( content, bended, PlacedBounds( content ) );
+		return new SectorData( content, models, bended, PlacedBounds( content ) );
 	}
 
 	static BBox? PlacedBounds( SectorContent content )
@@ -691,8 +759,6 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 		return count == 0 ? null : new BBox( mins, maxs );
 	}
-
-	static RedResourceRef[] UniqueMeshes( SectorContent content ) => content.Meshes.Select( p => p.Mesh ).DistinctBy( m => m.Hash ).ToArray();
 
 	void Build()
 	{
@@ -750,9 +816,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		}
 
 		sector.Content = sector.Reading.Result.Content;
-		sector.Bended = sector.Reading.Result.Bended;
-		sector.Meshes = UniqueMeshes( sector.Content );
-		sector.Models = new( sector.Meshes.Length );
+		sector.Unbuilt = [.. sector.Reading.Result.Models.Values.Where( m => m is not null )];
 
 		sector.Root = new GameObject( GameObject, true, sector.Content.Name ) { NetworkMode = NetworkMode.Never };
 		sector.Root.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.Hidden;
@@ -767,14 +831,13 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	bool Continue( StreamedSector sector )
 	{
 		var content = sector.Content;
+		var data = sector.Reading.Result;
 
-		for ( ; sector.NextMesh < sector.Meshes.Length; sector.NextMesh++ )
+		for ( ; sector.NextMesh < sector.Unbuilt.Length; sector.NextMesh++ )
 		{
 			if ( OutOfTime ) return false;
 
-			var mesh = sector.Meshes[sector.NextMesh];
-			sector.Models[mesh.Hash] = _mount.GetModel( mesh );
-			Acquire( mesh.Hash );
+			_models.Build( sector.Unbuilt[sector.NextMesh] );
 		}
 
 		for ( ; sector.NextPlacement < content.Meshes.Count; sector.NextPlacement++ )
@@ -782,27 +845,21 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 			if ( sector.NextPlacement % PlacementsPerCheck == 0 && OutOfTime ) return false;
 
 			var placement = content.Meshes[sector.NextPlacement];
-			if ( sector.Models.GetValueOrDefault( placement.Mesh.Hash ) is not { IsError: false } model ) continue;
+			if ( data.Models[placement.Mesh.Hash] is not { Model.IsError: false } asset ) continue;
 
-			// The game's far-hide hands a stand-in over to a coarser one; the coarsest have nothing to hand over to
-			var hideBeyond = placement.HideBeyond > 0 && IsAlwaysLoaded( sector.Sector ) ? float.PositiveInfinity : placement.HideBeyond;
-			Place( sector, model, placement.Transform, placement.Mesh, placement.HideWithin, hideBeyond, placement.StreamingDistance, placement.YieldsToDetail );
+			// The game's far-hide hands a stand-in over to a coarser one. The coarsest buildings and roads have nothing
+			// to hand over to; terrain is covered at every level, the coarsest reaching past the far end of the map.
+			var hideBeyond = placement.HideBeyond > 0 && IsAlwaysLoaded( sector.Sector ) && !placement.IsTerrain ? float.PositiveInfinity : placement.HideBeyond;
+			Place( sector, asset, placement.Transform, shared: true, placement.HideWithin, hideBeyond, placement.StreamingDistance, placement.YieldsToDetail );
 		}
 
-		for ( ; sector.NextBended < sector.Bended.Length; sector.NextBended++ )
+		for ( ; sector.NextBended < data.Bended.Length; sector.NextBended++ )
 		{
 			if ( OutOfTime ) return false;
-			if ( sector.Bended[sector.NextBended] is not { } description ) continue;
+			if ( data.Bended[sector.NextBended] is not { } asset ) continue;
 
-			if ( MeshConverter.Build( _mount, description ) is { IsError: false } model )
-				Place( sector, model, content.Bended[sector.NextBended].Transform );
-		}
-
-		for ( ; sector.NextLight < content.Lights.Count; sector.NextLight++ )
-		{
-			if ( OutOfTime ) return false;
-
-			WorldLights.Create( sector.Root, content.Lights[sector.NextLight] );
+			if ( _models.Build( asset ) is { IsError: false } )
+				Place( sector, asset, content.Bended[sector.NextBended].Transform, shared: false );
 		}
 
 		for ( ; sector.NextProbe < content.Probes.Count; sector.NextProbe++ )
@@ -812,6 +869,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 			sector.Probes.Add( WorldProbes.Create( sector.Root, content.Probes[sector.NextProbe] ) );
 		}
 
+		AddLights( sector, content.Lights );
 		sector.Water = content.Water;
 		_water.Add( content.Water );
 
@@ -819,8 +877,8 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		_streamingChanges++;
 		sector.SinceBuilt = 0;
 		sector.Content = null;
-		sector.Bended = null;
-		sector.Models = null;
+		sector.Unbuilt = null;
+		data.Content = null;
 		return true;
 	}
 
@@ -834,7 +892,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 	/// <summary>
 	/// Release streamed out sectors whose reads have finished: as many as the frame allows, or all of them.
-	/// A read can't be cancelled, so a sector still reading waits for it before what it prefetched is dropped.
+	/// A read can't be cancelled, so a sector still reading waits for it before giving back the models it took.
 	/// </summary>
 	void ReleaseLeaving( bool all = false )
 	{
@@ -850,16 +908,18 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	}
 
 	/// <summary>
-	/// Destroy what a sector built, give back its models, and drop meshes prefetched for it that were never built.
+	/// Destroy what a sector built and give back its models, built or not.
 	/// </summary>
 	void Release( StreamedSector sector )
 	{
 		sector.Root?.Destroy();
 		sector.Root = null;
+		sector.Lights = [];
+		sector.LightsLit = 0;
 
-		foreach ( var scene in sector.SceneModels )
+		foreach ( var scene in sector.Objects )
 			scene.Delete();
-		sector.SceneModels.Clear();
+		sector.Objects.Clear();
 
 		foreach ( var batch in sector.Batches )
 			batch.Delete();
@@ -875,43 +935,16 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 			sector.Water = null;
 		}
 
-		if ( sector.Meshes is not null )
-		{
-			for ( var i = 0; i < sector.Meshes.Length; i++ )
-			{
-				if ( i < sector.NextMesh )
-					Unacquire( sector.Meshes[i].Hash );
-				else
-					MeshConverter.DiscardPrefetched( _mount, sector.Meshes[i] );
-			}
-
-			DiscardBended( sector.Bended, sector.NextBended );
-		}
-		else if ( sector.Reading is { IsCompletedSuccessfully: true } )
-		{
-			foreach ( var mesh in UniqueMeshes( sector.Reading.Result.Content ) )
-				MeshConverter.DiscardPrefetched( _mount, mesh );
-
-			DiscardBended( sector.Reading.Result.Bended, 0 );
-		}
-
 		sector.Content = null;
-		sector.Bended = null;
-		sector.Models = null;
-	}
+		sector.Unbuilt = null;
 
-	/// <summary>
-	/// Drop posed bended meshes that were never built, and the textures prefetched for them.
-	/// </summary>
-	void DiscardBended( MeshConverter.MeshDescription[] bended, int from )
-	{
-		if ( bended is null ) return;
+		if ( sector.Reading is not { IsCompletedSuccessfully: true } reading ) return;
 
-		for ( var i = from; i < bended.Length; i++ )
-		{
-			if ( bended[i] is { } description )
-				MeshConverter.Discard( _mount, description );
-		}
+		foreach ( var asset in reading.Result.Models.Values )
+			if ( asset is not null ) _models.Release( asset );
+
+		foreach ( var asset in reading.Result.Bended )
+			if ( asset is not null ) _models.Release( asset );
 	}
 
 	void UnloadAll()
@@ -924,20 +957,5 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 		_queue.Clear();
 		_nextQueued = 0;
-	}
-
-	void Acquire( ulong hash ) => _modelUsers[hash] = _modelUsers.GetValueOrDefault( hash ) + 1;
-
-	void Unacquire( ulong hash )
-	{
-		var users = _modelUsers.GetValueOrDefault( hash ) - 1;
-		if ( users > 0 )
-		{
-			_modelUsers[hash] = users;
-			return;
-		}
-
-		_modelUsers.Remove( hash );
-		_mount?.ReleaseModel( hash );
 	}
 }

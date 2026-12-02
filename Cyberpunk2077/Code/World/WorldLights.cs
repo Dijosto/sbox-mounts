@@ -9,15 +9,26 @@ namespace Cyberpunk2077;
 /// </summary>
 /// <remarks>
 /// Missing properties take their class defaults, inferred from the values that never appear in the data:
-/// type LT_Point, radius 5 m, intensity 100, EV 0, inner and outer angles 30 and 45 degrees, temperature -1 (unused).
-/// Angles are the full cone, s&amp;box cones are half angles.
+/// type LT_Point, radius 5 m, intensity 100, EV 0, inner and outer angles 30 and 45 degrees, temperature -1 (unused),
+/// autoHideDistance 5 m, shadowFadeDistance 10 m. Angles are the full cone, s&amp;box cones are half angles.
 /// </remarks>
 internal static class WorldLights
 {
 	const float IntensityScale = 1f / 250f;
 	const float MaxIntensity = 16f;
 
-	public static void Create( GameObject parent, LightPlacement placement )
+	/// <summary>
+	/// How far from the camera the game shows a light, in inches. Nearly every light sets one, mostly 20 to 100 m.
+	/// </summary>
+	public static float HideDistance( RedObject node ) => node.Float( "autoHideDistance", 5 ) * RedSpace.MetersToInches;
+
+	/// <summary>
+	/// How far from the camera a light casts shadows, in inches. 0 for the nine in ten that never do.
+	/// </summary>
+	public static float ShadowDistance( RedObject node ) =>
+		node.Bool( "enableLocalShadows" ) ? node.Float( "shadowFadeDistance", 10 ) * RedSpace.MetersToInches : 0;
+
+	public static Light Create( GameObject parent, LightPlacement placement )
 	{
 		var node = placement.Light;
 		var go = new GameObject( parent, true, node.String( "debugName" ) ?? "Light" )
@@ -58,5 +69,6 @@ internal static class WorldLights
 			light.Temperature = temperature;
 
 		light.Shadows = node.Bool( "enableLocalShadows" );
+		return light;
 	}
 }

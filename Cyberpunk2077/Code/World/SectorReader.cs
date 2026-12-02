@@ -9,9 +9,11 @@ namespace Cyberpunk2077;
 /// far away where coarser proxies do. Everything else is visible out to its node's <paramref name="StreamingDistance"/>,
 /// which is where the game hands it over to a proxy (detailed terrain to terrain proxies, for one). 0 for no limit.
 /// Proxies that <paramref name="YieldsToDetail"/> (buildings and props, not terrain or roads) also give way wherever the
-/// detail they stand in for has streamed in.
+/// detail they stand in for has streamed in. <paramref name="IsTerrain"/> marks terrain proxies, whose levels cover
+/// the whole map between them: beyond one's far distance there's always a coarser one.
 /// </summary>
-internal readonly record struct MeshPlacement( RedResourceRef Mesh, Transform Transform, float HideWithin = 0, float HideBeyond = 0, float StreamingDistance = 0, bool YieldsToDetail = false );
+internal readonly record struct MeshPlacement( RedResourceRef Mesh, Transform Transform, float HideWithin = 0, float HideBeyond = 0, float StreamingDistance = 0,
+	bool YieldsToDetail = false, bool IsTerrain = false );
 
 internal readonly record struct LightPlacement( RedObject Light, Transform Transform );
 
@@ -261,13 +263,14 @@ internal sealed class SectorReader
 					{
 						var near = node.Float( "nearAutoHideDistance" );
 						var transform = record.Transform;
-						if ( node.Type == "worldTerrainProxyMeshNode" )
+						var isTerrain = node.Type == "worldTerrainProxyMeshNode";
+						if ( isTerrain )
 							transform.Position -= Vector3.Up * near * TerrainProxySink * RedSpace.MetersToInches;
 
 						// Terrain proxies sit sunk below the detailed terrain, and roads don't cover the buildings they
 						// stand in among: only building and prop proxies need to give way to their detail
-						var yields = node.Type is not ("worldTerrainProxyMeshNode" or "worldRoadProxyMeshNode");
-						AddMesh( node.Ref( "mesh" ), transform, near, node.Float( "forceAutoHideDistance" ), yields );
+						var yields = !isTerrain && node.Type != "worldRoadProxyMeshNode";
+						AddMesh( node.Ref( "mesh" ), transform, near, node.Float( "forceAutoHideDistance" ), yields, isTerrain );
 					}
 					break;
 			}
@@ -279,12 +282,12 @@ internal sealed class SectorReader
 		}
 	}
 
-	void AddMesh( RedResourceRef mesh, in Transform transform, float hideWithin = 0, float hideBeyond = 0, bool yieldsToDetail = false )
+	void AddMesh( RedResourceRef mesh, in Transform transform, float hideWithin = 0, float hideBeyond = 0, bool yieldsToDetail = false, bool isTerrain = false )
 	{
 		// Destruction nodes can reference a .physicalscene instead of a mesh
 		if ( mesh is null || mesh.IsEmpty || mesh.Path?.EndsWith( ".mesh", StringComparison.Ordinal ) == false ) return;
 
-		_content.Meshes.Add( new MeshPlacement( mesh, transform, hideWithin, hideBeyond, _streamingDistance, yieldsToDetail ) );
+		_content.Meshes.Add( new MeshPlacement( mesh, transform, hideWithin, hideBeyond, _streamingDistance, yieldsToDetail, isTerrain ) );
 	}
 
 	/// <summary>

@@ -6,10 +6,13 @@ namespace Cyberpunk2077;
 /// What a game material maps to in <c>shaders/cyberpunk2077.shader</c>. Pure data, so it can be worked out
 /// on any thread; <see cref="MaterialConverter.Build"/> turns it into an engine material on the main thread.
 /// </summary>
-internal sealed class MaterialDescription
+/// <remarks>
+/// Descriptions compare by value, and the mount's <see cref="MaterialCache"/> builds one material per distinct
+/// description: thousands of meshes carry their own copies of the same few materials. Don't change one once it's
+/// been handed over.
+/// </remarks>
+internal sealed record MaterialDescription
 {
-	public string Name;
-
 	public RedResourceRef ColorMap;
 	public RedResourceRef NormalMap;
 	public RedResourceRef RoughnessMap;

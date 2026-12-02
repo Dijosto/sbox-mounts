@@ -68,9 +68,9 @@ internal static class MaterialMapping
 	static readonly Vector3 CityMapAsphalt = new( 0.045f, 0.045f, 0.05f );
 	const float CityMapRoughness = 0.9f;
 
-	public static MaterialDescription Describe( GameMount mount, MaterialParameters parameters, string name )
+	public static MaterialDescription Describe( GameMount mount, MaterialParameters parameters )
 	{
-		var description = new MaterialDescription { Name = name };
+		var description = new MaterialDescription();
 		var template = parameters.TemplateName;
 
 		if ( parameters.Ref( "MultilayerSetup" ) is { } setup && !IsBakedTerrain( parameters ) )

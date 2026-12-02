@@ -70,8 +70,8 @@ public sealed partial class NightCityStreamer
 			: reading + waiting + queued > 0 ? ("Streaming", StreamingColor)
 			: ("Up to date", DoneColor);
 
-		// Rows: progress caption and bar, four sector states, the size breakdown and its heading, five details
-		var rows = 2 + 4 + 1 + sizes.Count + 5;
+		// Rows: progress caption and bar, four sector states, the size breakdown and its heading, six details
+		var rows = 2 + 4 + 1 + sizes.Count + 6;
 		var height = OverlayPadding * 2 + 26 + rows * RowHeight + 3 * 8;
 		var viewport = Gizmo.Camera.Size;
 		var panel = new Rect( viewport.x - OverlayWidth - OverlayMargin, OverlayMargin, OverlayWidth, height );
@@ -116,7 +116,8 @@ public sealed partial class NightCityStreamer
 
 		var camera = RedSpace.ToGame( _camera );
 		Row( "Objects drawn", $"{_visibleCount:N0} of {_objectCount:N0}", ref y, left, right );
-		Row( "Models in use", _modelUsers.Count, ref y, left, right );
+		Row( "Models in use", _models?.Count ?? 0, ref y, left, right );
+		Row( "Textures in use", _mount?.Textures.Count ?? 0, ref y, left, right );
 		Row( "Reflection probes", $"{probes:N0}, captured in Play", ref y, left, right );
 		Row( "Main thread", $"{_lastFrameMs:F1} / {FrameBudget:0} ms", ref y, left, right );
 		Row( "Camera", $"{camera.x:N0}, {camera.y:N0}, {camera.z:N0} m", ref y, left, right );

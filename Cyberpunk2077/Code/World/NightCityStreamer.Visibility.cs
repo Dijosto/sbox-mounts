@@ -114,7 +114,7 @@ public sealed partial class NightCityStreamer
 			}
 			else
 			{
-				sector.SceneModels[change.Target].RenderingEnabled = change.State != PlacementSet.Hidden;
+				sector.Objects[change.Target].RenderingEnabled = change.State != PlacementSet.Hidden;
 			}
 		}
 

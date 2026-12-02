@@ -3,15 +3,15 @@ using Cyberpunk2077.Red;
 namespace Cyberpunk2077;
 
 /// <summary>
-/// Builds a <see cref="WorldCell"/>: sectors are read in parallel, meshes prefetched in parallel batches and converted
-/// once each on the main thread (models and materials can only be created there), then placed with ModelRenderers.
+/// Builds a <see cref="WorldCell"/>: sectors are read in parallel, meshes decoded in parallel batches and built once
+/// each on the main thread (models and materials can only be created there), then placed with ModelRenderers.
 /// </summary>
 internal sealed class WorldCellLoader( WorldCell cell ) : SceneLoader<GameMount>
 {
 	/// <summary>
-	/// Meshes prefetched at a time, bounding how much decoded mesh data waits for conversion.
+	/// Meshes decoded at a time, bounding how much decoded mesh data waits to be built.
 	/// </summary>
-	const int PrefetchBatch = 128;
+	const int DecodeBatch = 128;
 
 	public override string Title => cell.Title;
 
@@ -66,14 +66,16 @@ internal sealed class WorldCellLoader( WorldCell cell ) : SceneLoader<GameMount>
 		var unique = meshes.DistinctBy( m => m.Hash ).Where( m => Host.Archives.Contains( m.Hash ) ).ToList();
 		var models = new Dictionary<ulong, Model>( unique.Count );
 
-		for ( var start = 0; start < unique.Count; start += PrefetchBatch )
+		// The scene keeps its models for good, so their shares are never given back
+		var cache = Host.Models;
+		for ( var start = 0; start < unique.Count; start += DecodeBatch )
 		{
-			var batch = unique.GetRange( start, Math.Min( PrefetchBatch, unique.Count - start ) );
-			var uncached = batch.Where( m => !Host.HasModel( m ) ).ToList();
-			Sandbox.Utility.Parallel.For( 0, uncached.Count, i => MeshConverter.Prefetch( Host, uncached[i] ) );
+			var batch = unique.GetRange( start, Math.Min( DecodeBatch, unique.Count - start ) );
+			var assets = new ModelAsset[batch.Count];
+			Sandbox.Utility.Parallel.For( 0, batch.Count, i => assets[i] = cache.Acquire( batch[i] ) );
 
-			foreach ( var mesh in batch )
-				models[mesh.Hash] = Host.GetModel( mesh );
+			for ( var i = 0; i < batch.Count; i++ )
+				models[batch[i].Hash] = assets[i] is { } asset ? cache.Build( asset ) : null;
 		}
 
 		return models;

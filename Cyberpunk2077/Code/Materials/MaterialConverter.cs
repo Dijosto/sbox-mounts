@@ -6,7 +6,8 @@ namespace Cyberpunk2077;
 /// <summary>
 /// Converts game materials (.mi instances, and .mt/.remt templates referenced directly) to materials using
 /// <c>shaders/cyberpunk2077.shader</c>. Describing a material is thread-safe; building one must happen on the
-/// main thread, like every <see cref="Material.Create(string, string, bool)"/>.
+/// main thread, like everything that creates materials. Materials are shared and freed through the mount's
+/// <see cref="MaterialCache"/>.
 /// </summary>
 internal static class MaterialConverter
 {
@@ -14,20 +15,33 @@ internal static class MaterialConverter
 	public const string MultilayerShaderPath = "shaders/cyberpunk2077_multilayer.shader";
 
 	/// <summary>
-	/// Descriptions of material resources by depot hash, so a mesh prefetch can do the parsing off the main
-	/// thread and the later <see cref="Load"/> only builds.
+	/// The multilayer shader's parameters for one layer.
+	/// </summary>
+	sealed record LayerParameters( string Color, string Normal, string Roughness, string Metalness, string Uv, string Tint,
+		string RoughnessLevels, string MetalnessLevels, string Params );
+
+	static readonly string[] Samplers = ["g_tColor", "g_tNormal", "g_tRoughness", "g_tMetalness", "g_tEmissive", "g_tOpacity", "g_tMask", "g_tGradient"];
+
+	static readonly LayerParameters[] Layers = Enumerable.Range( 0, Multilayer.MaxLayers )
+		.Select( i => new LayerParameters( $"g_tLayerColor{i}", $"g_tLayerNormal{i}", $"g_tLayerRoughness{i}", $"g_tLayerMetalness{i}",
+			$"g_vLayerUv{i}", $"g_vLayerTint{i}", $"g_vLayerRoughness{i}", $"g_vLayerMetalness{i}", $"g_vLayerParams{i}" ) )
+		.ToArray();
+
+	/// <summary>
+	/// Descriptions of material resources by depot hash: many meshes reference the same ones.
 	/// </summary>
 	static readonly ConcurrentDictionary<ulong, MaterialDescription> Descriptions = new();
+
+	/// <summary>
+	/// One material per shader and feature set, which every other is a copy of. Creating a material sets up its
+	/// shader from scratch, about a millisecond each time; copying one that's set up takes a twentieth of that.
+	/// </summary>
+	static readonly Dictionary<(string Shader, bool Translucent, bool AlphaTest, bool TwoSided), Material> Templates = [];
 
 	static readonly object BuildLock = new();
 	static Texture _flatNormal;
 	static Texture _emptyMasks;
 	static Material _fallback;
-
-	/// <summary>
-	/// Main thread.
-	/// </summary>
-	public static Material Load( GameMount mount, RedResourceRef resource ) => Build( mount, Describe( mount, resource ) );
 
 	/// <summary>
 	/// Thread-safe. Parses a material resource and its whole base chain.
@@ -38,42 +52,40 @@ internal static class MaterialConverter
 		{
 			if ( !mount.Archives.Contains( resource.Hash ) ) throw new FileNotFoundException( $"Material {resource} isn't in the archives." );
 
-			var name = resource.Path is null ? $"cyberpunk2077/0x{resource.Hash:x16}" : ResourcePath.ToMountPath( resource.Path );
-			return MaterialMapping.Describe( mount, MaterialParameters.Resolve( mount, resource ), name );
+			return MaterialMapping.Describe( mount, MaterialParameters.Resolve( mount, resource ) );
 		} );
 	}
 
 	/// <summary>
 	/// Thread-safe. Describes a material instance embedded in another resource, such as a mesh's local materials.
 	/// </summary>
-	public static MaterialDescription Describe( GameMount mount, RedObject material, string name )
+	public static MaterialDescription Describe( GameMount mount, RedObject material )
 	{
-		return MaterialMapping.Describe( mount, MaterialParameters.Resolve( mount, material ), name );
+		return MaterialMapping.Describe( mount, MaterialParameters.Resolve( mount, material ) );
 	}
 
 	/// <summary>
-	/// Main thread.
+	/// Main thread. The material samples the textures held in <paramref name="textures"/>: one that isn't there is
+	/// drawn as if the material had none.
 	/// </summary>
-	public static Material Build( GameMount mount, MaterialDescription description )
+	/// <param name="gradient">The texture made of <see cref="MaterialDescription.GradientPixels"/>, when there are any.</param>
+	public static Material Build( TextureCache textures, MaterialDescription description, Texture gradient = null )
 	{
-		if ( description.Multilayer is { } multilayer ) return BuildMultilayer( mount, description, multilayer );
+		if ( description.Multilayer is { } multilayer ) return BuildMultilayer( textures, description, multilayer );
 
-		var material = Create( description.Name, ShaderPath );
+		var alphaTest = description.AlphaTest > 0 && !description.Translucent;
+		var material = Create( ShaderPath, description.Translucent, alphaTest, description.TwoSided );
 
-		if ( description.Translucent ) material.SetFeature( "F_TRANSLUCENT", 1 );
-		else if ( description.AlphaTest > 0 ) material.SetFeature( "F_ALPHA_TEST", 1 );
-		if ( description.TwoSided ) material.SetFeature( "F_RENDER_BACKFACES", 1 );
-
-		var color = LoadTexture( mount, description.ColorMap );
-		var emissive = LoadTexture( mount, description.EmissiveMap );
+		var color = Find( textures, description.ColorMap );
+		var emissive = Find( textures, description.EmissiveMap );
 		material.Set( "g_tColor", color ?? Texture.White );
-		material.Set( "g_tNormal", LoadTexture( mount, description.NormalMap ) ?? FlatNormal );
-		material.Set( "g_tRoughness", LoadTexture( mount, description.RoughnessMap ) ?? Texture.White );
-		material.Set( "g_tMetalness", LoadTexture( mount, description.MetalnessMap ) ?? Texture.White );
+		material.Set( "g_tNormal", Find( textures, description.NormalMap ) ?? FlatNormal );
+		material.Set( "g_tRoughness", Find( textures, description.RoughnessMap ) ?? Texture.White );
+		material.Set( "g_tMetalness", Find( textures, description.MetalnessMap ) ?? Texture.White );
 		material.Set( "g_tEmissive", emissive ?? (description.Emission == Vector3.Zero ? Texture.Black : Texture.White) );
-		material.Set( "g_tOpacity", LoadTexture( mount, description.OpacityMap ) ?? Texture.White );
-		material.Set( "g_tMask", LoadTexture( mount, description.MaskMap ) ?? Texture.White );
-		material.Set( "g_tGradient", GradientTexture( mount, description ) ?? Texture.White );
+		material.Set( "g_tOpacity", Find( textures, description.OpacityMap ) ?? Texture.White );
+		material.Set( "g_tMask", Find( textures, description.MaskMap ) ?? Texture.White );
+		material.Set( "g_tGradient", gradient ?? Find( textures, description.GradientMap ) ?? Texture.White );
 
 		material.Set( "g_vColorUv", description.ColorUv );
 		material.Set( "g_vNormalUv", description.NormalUv );
@@ -93,7 +105,7 @@ internal static class MaterialConverter
 		material.Set( "g_flOpacity", description.Opacity );
 		material.Set( "g_flGradientMode", (float)description.GradientMode );
 		material.Set( "g_flBillboard", description.Billboard ? 1f : 0f );
-		if ( description.AlphaTest > 0 && !description.Translucent ) material.Set( "g_flAlphaTestReference", description.AlphaTest );
+		if ( alphaTest ) material.Set( "g_flAlphaTestReference", description.AlphaTest );
 
 		return material;
 	}
@@ -104,41 +116,68 @@ internal static class MaterialConverter
 	/// </summary>
 	static bool IsSingleChannel( Texture texture ) => texture?.ImageFormat is ImageFormat.ATI1N or ImageFormat.I8 or ImageFormat.R32F;
 
-	static Material BuildMultilayer( GameMount mount, MaterialDescription description, MultilayerDescription multilayer )
+	static Material BuildMultilayer( TextureCache textures, MaterialDescription description, MultilayerDescription multilayer )
 	{
-		var material = Create( description.Name, MultilayerShaderPath );
-		if ( description.TwoSided ) material.SetFeature( "F_RENDER_BACKFACES", 1 );
+		var material = Create( MultilayerShaderPath, twoSided: description.TwoSided );
 
 		material.Set( "g_flLayerCount", (float)multilayer.Layers.Count );
 		material.Set( "g_flAntiTile", description.Terrain ? 1f : 0f );
-		material.Set( "g_tMasks", multilayer.Mask?.Texture ?? EmptyMasks );
-		var globalNormal = LoadTexture( mount, multilayer.GlobalNormal );
+		material.Set( "g_tMasks", (multilayer.Mask is { } mask ? textures?.Get( mask.Key ) : null) ?? EmptyMasks );
+		var globalNormal = Find( textures, multilayer.GlobalNormal );
 		material.Set( "g_tGlobalNormal", globalNormal ?? FlatNormal );
 
 		// Baked terrain colour holds sRGB colour though it carries no isGamma flag (see MaterialMapping.Describe)
-		var macroColor = LoadTexture( mount, multilayer.MacroColor );
+		var macroColor = Find( textures, multilayer.MacroColor );
 		material.Set( "g_tMacroColor", macroColor ?? Texture.White );
 		material.Set( "g_flMacroColor", macroColor is null ? 0f : 1f );
 		material.Set( "g_vMacroUv", CellInset( macroColor ) );
 		material.Set( "g_vGlobalNormalUv", CellInset( globalNormal ) );
 
-		for ( var i = 0; i < Multilayer.MaxLayers; i++ )
+		for ( var i = 0; i < Layers.Length; i++ )
 		{
+			var names = Layers[i];
 			var layer = i < multilayer.Layers.Count ? multilayer.Layers[i] : null;
-			material.Set( $"g_tLayerColor{i}", LoadTexture( mount, layer?.Color ) ?? Texture.White );
-			material.Set( $"g_tLayerNormal{i}", LoadTexture( mount, layer?.Normal ) ?? FlatNormal );
-			material.Set( $"g_tLayerRoughness{i}", LoadTexture( mount, layer?.Roughness ) ?? Texture.White );
-			material.Set( $"g_tLayerMetalness{i}", LoadTexture( mount, layer?.Metalness ) ?? Texture.Black );
+			material.Set( names.Color, Find( textures, layer?.Color ) ?? Texture.White );
+			material.Set( names.Normal, Find( textures, layer?.Normal ) ?? FlatNormal );
+			material.Set( names.Roughness, Find( textures, layer?.Roughness ) ?? Texture.White );
+			material.Set( names.Metalness, Find( textures, layer?.Metalness ) ?? Texture.Black );
 			if ( layer is null ) continue;
 
-			material.Set( $"g_vLayerUv{i}", layer.Uv );
-			material.Set( $"g_vLayerTint{i}", new Vector4( layer.Tint, layer.ColorSrgb ? 1 : 0 ) );
-			material.Set( $"g_vLayerRoughness{i}", layer.RoughnessLevels );
-			material.Set( $"g_vLayerMetalness{i}", description.Terrain ? new Vector4( layer.MetalnessLevels.x, layer.MetalnessLevels.y, 0, 0 ) : layer.MetalnessLevels );
-			material.Set( $"g_vLayerParams{i}", new Vector2( layer.NormalStrength, layer.Opacity ) );
+			material.Set( names.Uv, layer.Uv );
+			material.Set( names.Tint, new Vector4( layer.Tint, layer.ColorSrgb ? 1 : 0 ) );
+			material.Set( names.RoughnessLevels, layer.RoughnessLevels );
+			material.Set( names.MetalnessLevels, description.Terrain ? new Vector4( layer.MetalnessLevels.x, layer.MetalnessLevels.y, 0, 0 ) : layer.MetalnessLevels );
+			material.Set( names.Params, new Vector2( layer.NormalStrength, layer.Opacity ) );
 		}
 
 		return material;
+	}
+
+	/// <summary>
+	/// Main thread. Stop a material that's no longer drawn from sampling its textures. The engine frees a material
+	/// some time after the last reference to it goes, and until then it keeps every texture it samples in video
+	/// memory, released or not.
+	/// </summary>
+	public static void Unbind( Material material, MaterialDescription description )
+	{
+		if ( description.Multilayer is null )
+		{
+			foreach ( var sampler in Samplers )
+				material.Set( sampler, Texture.White );
+
+			return;
+		}
+
+		material.Set( "g_tMasks", EmptyMasks );
+		material.Set( "g_tGlobalNormal", Texture.White );
+		material.Set( "g_tMacroColor", Texture.White );
+		foreach ( var names in Layers )
+		{
+			material.Set( names.Color, Texture.White );
+			material.Set( names.Normal, Texture.White );
+			material.Set( names.Roughness, Texture.White );
+			material.Set( names.Metalness, Texture.White );
+		}
 	}
 
 	/// <summary>
@@ -162,8 +201,28 @@ internal static class MaterialConverter
 		return power;
 	}
 
-	static Material Create( string name, string shader ) => Material.Create( $"{name}.vmat", shader )
-		?? throw new InvalidOperationException( $"Couldn't create a material with {shader}." );
+	/// <summary>
+	/// A new material with a shader's features set, copied from its template.
+	/// </summary>
+	static Material Create( string shader, bool translucent = false, bool alphaTest = false, bool twoSided = false )
+	{
+		Material template;
+		lock ( BuildLock )
+		{
+			var key = (shader, translucent, alphaTest, twoSided);
+			if ( !Templates.TryGetValue( key, out template ) )
+			{
+				var name = $"cyberpunk2077/{System.IO.Path.GetFileNameWithoutExtension( shader )}{(translucent ? "_translucent" : "")}{(alphaTest ? "_alphatest" : "")}{(twoSided ? "_twosided" : "")}.vmat";
+				template = Material.Create( name, shader ) ?? throw new InvalidOperationException( $"Couldn't create a material with {shader}." );
+				if ( translucent ) template.SetFeature( "F_TRANSLUCENT", 1 );
+				if ( alphaTest ) template.SetFeature( "F_ALPHA_TEST", 1 );
+				if ( twoSided ) template.SetFeature( "F_RENDER_BACKFACES", 1 );
+				Templates[key] = template;
+			}
+		}
+
+		return template.CreateCopy() ?? throw new InvalidOperationException( $"Couldn't copy a material with {shader}." );
+	}
 
 	/// <summary>
 	/// Main thread. Plain grey, for chunks whose material is missing or failed to convert.
@@ -176,7 +235,6 @@ internal static class MaterialConverter
 			{
 				return _fallback ??= Build( null, new MaterialDescription
 				{
-					Name = "cyberpunk2077/fallback",
 					Tint = new Vector3( 0.5f ),
 					RoughnessRange = MaterialMapping.Constant( 0.7f ),
 				} );
@@ -194,16 +252,14 @@ internal static class MaterialConverter
 		Multilayer.ClearCache();
 	}
 
-	static Texture LoadTexture( GameMount mount, RedResourceRef texture ) => texture is null || mount is null ? null : mount.GetTexture( texture );
+	static Texture Find( TextureCache textures, RedResourceRef texture ) => texture is null ? null : textures?.Get( texture.Hash );
 
-	static Texture GradientTexture( GameMount mount, MaterialDescription description )
-	{
-		if ( description.GradientPixels is not { } pixels ) return LoadTexture( mount, description.GradientMap );
-
-		return Texture.Create( MaterialDescription.GradientWidth, 2, ImageFormat.RGBA8888_LINEAR )
-			.WithData( pixels )
-			.Finish();
-	}
+	/// <summary>
+	/// Main thread. The lookup texture for a gradient built from data (<see cref="MaterialDescription.GradientPixels"/>).
+	/// </summary>
+	public static Texture CreateGradient( byte[] pixels ) => Texture.Create( MaterialDescription.GradientWidth, 2, ImageFormat.RGBA8888_LINEAR )
+		.WithData( pixels )
+		.Finish();
 
 	/// <summary>
 	/// A normal map that decodes to +Z: XY at the middle of the range.

@@ -134,10 +134,8 @@ internal static class BendedMesh
 
 	/// <summary>
 	/// Thread-safe. Finds the entry's mesh (embedded in one of <paramref name="containers"/>, typically the sector and its
-	/// extern inplace file, else in the archives) and decodes it deformed, with its materials described and their
-	/// textures prefetched. Build the result with <see cref="MeshConverter.Build(GameMount, MeshConverter.MeshDescription)"/>
-	/// on the main thread, or drop it with <see cref="MeshConverter.Discard"/>. Results aren't cached: each placement
-	/// has its own shape.
+	/// extern inplace file, else in the archives) and decodes it deformed, with its materials described. Results
+	/// aren't shared: each placement has its own shape, and builds its own model (<see cref="ModelCache.Hold"/>).
 	/// </summary>
 	public static MeshConverter.MeshDescription Prepare( GameMount mount, BendedEntry entry, params Cr2wFile[] containers )
 	{

@@ -161,7 +161,7 @@ internal static class WeaponModelBuilder
 				vertices[v] = new SkinnedVertex( chunk.Vertices[v], new Color32( Bone( meshBones.r ), Bone( meshBones.g ), Bone( meshBones.b ), Bone( meshBones.a ) ), weights );
 			}
 
-			var built = new Mesh( MeshConverter.BuildMaterial( mount, description.Materials[chunk.MaterialSlot] ) );
+			var built = new Mesh( BuildMaterial( mount, description.Materials[chunk.MaterialSlot] ) );
 			built.CreateVertexBuffer( vertices.Length, vertices );
 			built.CreateIndexBuffer( chunk.Indices.Length, chunk.Indices );
 			built.Bounds = chunk.Bounds;
@@ -169,6 +169,21 @@ internal static class WeaponModelBuilder
 		}
 
 		byte Bone( byte meshBone ) => (byte)(meshBone < bones.Length ? bones[meshBone] : root);
+	}
+
+	static Material BuildMaterial( GameMount mount, MeshConverter.MaterialSlot slot )
+	{
+		if ( slot?.Description is not { } description ) return MaterialConverter.Fallback;
+
+		try
+		{
+			return mount.KeepMaterial( description );
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( e, $"Couldn't build material {slot.Name}" );
+			return MaterialConverter.Fallback;
+		}
 	}
 
 	static AnimRig ReadRig( GameMount mount, RedResourceRef resource ) =>
