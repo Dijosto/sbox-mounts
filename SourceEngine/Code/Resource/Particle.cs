@@ -530,6 +530,12 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 					effect.ForceSpace = ParticleEffect.SimulationSpace.World;
 					effect.Damping = SourceParticleMath.DragToDamping( op.Number( "drag" ) );
 					break;
+				case "cull random":
+					var cull = root.AddComponent<SourceParticleRandomCull>();
+					cull.AgeRange = new( op.Number( "Cull Start Time" ), op.Number( "Cull End Time", 1 ) );
+					cull.Chance = op.Number( "Cull Percentage", 0.5f );
+					cull.Exponent = op.Number( "Cull Time Exponent", 1 );
+					break;
 				case "cull when crossing plane":
 					if ( !ControlPointZero( op, "Control Point for point on plane" ) ) break;
 					var plane = root.AddComponent<SourceParticlePlaneCull>();
