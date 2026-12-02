@@ -357,6 +357,18 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 				case "position modify offset random":
 					if ( ControlPointZero( op, "control_point_number" ) ) PositionOffset( op );
 					break;
+				case "remap initial distance to control point to scalar":
+					if ( (int)op.Number( "output field", RadiusField ) != RadiusField || op.Number( "control point" ) != 0 || op.Boolean( "ensure line of sight" ) )
+					{
+						Skip( op, "requires radius output at the effect origin without a visibility trace" );
+						break;
+					}
+					var size = root.AddComponent<SourceParticleDistanceSize>();
+					size.Distance = new( op.Number( "distance minimum" ), op.Number( "distance maximum", 128 ) );
+					size.Radius = new( op.Number( "output minimum" ), op.Number( "output maximum", 1 ) );
+					size.ScaleInitial = op.Boolean( "output is scalar of initial random range" );
+					size.OnlyInRange = op.Boolean( "only active within specified distance" );
+					break;
 				case "remap noise to scalar":
 					// Approximation: coherent noise becomes a uniform random value in its output range.
 					var noiseField = (int)op.Number( "output field", RadiusField );
