@@ -29,6 +29,7 @@ internal sealed class ViewModelHandRig
 	}
 
 	readonly bool _mirrored;
+	readonly bool _separateArms;
 	readonly Transform[] _sourcePose;
 	readonly Joint[] _joints;
 	readonly int[] _armBones;
@@ -40,6 +41,7 @@ internal sealed class ViewModelHandRig
 	{
 		SourceModel = model;
 		_mirrored = mirrored;
+		_separateArms = separateArms;
 		_sourcePose = new Transform[model.BoneCount];
 		var bones = arms.Bones.AllBones;
 		_joints = new Joint[bones.Count];
@@ -392,6 +394,8 @@ internal sealed class ViewModelHandRig
 		{
 			var arm = _joints[i].Arm;
 			if ( arm.End != arm.Hand || _mapped[i] is not { } elbow || _mapped[arm.Hand] is not { } hand ) continue;
+			// Separate arm skins need the authored elbow to keep their full reach through the aim blend.
+			if ( _separateArms && _joints[i].Source >= 0 ) continue;
 			var direction = (hand.Position - elbow.Position).Normal;
 			var forward = hand.Rotation.Forward;
 			var bend = (1 - direction.Dot( forward )).Clamp( 0, 1 );
