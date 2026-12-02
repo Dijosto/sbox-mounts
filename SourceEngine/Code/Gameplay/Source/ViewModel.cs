@@ -138,9 +138,13 @@ public class ViewModel : BaseWeaponModel
 	{
 		var model = Renderer.Model;
 		if ( _configuredModel == model ) return;
-		foreach ( var anchor in _effectAnchors.Values ) anchor.Destroy();
-		_effectAnchors.Clear();
-		_muzzleFlashes.Clear();
+		// Held effects can attach before the first animation update. Discard them only when replacing a model.
+		if ( _configuredModel is not null )
+		{
+			foreach ( var anchor in _effectAnchors.Values ) anchor.Destroy();
+			_effectAnchors.Clear();
+			_muzzleFlashes.Clear();
+		}
 		_configuredModel = model;
 		if ( WeaponBodyGroup is { } group ) Renderer.SetBodyGroup( "weapons", group );
 		_weapon = GetComponentInParent<BaseCombatWeapon>();
