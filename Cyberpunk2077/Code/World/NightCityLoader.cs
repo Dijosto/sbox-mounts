@@ -71,16 +71,21 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		haze.Strength = HazeStrength;
 		haze.Color = HazeColor;
 
-		// The city fades into the sky behind it, its colour taken from the (blurred) sky so the two meet without a seam
+		// Distant land fades into the colour of the sky at the horizon, so the two meet without a seam. A fixed colour,
+		// matched to this sky: sampling the sky gives the darker sky below the horizon wherever the camera looks down
+		// on the city, and the sun's scattering tints it orange.
 		var fog = sky.AddComponent<Fog>();
-		fog.SkyBlur = 0.6f;
+		fog.SkyBlur = 0;
 		fog.SkyBlurDistanceEnabled = false;
 		fog.Mode = Sandbox.Rendering.FogMode.Exponential;
 		fog.StartDistance = 10000f;
-		fog.AttenuationDistance = 320000f;
-		fog.MaximumOpacity = 0.45f;
+		fog.AttenuationDistance = 280000f;
+		fog.MaximumOpacity = 0.85f;
+		fog.MaxDistance = 10000000f;
 		fog.SkyAffect = 0.0f;
-		fog.ColorSource = FogColorSource.SceneSky;
+		fog.SunLightingEnabled = false;
+		fog.ColorSource = FogColorSource.Constant;
+		fog.Color = new Color( 0.40f, 0.43f, 0.45f );
 
 		CreatePostProcessing();
 
