@@ -886,10 +886,10 @@ public sealed class AnimationPlayer : IDisposable
 		}
 	}
 
-	internal void ApplySequence( SkinnedModelRenderer renderer )
+	internal void ApplySequence( SkinnedModelRenderer renderer, bool snap = false )
 	{
 		var parameters = renderer.Animation.Parameters;
-		parameters.TrySet( "sequenceFade", _fade );
+		parameters.TrySet( "sequenceFade", snap ? 0f : _fade );
 		// Sample the action and its authored fade on the same clock, including on the frame a replicated reload arrives.
 		for ( var i = 0; i < _slots.Length; i++ )
 		{

@@ -154,7 +154,7 @@ public sealed class ViewModelHands : Component
 			_player.ActionBase = weapon.ActionBase;
 		}
 		if ( !_player.IsReady && !_player.Ensure( _hands, choices, weapon.Current, _rig.SourceModel, _rig.Skeleton, _rig.Retarget ) ) return;
-		weapon.ApplySequence( _hands );
+		weapon.ApplySequence( _hands, snap: _waitingForPose );
 		if ( _waitingForPose && !_loading )
 		{
 			Source.RenderOptions.Game = _renderGame;
