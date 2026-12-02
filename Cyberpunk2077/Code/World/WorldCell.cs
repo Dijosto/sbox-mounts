@@ -79,18 +79,9 @@ internal sealed class WorldSector
 	public Vector2 Center => new( _center.x, _center.y );
 
 	/// <summary>
-	/// Whether a game-space point is inside the streaming box scaled by <paramref name="scale"/> about its center.
-	/// </summary>
-	public bool Contains( Vector3 point, float scale = 1 ) =>
-		MathF.Abs( point.x - _center.x ) <= _extents.x * scale &&
-		MathF.Abs( point.y - _center.y ) <= _extents.y * scale &&
-		MathF.Abs( point.z - _center.z ) <= _extents.z * scale;
-
-	/// <summary>
 	/// Whether a camera at a game-space point is in the sector's streaming range: inside the streaming box scaled by
 	/// <paramref name="scale"/> about its center, or anywhere above it. The game sets its boxes for a camera at street
-	/// level. Held to their height, a camera flying over the city drops the sectors under it while their stand-ins,
-	/// which hide by their own distances, are still hidden, and the ground opens up.
+	/// level; held to their height, a camera flying over the city would drop the ground below it.
 	/// </summary>
 	public bool InRange( Vector3 camera, float scale = 1 ) =>
 		MathF.Abs( camera.x - _center.x ) <= _extents.x * scale &&
@@ -98,50 +89,14 @@ internal sealed class WorldSector
 		_center.z - camera.z <= _extents.z * scale;
 
 	/// <summary>
-	/// Half the extents of the sector's content as far as it's known: its grid cell about the streaming box's center
-	/// (the box is the content grown evenly by its view distance), grown by <paramref name="margin"/> meters, and no
-	/// larger than the box.
-	/// </summary>
-	public Vector3 Reach( float margin )
-	{
-		var half = Size * 0.5f + margin;
-		return new Vector3( MathF.Min( half, _extents.x ), MathF.Min( half, _extents.y ), MathF.Min( half, _extents.z ) );
-	}
-
-	/// <summary>
-	/// Where the sector places things, game meters, once it has been read: the origins of its meshes, lights and
-	/// probes. Null until then, and for a sector with nothing to place.
-	/// </summary>
-	public BBox? Content { get; private set; }
-
-	/// <summary>
-	/// Whether <see cref="Content"/> is known yet.
-	/// </summary>
-	public bool IsContentKnown { get; private set; }
-
-	/// <summary>
-	/// Main thread. Remember where a read found the sector's content.
-	/// </summary>
-	public void LearnContent( BBox? content )
-	{
-		Content = content;
-		IsContentKnown = true;
-	}
-
-	/// <summary>
-	/// Whether a game-space point is within <paramref name="margin"/> meters of the sector's content: within its
-	/// <see cref="Reach"/>, and once it's been read, of <see cref="Content"/>.
+	/// Whether a game-space point is within <paramref name="margin"/> meters of the sector's grid cell (centered in its
+	/// streaming box, which is the content grown evenly by its view distance), and inside the box.
 	/// </summary>
 	public bool IsNear( Vector3 point, float margin )
 	{
-		var reach = Reach( margin );
-		if ( MathF.Abs( point.x - _center.x ) > reach.x || MathF.Abs( point.y - _center.y ) > reach.y || MathF.Abs( point.z - _center.z ) > reach.z )
-			return false;
-
-		if ( !IsContentKnown ) return true;
-		if ( Content is not { } content ) return false;
-
-		var closest = Vector3.Max( content.Mins, Vector3.Min( point, content.Maxs ) );
-		return closest.Distance( point ) <= margin;
+		var half = Size * 0.5f + margin;
+		return MathF.Abs( point.x - _center.x ) <= MathF.Min( half, _extents.x )
+			&& MathF.Abs( point.y - _center.y ) <= MathF.Min( half, _extents.y )
+			&& MathF.Abs( point.z - _center.z ) <= MathF.Min( half, _extents.z );
 	}
 }

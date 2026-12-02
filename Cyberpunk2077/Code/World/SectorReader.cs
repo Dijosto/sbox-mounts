@@ -8,12 +8,11 @@ namespace Cyberpunk2077;
 /// and <paramref name="HideBeyond"/> meters of the camera: they hide up close where the detailed content takes over, and
 /// far away where coarser proxies do. Everything else is visible out to its node's <paramref name="StreamingDistance"/>,
 /// which is where the game hands it over to a proxy (detailed terrain to terrain proxies, for one). 0 for no limit.
-/// Proxies that <paramref name="YieldsToDetail"/> (buildings and props, not terrain or roads) also give way wherever the
-/// detail they stand in for has streamed in. <paramref name="IsTerrain"/> marks terrain proxies, whose levels cover
-/// the whole map between them: beyond one's far distance there's always a coarser one.
+/// <paramref name="IsTerrain"/> marks terrain proxies, whose levels cover the whole map between them: beyond one's far
+/// distance there's always a coarser one.
 /// </summary>
 internal readonly record struct MeshPlacement( RedResourceRef Mesh, Transform Transform, float HideWithin = 0, float HideBeyond = 0, float StreamingDistance = 0,
-	bool YieldsToDetail = false, bool IsTerrain = false );
+	bool IsTerrain = false );
 
 internal readonly record struct LightPlacement( RedObject Light, Transform Transform );
 
@@ -267,10 +266,7 @@ internal sealed class SectorReader
 						if ( isTerrain )
 							transform.Position -= Vector3.Up * near * TerrainProxySink * RedSpace.MetersToInches;
 
-						// Terrain proxies sit sunk below the detailed terrain, and roads don't cover the buildings they
-						// stand in among: only building and prop proxies need to give way to their detail
-						var yields = !isTerrain && node.Type != "worldRoadProxyMeshNode";
-						AddMesh( node.Ref( "mesh" ), transform, near, node.Float( "forceAutoHideDistance" ), yields, isTerrain );
+						AddMesh( node.Ref( "mesh" ), transform, near, node.Float( "forceAutoHideDistance" ), isTerrain );
 					}
 					break;
 			}
@@ -282,12 +278,12 @@ internal sealed class SectorReader
 		}
 	}
 
-	void AddMesh( RedResourceRef mesh, in Transform transform, float hideWithin = 0, float hideBeyond = 0, bool yieldsToDetail = false, bool isTerrain = false )
+	void AddMesh( RedResourceRef mesh, in Transform transform, float hideWithin = 0, float hideBeyond = 0, bool isTerrain = false )
 	{
 		// Destruction nodes can reference a .physicalscene instead of a mesh
 		if ( mesh is null || mesh.IsEmpty || mesh.Path?.EndsWith( ".mesh", StringComparison.Ordinal ) == false ) return;
 
-		_content.Meshes.Add( new MeshPlacement( mesh, transform, hideWithin, hideBeyond, _streamingDistance, yieldsToDetail, isTerrain ) );
+		_content.Meshes.Add( new MeshPlacement( mesh, transform, hideWithin, hideBeyond, _streamingDistance, isTerrain ) );
 	}
 
 	/// <summary>
@@ -356,7 +352,7 @@ internal sealed class SectorReader
 			_genericProxies[record.Node] = proxies = ReadGenericProxies( Native( node ) );
 
 		if ( record.Entry < proxies.Length && proxies[record.Entry] is var proxy )
-			AddMesh( new RedResourceRef( null, proxy.Mesh ), record.Transform, proxy.HideWithin, proxy.HideBeyond, yieldsToDetail: true );
+			AddMesh( new RedResourceRef( null, proxy.Mesh ), record.Transform, proxy.HideWithin, proxy.HideBeyond );
 	}
 
 	static GenericProxy[] ReadGenericProxies( byte[] tail )
