@@ -4,7 +4,8 @@ namespace Source1;
 [Category( "Source 1" )]
 public sealed class SourceParticleTravel : Component, ITargetedEffect
 {
-	[Property] public float Speed { get; set; }
+	[Property] public float Speed { get; set; } = 1;
+	[Property] public float MaxSpeed { get; set; }
 	[Property] public float StartOffset { get; set; }
 	[Property] public float EndOffset { get; set; }
 
@@ -17,7 +18,9 @@ public sealed class SourceParticleTravel : Component, ITargetedEffect
 		end += direction * EndOffset;
 		WorldPosition += (end - WorldPosition).Normal * StartOffset;
 		var delta = end - WorldPosition;
-		effect.InitialVelocity = delta.Normal * Speed;
-		effect.Lifetime = delta.Length / Speed;
+		var speed = MaxSpeed > Speed ? Game.Random.Float( Speed, MaxSpeed ) : Speed;
+		effect.InitialVelocity = delta.Normal * speed;
+		// With coincident points there is no trail. A zero lifetime would never advance past age zero.
+		effect.Lifetime = delta == Vector3.Zero ? Scene.FixedDelta : delta.Length / speed;
 	}
 }

@@ -366,8 +366,9 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 					break;
 				case "move particles between 2 control points":
 					var speed = op.Number( "minimum speed", 1 );
+					var maxSpeed = op.Number( "maximum speed", 1 );
 					if ( op.Number( "end control point", 1 ) != 1 || op.Boolean( "bias lifetime by trail length" )
-						|| speed <= 0 || speed != op.Number( "maximum speed", 1 ) || op.Number( "end spread" ) != 0
+						|| speed <= 0 || maxSpeed < speed || (speed != maxSpeed && !EmitsSingleParticle()) || op.Number( "end spread" ) != 0
 						|| box is not null || sphere?.Number( "distance_max" ) > 0 )
 					{
 						Skip( op );
@@ -375,6 +376,7 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 					}
 					var travel = root.AddComponent<SourceParticleTravel>();
 					travel.Speed = speed;
+					travel.MaxSpeed = maxSpeed;
 					travel.StartOffset = op.Number( "start offset" );
 					travel.EndOffset = op.Number( "end offset" );
 					break;
@@ -455,6 +457,11 @@ internal sealed class SourceParticlePrefabLoader( string sourcePath, PcfFile.Ele
 		const int AlternateAlphaField = 16;
 
 		static bool IsScalarField( int field ) => field is LifetimeField or RadiusField or RollField or AlphaField;
+
+		// A one-particle burst can share its sampled travel speed with the effect's lifetime.
+		bool EmitsSingleParticle() => Ops( "emitters" ).ToArray() is [var burst]
+			&& Name( burst ) == "emit_instantaneously" && burst.Number( "num_to_emit", 100 ) == 1
+			&& burst.Number( "emission count scale control point", -1 ) < 0;
 
 		void ReadEmissionTiming()
 		{
