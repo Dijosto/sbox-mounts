@@ -23,6 +23,11 @@ internal readonly record struct WeaponSequence( string Name, string Clip, string
 	public const string AimClip = "idlepose_ironsight";
 
 	/// <summary>
+	/// The arms' pose sprinting, the weapon lowered across the body.
+	/// </summary>
+	public const string SprintClip = "idlepose_sprint";
+
+	/// <summary>
 	/// Raising the sights pushes the weapon out into the middle of the screen, then pulls it back to the eye, settling
 	/// just past it; lowering them pushes it out first, then drops it back to the shoulder. The second move starts a
 	/// little before the first ends.
@@ -75,6 +80,20 @@ internal readonly record struct WeaponSequence( string Name, string Clip, string
 		new( "reload", "reload" ),
 		new( "reload_empty", "empty_reload" ),
 		new( "holster", "unequip" ),
+
+		// Moving: the bob of walking (crouched), jogging (the sandbox's walk) and walking aimed, and the lowered weapon
+		// of a sprint with its way in and out
+		new( "walk", RestClip, Layer: "add_walk_weapon_0", Looping: true ),
+		new( "jog", RestClip, Layer: "add_jog_weapon_0", Looping: true ),
+		new( "aim_walk", AimClip, Layer: "add_walk_weapon_ironsight_0", PartClip: RestClip, Looping: true ),
+		new( "sprint", SprintClip, Layer: "add_sprint_weapon_0", PartClip: RestClip, Looping: true ),
+		new( "sprint_in", "sprint_start", PartClip: RestClip ),
+		new( "sprint_out", "sprint_stop", PartClip: RestClip ),
+
+		// Leaving the ground, in the air and landing again
+		new( "jump", RestClip, Layer: "add_jump_up_weapon" ),
+		new( "fall", RestClip, Layer: "add_jump_down_loop", Looping: true ),
+		new( "land", RestClip, Layer: "add_landing_normal_0" ),
 	];
 }
 

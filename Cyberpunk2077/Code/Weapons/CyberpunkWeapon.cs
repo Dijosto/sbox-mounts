@@ -20,6 +20,7 @@ public abstract class CyberpunkWeapon : BaseCombatWeapon
 	const float AimTime = 0.2f;
 
 	float _aimBlend;
+	readonly ViewModelMotion _motion = new();
 
 	internal abstract WeaponDefinition Definition { get; }
 
@@ -101,6 +102,14 @@ public abstract class CyberpunkWeapon : BaseCombatWeapon
 
 		_aimBlend = _aimBlend.Approach( IsAiming && Owner is { ThirdPerson: false } ? 1 : 0, Time.Delta / AimTime );
 		view.FieldOfView *= MathX.Lerp( 1, AimFieldOfViewScale, Sandbox.Utility.Easing.EaseInOut( _aimBlend ) );
+	}
+
+	protected override void PlaceViewModel( CameraComponent camera, in CameraView view )
+	{
+		base.PlaceViewModel( camera, in view );
+
+		if ( ViewModel.IsValid() && Owner is { } owner )
+			ViewModel.WorldTransform = ViewModel.WorldTransform.ToWorld( _motion.Offset( owner, view.Rotation, _aimBlend ) );
 	}
 
 	// Gone by the time the sights are halfway up
