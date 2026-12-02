@@ -27,6 +27,11 @@ public sealed partial class GameMount : BaseGameMount
 	/// </summary>
 	internal IReadOnlyList<WorldSector> WorldSectors { get; set; } = [];
 
+	/// <summary>
+	/// What each named sound effect event plays, by event name, set while mounting.
+	/// </summary>
+	internal IReadOnlyDictionary<string, SoundCue> SoundEvents { get; set; } = new Dictionary<string, SoundCue>();
+
 	protected override void Initialize( InitializeContext context )
 	{
 		FileSystem = context.IsAppInstalled( AppId ) ? context.GetFileSystem( AppId ) : null;
@@ -76,6 +81,7 @@ public sealed partial class GameMount : BaseGameMount
 		var archives = Archives;
 		Archives = null;
 		WorldSectors = [];
+		SoundEvents = new Dictionary<string, SoundCue>();
 		ClearAssetCache();
 		archives?.Dispose();
 	}

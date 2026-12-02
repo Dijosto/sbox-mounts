@@ -10,7 +10,8 @@ namespace Cyberpunk2077;
 /// <item>music, radio and other streamed media: <c>base/sound/soundbanks/media/{source id}.wem</c></item>
 /// <item>voice-over of every installed language, at its depot path, e.g. <c>base/localization/en-us/vo/{line}.wem</c></item>
 /// </list>
-/// Only index files are read here; sounds are decoded when loaded.
+/// and what each sound effect event plays (<see cref="GameMount.SoundEvents"/>). Only index files are read here; sounds
+/// are decoded when loaded.
 /// </summary>
 internal static class SoundCatalog
 {
@@ -22,6 +23,11 @@ internal static class SoundCatalog
 	const ulong VoiceLanguagesHash = 0x9324CFA977B76A28;
 
 	/// <summary>
+	/// The bank whose hierarchy has the sound effect events, and refers to the opuspaks' sounds and streamed media.
+	/// </summary>
+	const string EffectsBank = @"base\sound\soundbanks\sfx_container.bnk";
+
+	/// <summary>
 	/// The banks whose hierarchies refer to streamed .wem media. The other banks only hold plugin data and
 	/// events, and together weigh over 400 MB, so they aren't read.
 	/// </summary>
@@ -29,19 +35,21 @@ internal static class SoundCatalog
 	[
 		@"base\sound\soundbanks\cp_music.bnk",
 		@"base\sound\soundbanks\radio.bnk",
-		@"base\sound\soundbanks\sfx_container.bnk",
+		EffectsBank,
 	];
 
 	static readonly string[] VoiceLanguages = ["common", "en-us"];
 	static readonly string[] VoiceMapSuffixes = ["", "_1", "_helmet", "_holocall", "_rewinded"];
 
-	readonly record struct Sound( string Path, ResourceLoader Loader );
+	/// <param name="Source">The Wwise source id, for sounds that events can play; 0 otherwise.</param>
+	readonly record struct Sound( string Path, ResourceLoader Loader, uint Source = 0 );
 
 	public static void Register( GameMount mount, MountContext context )
 	{
+		var eventNames = ReadEventNames( mount );
 		var groups = new (string Name, Func<GameMount, List<Sound>> Discover)[]
 		{
-			("sound effects", DiscoverEffects),
+			("sound effects", m => DiscoverEffects( m, eventNames )),
 			("streamed media", DiscoverMedia),
 			("voice-over", DiscoverVoice),
 		};
@@ -61,6 +69,7 @@ internal static class SoundCatalog
 		} );
 
 		var registered = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+		var sources = new Dictionary<uint, ResourceLoader>();
 		for ( var i = 0; i < groups.Length; i++ )
 		{
 			if ( errors[i] is { } error )
@@ -72,24 +81,69 @@ internal static class SoundCatalog
 
 			foreach ( var sound in found[i] )
 			{
-				if ( registered.Add( sound.Path ) )
-					context.Add( ResourceType.Sound, sound.Path, sound.Loader );
+				if ( !registered.Add( sound.Path ) ) continue;
+
+				context.Add( ResourceType.Sound, sound.Path, sound.Loader );
+				if ( sound.Source != 0 ) sources.TryAdd( sound.Source, sound.Loader );
 			}
 		}
 
-		Log.Info( $"Cyberpunk 2077: registered {registered.Count} sounds ({string.Join( ", ", groups.Select( ( g, i ) => $"{found[i]?.Count ?? 0} {g.Name}" ) )})" );
+		try
+		{
+			mount.SoundEvents = IndexEvents( mount, eventNames, sources );
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( e, "Couldn't index Cyberpunk 2077 sound effect events" );
+		}
+
+		Log.Info( $"Cyberpunk 2077: registered {registered.Count} sounds ({string.Join( ", ", groups.Select( ( g, i ) => $"{found[i]?.Count ?? 0} {g.Name}" ) )}) and {mount.SoundEvents.Count} sound effect events" );
+	}
+
+	/// <summary>
+	/// What each named event plays, by name: the targets of its play actions in the effects bank's hierarchy, down to
+	/// the registered sounds of their sources. Containers and sounds that reach none are left out.
+	/// </summary>
+	static Dictionary<string, SoundCue> IndexEvents( GameMount mount, Dictionary<uint, string> eventNames, Dictionary<uint, ResourceLoader> sources )
+	{
+		var events = new Dictionary<string, SoundCue>( StringComparer.OrdinalIgnoreCase );
+		if ( mount.Archives.ReadFile( EffectsBank ) is not { } bank ) return events;
+
+		var hierarchy = WwiseBank.Events( bank );
+		var cues = new Dictionary<uint, SoundCue>();
+
+		SoundCue Cue( uint id )
+		{
+			if ( cues.TryGetValue( id, out var cue ) ) return cue;
+			if ( !hierarchy.Nodes.TryGetValue( id, out var node ) ) return null;
+
+			if ( node.Children.Count == 0 )
+				return cues[id] = sources.GetValueOrDefault( node.Source ) is { } sound ? new SoundCue( sound ) : null;
+
+			var children = node.Children.Select( Cue ).OfType<SoundCue>().ToArray();
+			return cues[id] = children.Length switch { 0 => null, 1 => children[0], _ => new SoundCue( null, children, node.Layered ) };
+		}
+
+		foreach ( var (eventId, targets) in hierarchy.Events )
+		{
+			if ( !eventNames.TryGetValue( eventId, out var name ) ) continue;
+
+			var layers = targets.Select( Cue ).OfType<SoundCue>().ToArray();
+			if ( layers.Length > 0 ) events.TryAdd( name, layers.Length == 1 ? layers[0] : new SoundCue( null, layers, Layered: true ) );
+		}
+
+		return events;
 	}
 
 	/// <summary>
 	/// Each opuspak sound goes to the most specific named event that plays it: the one with the fewest sounds,
 	/// then the first by name. Sounds no named event plays keep their source id.
 	/// </summary>
-	static List<Sound> DiscoverEffects( GameMount mount )
+	static List<Sound> DiscoverEffects( GameMount mount, Dictionary<uint, string> eventNames )
 	{
 		if ( mount.Archives.ReadFile( OpusInfo.Path ) is not { } data ) return [];
 
 		var info = OpusInfo.Read( data );
-		var eventNames = ReadEventNames( mount );
 
 		var paks = new Dictionary<int, bool>();
 		var entries = new Dictionary<uint, OpusInfo.Entry>();
@@ -139,14 +193,14 @@ internal static class SoundCatalog
 				if ( !paths.Add( path ) ) path = $"sound/sfx/{folder}/{file}_{owned[i]}.opus";
 
 				named.Add( owned[i] );
-				result.Add( new Sound( path, new OpusSoundLoader( entries[owned[i]] ) ) );
+				result.Add( new Sound( path, new OpusSoundLoader( entries[owned[i]] ), owned[i] ) );
 			}
 		}
 
 		foreach ( var entry in entries.Values )
 		{
 			if ( !named.Contains( entry.Id ) )
-				result.Add( new Sound( $"sound/sfx/{entry.Id}.opus", new OpusSoundLoader( entry ) ) );
+				result.Add( new Sound( $"sound/sfx/{entry.Id}.opus", new OpusSoundLoader( entry ), entry.Id ) );
 		}
 
 		return result;
@@ -223,7 +277,7 @@ internal static class SoundCatalog
 
 			var depotPath = $@"base\sound\soundbanks\media\{source.Id}.wem";
 			if ( mount.Archives.Contains( depotPath ) )
-				result.Add( new Sound( ResourcePath.ToMountPath( depotPath ), new WemSoundLoader( depotPath ) ) );
+				result.Add( new Sound( ResourcePath.ToMountPath( depotPath ), new WemSoundLoader( depotPath ), source.Id ) );
 		}
 
 		return result;

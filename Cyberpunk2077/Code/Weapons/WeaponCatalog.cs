@@ -1,14 +1,19 @@
 namespace Cyberpunk2077;
 
 /// <summary>
-/// A weapon the mount provides: its id in mount paths, the game's resources it's made from, its fire event, and the
-/// component that makes it a sandbox weapon.
+/// A weapon the mount provides: its id in mount paths, the game's resources it's made from, the prefix its Wwise events
+/// share, and the component that makes it a sandbox weapon.
 /// </summary>
-internal sealed record WeaponDefinition( string Id, string Title, WeaponAssets Assets, string FireSound, Func<GameObject, CyberpunkWeapon> Create )
+internal sealed record WeaponDefinition( string Id, string Title, WeaponAssets Assets, string SoundPrefix, Func<GameObject, CyberpunkWeapon> Create )
 {
 	public string ViewModelPath => $"weapons/{Id}/view";
 	public string WorldModelPath => $"weapons/{Id}/world";
 	public string PrefabPath => $"weapons/{Id}";
+
+	/// <summary>
+	/// The weapon's Wwise event for an action, such as "fire_single" or "aim_enter".
+	/// </summary>
+	public string Sound( string action ) => $"{SoundPrefix}_{action}";
 
 	public static string MountPath( string path, string extension ) => $"mount://{GameMount.MountIdent}/{path}.{extension}";
 }
@@ -21,13 +26,13 @@ internal static class WeaponCatalog
 	public static readonly WeaponDefinition Unity = new( "unity", "Unity",
 		new WeaponAssets( @"base\weapons\firearms\handgun\constitutional_unity\w_handgun__constitutional_unity.app",
 			@"base\animations\weapon\firearms\handgun\constitutional_unity\pwa_w_handgun__constitutional_unity.anims" ),
-		"w_gun_pistol_power_unity_fire_single",
+		"w_gun_pistol_power_unity",
 		go => go.AddComponent<UnityPistol>() );
 
 	public static readonly WeaponDefinition Ajax = new( "ajax", "Ajax",
 		new WeaponAssets( @"base\weapons\firearms\rifle_assault\militech_ajax\w_rifle_assault__militech_ajax.app",
 			@"base\animations\weapon\firearms\rifle_assault\militech_ajax\pwa_w_rifle_assault__militech_ajax.anims" ),
-		"w_gun_rifle_power_ajax_fire_single",
+		"w_gun_rifle_power_ajax",
 		go => go.AddComponent<AjaxRifle>() );
 
 	public static readonly IReadOnlyList<WeaponDefinition> All = [Unity, Ajax];

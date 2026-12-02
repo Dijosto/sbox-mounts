@@ -1,12 +1,26 @@
 namespace Cyberpunk2077;
 
 /// <summary>
-/// A Cyberpunk 2077 firearm in the sandbox. It shoots like the sandbox's own weapons, and is drawn in first person with
-/// the game's arms, weapon and clips (<see cref="WeaponModelBuilder"/>), played by <see cref="CyberpunkWeaponView"/>.
+/// A Cyberpunk 2077 firearm in the sandbox. It shoots like the sandbox's own weapons, aims down its sights while
+/// attack2 is held, and is drawn in first person with the game's arms, weapon and clips (<see cref="WeaponModelBuilder"/>),
+/// played by <see cref="CyberpunkWeaponView"/>.
 /// </summary>
 [Hide]
 public abstract class CyberpunkWeapon : BaseCombatWeapon
 {
+	/// <summary>
+	/// How much aiming narrows the view, and the spread of shots.
+	/// </summary>
+	const float AimFieldOfViewScale = 0.8f;
+	const float AimSpreadScale = 0.2f;
+
+	/// <summary>
+	/// Seconds the view takes to narrow or widen.
+	/// </summary>
+	const float AimTime = 0.2f;
+
+	float _aimBlend;
+
 	internal abstract WeaponDefinition Definition { get; }
 
 	/// <summary>
@@ -24,6 +38,18 @@ public abstract class CyberpunkWeapon : BaseCombatWeapon
 	/// Whether the next deploy is the first since this weapon was picked up, which plays the longer first draw.
 	/// </summary>
 	internal bool FirstDeploy { get; set; } = true;
+
+	/// <summary>
+	/// Whether the holder is aiming down the sights. Only known to the holder, who fires the shots.
+	/// </summary>
+	public bool IsAiming { get; private set; }
+
+	public override Vector2 CurrentSpread => base.CurrentSpread * (IsAiming ? AimSpreadScale : 1);
+
+	/// <summary>
+	/// Where the weapon's sounds come from: the muzzle, or the listener when it's the local player's in first person.
+	/// </summary>
+	Vector3? SoundPosition => !IsProxy && Owner is { ThirdPerson: false } ? null : GetMuzzleTransform().Position;
 
 	internal void Setup()
 	{
@@ -51,6 +77,36 @@ public abstract class CyberpunkWeapon : BaseCombatWeapon
 
 		// An empty magazine takes the longer reload; the time is read when a reload starts
 		if ( !IsReloading ) ReloadTime = Clip1 == 0 ? EmptyReloadTime : PartialReloadTime;
+	}
+
+	// attack2 aims rather than attacking
+	protected override bool WantsSecondaryAttack() => false;
+
+	protected override void Think()
+	{
+		base.Think();
+		IsAiming = Input.Down( "attack2" ) && !IsReloading;
+	}
+
+	protected override void OnHolstered()
+	{
+		base.OnHolstered();
+		IsAiming = false;
+		_aimBlend = 0;
+	}
+
+	protected override void ModifyCamera( CameraComponent camera, ref CameraView view )
+	{
+		base.ModifyCamera( camera, ref view );
+
+		_aimBlend = _aimBlend.Approach( IsAiming && Owner is { ThirdPerson: false } ? 1 : 0, Time.Delta / AimTime );
+		view.FieldOfView *= MathX.Lerp( 1, AimFieldOfViewScale, Sandbox.Utility.Easing.EaseInOut( _aimBlend ) );
+	}
+
+	public override void DryFire()
+	{
+		base.DryFire();
+		WeaponSounds.Play( Definition.Sound( "dry_fire" ), SoundPosition );
 	}
 
 	protected override void CreateViewModel()
@@ -86,14 +142,31 @@ public abstract class CyberpunkWeapon : BaseCombatWeapon
 		// The model has its grip at the origin and points down +X, as hold bones expect
 		var go = new GameObject( HolderRenderer.GetBoneObject( HoldBone ) ?? GameObject, false, DisplayName );
 		go.Flags |= GameObjectFlags.NotNetworked | GameObjectFlags.NotSaved;
-		go.AddComponent<SkinnedModelRenderer>().Model = model;
+
+		var renderer = go.AddComponent<SkinnedModelRenderer>();
+		renderer.Model = model;
+		var weaponModel = go.AddComponent<BaseWeaponModel>();
+		weaponModel.Renderer = renderer;
+
 		go.Enabled = true;
+		FireFromMuzzle( weaponModel );
 		WorldModel = go;
+	}
+
+	/// <summary>
+	/// Have a weapon model's shots and flashes come from its muzzle attachment. The weapons have no bone for their
+	/// ejection port, so they don't throw brass, which would come out of the model's origin.
+	/// </summary>
+	internal static void FireFromMuzzle( BaseWeaponModel weaponModel )
+	{
+		weaponModel.EjectBrass = null;
+		weaponModel.Renderer.CreateAttachments = true;
+		weaponModel.MuzzleGameObject = weaponModel.Renderer.GetAttachmentObject( WeaponModelBuilder.MuzzleAttachment );
 	}
 
 	protected override void OnShootEffects( ShotEffect shot )
 	{
 		base.OnShootEffects( shot );
-		if ( !shot.NoEvents ) WeaponSounds.Play( Definition.FireSound, GetMuzzleTransform().Position );
+		if ( !shot.NoEvents ) WeaponSounds.Play( Definition.Sound( "fire_single" ), SoundPosition );
 	}
 }

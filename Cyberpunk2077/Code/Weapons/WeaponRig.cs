@@ -13,12 +13,21 @@ internal readonly record struct WeaponSequence( string Name, string Clip, string
 	/// </summary>
 	public const string RestClip = "idlepose_shoulder";
 
-	public static readonly IReadOnlyList<WeaponSequence> All =
+	/// <summary>
+	/// The arms' pose aiming down the sights, which puts the weapon's pos_ironsight bone on the camera's axis.
+	/// </summary>
+	public const string AimClip = "idlepose_ironsight";
+
+	// A property rather than a field: hotloading keeps static fields' old values, so models built after a code reload
+	// would miss new sequences
+	public static IReadOnlyList<WeaponSequence> All =>
 	[
 		new( "idle", RestClip, Layer: "add_idle_shoulder", Looping: true ),
 		new( "deploy", "equip" ),
 		new( "deploy_first", "first_equip" ),
 		new( "fire", RestClip, Layer: "add_recoil_single_shot_shoulder", PartClip: "recoil_shoulder" ),
+		new( "aim_idle", AimClip, Layer: "add_idle_ironsight", PartClip: RestClip, Looping: true ),
+		new( "aim_fire", AimClip, Layer: "add_recoil_single_shot_ironsight", PartClip: "recoil_shoulder" ),
 		new( "reload", "reload" ),
 		new( "reload_empty", "empty_reload" ),
 		new( "holster", "unequip" ),

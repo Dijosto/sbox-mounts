@@ -20,6 +20,11 @@ internal sealed record WeaponAssets( string Appearance, string ArmsClips );
 /// </remarks>
 internal static class WeaponModelBuilder
 {
+	/// <summary>
+	/// The attachment on the weapon's fx_muzzle bone that shots and flashes come from.
+	/// </summary>
+	public const string MuzzleAttachment = "muzzle";
+
 	const string PlayerSkeleton = @"base\characters\entities\player\player_woman_skeleton.rig";
 	const string ArmsDeformations = @"base\characters\entities\player\deformations_rigs_wa\player_woman_base_deformations.rig";
 	const string ArmsMesh = @"base\characters\common\player_base_bodies\player_female_average\arms_hq\a0_000_pwa_base_hq__full.mesh";
@@ -102,6 +107,9 @@ internal static class WeaponModelBuilder
 		var builder = Model.Builder.WithName( name );
 		builder.AddBones( skeleton.Bones.Select( ( _, i ) => new ModelBuilder.Bone(
 			skeleton.Name( i ), skeleton.Parents[i] >= 0 ? skeleton.Name( skeleton.Parents[i] ) : null, modelEngine[i].Position, modelEngine[i].Rotation ) ).ToArray() );
+
+		if ( Enumerable.Range( 0, skeleton.Bones.Count ).Select( skeleton.Name ).FirstOrDefault( n => n.EndsWith( "/fx_muzzle", StringComparison.Ordinal ) ) is { } muzzle )
+			builder.AddAttachment( MuzzleAttachment, Vector3.Zero, Rotation.Identity, muzzle );
 
 		var bounds = new List<BBox>();
 		foreach ( var part in skeleton.Parts )
