@@ -25,20 +25,21 @@ public sealed class SurvivorShove : Component
 	{
 		_weapon ??= GetComponent<Weapon>();
 		_weapon.DelayPrimaryFire( Interval );
+		if ( !Networking.IsHost ) PlaySwing( _weapon );
 		BeginSwing();
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void BeginSwing() => StartOnHost();
+	void BeginSwing() => StartOnHost( Rpc.Caller == Connection.Local ? null : Rpc.Caller );
 
-	internal void StartOnHost()
+	internal void StartOnHost( Connection predictedBy = null )
 	{
 		_weapon ??= GetComponent<Weapon>();
 		if ( !_weapon.IsActive || _weapon.IsDeploying || _ready > 0 ) return;
 		_ready = Interval;
 		_swing = Window;
 		_struck.Clear();
-		SwingEffects();
+		SwingEffects( predictedBy );
 		CheckContact();
 	}
 
@@ -72,14 +73,20 @@ public sealed class SurvivorShove : Component
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void SwingEffects()
+	void SwingEffects( Connection predictedBy )
 	{
 		var weapon = _weapon ??= GetComponent<Weapon>();
 		_swing = Window;
 		_swingBody = weapon.Holder?.Renderer;
 		weapon.PlayBodyAttack( HumanHoldGraph.AlternateAttackVariant );
+		// The owner already started an unconditional shove. Give/heal attempts are decided by the host.
+		if ( predictedBy is not null && predictedBy == Connection.Local ) return;
 		weapon.DelayPrimaryFire( Interval );
-		if ( Application.IsDedicatedServer ) return;
+		if ( !Application.IsDedicatedServer ) PlaySwing( weapon );
+	}
+
+	void PlaySwing( Weapon weapon )
+	{
 		if ( weapon.WeaponModel is ViewModel view && view.Renderer?.Model is { } model
 			&& ModelSequences.Of( model ).FindActivity( "ACT_VM_MELEE" + view.ActivitySuffix ) is { } clip )
 			view.OnThrow( clip );
