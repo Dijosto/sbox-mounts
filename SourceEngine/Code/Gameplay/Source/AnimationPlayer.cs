@@ -413,7 +413,7 @@ public sealed class AnimationPlayer : IDisposable
 			return fitted[name] = retarget( clips[name], reference );
 		}
 		var selected = builder.IdParameter( "sequence", SlotNames );
-		var actionWeights = !actions.Values.Any( s => !s.Delta ) ? null : ActionWeightNames.Select( name =>
+		var actionWeights = !actions.Values.Any( s => !s.Delta && !s.Snap ) ? null : ActionWeightNames.Select( name =>
 			builder.AddControlParameter( name, GraphBuilder.NodeKind.Float, new() { DefaultFloat = 1 } ) ).ToArray();
 		var slotChoices = actions.Count == 0 ? available : available.Where( x => !ActionLayers.ContainsKey( x.Name ) )
 			.Concat( actions.Values.Select( s => (Name: s.Name, Loop: s.Looping) ) ).DistinctBy( x => x.Name ).ToArray();
@@ -563,8 +563,13 @@ public sealed class AnimationPlayer : IDisposable
 				var targets = sequence.IkTargets;
 				if ( !sequence.Delta )
 				{
-					var absolute = builder.Layers( Playback( ActionBase, true ) );
-					absolute.AddLayer( Playback( action, loop, solve: false ), new() { Weight = weight } );
+					var absolute = Playback( action, loop, solve: false );
+					if ( !sequence.Snap )
+					{
+						var blend = builder.Layers( Playback( ActionBase, true ) );
+						blend.AddLayer( absolute, new() { Weight = weight } );
+						absolute = blend;
+					}
 					return SolveGrips( absolute, targets );
 				}
 				var pose = builder.Layers( aimedIdle ??= Playback( ActionBase, true, solve: false ) );
@@ -866,7 +871,7 @@ public sealed class AnimationPlayer : IDisposable
 		parameters.TrySet( "clip2", _slotClips[2] ?? Current );
 		parameters.TrySet( "rate2", _rates[2] );
 		parameters.TrySet( "sequenceFade", _fade );
-		if ( _action is { Delta: false } layer )
+		if ( _action is { Delta: false, Snap: false } layer )
 		{
 			// Fade a full-body overlay against the aimed idle before solving its weapon-relative grips.
 			var time = ClipTime;
