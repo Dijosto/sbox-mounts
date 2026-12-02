@@ -4,9 +4,12 @@ namespace Cyberpunk2077;
 
 /// <summary>
 /// A view model sequence: an arm clip, an additive arm clip on top if set, and the clip the weapon's parts play (the
-/// arm clip's name if not set; parts without it stay at rest).
+/// arm clip's name if not set; parts without it stay at rest). A transition moves the arms from the first pose of the
+/// <paramref name="From"/> clip to the first pose of the arm clip, over <paramref name="Duration"/> seconds along
+/// <paramref name="Ease"/>.
 /// </summary>
-internal readonly record struct WeaponSequence( string Name, string Clip, string Layer = null, string PartClip = null, bool Looping = false )
+internal readonly record struct WeaponSequence( string Name, string Clip, string Layer = null, string PartClip = null, bool Looping = false,
+	string From = null, float Duration = 0, Func<float, float> Ease = null )
 {
 	/// <summary>
 	/// The arms' resting pose with the weapon raised.
@@ -18,6 +21,22 @@ internal readonly record struct WeaponSequence( string Name, string Clip, string
 	/// </summary>
 	public const string AimClip = "idlepose_ironsight";
 
+	/// <summary>
+	/// Raising the sights runs slightly past them and settles back.
+	/// </summary>
+	const float RaiseTime = 0.3f;
+	const float LowerTime = 0.2f;
+
+	/// <summary>
+	/// An ease out that overshoots by about 5% two thirds of the way through and settles at 1 (an "ease out back").
+	/// </summary>
+	static float Settle( float t )
+	{
+		const float overshoot = 1.2f;
+		var u = t - 1;
+		return 1 + (overshoot + 1) * u * u * u + overshoot * u * u;
+	}
+
 	// A property rather than a field: hotloading keeps static fields' old values, so models built after a code reload
 	// would miss new sequences
 	public static IReadOnlyList<WeaponSequence> All =>
@@ -28,6 +47,8 @@ internal readonly record struct WeaponSequence( string Name, string Clip, string
 		new( "fire", RestClip, Layer: "add_recoil_single_shot_shoulder", PartClip: "recoil_shoulder" ),
 		new( "aim_idle", AimClip, Layer: "add_idle_ironsight", PartClip: RestClip, Looping: true ),
 		new( "aim_fire", AimClip, Layer: "add_recoil_single_shot_ironsight", PartClip: "recoil_shoulder" ),
+		new( "aim_in", AimClip, PartClip: RestClip, From: RestClip, Duration: RaiseTime, Ease: Settle ),
+		new( "aim_out", RestClip, PartClip: RestClip, From: AimClip, Duration: LowerTime, Ease: Sandbox.Utility.Easing.EaseInOut ),
 		new( "reload", "reload" ),
 		new( "reload_empty", "empty_reload" ),
 		new( "holster", "unequip" ),
@@ -113,6 +134,7 @@ internal sealed class WeaponSkeleton
 {
 	public const string WeaponSlot = "WeaponRight";
 	public const string CameraBone = "Torso_fppCamera_Aim_JNT";
+	public const string SightBone = "pos_ironsight";
 
 	/// <summary>
 	/// Blend indices are bytes.
@@ -218,20 +240,27 @@ internal sealed class WeaponSkeleton
 
 	/// <summary>
 	/// A sequence's frames, local and in engine space, sampled evenly at about 30 per second; null if the arms lack
-	/// its clip. Additive arm clips are baked onto their base pose; each part plays its clip in step with the arms.
+	/// its clips. Additive arm clips are baked onto their base pose; each part plays its clip in step with the arms. The
+	/// aim pose is moved by <see cref="SightOffset"/>, and a transition to or from it by as much as it has blended.
 	/// </summary>
 	public (float FrameRate, Transform[][] Frames)? Bake( WeaponRigPart arms, WeaponSequence sequence )
 	{
 		var clip = arms.Clip( sequence.Clip );
-		if ( clip is null ) return null;
+		if ( clip is null || (sequence.From is not null && arms.Clip( sequence.From ) is null) ) return null;
 
 		var layer = sequence.Layer is null ? null : arms.Clip( sequence.Layer );
 		var partClip = sequence.PartClip ?? sequence.Clip;
-		var duration = Math.Max( clip.Duration, layer?.Duration ?? 0 );
-		foreach ( var part in Parts )
-			if ( part != arms ) duration = Math.Max( duration, part.Clip( partClip )?.Duration ?? 0 );
+		var duration = sequence.From is not null ? sequence.Duration : Math.Max( clip.Duration, layer?.Duration ?? 0 );
+		if ( sequence.From is null )
+		{
+			foreach ( var part in Parts )
+				if ( part != arms ) duration = Math.Max( duration, part.Clip( partClip )?.Duration ?? 0 );
+		}
 
 		if ( duration <= 0 ) duration = 1 / FrameRate;
+
+		var sightOffset = SightOffset( arms );
+		float Aim( string armClip ) => armClip == WeaponSequence.AimClip ? 1 : 0;
 
 		var frames = new Transform[Math.Max( 2, (int)MathF.Round( duration * FrameRate ) + 1 )][];
 		for ( var f = 0; f < frames.Length; f++ )
@@ -241,12 +270,34 @@ internal sealed class WeaponSkeleton
 			{
 				if ( part != arms ) return part.Pose( partClip, time );
 
-				var pose = part.Pose( sequence.Clip, time );
+				var weight = sequence.From is null ? 1 : sequence.Ease( time / duration );
+				var pose = sequence.From is null
+					? part.Pose( sequence.Clip, time )
+					: AnimClip.Blend( part.Pose( sequence.From, 0 ), part.Pose( sequence.Clip, 0 ), weight );
+
+				var aim = sequence.From is null ? Aim( sequence.Clip ) : Aim( sequence.From ) + (Aim( sequence.Clip ) - Aim( sequence.From )) * weight;
+				for ( var b = 0; b < pose.Length; b++ )
+					if ( part.Rig.Parents[b] < 0 ) pose[b] = pose[b].WithPosition( pose[b].Position + sightOffset * aim );
+
 				return layer is null ? pose : AnimClip.Add( pose, part.Pose( sequence.Layer, time ) );
 			} ).Select( RedSpace.ToEngine ).ToArray();
 		}
 
 		return ((frames.Length - 1) / duration, frames);
+	}
+
+	/// <summary>
+	/// How far to move the arms so the weapon's pos_ironsight bone lies on the camera's axis (+Y from the origin) in the
+	/// aim pose. The game's ironsight poses put most weapons' sights there, but hold some off it, such as the Overture
+	/// an inch to the right.
+	/// </summary>
+	Vector3 SightOffset( WeaponRigPart arms )
+	{
+		var sight = Enumerable.Range( 0, Bones.Count ).FirstOrDefault( i => Bones[i].Part != arms && Bones[i].Part.Rig.BoneNames[Bones[i].Bone] == SightBone, -1 );
+		if ( sight < 0 || arms.Clip( WeaponSequence.AimClip ) is null ) return Vector3.Zero;
+
+		var at = ToModel( Locals( p => p.Pose( p == arms ? WeaponSequence.AimClip : WeaponSequence.RestClip, 0 ) ) )[sight].Position;
+		return new Vector3( -at.x, 0, -at.z );
 	}
 
 	void AddBones( WeaponRigPart part, HashSet<int> keep )

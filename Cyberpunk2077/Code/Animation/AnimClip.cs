@@ -60,4 +60,16 @@ internal sealed class AnimClip
 
 		return result;
 	}
+
+	/// <summary>
+	/// A pose part of the way from one pose to another, or past either for a weight outside 0 to 1.
+	/// </summary>
+	public static Transform[] Blend( IReadOnlyList<Transform> from, IReadOnlyList<Transform> to, float weight )
+	{
+		var result = new Transform[from.Count];
+		for ( var i = 0; i < result.Length; i++ )
+			result[i] = new Transform( from[i].Position + (to[i].Position - from[i].Position) * weight, Rotation.Slerp( from[i].Rotation, to[i].Rotation, weight, false ) );
+
+		return result;
+	}
 }

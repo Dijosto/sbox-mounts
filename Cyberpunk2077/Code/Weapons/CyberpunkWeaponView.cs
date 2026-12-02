@@ -56,7 +56,8 @@ public sealed class CyberpunkWeaponView : BaseWeaponModel
 				effect.LocalSpace = 1;
 		}
 
-		Play( Sighted ? "aim_fire" : "fire" );
+		// A shot part way through raising or lowering the sights eases into the aim it fires from
+		Play( Sighted ? "aim_fire" : "fire", blend: IsTransition( _sequence ) );
 	}
 
 	public override void OnReloadStart() => Play( Weapon.Clip1 == 0 ? "reload_empty" : "reload", blend: true );
@@ -81,15 +82,30 @@ public sealed class CyberpunkWeaponView : BaseWeaponModel
 			_aiming = Weapon.IsAiming;
 			WeaponSounds.Play( Weapon.Definition.Sound( _aiming ? "aim_enter" : "aim_exit" ), null, 0.6f );
 
-			// Raise or lower the sights straight away when idle, otherwise once the draw, shot or reload is over
-			if ( _looping && _hasSights ) Play( Idle, loop: true, blend: true );
+			// Raise or lower the sights straight away when idle, turn back when already on the way, otherwise do it
+			// once the draw, shot or reload is over
+			if ( _looping && _hasSights ) Settle();
+			else if ( IsTransition( _sequence ) ) Play( Sighted ? "aim_in" : "aim_out", blend: true, from: 1 - Renderer.Sequence.TimeNormalized );
 		}
 
-		if ( !_looping && Renderer.Sequence.IsFinished && !Weapon.IsReloading ) Play( Idle, loop: true, blend: true );
+		if ( !_looping && Renderer.Sequence.IsFinished && !Weapon.IsReloading ) Settle();
+	}
+
+	static bool IsTransition( string sequence ) => sequence is "aim_in" or "aim_out";
+
+	/// <summary>
+	/// Rest in the idle that matches the sights, raising or lowering them first if the last sequence left them otherwise.
+	/// </summary>
+	void Settle()
+	{
+		var endsSighted = _sequence is "aim_in" or "aim_idle" or "aim_fire";
+		if ( !_hasSights || Sighted == endsSighted ) Play( Idle, loop: true, blend: true );
+		else Play( Sighted ? "aim_in" : "aim_out" );
 	}
 
 	/// <param name="blend">Whether to blend in from the current pose, for sequences that don't start from it.</param>
-	void Play( string sequence, bool loop = false, bool blend = false )
+	/// <param name="from">How far into the sequence to start, from 0 to 1.</param>
+	void Play( string sequence, bool loop = false, bool blend = false, float from = 0 )
 	{
 		if ( !Renderer.IsValid() ) return;
 
@@ -99,7 +115,7 @@ public sealed class CyberpunkWeaponView : BaseWeaponModel
 		Renderer.Sequence.Blending = blend;
 		Renderer.Sequence.Looping = loop;
 		Renderer.Sequence.Name = sequence;
-		Renderer.Sequence.TimeNormalized = 0;
+		Renderer.Sequence.TimeNormalized = from;
 
 		// A switch only blends out of a sequence that was playing with blending on, so turn it back on for the next one
 		Renderer.Sequence.Blending = true;
