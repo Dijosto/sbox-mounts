@@ -10,9 +10,9 @@ public sealed partial class NightCityStreamer
 	/// <summary>
 	/// The parts of a frame's update, in the order they run.
 	/// </summary>
-	enum Phase { Deciding, Releasing, Reads, Building, Visibility, Lights, Probes, Water }
+	enum Phase { Deciding, Releasing, Reads, Collision, Building, Visibility, Lights, Probes, Water }
 
-	static readonly string[] PhaseNames = ["deciding", "releasing", "reads", "building", "visibility", "lights", "probes", "water"];
+	static readonly string[] PhaseNames = ["deciding", "releasing", "reads", "collision", "building", "visibility", "lights", "probes", "water"];
 
 	/// <summary>
 	/// A figure's recent average, and its worst over the last couple of seconds.

@@ -10,7 +10,8 @@ namespace Cyberpunk2077;
 /// once the camera is a little further out. The game's sector levels do the rest: level 0 holds small detail and each
 /// level up holds larger content with a larger box, so buildings and terrain appear from kilometers away while props
 /// stream in nearby. What a loaded sector draws follows the game's own distances (see
-/// <see cref="NightCityStreamer.UpdateVisibility"/>).
+/// <see cref="NightCityStreamer.UpdateVisibility"/>), and its collision is built close to the camera (see
+/// <see cref="NightCityStreamer.CollisionDistance"/>).
 /// <para>
 /// Sectors are read and their meshes decoded on worker threads. Models and scene objects can only be created on the
 /// main thread, which spends a bounded slice of each frame on them (<see cref="FrameBudget"/>), nearest in view first.
@@ -133,6 +134,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		public int LightsLit;
 		public readonly List<EnvmapProbe> Probes = [];
 		public List<WaterPlacement> Water;
+		public StreamedCollision[] Collision = [];
 	}
 
 	GameMount _mount;
@@ -243,6 +245,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		{
 			_sinceUpdate = 0;
 			UpdateWanted();
+			UpdateWantedCollision();
 		}
 		Mark( Phase.Deciding );
 
@@ -250,6 +253,10 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		Mark( Phase.Releasing );
 		StartReads();
 		Mark( Phase.Reads );
+
+		// What the player stands on comes before more of the view
+		BuildCollision();
+		Mark( Phase.Collision );
 		Build();
 		Mark( Phase.Building );
 		UpdateVisibility();
@@ -475,6 +482,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		AddLights( sector, content.Lights );
 		sector.Water = content.Water;
 		_water.Add( content.Water );
+		sector.Collision = [.. content.Collision.Select( entry => new StreamedCollision( sector, entry ) )];
 
 		sector.Built = true;
 		sector.SinceBuilt = 0;
@@ -532,6 +540,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		sector.BatchKeys.Clear();
 		sector.Lights = [];
 		sector.Probes.Clear();
+		sector.Collision = [];
 
 		if ( sector.Water is not null )
 		{
@@ -555,6 +564,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 		ReleaseLeaving( all: true );
 		_water.Update( GameObject );
+		_wantedCollision.Clear();
 
 		_queue.Clear();
 		_nextQueued = 0;

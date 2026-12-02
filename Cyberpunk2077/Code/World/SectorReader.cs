@@ -45,6 +45,11 @@ internal sealed class SectorContent( string name )
 	public List<BendedPlacement> Bended { get; } = [];
 
 	/// <summary>
+	/// The game's collision that stops the player, by the record placing it.
+	/// </summary>
+	public List<CollisionEntry> Collision { get; } = [];
+
+	/// <summary>
 	/// The sector file and its in-place companion, which embed the bended meshes' source meshes.
 	/// </summary>
 	public Cr2wFile[] Containers { get; set; } = [];
@@ -253,6 +258,10 @@ internal sealed class SectorReader
 					break;
 				case "worldCookedBendedMeshNode":
 					PlaceCookedBended( node, record );
+					break;
+				case "worldCookedCollisionNode":
+					if ( CookedCollision.Read( _mount.Collision, Native( node ), node.Buffer( "compiledData" )?.Data ?? [], record.Entry, record.Transform.Position, record.StreamingDistance, _origin ) is { } collision )
+						_content.Collision.Add( collision );
 					break;
 				case "worldBendedMeshNode":
 					if ( BendedMesh.Read( node ) is { } bended ) _content.Bended.Add( new BendedPlacement( bended, record.Transform ) );

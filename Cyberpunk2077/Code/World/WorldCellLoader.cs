@@ -4,7 +4,8 @@ namespace Cyberpunk2077;
 
 /// <summary>
 /// Builds a <see cref="WorldCell"/>: sectors are read in parallel, meshes decoded in parallel batches and built once
-/// each on the main thread (models and materials can only be created there), then placed with ModelRenderers.
+/// each on the main thread (models and materials can only be created there), then placed with ModelRenderers. The
+/// sectors' collision is built whole, with its meshes read alongside the sectors.
 /// </summary>
 internal sealed class WorldCellLoader( WorldCell cell ) : SceneLoader<GameMount>
 {
@@ -17,16 +18,17 @@ internal sealed class WorldCellLoader( WorldCell cell ) : SceneLoader<GameMount>
 
 	protected override void BuildScene()
 	{
-		var contents = ReadSectors();
+		var (contents, collision) = ReadSectors();
 		var models = LoadModels( contents.SelectMany( c => c.Meshes ).Select( p => p.Mesh ) );
 
 		var sky = new GameObject( true, "Sky" ) { WorldRotation = Rotation.From( 50, 135, 0 ) };
 		sky.AddComponent<DirectionalLight>();
 		sky.AddComponent<AmbientLight>().Color = new Color( 0.5f, 0.5f, 0.55f );
 
-		foreach ( var content in contents )
+		for ( var c = 0; c < contents.Count; c++ )
 		{
-			if ( content.Meshes.Count == 0 && content.Lights.Count == 0 ) continue;
+			var content = contents[c];
+			if ( content.Meshes.Count == 0 && content.Lights.Count == 0 && content.Collision.Count == 0 ) continue;
 
 			var parent = new GameObject( true, content.Name );
 			foreach ( var placement in content.Meshes )
@@ -39,26 +41,36 @@ internal sealed class WorldCellLoader( WorldCell cell ) : SceneLoader<GameMount>
 
 			foreach ( var light in content.Lights )
 				WorldLights.Create( parent, light );
+
+			for ( var e = 0; e < content.Collision.Count; e++ )
+				WorldCollider.Create( parent, content.Collision[e].Shapes, collision[c][e] );
 		}
 	}
 
-	List<SectorContent> ReadSectors()
+	/// <summary>
+	/// The sectors that could be read, and the meshes of each one's collision entries.
+	/// </summary>
+	(List<SectorContent> Contents, List<Dictionary<(ulong Sector, ulong Hash), CollisionMesh>[]> Collision) ReadSectors()
 	{
 		var contents = new SectorContent[cell.Sectors.Count];
+		var collision = new Dictionary<(ulong Sector, ulong Hash), CollisionMesh>[cell.Sectors.Count][];
 		Sandbox.Utility.Parallel.For( 0, contents.Length, i =>
 		{
 			var sector = cell.Sectors[i];
 			try
 			{
 				contents[i] = SectorReader.Read( Host, sector, cell );
+				collision[i] = [.. contents[i].Collision.Select( entry => entry.ReadMeshes( Host.Collision ) )];
 			}
 			catch ( Exception e )
 			{
+				contents[i] = null;
 				Log.Warning( e, $"Couldn't read {sector.Sector}" );
 			}
 		} );
 
-		return contents.OfType<SectorContent>().ToList();
+		var read = Enumerable.Range( 0, contents.Length ).Where( i => contents[i] is not null ).ToList();
+		return ([.. read.Select( i => contents[i] )], [.. read.Select( i => collision[i] )]);
 	}
 
 	Dictionary<ulong, Model> LoadModels( IEnumerable<RedResourceRef> meshes )

@@ -93,6 +93,12 @@ public sealed partial class NightCityStreamer
 		AddCoverage( lines );
 		AddDrawing( lines );
 
+		var colliders = _drawing.Sum( s => s.Collision.Sum( c => c.Colliders.Count ) );
+		var pending = _wantedCollision.Count( c => !c.IsBuilt );
+		lines.Add( ("", OverlayText) );
+		lines.Add( ("Collision", OverlayTitle) );
+		lines.Add( ($"  colliders  {colliders,8:N0},  {pending:N0} entries to build", pending > 0 ? OverlayWarning : OverlayText) );
+
 		lines.Add( ("", OverlayText) );
 		lines.Add( ("Memory", OverlayTitle) );
 		lines.Add( ($"  models {_models?.Count ?? 0:N0}  textures {_mount?.Textures.Count ?? 0:N0}", OverlayText) );

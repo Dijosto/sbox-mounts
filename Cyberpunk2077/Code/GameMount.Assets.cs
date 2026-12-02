@@ -32,6 +32,11 @@ public sealed partial class GameMount
 	/// </summary>
 	internal ModelCache Models { get; private set; }
 
+	/// <summary>
+	/// Night City's collision meshes. Replaced along with <see cref="Models"/>.
+	/// </summary>
+	internal CollisionCache Collision { get; private set; }
+
 	public GameMount() => CreateAssetCaches();
 
 	/// <summary>
@@ -164,5 +169,6 @@ public sealed partial class GameMount
 		Textures = new TextureCache( this );
 		Materials = new MaterialCache( Textures );
 		Models = new ModelCache( this, Materials, Textures );
+		Collision = new CollisionCache( this );
 	}
 }
