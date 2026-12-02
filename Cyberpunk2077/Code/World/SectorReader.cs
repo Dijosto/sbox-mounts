@@ -329,7 +329,7 @@ internal sealed class SectorReader
 	static ulong[] ReadCookedStatic( byte[] tail )
 	{
 		var offset = 0;
-		var length = ReadVlq( tail, ref offset );
+		var length = RedVlq.Read( tail, ref offset );
 		if ( length < 0 || length % CookedStaticEntrySize != 0 || offset + length != tail.Length )
 			throw new InvalidDataException( "Unexpected cooked static mesh layout." );
 
@@ -359,7 +359,7 @@ internal sealed class SectorReader
 	static GenericProxy[] ReadGenericProxies( byte[] tail )
 	{
 		var offset = 0;
-		var length = ReadVlq( tail, ref offset );
+		var length = RedVlq.Read( tail, ref offset );
 		if ( length < 0 || length % CookedGenericProxyEntrySize != 0 || offset + length != tail.Length )
 			throw new InvalidDataException( "Unexpected cooked generic proxy layout." );
 
@@ -417,8 +417,8 @@ internal sealed class SectorReader
 	static InstancedMeshes ReadInstanced( byte[] tail, byte[] transforms )
 	{
 		var offset = 0;
-		var unknown = ReadVlq( tail, ref offset );
-		var count = ReadVlq( tail, ref offset );
+		var unknown = RedVlq.Read( tail, ref offset );
+		var count = RedVlq.Read( tail, ref offset );
 		if ( unknown != 0 || count < 0 || offset + count * InstancedEntrySize > tail.Length )
 			throw new InvalidDataException( "Unexpected instanced mesh layout." );
 
@@ -427,7 +427,7 @@ internal sealed class SectorReader
 			meshes[i] = BinaryPrimitives.ReadUInt64LittleEndian( tail.AsSpan( offset + i * InstancedEntrySize + 32 ) );
 
 		offset += count * InstancedEntrySize;
-		if ( ReadVlq( tail, ref offset ) != count || offset + count * 4 != tail.Length )
+		if ( RedVlq.Read( tail, ref offset ) != count || offset + count * 4 != tail.Length )
 			throw new InvalidDataException( "Unexpected instanced mesh layout." );
 
 		var instances = new (int, int)[count];
@@ -502,28 +502,4 @@ internal sealed class SectorReader
 	static float Float( ReadOnlySpan<byte> data, int offset ) => BinaryPrimitives.ReadSingleLittleEndian( data[offset..] );
 
 	static float ReadHalf( ReadOnlySpan<byte> data, int offset ) => (float)BinaryPrimitives.ReadHalfLittleEndian( data[offset..] );
-
-	/// <summary>
-	/// RED's variable length integer: the first byte holds the sign (0x80), a continuation flag (0x40) and 6 bits;
-	/// each following byte a continuation flag (0x80) and the next 7 bits.
-	/// </summary>
-	static int ReadVlq( ReadOnlySpan<byte> data, ref int offset )
-	{
-		if ( offset >= data.Length ) throw new InvalidDataException( "Truncated variable length integer." );
-
-		int b = data[offset++];
-		var negative = (b & 0x80) != 0;
-		var value = b & 0x3F;
-		var more = (b & 0x40) != 0;
-		for ( var shift = 6; more; shift += 7 )
-		{
-			if ( offset >= data.Length || shift > 27 ) throw new InvalidDataException( "Malformed variable length integer." );
-
-			b = data[offset++];
-			value |= (b & 0x7F) << shift;
-			more = (b & 0x80) != 0;
-		}
-
-		return negative ? -value : value;
-	}
 }

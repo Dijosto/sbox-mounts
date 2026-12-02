@@ -274,31 +274,7 @@ internal abstract class RedValueReader( byte[] data )
 		return (int)count;
 	}
 
-	/// <summary>
-	/// REDengine's variable length integer: the first byte holds the sign (bit 7), a continuation flag (bit 6) and
-	/// 6 value bits; following bytes hold a continuation flag (bit 7) and 7 value bits.
-	/// </summary>
-	protected int ReadVlq( ref int position, int limit )
-	{
-		var b = Take( ref position, 1, limit )[0];
-		var negative = (b & 0x80) != 0;
-		long value = b & 0x3F;
-		var shift = 6;
-		var more = (b & 0x40) != 0;
-
-		while ( more )
-		{
-			if ( shift > 27 ) throw new InvalidDataException( "Variable length integer is too long." );
-
-			b = Take( ref position, 1, limit )[0];
-			value |= (long)(b & 0x7F) << shift;
-			shift += 7;
-			more = (b & 0x80) != 0;
-		}
-
-		if ( value > int.MaxValue ) throw new InvalidDataException( "Variable length integer is out of range." );
-		return negative ? -(int)value : (int)value;
-	}
+	protected int ReadVlq( ref int position, int limit ) => RedVlq.Read( Data.AsSpan( 0, limit ), ref position );
 
 	protected string ReadUtf8( ref int position, int length, int limit ) => Encoding.UTF8.GetString( Take( ref position, length, limit ) );
 

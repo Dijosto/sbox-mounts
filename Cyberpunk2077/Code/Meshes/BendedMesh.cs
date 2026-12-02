@@ -79,20 +79,20 @@ internal static class BendedMesh
 		ArgumentNullException.ThrowIfNull( tail );
 
 		var offset = 0;
-		var entryBytes = ReadVlq( tail, ref offset );
+		var entryBytes = RedVlq.Read( tail, ref offset );
 		if ( entryBytes < 0 || entryBytes % EntrySize != 0 || offset + entryBytes > tail.Length ) throw new InvalidDataException( "Unexpected cooked bended mesh layout." );
 
 		var entriesStart = offset;
 		var entryCount = entryBytes / EntrySize;
 		offset += entryBytes;
 
-		var matrixCount = ReadVlq( tail, ref offset );
+		var matrixCount = RedVlq.Read( tail, ref offset );
 		if ( matrixCount < 0 || offset + (long)matrixCount * MatrixSize > tail.Length ) throw new InvalidDataException( "Cooked bended mesh matrices are truncated." );
 
 		var matricesStart = offset;
 		offset += matrixCount * MatrixSize;
 
-		var boxCount = ReadVlq( tail, ref offset );
+		var boxCount = RedVlq.Read( tail, ref offset );
 		if ( boxCount != entryCount || offset + boxCount * BoxSize != tail.Length ) throw new InvalidDataException( "Unexpected cooked bended mesh boxes." );
 
 		var entries = new BendedEntry[entryCount];
@@ -168,28 +168,4 @@ internal static class BendedMesh
 		BinaryPrimitives.ReadSingleLittleEndian( data[offset..] ),
 		BinaryPrimitives.ReadSingleLittleEndian( data[(offset + 4)..] ),
 		BinaryPrimitives.ReadSingleLittleEndian( data[(offset + 8)..] ) );
-
-	/// <summary>
-	/// RED's variable length integer: the first byte holds the sign (0x80), a continuation flag (0x40) and 6 bits;
-	/// each following byte a continuation flag (0x80) and the next 7 bits.
-	/// </summary>
-	static int ReadVlq( ReadOnlySpan<byte> data, ref int offset )
-	{
-		if ( offset >= data.Length ) throw new InvalidDataException( "Truncated variable length integer." );
-
-		int b = data[offset++];
-		var negative = (b & 0x80) != 0;
-		var value = b & 0x3F;
-		var more = (b & 0x40) != 0;
-		for ( var shift = 6; more; shift += 7 )
-		{
-			if ( offset >= data.Length || shift > 27 ) throw new InvalidDataException( "Malformed variable length integer." );
-
-			b = data[offset++];
-			value |= (b & 0x7F) << shift;
-			more = (b & 0x80) != 0;
-		}
-
-		return negative ? -value : value;
-	}
 }
