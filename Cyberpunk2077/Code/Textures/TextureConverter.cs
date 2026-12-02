@@ -25,7 +25,7 @@ internal sealed record DecodedTexture( string Type, ImageFormat Format, int Widt
 
 /// <summary>
 /// Converts cooked textures (<c>CBitmapTexture</c> .xbm, <c>CTextureArray</c> .texarray) to engine textures.
-/// The cooked PC render blob already holds GPU-ready data, so pixels are uploaded as stored, from a reduced top mip.
+/// The cooked PC render blob already holds GPU-ready data, so pixels are uploaded as stored, every mip of them.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -162,14 +162,6 @@ internal static class TextureConverter
 		if ( slices > 1 && sliceSize <= 0 )
 			throw new InvalidDataException( $"{resource} has {slices} slices of no size" );
 
-		// Upload from a smaller mip: the top one is dropped, and later ones skipped until it fits, so the city's
-		// thousands of textures fit in video memory and stream faster
-		var skip = type == "TEXTYPE_3D" ? 0 : MipsToSkip( width, height, mipCount );
-		width = MipSize( width, skip );
-		height = MipSize( height, skip );
-		placements = placements[skip..];
-		mipCount -= skip;
-
 		var textureData = blob.Buffer( "textureData" ) ?? throw new InvalidDataException( $"{resource} has no texture data" );
 
 		// The stored data holds every mip, in another order than the engine's: it's only passed through
@@ -184,27 +176,6 @@ internal static class TextureConverter
 		{
 			Scratch.Return( source );
 		}
-	}
-
-	/// <summary>
-	/// Textures larger than this are uploaded at half resolution or less.
-	/// </summary>
-	const int HalveAbove = 256;
-
-	/// <summary>
-	/// The largest width or height uploaded.
-	/// </summary>
-	const int MaxSize = 1024;
-
-	static int MipsToSkip( int width, int height, int mipCount )
-	{
-		var skip = 0;
-		var size = Math.Max( width, height );
-
-		if ( size > HalveAbove ) skip++;
-		while ( size >> skip > MaxSize ) skip++;
-
-		return Math.Min( skip, mipCount - 1 );
 	}
 
 	/// <summary>
