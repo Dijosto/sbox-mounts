@@ -164,13 +164,20 @@ internal static class TextureConverter
 
 		var textureData = blob.Buffer( "textureData" ) ?? throw new InvalidDataException( $"{resource} has no texture data" );
 
+		// Mips smaller than a block are left out: the engine leaves a block-compressed texture's 2x2 and 1x1 mips empty
+		// (they read back, and sample, as transparent black), so anything far enough away to reach them, tiled ground
+		// most of all, went black. Without them, sampling stops at the 4x4 mip, which holds the right colour.
+		var uploaded = mipCount;
+		while ( uploaded > 1 && (MipSize( width, uploaded - 1 ) < format.BlockSize || MipSize( height, uploaded - 1 ) < format.BlockSize) )
+			uploaded--;
+
 		// The stored data holds every mip, in another order than the engine's: it's only passed through
 		var source = Scratch.Rent( textureData.Size );
 		try
 		{
 			textureData.ReadInto( source );
-			var data = Repack( resource, source.AsSpan( 0, textureData.Size ), format, placements, width, height, depth, slices, sliceSize );
-			return new DecodedTexture( type, format.Format, width, height, depth, slices, mipCount, data );
+			var data = Repack( resource, source.AsSpan( 0, textureData.Size ), format, placements[..uploaded], width, height, depth, slices, sliceSize );
+			return new DecodedTexture( type, format.Format, width, height, depth, slices, uploaded, data );
 		}
 		finally
 		{
