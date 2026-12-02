@@ -14,9 +14,10 @@ internal sealed record WeaponAssets( string Appearance, string ArmsClips );
 /// <remarks>
 /// Everything goes on one <see cref="WeaponSkeleton"/>. The arms are the player skeleton, which the arm clips animate,
 /// plus the helper joints of its deformation rig that the arms mesh is skinned to as well; the game drives those at
-/// runtime, here they follow their parents. The game's arm IK isn't reproduced either: the hands follow the clips'
-/// arm bones, not the IK targets the game also animates. The view model's origin is the first-person camera, looking
-/// down +X; the weapon alone has its grip at the origin, pointing down +X as it's held.
+/// runtime, here the wrist joints roll with the hands (<see cref="ForearmTwist"/>) and the rest follow their parents. The
+/// game's arm IK isn't reproduced either: the hands follow the clips' arm bones, not the IK targets the game also
+/// animates. The view model's origin is the first-person camera, looking down +X; the weapon alone has its grip at the
+/// origin, pointing down +X as it's held.
 /// </remarks>
 internal static class WeaponModelBuilder
 {

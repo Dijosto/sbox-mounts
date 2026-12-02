@@ -146,11 +146,13 @@ internal sealed class WeaponSkeleton
 	readonly Dictionary<(WeaponRigPart Part, int Bone), int> _indices = [];
 	readonly Dictionary<WeaponRigPart, int> _attachments = [];
 	readonly Transform _origin;
+	readonly ForearmTwist _twist;
 
 	/// <param name="arms">The arms, or null for the weapon alone.</param>
 	public WeaponSkeleton( WeaponRigPart arms, IReadOnlyList<WeaponRigPart> weapon, Transform origin )
 	{
 		_origin = origin;
+		_twist = arms is null ? null : new ForearmTwist( arms.Rig );
 
 		var parts = new List<WeaponRigPart>();
 		if ( arms is not null )
@@ -241,7 +243,8 @@ internal sealed class WeaponSkeleton
 	/// <summary>
 	/// A sequence's frames, local and in engine space, sampled evenly at about 30 per second; null if the arms lack
 	/// its clips. Additive arm clips are baked onto their base pose; each part plays its clip in step with the arms. The
-	/// aim pose is moved by <see cref="SightOffset"/>, and a transition to or from it by as much as it has blended.
+	/// aim pose is moved by <see cref="SightOffset"/>, and a transition to or from it by as much as it has blended. The
+	/// wrist joints roll with the hands (<see cref="ForearmTwist"/>).
 	/// </summary>
 	public (float FrameRate, Transform[][] Frames)? Bake( WeaponRigPart arms, WeaponSequence sequence )
 	{
@@ -279,7 +282,9 @@ internal sealed class WeaponSkeleton
 				for ( var b = 0; b < pose.Length; b++ )
 					if ( part.Rig.Parents[b] < 0 ) pose[b] = pose[b].WithPosition( pose[b].Position + sightOffset * aim );
 
-				return layer is null ? pose : AnimClip.Add( pose, part.Pose( sequence.Layer, time ) );
+				var posed = layer is null ? pose : AnimClip.Add( pose, part.Pose( sequence.Layer, time ) );
+				_twist.Apply( posed );
+				return posed;
 			} ).Select( RedSpace.ToEngine ).ToArray();
 		}
 
