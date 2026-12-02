@@ -7,6 +7,8 @@ public class Pistol : Firearm
 	[Sync( SyncFlags.FromHost ), Change( nameof( OnPairedChanged ) )]
 	public bool Paired { get; private set; }
 	bool HasPair => Paired || this is DualPistols;
+	const string Pickup = "Dual_Pistol_Pickup";
+	internal override IEnumerable<(string Name, bool Loop)> AdditionalViewSequences => HasPair ? [(Pickup, false)] : [];
 
 	protected override bool OnAdding( BaseInventoryComponent inventory )
 	{
@@ -43,6 +45,7 @@ public class Pistol : Firearm
 		DestroyViewModel();
 		CreateViewModel();
 		CreateWorldModel();
+		(WeaponModel as ViewModel)?.Play( Pickup );
 	}
 
 	internal override string SelectAttackClip( WeaponClips clips ) => HasPair
