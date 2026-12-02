@@ -47,7 +47,7 @@ internal static class RenderMeshDecoder
 
 	/// <param name="skin">When set, vertices are skinned to these per-bone transforms before anything else (bended meshes).</param>
 	/// <param name="weights">Return the vertices' bone influences, for meshes that stay skinned.</param>
-	public static Geometry Decode( RedObject header, RedObject chunk, byte[] buffer, Quantization quantization, RedMatrix[] skin = null, bool weights = false )
+	public static Geometry Decode( RedObject header, RedObject chunk, ReadOnlySpan<byte> buffer, Quantization quantization, RedMatrix[] skin = null, bool weights = false )
 	{
 		var vertexCount = (int)chunk.Integer( "numVertices" );
 		var indexCount = (int)chunk.Integer( "numIndices" );
@@ -56,81 +56,108 @@ internal static class RenderMeshDecoder
 
 		var elements = ReadLayout( chunk, buffer.Length, vertexCount );
 		if ( !elements.TryGetValue( ("PS_Position", 0), out var position ) ) throw new InvalidDataException( "Render chunk has no positions." );
+		if ( position.Type != "PT_Short4N" ) throw new NotSupportedException( $"Positions in {position.Type} aren't supported." );
 
-		var redPositions = ReadPositions( buffer, position, vertexCount, quantization );
-		var normals = elements.TryGetValue( ("PS_Normal", 0), out var normal ) ? ReadDirections( buffer, normal, vertexCount ) : null;
-		var tangents = elements.TryGetValue( ("PS_Tangent", 0), out var tangent ) ? ReadDirections( buffer, tangent, vertexCount ) : null;
-		var uv0 = elements.TryGetValue( ("PS_TexCoord", 0), out var texCoord0 ) ? ReadTexCoords( buffer, texCoord0, vertexCount ) : null;
-		var uv1 = elements.TryGetValue( ("PS_TexCoord", 1), out var texCoord1 ) ? ReadTexCoords( buffer, texCoord1, vertexCount ) : null;
-		var colors = elements.TryGetValue( ("PS_Color", 0), out var color ) ? ReadColors( buffer, color, vertexCount ) : null;
+		// Directions and colors in formats that aren't known are left out: directions are generated, colors optional
+		var normal = Find( elements, "PS_Normal", 0, "PT_Dec4" );
+		var tangent = Find( elements, "PS_Tangent", 0, "PT_Dec4" );
+		var texCoord0 = Find( elements, "PS_TexCoord", 0 );
+		var texCoord1 = Find( elements, "PS_TexCoord", 1 );
+		var color = Find( elements, "PS_Color", 0, "PT_Color", "PT_UByte4N" );
+		var isHalf0 = texCoord0 is { } first && IsHalfFloat( first );
+		var isHalf1 = texCoord1 is { } second && IsHalfFloat( second );
+		var skinSets = skin is null ? null : SkinSets( elements );
 
-		// Terrain chunks carry positions only: texture them across the quantization box, which is the tile.
-		uv0 ??= PlanarTexCoords( redPositions, quantization );
-
-		if ( skin is not null ) Skin( buffer, elements, vertexCount, skin, redPositions, normals, tangents );
-		var boneWeights = weights ? ReadWeights( buffer, elements, vertexCount ) : null;
-
-		var indices = ReadIndices( header, chunk, buffer, indexCount, vertexCount );
-
+		// Vertices are decoded straight into place: a chunk can hold hundreds of thousands
 		var vertices = new Vertex[vertexCount];
+		var mins = new Vector3( float.MaxValue );
+		var maxs = new Vector3( float.MinValue );
+
 		for ( var i = 0; i < vertexCount; i++ )
 		{
-			vertices[i] = new Vertex
+			var point = ReadPosition( buffer, position, i, quantization );
+
+			// Terrain chunks carry positions only: texture them across the quantization box, which is the tile.
+			var uv = texCoord0 is { } uv0 ? ReadTexCoord( buffer, uv0, i, isHalf0 ) : PlanarTexCoord( point, quantization );
+			var direction = normal is { } n ? ReadDirection( buffer, n, i ) : default;
+			var along = tangent is { } t ? ReadDirection( buffer, t, i ) : default;
+
+			if ( skinSets is not null ) Skin( buffer, skinSets, i, skin, ref point, ref direction, ref along );
+
+			ref var vertex = ref vertices[i];
+			vertex.Position = RedSpace.Position( point );
+			if ( normal is not null ) vertex.Normal = RedSpace.Direction( direction.x, direction.y, direction.z ).Normal;
+			if ( tangent is not null ) vertex.Tangent = new Vector4( RedSpace.Direction( along.x, along.y, along.z ).Normal, along.w );
+			vertex.TexCoord0 = new Vector4( uv.x, uv.y, 0, 0 );
+			if ( texCoord1 is { } uv1 )
 			{
-				Position = RedSpace.Position( redPositions[i] ),
-				Normal = normals is null ? default : RedSpace.Direction( normals[i].x, normals[i].y, normals[i].z ).Normal,
-				Tangent = tangents is null ? default : new Vector4( RedSpace.Direction( tangents[i].x, tangents[i].y, tangents[i].z ).Normal, tangents[i].w ),
-				TexCoord0 = new Vector4( uv0[i].x, uv0[i].y, 0, 0 ),
-				TexCoord1 = uv1 is null ? default : new Vector4( uv1[i].x, uv1[i].y, 0, 0 ),
-				Color = colors?[i] ?? Color32.White,
-			};
+				var extra = ReadTexCoord( buffer, uv1, i, isHalf1 );
+				vertex.TexCoord1 = new Vector4( extra.x, extra.y, 0, 0 );
+			}
+
+			vertex.Color = color is { } c ? ReadColor( buffer, c, i ) : Color32.White;
+
+			mins = Vector3.Min( mins, vertex.Position );
+			maxs = Vector3.Max( maxs, vertex.Position );
 		}
 
-		if ( normals is null ) GenerateNormals( vertices, indices );
-		if ( tangents is null ) GenerateTangents( vertices, indices );
+		var boneWeights = weights ? ReadWeights( buffer, elements, vertexCount ) : null;
+		var indices = ReadIndices( header, chunk, buffer, indexCount, vertexCount );
 
-		return new Geometry( vertices, indices, BBox.FromPoints( vertices.Select( v => v.Position ) ), boneWeights );
+		if ( normal is null ) GenerateNormals( vertices, indices );
+		if ( tangent is null ) GenerateTangents( vertices, indices );
+
+		return new Geometry( vertices, indices, new BBox( mins, maxs ), boneWeights );
 	}
 
 	/// <summary>
-	/// Linear blend skinning in game space: up to two sets of four bone indices (PT_UByte4) and weights (PT_UByte4N).
-	/// Weights are renormalized, their 8-bit rounding leaves sums a little under one.
+	/// An element of the layout, if the chunk has it in one of the <paramref name="formats"/> (any, when none are given).
 	/// </summary>
-	static void Skin( byte[] buffer, Dictionary<(string Usage, long Index), Element> elements, int count, RedMatrix[] skin, Vector3[] positions, Vector4[] normals, Vector4[] tangents )
+	static Element? Find( Dictionary<(string Usage, long Index), Element> elements, string usage, int index, params string[] formats ) =>
+		elements.TryGetValue( (usage, index), out var element ) && (formats.Length == 0 || formats.Contains( element.Type )) ? element : null;
+
+	static bool IsHalfFloat( in Element texCoords ) => texCoords.Type switch
 	{
-		var sets = SkinSets( elements );
+		"PT_Float16_2" => true,
+		"PT_Float2" => false,
+		_ => throw new NotSupportedException( $"Texture coordinates in {texCoords.Type} aren't supported." ),
+	};
 
-		for ( var i = 0; i < count; i++ )
+	/// <summary>
+	/// Linear blend skinning of one vertex in game space: up to two sets of four bone indices (PT_UByte4) and weights
+	/// (PT_UByte4N). Weights are renormalized, their 8-bit rounding leaves sums a little under one. A vertex without
+	/// influences stays as it is.
+	/// </summary>
+	static void Skin( ReadOnlySpan<byte> buffer, List<(Element Indices, Element Weights)> sets, int vertex, RedMatrix[] skin, ref Vector3 point, ref Vector4 normal, ref Vector4 tangent )
+	{
+		var position = Vector3.Zero;
+		var direction = Vector3.Zero;
+		var along = Vector3.Zero;
+		var total = 0f;
+
+		foreach ( var (indices, weights) in sets )
 		{
-			var position = Vector3.Zero;
-			var normal = Vector3.Zero;
-			var tangent = Vector3.Zero;
-			var total = 0f;
-
-			foreach ( var (indices, weights) in sets )
+			var bones = buffer.Slice( indices.Start + vertex * indices.Stride, 4 );
+			var amounts = buffer.Slice( weights.Start + vertex * weights.Stride, 4 );
+			for ( var k = 0; k < 4; k++ )
 			{
-				var bones = buffer.AsSpan( indices.Start + i * indices.Stride, 4 );
-				var amounts = buffer.AsSpan( weights.Start + i * weights.Stride, 4 );
-				for ( var k = 0; k < 4; k++ )
-				{
-					if ( amounts[k] == 0 ) continue;
-					if ( bones[k] >= skin.Length ) throw new InvalidDataException( $"Vertex is skinned to bone {bones[k]} of {skin.Length}." );
+				if ( amounts[k] == 0 ) continue;
+				if ( bones[k] >= skin.Length ) throw new InvalidDataException( $"Vertex is skinned to bone {bones[k]} of {skin.Length}." );
 
-					var weight = amounts[k] / 255f;
-					var bone = skin[bones[k]];
-					position += bone.TransformPoint( positions[i] ) * weight;
-					if ( normals is not null ) normal += bone.TransformDirection( Xyz( normals[i] ) ) * weight;
-					if ( tangents is not null ) tangent += bone.TransformDirection( Xyz( tangents[i] ) ) * weight;
-					total += weight;
-				}
+				var weight = amounts[k] / 255f;
+				var bone = skin[bones[k]];
+				position += bone.TransformPoint( point ) * weight;
+				direction += bone.TransformDirection( Xyz( normal ) ) * weight;
+				along += bone.TransformDirection( Xyz( tangent ) ) * weight;
+				total += weight;
 			}
-
-			if ( total <= 0 ) continue;
-
-			positions[i] = position / total;
-			if ( normals is not null ) normals[i] = new Vector4( normal.Normal, normals[i].w );
-			if ( tangents is not null ) tangents[i] = new Vector4( tangent.Normal, tangents[i].w );
 		}
+
+		if ( total <= 0 ) return;
+
+		point = position / total;
+		normal = new Vector4( direction.Normal, normal.w );
+		tangent = new Vector4( along.Normal, tangent.w );
 	}
 
 	/// <summary>
@@ -153,7 +180,7 @@ internal static class RenderMeshDecoder
 	/// <summary>
 	/// Each vertex's four strongest influences of up to eight, renormalized, since engine vertices take four.
 	/// </summary>
-	static BoneWeights[] ReadWeights( byte[] buffer, Dictionary<(string Usage, long Index), Element> elements, int count )
+	static BoneWeights[] ReadWeights( ReadOnlySpan<byte> buffer, Dictionary<(string Usage, long Index), Element> elements, int count )
 	{
 		var sets = SkinSets( elements );
 		var result = new BoneWeights[count];
@@ -235,79 +262,42 @@ internal static class RenderMeshDecoder
 	}
 
 	/// <summary>
-	/// Model-space positions in game coordinates.
+	/// A model-space position in game coordinates.
 	/// </summary>
-	static Vector3[] ReadPositions( byte[] buffer, Element element, int count, Quantization quantization )
+	static Vector3 ReadPosition( ReadOnlySpan<byte> buffer, in Element element, int vertex, in Quantization quantization )
 	{
-		if ( element.Type != "PT_Short4N" ) throw new NotSupportedException( $"Positions in {element.Type} aren't supported." );
-
-		var positions = new Vector3[count];
-		for ( var i = 0; i < count; i++ )
-		{
-			var data = buffer.AsSpan( element.Start + i * element.Stride );
-			var normalized = new Vector3( Snorm16( data ), Snorm16( data[2..] ), Snorm16( data[4..] ) );
-			positions[i] = normalized * quantization.Scale + quantization.Offset;
-		}
-
-		return positions;
+		var data = buffer[(element.Start + vertex * element.Stride)..];
+		var normalized = new Vector3( Snorm16( data ), Snorm16( data[2..] ), Snorm16( data[4..] ) );
+		return normalized * quantization.Scale + quantization.Offset;
 	}
 
 	/// <summary>
-	/// Unit directions with the bitangent sign in W, in game coordinates. Null for formats that aren't
-	/// known, so they're generated instead.
+	/// A unit direction with the bitangent sign in W, in game coordinates.
 	/// </summary>
-	static Vector4[] ReadDirections( byte[] buffer, Element element, int count )
+	static Vector4 ReadDirection( ReadOnlySpan<byte> buffer, in Element element, int vertex )
 	{
-		if ( element.Type != "PT_Dec4" ) return null;
+		var packed = BinaryPrimitives.ReadUInt32LittleEndian( buffer[(element.Start + vertex * element.Stride)..] );
+		var direction = new Vector3( Unorm10( packed ), Unorm10( packed >> 10 ), Unorm10( packed >> 20 ) ) * 2 - Vector3.One;
 
-		var directions = new Vector4[count];
-		for ( var i = 0; i < count; i++ )
-		{
-			var packed = BinaryPrimitives.ReadUInt32LittleEndian( buffer.AsSpan( element.Start + i * element.Stride ) );
-			var direction = new Vector3( Unorm10( packed ), Unorm10( packed >> 10 ), Unorm10( packed >> 20 ) ) * 2 - Vector3.One;
-
-			// Measured against UV gradients: W bits 0 → cross( N, T ) runs along +V, 3 → mirrored.
-			directions[i] = new Vector4( direction, (packed >> 30) >= 2 ? -1 : 1 );
-		}
-
-		return directions;
+		// Measured against UV gradients: W bits 0 → cross( N, T ) runs along +V, 3 → mirrored.
+		return new Vector4( direction, (packed >> 30) >= 2 ? -1 : 1 );
 	}
 
-	static Vector2[] ReadTexCoords( byte[] buffer, Element element, int count )
+	static Vector2 ReadTexCoord( ReadOnlySpan<byte> buffer, in Element element, int vertex, bool isHalfFloat )
 	{
-		var texCoords = new Vector2[count];
-		for ( var i = 0; i < count; i++ )
-		{
-			var data = buffer.AsSpan( element.Start + i * element.Stride );
-			texCoords[i] = element.Type switch
-			{
-				"PT_Float16_2" => new Vector2( (float)BinaryPrimitives.ReadHalfLittleEndian( data ), (float)BinaryPrimitives.ReadHalfLittleEndian( data[2..] ) ),
-				"PT_Float2" => new Vector2( BinaryPrimitives.ReadSingleLittleEndian( data ), BinaryPrimitives.ReadSingleLittleEndian( data[4..] ) ),
-				_ => throw new NotSupportedException( $"Texture coordinates in {element.Type} aren't supported." ),
-			};
-		}
-
-		return texCoords;
+		var data = buffer[(element.Start + vertex * element.Stride)..];
+		return isHalfFloat
+			? new Vector2( (float)BinaryPrimitives.ReadHalfLittleEndian( data ), (float)BinaryPrimitives.ReadHalfLittleEndian( data[2..] ) )
+			: new Vector2( BinaryPrimitives.ReadSingleLittleEndian( data ), BinaryPrimitives.ReadSingleLittleEndian( data[4..] ) );
 	}
 
-	/// <summary>
-	/// Null for formats that aren't known: vertex colors are optional.
-	/// </summary>
-	static Color32[] ReadColors( byte[] buffer, Element element, int count )
+	static Color32 ReadColor( ReadOnlySpan<byte> buffer, in Element element, int vertex )
 	{
-		if ( element.Type is not ("PT_Color" or "PT_UByte4N") ) return null;
-
-		var colors = new Color32[count];
-		for ( var i = 0; i < count; i++ )
-		{
-			var data = buffer.AsSpan( element.Start + i * element.Stride, 4 );
-			colors[i] = new Color32( data[0], data[1], data[2], data[3] );
-		}
-
-		return colors;
+		var data = buffer.Slice( element.Start + vertex * element.Stride, 4 );
+		return new Color32( data[0], data[1], data[2], data[3] );
 	}
 
-	static int[] ReadIndices( RedObject header, RedObject chunk, byte[] buffer, int count, int vertexCount )
+	static int[] ReadIndices( RedObject header, RedObject chunk, ReadOnlySpan<byte> buffer, int count, int vertexCount )
 	{
 		var indexChunk = chunk.Object( "chunkIndices" );
 		var wide = (indexChunk?.String( "pe" ) ?? "IBCT_IndexUInt") == "IBCT_IndexUInt";
@@ -315,7 +305,7 @@ internal static class RenderMeshDecoder
 		var start = header.Integer( "indexBufferOffset" ) + (indexChunk?.Integer( "teOffset" ) ?? 0);
 		if ( start < 0 || start + (long)count * size > buffer.Length ) throw new InvalidDataException( "Render chunk indices lie outside the render buffer." );
 
-		var data = buffer.AsSpan( (int)start, count * size );
+		var data = buffer.Slice( (int)start, count * size );
 		var indices = new int[count];
 		for ( var i = 0; i < count; i += 3 )
 		{
@@ -335,19 +325,16 @@ internal static class RenderMeshDecoder
 		return (int)index;
 	}
 
-	static Vector2[] PlanarTexCoords( Vector3[] positions, Quantization quantization )
+	/// <summary>
+	/// Where a game-space position lies across the quantization box, as a texture coordinate.
+	/// </summary>
+	static Vector2 PlanarTexCoord( Vector3 position, in Quantization quantization )
 	{
 		var scale = quantization.Scale;
-		var texCoords = new Vector2[positions.Length];
-		for ( var i = 0; i < positions.Length; i++ )
-		{
-			var local = positions[i] - quantization.Offset;
-			texCoords[i] = new Vector2(
-				scale.x != 0 ? (local.x / scale.x + 1) * 0.5f : 0,
-				scale.y != 0 ? (1 - local.y / scale.y) * 0.5f : 0 );
-		}
-
-		return texCoords;
+		var local = position - quantization.Offset;
+		return new Vector2(
+			scale.x != 0 ? (local.x / scale.x + 1) * 0.5f : 0,
+			scale.y != 0 ? (1 - local.y / scale.y) * 0.5f : 0 );
 	}
 
 	/// <summary>
