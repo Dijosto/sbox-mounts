@@ -52,9 +52,9 @@ public class Pistol : Firearm
 		? (Clip1 & 1) == 0 ? clips.Fire : clips.SecondaryFire
 		: base.SelectAttackClip( clips );
 
-	internal override string WorldMuzzleAttachment => HasPair
-		? (Clip1 & 1) == 0 ? "muzzle_flash_l" : "muzzle_flash_r"
-		: base.WorldMuzzleAttachment;
+	bool FiringLeft => (Clip1 & 1) == 0;
+	internal override string WorldMuzzleAttachment => HasPair ? FiringLeft ? "muzzle_flash_l" : "muzzle_flash_r" : base.WorldMuzzleAttachment;
+	internal override string WorldShellAttachment => HasPair ? FiringLeft ? "shell_l" : "shell_r" : base.WorldShellAttachment;
 }
 
 public sealed class DualPistols : Pistol { }

@@ -40,6 +40,26 @@ public class Firearm : BulletWeapon
 	TimeSince _sinceShot;
 	bool _emptyTube, _heldThroughChamber;
 
+	internal virtual string WorldShellAttachment => "shell";
+
+	protected override void DrawTracer( Vector3 start, Vector3 end ) =>
+		MountedEffects.Spawn( "weapon_tracers", new Transform( start ), "l4d", end );
+
+	protected override void OnShootEffects( ShotEffect shot )
+	{
+		base.OnShootEffects( shot );
+		if ( shot.NoEvents || Application.IsDedicatedServer || WeaponModel is not WeaponWorldModel world ) return;
+		var casing = Setup.Data?.PrimaryAmmo switch
+		{
+			"AMMO_TYPE_PISTOL" or "AMMO_TYPE_SMG" => "weapon_shell_casing_9mm",
+			"AMMO_TYPE_ASSAULTRIFLE" or "AMMO_TYPE_HUNTINGRIFLE" => "weapon_shell_casing_rifle",
+			"AMMO_TYPE_BUCKSHOT" => "weapon_shell_casing_shotgun",
+			_ => null
+		};
+		if ( casing is not null && world.Renderer.GetAttachment( WorldShellAttachment ) is { } port )
+			MountedEffects.Spawn( casing, port, "l4d" );
+	}
+
 	internal override void OnViewModelSequenceEvent( ViewModel model, SourceModelSequenceData.Event e )
 	{
 		if ( e.Name != "AE_CL_CREATE_PARTICLE_BRASS" || string.IsNullOrWhiteSpace( e.Options ) ) return;
