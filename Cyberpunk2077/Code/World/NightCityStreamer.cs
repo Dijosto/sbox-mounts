@@ -301,9 +301,25 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	int _visibleCount;
 	double _lastFrameMs;
 
+	/// <summary>
+	/// Every enabled streamer: the editor's, and the game's while it plays.
+	/// </summary>
+	static readonly List<NightCityStreamer> Streamers = [];
+
 	bool OutOfTime => _frame.Elapsed.TotalMilliseconds >= _budget;
 
-	protected override void OnEnabled() => FindMount();
+	protected override void OnEnabled()
+	{
+		FindMount();
+		Streamers.Add( this );
+
+		// The editor's scene stops updating while the game plays, so its streamer never gets to unload what it holds
+		// (see OnUpdate): the game's streamer has it make room as it starts
+		if ( Scene.IsEditor ) return;
+
+		foreach ( var streamer in Streamers )
+			if ( streamer.Scene.IsEditor ) streamer.UnloadAll();
+	}
 
 	void FindMount()
 	{
@@ -312,7 +328,11 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		_sinceUpdate = UpdateInterval;
 	}
 
-	protected override void OnDisabled() => UnloadAll();
+	protected override void OnDisabled()
+	{
+		Streamers.Remove( this );
+		UnloadAll();
+	}
 
 	protected override void OnUpdate()
 	{
