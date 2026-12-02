@@ -847,8 +847,10 @@ public sealed class AnimationPlayer : IDisposable
 			else
 				_action = null;
 			var incoming = _action ?? _sequences.Get( name );
+			// The action already blends from its base pose using the authored fade.
+			var fromActionBase = _action is not null && Current == ActionBase;
 			_fade = incoming is null || outgoing is null ? 0.08f
-				: incoming.Snap && !blend ? 0 : MathF.Min( outgoing.FadeOut, incoming.FadeIn );
+				: !blend && (incoming.Snap || fromActionBase) ? 0 : MathF.Min( outgoing.FadeOut, incoming.FadeIn );
 			Current = name;
 			var played = _action?.Name ?? name;
 			Duration = ClipDuration( played );
