@@ -435,6 +435,9 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		sector.SinceBuilt = 0;
 		_drawing.Add( sector );
 		Decide( sector );
+
+		// The proxies it replaces can give way now: go round the rest again
+		_visibilityLeft = _drawing.Count;
 		return true;
 	}
 
@@ -443,6 +446,9 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		_sectors.Remove( sector.Sector );
 		_drawing.Remove( sector );
 		_leaving.Add( sector );
+
+		// The proxies it replaced must show again
+		_visibilityLeft = _drawing.Count;
 	}
 
 	/// <summary>

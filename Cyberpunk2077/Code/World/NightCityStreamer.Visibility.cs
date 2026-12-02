@@ -43,18 +43,25 @@ public sealed partial class NightCityStreamer
 	const float VisibilityBudget = 1;
 
 	/// <summary>
-	/// A scene object of its own, drawn between <see cref="Near"/> and <see cref="Far"/> inches from the camera.
-	/// Whether it's drawn is kept here too: asking the scene object goes through the engine, which for tens of
-	/// thousands of objects a pass costs milliseconds.
+	/// A scene object of its own, drawn between <see cref="Near"/> and <see cref="Far"/> inches from the camera. A proxy
+	/// also has the finer sectors that replace it up close (<see cref="Replacements"/>). Whether it's drawn is kept here
+	/// too: asking the scene object goes through the engine, which for tens of thousands of objects costs milliseconds.
 	/// </summary>
-	sealed class StreamedObject( SceneObject scene, Vector3 center, float near, float far )
+	sealed class StreamedObject( SceneObject scene, Vector3 center, float near, float far, WorldSector[] replacements )
 	{
 		public readonly SceneObject Object = scene;
 		public readonly Vector3 Center = center;
 		public readonly float Near = near;
 		public readonly float Far = far;
+		public readonly WorldSector[] Replacements = replacements;
 		public bool Visible;
 	}
+
+	/// <summary>
+	/// Exterior sectors by grid size and the cell of that size their box is centered in.
+	/// </summary>
+	Dictionary<(int Size, int X, int Y), WorldSector[]> _cells;
+	IReadOnlyList<WorldSector> _cellsOf;
 
 	/// <summary>
 	/// Built sectors, which passes go round from <see cref="_visibilityCursor"/>, and how many the current pass has left.
@@ -105,7 +112,48 @@ public sealed partial class NightCityStreamer
 		var scene = new SceneObject( Scene.SceneWorld, asset.Model, transform ) { RenderingEnabled = false };
 		scene.Flags.CastShadows = castShadows;
 		scene.Tags.Add( WorldTag );
-		sector.Objects.Add( new StreamedObject( scene, bounds.Center, near, far ) );
+		var replacements = near > 0 ? Replacements( sector.Sector, RedSpace.ToGame( bounds.Center ) ) : null;
+		sector.Objects.Add( new StreamedObject( scene, bounds.Center, near, far, replacements ) );
+	}
+
+	/// <summary>
+	/// The sectors one level finer than a proxy's own at its position: the detail the game shows in its place up close
+	/// (a 256 m sector's proxies stand in for the 128 m sectors' buildings). Null when there are none.
+	/// </summary>
+	WorldSector[] Replacements( WorldSector owner, Vector3 point )
+	{
+		if ( _cellsOf != _mount.WorldSectors )
+		{
+			_cells = _mount.WorldSectors
+				.Where( s => !s.IsInterior )
+				.GroupBy( s => ((int)s.Size, Cell( s.Center.x, s.Size ), Cell( s.Center.y, s.Size )) )
+				.ToDictionary( g => g.Key, g => g.ToArray() );
+			_cellsOf = _mount.WorldSectors;
+		}
+
+		var size = owner.Size / 2;
+		return _cells.GetValueOrDefault( ((int)size, Cell( point.x, size ), Cell( point.y, size )) );
+	}
+
+	static int Cell( float coordinate, float size ) => (int)MathF.Floor( coordinate / size );
+
+	/// <summary>
+	/// Whether the detail replacing a proxy is in place: some of it built, and none the camera is in range of still
+	/// loading. Until then the proxy stays up close too, so the ground doesn't open up while the detail streams in, or
+	/// once it has streamed out again.
+	/// </summary>
+	bool IsReplaced( WorldSector[] replacements )
+	{
+		if ( replacements is null ) return true;
+
+		var built = false;
+		foreach ( var sector in replacements )
+		{
+			if ( _sectors.TryGetValue( sector, out var streamed ) && streamed.Built ) built = true;
+			else if ( streamed is not null || InRange( sector ) ) return false;
+		}
+
+		return built;
 	}
 
 	/// <summary>
@@ -136,7 +184,7 @@ public sealed partial class NightCityStreamer
 		foreach ( var drawn in sector.Objects )
 		{
 			var distance = Reach( drawn.Center, _camera );
-			var visible = distance >= drawn.Near && distance <= drawn.Far;
+			var visible = distance <= drawn.Far && (distance >= drawn.Near || IsReplaced( drawn.Replacements ));
 			if ( drawn.Visible == visible ) continue;
 
 			drawn.Visible = visible;
