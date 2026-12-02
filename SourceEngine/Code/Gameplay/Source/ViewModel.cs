@@ -486,23 +486,24 @@ public class ViewModel : BaseWeaponModel
 		// Arms set or cleared switch between the handless model and the gloved fallback.
 		if ( GetComponentInChildren<MountedModel>() is { } mounted && Renderer?.Model is { } loaded && loaded.ResourcePath != mounted.ResourcePath )
 			mounted.ChangeModel( mounted.ModelPath );
-		if ( !ReplaceHands || string.IsNullOrWhiteSpace( HandsModel ) )
-		{
-			GetComponent<ViewModelHands>()?.Destroy();
-			return;
-		}
-		GetOrAddComponent<ViewModelHands>().Source = Renderer;
+		if ( ReplaceHands && HandsModel.Length > 0 )
+			GetOrAddComponent<ViewModelHands>().Source = Renderer;
 	}
 
 	// Games with c_hands author the weapon and arms on the same skeleton.
-	void UpdateSeparateHands( string path )
+	void UpdateSeparateHands( string path, bool visible )
 	{
-		if ( _separateHands.IsValid() && (_separateHands.ModelPath != path || _separateHands.Renderer.BoneMergeTarget != Renderer) )
+		if ( _separateHands.IsValid() )
 		{
+			if ( !string.IsNullOrEmpty( path ) && _separateHands.Renderer.BoneMergeTarget == Renderer )
+			{
+				if ( _separateHands.ModelPath != path ) _separateHands.ChangeModel( path, keepVisible: true );
+				return;
+			}
 			_separateHands.GameObject.Destroy();
 			_separateHands = null;
 		}
-		if ( string.IsNullOrEmpty( path ) || _separateHands.IsValid() ) return;
+		if ( string.IsNullOrEmpty( path ) ) return;
 
 		var go = new GameObject( Renderer.GameObject, false, "Mounted first-person hands" );
 		go.NetworkMode = NetworkMode.Never;
@@ -510,8 +511,8 @@ public class ViewModel : BaseWeaponModel
 		arms.UseAnimGraph = false;
 		arms.BoneMergeTarget = Renderer;
 		arms.RenderType = ModelRenderer.ShadowRenderType.Off;
-		arms.RenderOptions.Game = Renderer.RenderOptions.Game;
-		arms.RenderOptions.Overlay = Renderer.RenderOptions.Overlay;
+		arms.RenderOptions.Game = visible && Renderer.RenderOptions.Game;
+		arms.RenderOptions.Overlay = visible && Renderer.RenderOptions.Overlay;
 
 		_separateHands = go.AddComponent<MountedModel>();
 		_separateHands.MountName = _mount;
@@ -545,8 +546,21 @@ public class ViewModel : BaseWeaponModel
 		var data = WeaponSetup.Of( _weapon )?.Data;
 		if ( _configuredHands != (ReplaceHands ? Hands : null) ) UpdateHands();
 		var hands = GetComponent<ViewModelHands>();
-		if ( hands.IsValid() && !hands.Prepare( !string.IsNullOrEmpty( data?.SeparateHandsModel ) ) ) return;
-		UpdateSeparateHands( hands?.HasReplacement == true ? null : data?.HandsFor( _weapon.Holder?.Renderer?.Model ) );
+		var replacing = ReplaceHands && HandsModel.Length > 0;
+		if ( replacing && hands.IsValid() && !hands.Prepare( !string.IsNullOrEmpty( data?.SeparateHandsModel ) ) ) return;
+		var retiring = !replacing && hands.IsValid();
+		UpdateSeparateHands( replacing && hands?.HasReplacement == true ? null : data?.HandsFor( _weapon.Holder?.Renderer?.Model ), !retiring );
+		if ( retiring && (!_separateHands.IsValid() || _separateHands.Renderer.SceneModel.IsValid() && _separateHands.Renderer.Enabled) )
+		{
+			// Keep animating the current pair until the survivor mesh can take its place.
+			hands.Destroy();
+			hands = null;
+			if ( _separateHands.IsValid() )
+			{
+				_separateHands.Renderer.RenderOptions.Game = Renderer.RenderOptions.Game;
+				_separateHands.Renderer.RenderOptions.Overlay = Renderer.RenderOptions.Overlay;
+			}
+		}
 		var ready = _animation.IsReady || _animation.Ensure( Renderer, _choices, Stance( _pending ?? IdleClip ) );
 		_animation.HideWhilePreparing( GameObject );
 		if ( !ready ) return;
