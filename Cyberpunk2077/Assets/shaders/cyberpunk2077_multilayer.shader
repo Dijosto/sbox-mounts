@@ -223,10 +223,11 @@ PS
 		float2 Microblend;
 	};
 
-	/// Input levels then output levels, each ( scale, offset ) as the game stores them: value × scale + offset.
+	/// Input levels then output levels, each ( scale, offset ) as the game stores them: value × scale + offset. The input
+	/// levels pick a range of the texture's values and stretch it to 0-1; values outside it clamp.
 	float Levels( float value, float4 levels )
 	{
-		return saturate( ( value * levels.x + levels.y ) * levels.z + levels.w );
+		return saturate( saturate( value * levels.x + levels.y ) * levels.z + levels.w );
 	}
 
 	/// A texture's average colour, from its last mip: 4x4 for block-compressed textures, which go no smaller (see

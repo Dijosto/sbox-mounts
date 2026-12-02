@@ -120,8 +120,8 @@ internal static class Multilayer
 			template.Ref( "roughnessTexture" ),
 			template.Ref( "metalnessTexture" ),
 			Positive( template.Float( "tilingMultiplier", 1 ) ),
-			Entries( overrides, "colorScale", e => Floats( e ) is { Length: >= 3 } v ? new Vector3( v[0], v[1], v[2] ) : Vector3.One ),
-			Entries( overrides, "normalStrength", e => e.Float( "v", 1 ) ),
+			Entries( overrides, "colorScale", Color ),
+			Entries( overrides, "normalStrength", e => e.Float( "v" ) ),
 			Entries( overrides, "roughLevelsIn", Range ),
 			Entries( overrides, "roughLevelsOut", Range ),
 			Entries( overrides, "metalLevelsIn", Range ),
@@ -209,9 +209,21 @@ internal static class Multilayer
 	}
 
 	/// <summary>
-	/// Levels are stored as [scale, offset], applied as value × scale + offset; the neutral "null" entry is [1, 0].
+	/// Levels are stored as [scale, offset], applied as value × scale + offset; the neutral "null" entry is [1, 0]. An
+	/// entry's values are left out when they're all zero, as RED leaves out every default: an entry without them, such
+	/// as most plastics' metalness, takes a layer's value to zero.
 	/// </summary>
-	static Vector2 Range( RedObject entry ) => Floats( entry ) is { Length: >= 2 } v ? new Vector2( v[0], v[1] ) : new Vector2( 1, 0 );
+	static Vector2 Range( RedObject entry )
+	{
+		var v = Floats( entry );
+		return new Vector2( v.ElementAtOrDefault( 0 ), v.ElementAtOrDefault( 1 ) );
+	}
+
+	static Vector3 Color( RedObject entry )
+	{
+		var v = Floats( entry );
+		return new Vector3( v.ElementAtOrDefault( 0 ), v.ElementAtOrDefault( 1 ), v.ElementAtOrDefault( 2 ) );
+	}
 
 	static float[] Floats( RedObject entry ) => entry.Array( "v" ).Select( v => v switch
 	{

@@ -15,11 +15,11 @@ namespace Cyberpunk2077;
 /// mask (<c>maskWidth</c> × <c>maskHeight</c> in tiles of <c>maskTileSize</c>, row-major), then one pair per tile of
 /// the low-resolution mask (<c>maskWidthLow</c> × <c>maskHeightLow</c>). Bit l set means the tile has data for layer l;
 /// its atlas cells are listed, in layer order, from u32 index <c>start</c>: x in bits 0-9, y in bits 10-19 (in cells),
-/// bits 20+ holding the low level's scale, which the header already gives.</item>
+/// and how many times as wide and high an area the cell stands for, as powers of two, in bits 20-23 and 24-27.</item>
 /// </list>
-/// Each layer lives in one of the two levels: smooth layers only at the low resolution, detailed ones only at the
-/// full resolution. Layer 0 is the base and covers everything. Rows are stored bottom-up relative to texture
-/// coordinates (checked against mesh UV islands), so the images are flipped to put V = 0 at row 0.
+/// A full-resolution tile without data for a layer takes it from the low-resolution tile it lies in. Layer 0 is the
+/// base and covers everything. Rows are stored bottom-up relative to texture coordinates (checked against mesh UV
+/// islands), so the images are flipped to put V = 0 at row 0. The tile layout follows WolvenKit's MlmaskTools.
 /// </remarks>
 internal static class MultilayerMask
 {
@@ -77,29 +77,18 @@ internal static class MultilayerMask
 		// A mask's images run to megabytes each and are only passed through, into its texture: all scratch memory
 		var images = new Images( width, height, new byte[layerCount][] );
 		var atlas = Scratch.Rent( atlasWidth * atlasHeight );
-		var lowImage = low.TileCount > 0 ? Scratch.Rent( lowWidth * lowHeight ) : null;
 		try
 		{
 			DecodeBc4( atlasData, atlasWidth, atlasHeight, atlas );
-			var fullBits = full.LayerBits( tiles );
-			var lowBits = low.LayerBits( tiles );
+			var bits = full.LayerBits( tiles ) | low.LayerBits( tiles );
+			var source = new Atlas( atlas, atlasWidth, atlasHeight, tileSize );
 
 			for ( var layer = 1; layer < layerCount; layer++ )
 			{
-				var bit = 1u << layer;
-				if ( (fullBits & bit) == 0 && ((lowBits & bit) == 0 || lowImage is null) ) continue;
+				if ( (bits & (1u << layer)) == 0 ) continue;
 
 				var image = images.Layers[layer] = Scratch.Rent( width * height );
-				if ( (fullBits & bit) != 0 )
-				{
-					full.Extract( tiles, atlas, atlasWidth, atlasHeight, layer, image );
-				}
-				else
-				{
-					low.Extract( tiles, atlas, atlasWidth, atlasHeight, layer, lowImage );
-					Upscale( lowImage, lowWidth, lowHeight, image, width, height );
-				}
-
+				Extract( tiles, full, low, source, layer, image );
 				FlipRows( image, width, height );
 			}
 
@@ -113,7 +102,71 @@ internal static class MultilayerMask
 		finally
 		{
 			Scratch.Return( atlas );
-			if ( lowImage is not null ) Scratch.Return( lowImage );
+		}
+	}
+
+	/// <summary>
+	/// One layer's coverage at full resolution. Each tile of the full mask takes its cell for the layer, or where it has
+	/// none, the cell of the low-resolution tile it lies in. A cell can stand for a larger area than its tile, a power of
+	/// two times as wide and high (its scale shifts): each texel then spans that many pixels, filtered between them as
+	/// the game's sampler does, which the cells' borders allow.
+	/// </summary>
+	static void Extract( byte[] table, Level full, Level low, Atlas atlas, int layer, byte[] image )
+	{
+		var size = full.TileSize;
+		var lowScale = low.TileCount == 0 || full.Width < low.Width ? 1 : full.Width / low.Width;
+		image.AsSpan( 0, full.Width * full.Height ).Clear();
+
+		for ( var tile = 0; tile < full.TileCount; tile++ )
+		{
+			var x0 = tile % full.TilesX * size;
+			var y0 = tile / full.TilesX * size;
+			var lowTile = y0 / size / lowScale * low.TilesX + x0 / size / lowScale;
+			if ( (full.Find( table, tile, layer ) ?? (lowTile < low.TileCount ? low.Find( table, lowTile, layer ) : null)) is not { } cell ) continue;
+
+			var (scaleX, scaleY) = (1 << cell.ShiftX, 1 << cell.ShiftY);
+			var rows = Math.Min( size, full.Height - y0 );
+			var columns = Math.Min( size, full.Width - x0 );
+			for ( var row = 0; row < rows; row++ )
+			{
+				var y = y0 + row;
+				var v = (y + 0.5f) / scaleY - 0.5f - (y >> cell.ShiftY) / size * size;
+				for ( var column = 0; column < columns; column++ )
+				{
+					var x = x0 + column;
+					var u = (x + 0.5f) / scaleX - 0.5f - (x >> cell.ShiftX) / size * size;
+					image[y * full.Width + x] = atlas.Sample( cell, u, v );
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// A tile's cell for a layer: where it is in the atlas, in cells, and how many times (as a power of two) wider and
+	/// higher an area it stands for than its tile.
+	/// </summary>
+	readonly record struct Cell( int X, int Y, int ShiftX, int ShiftY );
+
+	/// <summary>
+	/// The BC4 atlas, decoded: cells of the tile size plus a one texel border copied from the neighbouring tiles.
+	/// </summary>
+	readonly record struct Atlas( byte[] Pixels, int Width, int Height, int TileSize )
+	{
+		/// <summary>
+		/// Bilinearly at (u, v) texels from the cell's first texel, which may reach half a texel into its border.
+		/// </summary>
+		public byte Sample( Cell cell, float u, float v )
+		{
+			var stride = TileSize + 2;
+			var x = Math.Clamp( cell.X * stride + 1 + u, 0, Width - 1 );
+			var y = Math.Clamp( cell.Y * stride + 1 + v, 0, Height - 1 );
+			var (x0, y0) = ((int)x, (int)y);
+			var (x1, y1) = (Math.Min( x0 + 1, Width - 1 ), Math.Min( y0 + 1, Height - 1 ));
+			var (fx, fy) = (x - x0, y - y0);
+
+			var top = Pixels[y0 * Width + x0] * (1 - fx) + Pixels[y0 * Width + x1] * fx;
+			var bottom = Pixels[y1 * Width + x0] * (1 - fx) + Pixels[y1 * Width + x1] * fx;
+			return (byte)Math.Clamp( MathF.Round( top * (1 - fy) + bottom * fy ), 0, 255 );
 		}
 	}
 
@@ -134,34 +187,17 @@ internal static class MultilayerMask
 		}
 
 		/// <summary>
-		/// One layer's coverage, into the first <see cref="Width"/> × <see cref="Height"/> bytes of <paramref name="image"/>.
+		/// The tile's cell for the layer, if it has one. Its cells are listed in layer order, one per set bit:
+		/// x in bits 0-9, y in bits 10-19, and the scale shifts in bits 20-23 and 24-27.
 		/// </summary>
-		public void Extract( byte[] table, byte[] atlas, int atlasWidth, int atlasHeight, int layer, byte[] image )
+		public Cell? Find( byte[] table, int tile, int layer )
 		{
-			var cell = TileSize + 2;
-			image.AsSpan( 0, Width * Height ).Clear();
+			var start = Read( table, (FirstEntry + tile) * 2 );
+			var bits = Read( table, (FirstEntry + tile) * 2 + 1 );
+			if ( (bits & (1u << layer)) == 0 ) return null;
 
-			for ( var tile = 0; tile < TileCount; tile++ )
-			{
-				var start = Read( table, (FirstEntry + tile) * 2 );
-				var bits = Read( table, (FirstEntry + tile) * 2 + 1 );
-				if ( (bits & (1u << layer)) == 0 ) continue;
-
-				// Cells are listed in layer order, one per set bit.
-				var entry = start + PopCount( bits & ((1u << layer) - 1) );
-				var coordinate = Read( table, (int)entry );
-				var cellX = (int)(coordinate & 0x3ff) * cell + 1;
-				var cellY = (int)((coordinate >> 10) & 0x3ff) * cell + 1;
-				if ( cellX + TileSize > atlasWidth || cellY + TileSize > atlasHeight ) throw new InvalidDataException( "Mask tile lies outside the atlas." );
-
-				var x0 = tile % TilesX * TileSize;
-				var y0 = tile / TilesX * TileSize;
-				var columns = Math.Min( TileSize, Width - x0 );
-				var rows = Math.Min( TileSize, Height - y0 );
-
-				for ( var row = 0; row < rows; row++ )
-					atlas.AsSpan( (cellY + row) * atlasWidth + cellX, columns ).CopyTo( image.AsSpan( (y0 + row) * Width + x0 ) );
-			}
+			var entry = Read( table, (int)(start + PopCount( bits & ((1u << layer) - 1) )) );
+			return new Cell( (int)(entry & 0x3ff), (int)((entry >> 10) & 0x3ff), (int)((entry >> 20) & 0xf), (int)((entry >> 24) & 0xf) );
 		}
 
 		static uint PopCount( uint bits )
@@ -216,32 +252,6 @@ internal static class MultilayerMask
 					var y = by * 4 + (i >> 2);
 					if ( x < width && y < height ) pixels[y * width + x] = palette[(int)((indices >> (3 * i)) & 7)];
 				}
-			}
-		}
-	}
-
-	/// <summary>
-	/// Bilinear, texel centres aligned.
-	/// </summary>
-	static void Upscale( byte[] source, int sourceWidth, int sourceHeight, byte[] image, int width, int height )
-	{
-		for ( var y = 0; y < height; y++ )
-		{
-			var sy = Math.Clamp( (y + 0.5f) * sourceHeight / height - 0.5f, 0, sourceHeight - 1 );
-			var y0 = (int)sy;
-			var y1 = Math.Min( y0 + 1, sourceHeight - 1 );
-			var fy = sy - y0;
-
-			for ( var x = 0; x < width; x++ )
-			{
-				var sx = Math.Clamp( (x + 0.5f) * sourceWidth / width - 0.5f, 0, sourceWidth - 1 );
-				var x0 = (int)sx;
-				var x1 = Math.Min( x0 + 1, sourceWidth - 1 );
-				var fx = sx - x0;
-
-				var top = source[y0 * sourceWidth + x0] * (1 - fx) + source[y0 * sourceWidth + x1] * fx;
-				var bottom = source[y1 * sourceWidth + x0] * (1 - fx) + source[y1 * sourceWidth + x1] * fx;
-				image[y * width + x] = (byte)Math.Clamp( MathF.Round( top * (1 - fy) + bottom * fy ), 0, 255 );
 			}
 		}
 	}

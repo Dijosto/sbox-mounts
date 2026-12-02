@@ -102,7 +102,8 @@ internal static class MaterialMapping
 
 		if ( named.Ref( "MultilayerSetup" ) is { } setup && mount.Exists( setup ) && !(IsBakedTerrain( parameters ) && HoldsColour( mount, Real( parameters.Ref( "BaseColor" ) ) )) )
 		{
-			var globalNormal = Real( parameters.Ref( "GlobalNormal", "BakedNormal" ) );
+			// A vehicle's GlobalNormal is its crumpling, faded in by damage in the game: its own normal is BakedNormal
+			var globalNormal = Real( template.StartsWith( "vehicle_destr" ) ? parameters.Ref( "BakedNormal" ) : parameters.Ref( "GlobalNormal", "BakedNormal" ) );
 			var macroColor = template.Contains( "terrain" ) ? Real( parameters.Ref( "BaseColor" ) ) : null;
 
 			// The template's default mask doesn't decode (its tile table is cut short): without a mask of its own a
@@ -293,7 +294,10 @@ internal static class MaterialMapping
 		else if ( template.Contains( "glass" ) )
 		{
 			description.Translucent = true;
-			description.Opacity = parameters.IsSet( "Opacity" ) ? description.Opacity : GlassOpacity;
+
+			// Vehicle glass sets its Opacity to 1 and is still seen through: there it scales how much the glass shows
+			description.Opacity = template.StartsWith( "vehicle_glass" ) ? GlassOpacity * Math.Clamp( parameters.Float( "Opacity" ) ?? 1, 0, 1 )
+				: parameters.IsSet( "Opacity" ) ? description.Opacity : GlassOpacity;
 			description.RoughnessMap = null;
 			description.RoughnessRange = Constant( 0.05f );
 			description.MetalnessMap = null;
