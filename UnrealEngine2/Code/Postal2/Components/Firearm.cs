@@ -92,10 +92,9 @@ public class Firearm : Weapon
 
 	protected float SetFireAnimationSpeed()
 	{
-		if ( ShootSpeedVariation <= 0 ) return 1;
-		float extra = Game.Random.Float( 0, ShootSpeedVariation );
-		if ( WaitForFireAnimation ) SetNextPrimaryFire( PrimaryDelay / (1 + extra) );
-		if ( ViewModel.IsValid() && WeaponModel?.Renderer is { } renderer )
+		float extra = ShootSpeedVariation > 0 ? Game.Random.Float( 0, ShootSpeedVariation ) : 0;
+		if ( WaitForFireAnimation ) SetNextPrimaryFire( FireTweenDuration + PrimaryDelay / (1 + extra) );
+		if ( ShootSpeedVariation > 0 && ViewModel.IsValid() && WeaponModel?.Renderer is { } renderer )
 			renderer.Animation.Parameters.TrySet( "fire_speed_extra", extra );
 		return 1 + extra;
 	}
