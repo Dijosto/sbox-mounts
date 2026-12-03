@@ -455,6 +455,23 @@ internal sealed partial class WeaponCatalog
 				}
 				else if ( key == "AWInventory/GaryHeadWeapon" )
 					setup = RegisterGaryHead( context, assets, key, mesh, graph, idle, draw, idleSpeed, drawSpeed );
+				else if ( key == "AWPStuff/FlameWeapon" )
+				{
+					float prep = Inherited( key, e => e.StreamPrep ).Value, end = Inherited( key, e => e.StreamEnd ).Value;
+					float fire = Inherited( key, e => e.PrimarySpeed ).Value, variation = Inherited( key, e => e.SpeedVariation ).GetValueOrDefault() / fire;
+					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, fire, end, 1,
+						new( "Shoot1Prep", "Shoot1", "Shoot1End", [] ) ) { LoopVariation = variation } );
+					var projectile = Inherited( key, e => e.Projectile );
+					var round = classes[projectile];
+					var effect = assets.RegisterSpriteEffect( context, round.WakeClass );
+					var path = $"entities/projectiles/{projectile}.prefab";
+					context.Add( ResourceType.PrefabFile, path, new FlameProjectilePrefab( effect, round.ProjectileSpeed.Value, round.ProjectileRadius.Value,
+						round.ProjectileDamage.Value, round.MultiplayerDamage.Value, Inherited( projectile, e => e.MomentumTransfer ) ?? 0 ) );
+					setup = new FlameSetup( mesh, path, Inherited( key, e => e.FireOffset ).Value, RegisterAmmo( context, Inherited( key, e => e.Ammo ), title ), Inherited( visuals, e => e.AmmoGiveCount ).Value,
+						drawSpeed, prep, fire, end, variation, Inherited( key, e => e.FuelRate ).Value,
+						assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ), assets.RegisterWeaponSound( context, Inherited( key, e => e.LoopSound ), true ),
+						assets.RegisterWeaponSound( context, Inherited( key, e => e.EndSound ) ) );
+				}
 				else if ( key == "Inventory/ShockerWeapon" )
 				{
 					var ammo = Inherited( key, e => e.Ammo );

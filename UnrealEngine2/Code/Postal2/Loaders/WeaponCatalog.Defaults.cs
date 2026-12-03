@@ -16,6 +16,7 @@ internal sealed partial class WeaponCatalog
 			if ( pair.Key is "Postal2Game/BloodMachineGunSplat" or "BaseFX/BulletHitPack" or "BaseFX/Splat" or "FX/PistolBulletSplat" or "FX/MachineGunBulletSplat" or "FX/ShotGunBulletSplat"
 				or "FX/BulletSparkPack" or "FX/PistolBulletHitPack" or "FX/MachinegunBulletHitPack" or "FX/ShotgunBulletHitPack" or "FX/SmokeHitPuff" ) return true;
 			if ( pair.Key is "Postal2Game/AnimalPawn" or "People/AWCatController" or "People/CatPawn" or "AWPStuff/CatRocketPawn" or "Inventory/CatRocket" or "AWPStuff/CatRocket2" or "AWPStuff/NukeProjectile" or "AWPStuff/NukeSeekingProjectile" or "AWPStuff/MiniNukeExplosion" or "FX/RocketExplosion" or "FX/DynamicFireStarterRing" or "FX/FirePillar" or "FX/NapalmExplosion" or "FX/FireNapalmPuddle" or "FX/MolotovExplosion" or "Inventory/MolotovProjectile" or "Inventory/MolotovAltProjectile" ) return true;
+			if ( pair.Key == "AWPStuff/FlameProjectile" ) return true;
 			if ( pair.Key is "AWInventory/GaryHeadProjectile" or "AWInventory/GaryHeadHomingProjectile" or "AWInventory/GaryHeadBurnProjectile" or "BasePeople/VomitProjectile" ) return true;
 			if ( pair.Key is "BaseFX/Anth" or "FX/AnthBall" or "FX/AnthCloud" or "FX/AnthPuff" ) return true;
 			if ( pair.Key is "BaseFX/FireEmitter" or "FX/FireMatch" or "EDStuff/DynamiteExplosion" or "EDStuff/DynamiteProjectile" or "EDStuff/DynamiteAltProjectile" ) return true;
@@ -60,6 +61,7 @@ internal sealed partial class WeaponCatalog
 				case "SeekRandFreq": entry.SeekRandomChance = reader.ReadSingle(); break;
 				case "SeekRandMag": entry.SeekRandomMagnitude = reader.ReadSingle(); break;
 				case "StartSound" when tag.Type == 5: entry.StartSound = Reference(); break;
+				case "ProjClass" when tag.Type == 5:
 				case "FireProjClass" when tag.Type == 5:
 				case "ProjectileClass" when tag.Type == 5: entry.Projectile = Reference(); break;
 				case "speed" when tag.Type == 4: entry.ProjectileSpeed = reader.ReadSingle(); break;
@@ -72,6 +74,7 @@ internal sealed partial class WeaponCatalog
 				case "WritingSound": entry.WritingSound = Reference(); break;
 				case "AskRadius": entry.AskRadius = reader.ReadSingle(); break;
 				case "TraceDist": entry.TraceDistance = reader.ReadSingle(); break;
+				case "FireEffectsClass" when tag.Type == 5:
 				case "WakeEffectClass" when tag.Type == 5: entry.WakeClass = Reference(); break;
 				case "MolotovFuse":
 				case "DynamiteFuse" when tag.Type == 5: entry.FuseSound = Reference(); break;
