@@ -65,7 +65,7 @@ internal sealed partial class WeaponCatalog
 		public float? BlastOffSpeed, Thrust, DefaultFuel, FallTime;
 		public float? ThrowMod, InitialFuel, SafeBounceSpeed, BallHeight, UseRadius, GrowTime, CheckTime, PuddleTime;
 		public string BreakEffect, PillarEffect, FireballEffect, PuddleEffect;
-		public float? CloudRadius;
+		public float? CloudRadius, GasDamage, GasRadius;
 		public bool? Armed;
 		public float? MinChargeTime, MinTossTime, UpRatio;
 		public float? ProjectileDamageRadius, Fuse, BlastDelay, BlastRadius, BlastDamage, BlastForce;
@@ -203,6 +203,7 @@ internal sealed partial class WeaponCatalog
 		var registeredAmmo = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 		if ( classes.ContainsKey( "PLInventory/PLHandsWeapon" ) ) weapons.Add( "PLInventory/PLHandsWeapon" );
 		var assets = new WeaponAssets( this, files );
+		if ( weapons.Contains( "Inventory/PlagueWeapon" ) ) RegisterPlagueExplosion( context, assets );
 		var tracer = ReadEmitters( "Postal2Game/BulletTracer", files ).Single();
 		const string tracerMaterial = "materials/particles/Postal2Game/BulletTracer.vmat";
 		context.Add( ResourceType.Material, tracerMaterial, new Base.StripMaterial( tracer.Texture, tracer.DrawStyle ) );

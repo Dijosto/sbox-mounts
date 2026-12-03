@@ -16,6 +16,7 @@ internal sealed partial class WeaponCatalog
 			if ( pair.Key is "Postal2Game/BloodMachineGunSplat" or "BaseFX/BulletHitPack" or "BaseFX/Splat" or "FX/PistolBulletSplat" or "FX/MachineGunBulletSplat" or "FX/ShotGunBulletSplat"
 				or "FX/BulletSparkPack" or "FX/PistolBulletHitPack" or "FX/MachinegunBulletHitPack" or "FX/ShotgunBulletHitPack" or "FX/SmokeHitPuff" ) return true;
 			if ( pair.Key is "Postal2Game/AnimalPawn" or "People/AWCatController" or "People/CatPawn" or "AWPStuff/CatRocketPawn" or "Inventory/CatRocket" or "AWPStuff/CatRocket2" or "AWPStuff/NukeProjectile" or "AWPStuff/NukeSeekingProjectile" or "AWPStuff/MiniNukeExplosion" or "FX/RocketExplosion" or "FX/DynamicFireStarterRing" or "FX/FirePillar" or "FX/NapalmExplosion" or "FX/FireNapalmPuddle" or "FX/MolotovExplosion" or "Inventory/MolotovProjectile" or "Inventory/MolotovAltProjectile" ) return true;
+			if ( pair.Key == "FX/PlagueExplosion" ) return true;
 			if ( pair.Key is "AWPStuff/FlameProjectile" or "AWPStuffToo/DynamicFireStarterRingSmall" or "FX/FireStarterRing" or "FX/FirePuddle" ) return true;
 			if ( pair.Key is "AWInventory/GaryHeadProjectile" or "AWInventory/GaryHeadHomingProjectile" or "AWInventory/GaryHeadBurnProjectile" or "BasePeople/VomitProjectile" ) return true;
 			if ( pair.Key is "BaseFX/Anth" or "FX/AnthBall" or "FX/AnthCloud" or "FX/AnthPuff" ) return true;
@@ -173,6 +174,8 @@ internal sealed partial class WeaponCatalog
 				case "MinSpeedForBounce": entry.MinimumBounceSpeed = reader.ReadSingle(); break;
 				case "DetonateTime": entry.Fuse = reader.ReadSingle(); break;
 				case "DelayToHurtTime": entry.BlastDelay = reader.ReadSingle(); break;
+				case "GasRadius": entry.GasRadius = reader.ReadSingle(); break;
+				case "GasDamage": entry.GasDamage = reader.ReadSingle(); break;
 				case "ExplosionRadius": entry.BlastRadius = reader.ReadSingle(); break;
 				case "MaxSafeBounceSpeed": entry.SafeBounceSpeed = reader.ReadSingle(); break;
 				case "breakclass": entry.BreakEffect = Reference(); break;

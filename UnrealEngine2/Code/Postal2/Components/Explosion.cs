@@ -4,6 +4,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public class Explosion : Component
 {
+	[Property] public RadiusDamage DelayedDamage { get; set; }
 	[Property] public float Delay { get; set; }
 	[Property] public GameObject[] Layers { get; set; }
 	[Property] public GameObject[] GroundLayers { get; set; }
@@ -17,7 +18,13 @@ public class Explosion : Component
 	internal void Ignite( GameObject attacker, bool hitPawn, bool ground )
 	{
 		Hit = hitPawn ? Impact.Pawn : ground ? Impact.Ground : Impact.Air;
-		GetComponent<RadiusDamage>().Attacker = attacker;
+		var blast = GetComponent<RadiusDamage>();
+		blast.Attacker = attacker;
+		if ( DelayedDamage.IsValid() )
+		{
+			DelayedDamage.Attacker = attacker;
+			blast.Apply();
+		}
 		damageTime = Delay;
 	}
 
@@ -35,7 +42,7 @@ public class Explosion : Component
 	{
 		if ( !Networking.IsHost || damageTime is not { } time || time > 0 ) return;
 		damageTime = null;
-		Apply( GetComponent<RadiusDamage>() );
+		Apply( DelayedDamage ?? GetComponent<RadiusDamage>() );
 		GameObject.Destroy();
 	}
 
