@@ -719,18 +719,14 @@ internal sealed partial class WeaponCatalog
 				else if ( setup is ShockerSetup )
 					viewPrefab = new ShockerViewPrefab( mesh, graph, skins, assets.RegisterLineEffect( context, "FX/ShockerLightning", "BeamEmitter", true ), Inherited( key, e => e.MuzzleOffset ).Value );
 				else viewPrefab = new Base.WeaponViewPrefab( mesh, graph, skins );
-				string[] flameEffects = key switch
+				viewPrefab.NotifyEffects = key switch
 				{
-					"Inventory/MolotovWeapon" => ["FX/FireMatchFPS", "FX/MolotovWickFireFPS"],
-					"EDStuff/DynamiteWeapon" => ["FX/FireMatchFPS", "FX2/DynamiteSparklerFPS"],
-					"AWPStuff/FlameWeapon" => ["FX/FireMatchFPS"],
-					_ => []
+					"Inventory/MolotovWeapon" => assets.RegisterNotifyEffects( context, true, "FX/FireMatchFPS", "FX/MolotovWickFireFPS" ),
+					"EDStuff/DynamiteWeapon" => assets.RegisterNotifyEffects( context, true, "FX/FireMatchFPS", "FX2/DynamiteSparklerFPS" ),
+					"AWPStuff/FlameWeapon" => assets.RegisterNotifyEffects( context, true, "FX/FireMatchFPS" ),
+					"AWPStuff/ChainsawWeapon" => assets.RegisterNotifyEffects( context, false, "AWPStuffToo/EDPistolPuff", "FX2/MuzzleSmoke01" ),
+					_ => null
 				};
-				foreach ( var effect in flameEffects )
-				{
-					viewPrefab.NotifyEffects ??= new();
-					viewPrefab.NotifyEffects.Add( effect, assets.RegisterViewEffect( context, effect, loop: true ) );
-				}
 				ApplyNotifySounds( key, key, viewPrefab.NotifySounds );
 				// These weapons attach the first-person mesh in script.
 				var (socket, attachment) = key switch

@@ -136,6 +136,13 @@ internal sealed partial class WeaponCatalog
 			return layers;
 		}
 
+		public Dictionary<string, string> RegisterNotifyEffects( MountContext context, bool loop, params string[] effects )
+		{
+			var prefabs = new Dictionary<string, string>( effects.Length );
+			foreach ( var effect in effects ) prefabs.Add( effect, RegisterViewEffect( context, effect, loop ) );
+			return prefabs;
+		}
+
 		public string RegisterViewEffect( MountContext context, string effect, bool loop = false )
 		{
 			if ( string.IsNullOrEmpty( effect ) ) return null;
