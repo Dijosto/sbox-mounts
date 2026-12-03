@@ -8,7 +8,7 @@ public sealed class RifleBullet : Component
 	Rifle rifle;
 	GameObject attacker;
 	Vector3 step;
-	float damage, force;
+	float damage, speed;
 	TimeUntil expiry, next;
 	GameObject lastHit;
 
@@ -17,8 +17,8 @@ public sealed class RifleBullet : Component
 		rifle = source;
 		attacker = shooter;
 		damage = source.Ballistics.Damage;
-		force = source.Ballistics.Force;
-		step = direction * source.ProjectileSpeed * Interval;
+		speed = source.ProjectileSpeed;
+		step = direction * speed * Interval;
 		expiry = source.ProjectileLife;
 		Advance();
 	}
@@ -49,7 +49,8 @@ public sealed class RifleBullet : Component
 			float clearance = (System.MathF.Max( size.x, size.y ) + size.z) * 0.5f;
 			WorldPosition += step.Normal * System.MathF.Max( 10 * Units.InchesPerUnit, clearance );
 			lastHit = damageable is Component component ? component.GameObject : target;
-			BaseCombatWeapon.ShootBullet( hit, damage, force, attacker, rifle.IsValid() ? rifle.GameObject : null, ["bullet"] );
+			// The rifle passes its projectile velocity as the hit momentum.
+			BaseCombatWeapon.ShootBullet( hit, damage, speed, attacker, rifle.IsValid() ? rifle.GameObject : null, ["bullet"] );
 		}
 		if ( rifle.IsValid() ) rifle.ProjectileImpact( new( hit.EndPosition, true, hit.Normal, target, hit.Surface, NoEvents: true ) );
 		if ( stops ) GameObject.Destroy();
