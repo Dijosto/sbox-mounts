@@ -196,9 +196,9 @@ public abstract partial class GameMount
 
 	sealed class EnvironmentMaterial( string file, UnrealPackage package, UnrealPackage.Export export ) : ResourceLoader<GameMount>
 	{
-		protected override object Load() => Build( Path );
+		protected override object Load() => Build( Path, "shaders/ue2/texenvmap.shader" );
 
-		public Material Build( string path, bool specular = false )
+		public Material Build( string path, string shader, bool specular = false )
 		{
 			using var stream = Host.files.OpenRead( file );
 			using var reader = new ExportReader( stream, package, export );
@@ -217,9 +217,9 @@ public abstract partial class GameMount
 			string owner = System.IO.Path.GetFileNameWithoutExtension( file );
 			var texture = Texture.Load( $"mount://{Host.Ident}/textures/{package.ObjectPath( input, owner )}.vtex" );
 			if ( texture is not { IsError: false } ) return null;
-			var material = Material.Create( path, EnvironmentShader );
-			material.SetFeature( "F_UE2_WRITE_DEPTH", 1 );
-			material.SetFeature( "F_UE2_CUBE", type == "Cubemap" ? 1 : 0 );
+			var material = Material.Create( path, shader );
+			if ( shader == EnvironmentShader ) material.SetFeature( "F_UE2_WRITE_DEPTH", 1 );
+			material.SetFeature( shader == EnvironmentShader ? "F_UE2_CUBE" : "F_CUBE", type == "Cubemap" ? 1 : 0 );
 			material.Set( "g_bCameraSpace", space == 1 );
 			material.Set( type == "Cubemap" ? "g_tEnvironmentCube" : "g_tEnvironment", texture );
 			return material;
@@ -483,15 +483,15 @@ public abstract partial class GameMount
 			if ( mode == 3 && mask is not { IsError: false } ) return null;
 			Material material;
 			string specularPath = Host.MaterialUri( package, shader.Specular, owner );
-			if ( specularType == "Combiner" && Host.GetByPath( specularPath ) is CombinerMaterial reflection && reflection.ReadTintedEnvironment( out var tint ) is { } environment )
+			if ( specularType == "Combiner" && Host.GetByPath( specularPath ) is CombinerMaterial reflection && reflection.ReadTintedEnvironment( Path, out var tint ) is { } environment )
 			{
-				material = environment.CreateCopy( Path );
+				material = environment;
 				material.Set( "g_vEnvironmentTint", tint );
 			}
 			else if ( specularType == "VertexColor" ) material = VertexSpecular( Path );
 			else if ( specularType == "TexEnvMap" && Host.GetByPath( specularPath ) is EnvironmentMaterial env )
 			{
-				material = env.Build( Path, specular: true );
+				material = env.Build( Path, EnvironmentShader, specular: true );
 				if ( material is null ) return null;
 			}
 			else if ( specularType == "Combiner" )

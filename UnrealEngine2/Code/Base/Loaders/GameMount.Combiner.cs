@@ -48,7 +48,7 @@ public abstract partial class GameMount
 		}
 
 		// A constant times an environment map only tints the reflection's RGB.
-		public Material ReadTintedEnvironment( out Vector3 tint )
+		public Material ReadTintedEnvironment( string path, out Vector3 tint )
 		{
 			tint = default;
 			var op = Read();
@@ -59,9 +59,12 @@ public abstract partial class GameMount
 				|| Host.GetByPath( Host.BitmapUri( Package, color, Owner ) ) is not ConstantColorTexture constant ) return null;
 			uint rgb = constant.ReadColor();
 			tint = new Vector3( (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255 ) * ((op.Modulate4X ? 4 : op.Modulate2X ? 2 : 1) / 255f);
-			var environment = Material.Load( Host.MaterialUri( Package, reflection, Owner ) );
+			var environment = BuildEnvironment( reflection, path );
 			return environment?.ShaderName == EnvironmentShader ? environment : null;
 		}
+
+		Material BuildEnvironment( int reference, string path ) =>
+			(Host.GetByPath( Host.MaterialUri( Package, reference, Owner ) ) as EnvironmentMaterial)?.Build( path, EnvironmentShader );
 
 		public int FindLayer( string objectPath )
 		{
@@ -198,9 +201,8 @@ public abstract partial class GameMount
 			{
 				if ( vertexMask || single ) return null;
 				int bitmap = reflectSecond ? combine.First : combine.Second;
-				var env = Material.Load( Host.MaterialUri( Package, reflectSecond ? combine.Second : combine.First, owner ) );
-				if ( env?.ShaderName != EnvironmentShader ) return null;
-				material = env.CreateCopy( path );
+				material = BuildEnvironment( reflectSecond ? combine.Second : combine.First, path );
+				if ( material?.ShaderName != EnvironmentShader ) return null;
 				material.SetFeature( "F_UE2_ENV_MODE", maskLayer.HasValue ? 5 : 4 );
 				material.Set( "g_bReflectSecond", reflectSecond );
 				if ( Package.ClassName( bitmap ) is "TexOscillator" or "TexRotator" )
