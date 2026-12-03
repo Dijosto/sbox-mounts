@@ -12,25 +12,26 @@ public sealed class CatLauncher : Weapon
 	[Property] public GameObject Projectile { get; set; }
 	[Property] public GameObject CatNado { get; set; }
 	[Property] public Vector3 Offset { get; set; }
+	[Property] public float SpeedVariation { get; set; }
 	[Property] public float LaunchDelay { get; set; }
 	TimeUntil? release;
 	TimeUntil nextShot;
 
-
-
 	public override void PrimaryAttack()
 	{
-		SetNextFire( PrimaryDelay );
+		float extra = Game.Random.Float( 0, SpeedVariation );
+		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "fire_speed_extra", extra );
+		SetNextFire( FireTweenDuration + PrimaryDelay / (1 + extra) );
 		ShootEffects();
-		BeginShot();
+		BeginShot( extra );
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void BeginShot()
+	void BeginShot( float extra )
 	{
-		if ( !IsActive || release.HasValue || nextShot > 0 ) return;
-		release = LaunchDelay;
-		nextShot = PrimaryDelay;
+		if ( !IsActive || release.HasValue || nextShot > 0 || !float.IsFinite( extra ) || extra < 0 || extra > SpeedVariation ) return;
+		release = FireTweenDuration + LaunchDelay / (1 + extra);
+		nextShot = FireTweenDuration + PrimaryDelay / (1 + extra);
 	}
 
 	protected override void OnUpdate()
@@ -58,7 +59,6 @@ public sealed class CatLauncher : Weapon
 		release = null;
 		base.OnHolstered();
 	}
-
 
 	public override void SecondaryAttack() => CycleMode();
 
