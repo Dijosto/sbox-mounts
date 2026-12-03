@@ -11,6 +11,11 @@ internal sealed class FirearmData
 	public string[] Skins, PickupSkins;
 	public string Ammo;
 	public string CatModel, CatFireSound, CatFlash, CatAttachSound;
+	public string CatBone;
+	public CatSilencer Silencer;
+	public Transform CatPlacement;
+	public bool AttachCat;
+	public bool SupportsCat => CatModel is not null || AttachCat;
 	public int CatShots;
 	public int PickupAmmo, ClipSize;
 	public float Damage, Momentum, Accuracy, DrawSpeed, ReloadSpeed = 1, FireRate;
@@ -70,6 +75,8 @@ internal sealed class FirearmData
 				case "MFSpinRan" when flash is not null: flash.Spin = r.ReadRange( tag ); break;
 				case "MFSpinsPerSec" when flash is not null: flash.SpinRate = r.ReadRange( tag ); break;
 				case "Mesh": data.ViewModel = PathFor( r.ReadIndex(), "models", ".vmdl" ); break;
+				case "bAttachCat": data.AttachCat = tag.BoolValue; break;
+				case "CatBoneName": data.CatBone = r.ReadObjectName(); break;
 				case "CatMesh": data.CatModel = PathFor( r.ReadIndex(), "models", ".vmdl" ); break;
 				case "StartShotsWithCat": data.CatShots = r.ReadInt32(); break;
 				case "CatFireSound": data.CatFireSound = PathFor( r.ReadIndex(), "sounds", ".vsnd" ); break;

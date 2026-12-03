@@ -27,7 +27,8 @@ public sealed class Rifle : Firearm
 		var direction = ray.Forward + (axes.Right * Game.Random.Float( -0.5f, 0.5f ) + axes.Up * Game.Random.Float( -0.5f, 0.5f )) * spread;
 		Launch( direction.Normal );
 		TimeSinceShoot = 0;
-		ShootEffects();
+		if ( CatAttached ) FireCatShot( !HasPrimaryAmmo() );
+		else ShootEffects();
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
@@ -52,7 +53,7 @@ public sealed class Rifle : Firearm
 		zoom = 0;
 		SetNextFire( entering ? EnterTime : ExitTime );
 		if ( !ViewModel.IsValid() ) return;
-		ViewModel.GetComponent<BaseWeaponModel>().Renderer.RenderOptions.Overlay = true;
+		SetViewVisible( true );
 		WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( entering ? "b_zoom_in" : "b_zoom_out" );
 	}
 
@@ -64,7 +65,7 @@ public sealed class Rifle : Firearm
 			entering = false;
 			zoom = 15;
 			scopeEntered = 0;
-			if ( ViewModel.IsValid() ) ViewModel.GetComponent<BaseWeaponModel>().Renderer.RenderOptions.Overlay = false;
+			SetViewVisible( false );
 		}
 		if ( zoom == 0 || Input.MouseWheel.y == 0 ) return;
 		float next = (zoom - System.Math.Sign( Input.MouseWheel.y ) * 5).Clamp( 5, 30 );
@@ -72,6 +73,19 @@ public sealed class Rifle : Firearm
 		if ( next == zoom ) return;
 		zoom = next;
 		if ( ZoomSound is not null ) Sound.PlayFile( ZoomSound );
+	}
+
+	protected override void CreateViewModel()
+	{
+		base.CreateViewModel();
+		if ( zoom > 0 ) SetViewVisible( false );
+	}
+
+	void SetViewVisible( bool visible )
+	{
+		if ( ViewModel?.GetComponent<FirearmView>() is not { } view ) return;
+		view.Renderer.RenderOptions.Overlay = visible;
+		if ( view.Cat.IsValid() ) view.Cat.RenderOptions.Overlay = visible;
 	}
 
 	protected override void ModifyCamera( CameraComponent camera, ref CameraView view )

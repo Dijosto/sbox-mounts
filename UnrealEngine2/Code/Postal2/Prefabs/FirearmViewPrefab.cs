@@ -17,9 +17,11 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 		view.Offset = data.MuzzleOffset.WithY( -data.MuzzleOffset.y ) * Units.InchesPerUnit;
 		if ( modelPath is not null )
 		{
+			if ( data.AttachCat )
+				view.Cat = data.Silencer.Create( Socket( data.CatBone ), data.CatPlacement, Host.Ident, firstPerson: true );
 			if ( data.CatFlash is not null )
 			{
-				view.MuzzleGameObject = new GameObject( MuzzleSocket(), true, "Muzzle" ) { LocalTransform = new Transform( view.Offset, data.MuzzleRotation ) };
+				view.MuzzleGameObject = new GameObject( Socket( view.Bone ), true, "Muzzle" ) { LocalTransform = new Transform( view.Offset, data.MuzzleRotation ) };
 				view.MuzzleEffect = GameObject.GetPrefab( $"mount://{Host.Ident}/{data.CatFlash}" );
 			}
 			return view;
@@ -31,16 +33,16 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 		view.MuzzleEmitters = emitters.ToArray();
 		return view;
 
-		GameObject MuzzleSocket()
+		GameObject Socket( string name )
 		{
 			model.CreateAttachments = true;
-			var socket = model.GetAttachmentObject( view.Bone );
-			if ( socket is null && model.Model.Bones.GetBone( view.Bone ) is { } bone )
+			var socket = model.GetAttachmentObject( name );
+			if ( socket is null && model.Model.Bones.GetBone( name ) is { } bone )
 			{
 				model.CreateBoneObjects = true;
 				socket = model.GetBoneObject( bone );
 			}
-			if ( socket is null ) throw new System.InvalidOperationException( $"Missing muzzle {view.Bone} on {model.Model.ResourcePath}" );
+			if ( socket is null ) throw new System.InvalidOperationException( $"Missing socket {name} on {model.Model.ResourcePath}" );
 			return socket;
 		}
 
@@ -71,7 +73,7 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 			if ( layer is not null ) Base.ParticleEmitterPrefab.ApplySheet( effect, layer );
 			if ( flash.Rate > 0 )
 			{
-				emitter.Parent = MuzzleSocket();
+				emitter.Parent = Socket( view.Bone );
 				emitter.LocalTransform = new Transform( view.Offset, data.MuzzleRotation );
 				var bounds = layer?.Location ?? default;
 				var source = Base.ParticleEmitterPrefab.AddEmitter( emitter, layer, Units.InchesPerUnit );

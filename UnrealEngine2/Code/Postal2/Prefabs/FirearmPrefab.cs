@@ -72,7 +72,7 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 			weapon.ShootSpeedVariation = data.ShootSpeedVariation / data.ShootSpeed;
 			weapon.WaitForFireAnimation = delay is null && data.FireRate <= 0;
 			weapon.ViewModelPrefab = view;
-			if ( data.CatModel is not null )
+			if ( data.SupportsCat )
 			{
 				weapon.CatViewPrefab = GameObject.GetPrefab( $"{mount}/entities/parts/{id}_cat_view.prefab" );
 				weapon.CatProjectilePrefab = GameObject.GetPrefab( $"{mount}/{CatProjectilePrefab.SilencerPath}" );

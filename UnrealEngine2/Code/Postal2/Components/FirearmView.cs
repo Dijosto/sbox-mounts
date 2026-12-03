@@ -13,6 +13,7 @@ public class FirearmView : BaseWeaponModel, Component.IAnimationEvent
 		if ( ActionSound is not null && data is Base.AnimationNotify notify && notify.Name == ActionNotify )
 			GameObject.PlaySound( ActionSound );
 	}
+	[Property] public SkinnedModelRenderer Cat { get; set; }
 	[Property] public string Bone { get; set; }
 	[Property] public Vector3 Offset { get; set; }
 	[Property] public ParticleEffect PrimaryFlash { get; set; }
@@ -22,6 +23,7 @@ public class FirearmView : BaseWeaponModel, Component.IAnimationEvent
 	public override void OnAttack( Vector3? hitPoint = null, Vector3? origin = null )
 	{
 		base.OnAttack( hitPoint, origin );
+		if ( Cat.IsValid() ) Cat.Animation.Parameters.TryTrigger( "b_attack" );
 		PlayMuzzleFlash();
 	}
 

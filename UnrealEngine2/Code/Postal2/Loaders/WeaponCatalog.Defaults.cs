@@ -314,6 +314,9 @@ internal sealed partial class WeaponCatalog
 				case "AnimSpeed" when tag.Type == 4: entry.AttachmentSpeed = reader.ReadSingle(); break;
 				case "MuzzleFlashClass": entry.WorldFlash = Reference(); break;
 				case "MuzzleOffset" when tag.Type == 10 || tag.Type == 11: entry.WorldMuzzleOffset = reader.ReadVector(); break;
+				case "CatRelativeLocation": entry.CatOffset = reader.ReadVector(); break;
+				case "CatRelativeRotation": entry.CatRotation = ReadRotation(); break;
+				case "CatScale": entry.CatScale = reader.ReadSingle(); break;
 				case "CatOffset": entry.WorldCatOffset = reader.ReadVector(); break;
 				case "CatIdleAnim": entry.CatIdle = package.Names[reader.ReadIndex()]; break;
 				case "CatFireAnim": entry.CatFire = package.Names[reader.ReadIndex()]; break;

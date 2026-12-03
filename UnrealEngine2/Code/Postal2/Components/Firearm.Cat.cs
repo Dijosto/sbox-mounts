@@ -34,14 +34,17 @@ public partial class Firearm
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	private void PlayCatAttachSound() => PlayEquipSound( CatAttachSound );
 
+	protected virtual int AlternateCatShotCost => 1;
+
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	private void FireCatShot( bool outOfAmmo )
+	protected void FireCatShot( bool outOfAmmo, bool alternate = false )
 	{
 		if ( !IsActive ) return;
 		// A client can fire again before the final shot's detach has reached it.
-		PlayCatShot( CatAttached ? CatCapacity - CatShotsLeft + 1 : 0 );
+		int cost = alternate && CatShotsLeft >= AlternateCatShotCost ? AlternateCatShotCost : 1;
+		PlayCatShot( CatAttached ? CatCapacity - CatShotsLeft + cost : 0, alternate );
 		if ( !CatAttached ) return;
-		CatShotsLeft = outOfAmmo ? 0 : CatShotsLeft - 1;
+		CatShotsLeft = outOfAmmo ? 0 : CatShotsLeft - cost;
 		if ( CatAttached ) return;
 
 		var aim = AimRay;
@@ -53,11 +56,16 @@ public partial class Firearm
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	private void PlayCatShot( int shot )
+	private void PlayCatShot( int shot, bool alternate )
 	{
 		PostWeaponEvent( WeaponEvents.Attack );
 		if ( Application.IsDedicatedServer ) return;
-		WeaponModel?.OnAttack();
+		if ( alternate && WeaponModel is FirearmView view )
+		{
+			view.Cat?.Animation.Parameters.TryTrigger( "b_attack" );
+			view.DoMuzzleEffect();
+		}
+		else WeaponModel?.OnAttack();
 		if ( shot == 0 ) { PlayAttackSound(); return; }
 		if ( CatFireSound is not null && Sound.PlayFile( CatFireSound, pitch: AttackSound.Pitch.Min + 0.03f * shot ) is { } sound && sound.IsValid() )
 		{

@@ -15,7 +15,8 @@ public sealed class SawnOff : Firearm
 	{
 		if ( !TakePrimaryAmmo( ShellsPerShot ) ) return;
 		SetFireAnimationSpeed();
-		FireVolley( Ballistics.Pellets );
+		FireVolley( Ballistics.Pellets, CatAttached );
+		if ( CatAttached ) FireCatShot( !HasPrimaryAmmo() );
 		needsReload = HasPrimaryAmmo();
 	}
 

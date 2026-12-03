@@ -11,6 +11,7 @@ public sealed class BetaShotgun : Firearm
 
 	TimeUntil? discharge;
 
+	protected override int AlternateCatShotCost => ShellsPerBurst;
 	public override bool HasSecondaryAmmo() => Clip1 >= ShellsPerBurst;
 	public override bool CanSecondaryAttack() => NextPrimaryFire <= 0 && base.CanSecondaryAttack();
 	public override bool CanReload() => NextPrimaryFire <= 0 && base.CanReload();
@@ -36,7 +37,8 @@ public sealed class BetaShotgun : Firearm
 		if ( !IsHeld || !TakePrimaryAmmo( ShellsPerBurst ) ) return;
 
 		FireVolley( AlternatePellets, true );
-		PlayDischarge();
+		if ( CatAttached ) FireCatShot( !HasPrimaryAmmo(), alternate: true );
+		else PlayDischarge();
 	}
 
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
