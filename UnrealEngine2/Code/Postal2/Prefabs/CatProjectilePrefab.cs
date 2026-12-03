@@ -10,6 +10,9 @@ internal sealed class CatProjectilePrefab( string model, string graph, string[] 
 {
 	internal const string SilencerPath = "entities/projectiles/Inventory/CatRocket.prefab";
 
+	internal int MaxBounces { get; set; } = 20;
+	internal float? MaxSpeed { get; set; }
+
 	protected override void Configure( GameObject root, ModelRenderer renderer )
 	{
 		root.NetworkMode = NetworkMode.Object;
@@ -47,6 +50,8 @@ internal sealed class CatProjectilePrefab( string model, string graph, string[] 
 		cat.Lifetime = lifetime;
 		cat.Fuse = fuse;
 		cat.Speed = speed * Units.InchesPerUnit;
+		cat.MaxSpeed = (MaxSpeed ?? speed) * Units.InchesPerUnit;
+		cat.MaxBounces = MaxBounces;
 		cat.Acceleration = acceleration * Units.InchesPerUnit;
 		cat.Skins = skins?.Select( path => Material.Load( $"mount://{Host.Ident}/{path}" ) ).ToArray();
 		if ( fuse > 0 ) cat.GrenadeExplosion = GameObject.GetPrefab( $"mount://{Host.Ident}/effects/FX/GrenadeExplosion.prefab" );

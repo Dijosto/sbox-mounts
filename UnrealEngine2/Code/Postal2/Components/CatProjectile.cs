@@ -4,6 +4,8 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public sealed class CatProjectile : Component, Component.ICollisionListener
 {
+	[Property] public int MaxBounces { get; set; }
+	[Property] public float MaxSpeed { get; set; }
 	[Property] public float Speed { get; set; }
 	[Property] public Vector3 Acceleration { get; set; }
 	[Property] public Material[] Skins { get; set; }
@@ -35,7 +37,7 @@ public sealed class CatProjectile : Component, Component.ICollisionListener
 		explosive = mode is CatLauncher.FireMode.Grenade or CatLauncher.FireMode.BouncyGrenade;
 		float duration = explosive ? Fuse : Lifetime;
 		expiry = duration > 0 ? (TimeUntil)duration : null;
-		bounces = mode is CatLauncher.FireMode.BouncyCat or CatLauncher.FireMode.BouncyGrenade ? 20 : 0;
+		bounces = mode is CatLauncher.FireMode.BouncyCat or CatLauncher.FireMode.BouncyGrenade ? MaxBounces : 0;
 		var forward = WorldRotation.Forward;
 		Body.Velocity = velocity = forward * (Speed + Vector3.Dot( forward, ownerVelocity ));
 	}
@@ -62,7 +64,7 @@ public sealed class CatProjectile : Component, Component.ICollisionListener
 			GameObject.Destroy();
 			return;
 		}
-		Body.Velocity = velocity = (Body.Velocity + Acceleration * Time.Delta).ClampLength( Speed );
+		Body.Velocity = velocity = (Body.Velocity + Acceleration * Time.Delta).ClampLength( MaxSpeed );
 	}
 
 	void ICollisionListener.OnCollisionStart( Collision collision )

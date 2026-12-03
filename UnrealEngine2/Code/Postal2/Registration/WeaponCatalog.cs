@@ -24,6 +24,8 @@ internal sealed partial class WeaponCatalog
 		public string[] Skins, BloodSkins, ChainSkins;
 		public int? BloodSlot, WorldBloodSlot;
 		public string[] CatSkins;
+		public string CatRocketClass;
+		public int? MaxBounces;
 		public string[] BloodSprites;
 		public float SplatSizeStart, SplatSizeRange;
 		public string DervishMesh, DustClass, BloodMistClass, DervishMoveSound, DervishAttackSound, DervishEndSound;
@@ -264,6 +266,15 @@ internal sealed partial class WeaponCatalog
 		context.Add( ResourceType.PrefabFile, CatProjectilePrefab.SilencerPath, Projectile( cat ) );
 		if ( classes.ContainsKey( variant ) )
 			context.Add( ResourceType.PrefabFile, catPath, Projectile( variant ) );
+
+		if ( Inherited( "EDStuff/GrenadeLauncherWeapon", e => e.CatRocketClass ) is { Length: > 0 } catGrenade )
+		{
+			var round = Projectile( catGrenade );
+			round.MaxBounces = Inherited( catGrenade, e => e.MaxBounces ).Value;
+			// The M79 raises MaxSpeed after launch, preserving the initial velocity.
+			round.MaxSpeed = 6000;
+			context.Add( ResourceType.PrefabFile, $"entities/projectiles/{catGrenade}.prefab", round );
+		}
 
 		CatProjectilePrefab Projectile( string type ) => new( catMesh, flightGraph,
 			Inherited( type, e => e.CatSkins ), Inherited( cat, e => e.ProjectileRadius ).Value, Inherited( cat, e => e.ProjectileHeight ).Value,
