@@ -113,7 +113,7 @@ internal sealed partial class WeaponCatalog
 	}
 
 	readonly Dictionary<string, Entry> classes = new( StringComparer.OrdinalIgnoreCase );
-	UnrealParticleEmitter spriteDefaults, stripDefaults, meshDefaults, beamDefaults;
+	readonly Dictionary<string, UnrealParticleEmitter> emitterDefaults = new( StringComparer.OrdinalIgnoreCase );
 	static readonly HashSet<string> DefaultsRoots = new( StringComparer.OrdinalIgnoreCase )
 		{ "Postal2Game/P2Weapon", "Engine/WeaponPickup", "Engine/WeaponAttachment", "Engine/Ammunition", "Postal2Game/MuzzleFlashAttachment", "FX/SparkHit", "FX/SmokeHitPuff" };
 	readonly Dictionary<string, (string Id, FirearmData Data)> firearms = new( StringComparer.OrdinalIgnoreCase );
@@ -130,17 +130,13 @@ internal sealed partial class WeaponCatalog
 				classes.Add( $"{name}/{package.ObjectPath( export.Object )}", new( package.ObjectPath( export.Super, name ), source, i ) );
 		}
 		if ( !name.Equals( "Engine", StringComparison.OrdinalIgnoreCase ) ) return;
-		spriteDefaults = ReadEmitterDefaults( "Engine/ParticleEmitter", null );
-		stripDefaults = spriteDefaults;
-		beamDefaults = ReadEmitterDefaults( "Engine/BeamEmitter", spriteDefaults );
-		meshDefaults = ReadEmitterDefaults( "Engine/MeshEmitter", spriteDefaults );
-		spriteDefaults = ReadEmitterDefaults( "Engine/SpriteEmitter", spriteDefaults );
-
-		UnrealParticleEmitter ReadEmitterDefaults( string key, UnrealParticleEmitter parent )
+		foreach ( string key in new[] { "Engine/ParticleEmitter", "Engine/SpriteEmitter", "Engine/BeamEmitter", "Engine/MeshEmitter" } )
 		{
-			using var reader = new ExportReader( stream, package, classes[key].Export );
+			var entry = classes[key];
+			emitterDefaults.TryGetValue( entry.Parent, out var parent );
+			using var reader = new ExportReader( stream, package, entry.Export );
 			reader.SeekClassDefaults();
-			return UnrealParticleEmitter.Read( reader, package, name, parent );
+			emitterDefaults.Add( key, UnrealParticleEmitter.Read( reader, package, name, parent ) );
 		}
 	}
 

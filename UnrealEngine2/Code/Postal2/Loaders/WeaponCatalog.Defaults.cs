@@ -377,8 +377,7 @@ internal sealed partial class WeaponCatalog
 	{
 		var entry = classes[key];
 		var (owner, path, package) = entry.Source;
-		string baseClass = $"Engine/{type}";
-		var defaults = type switch { "MeshEmitter" => meshDefaults, "StripEmitter" => stripDefaults, "BeamEmitter" => beamDefaults, _ => spriteDefaults };
+		string baseClass = type == "StripEmitter" ? "BaseFX/StripEmitter" : $"Engine/{type}";
 		using var stream = files.OpenRead( path );
 		using var reader = new ExportReader( stream, package, entry.Export );
 		reader.SeekClassDefaults();
@@ -392,13 +391,9 @@ internal sealed partial class WeaponCatalog
 				{
 					if ( id <= 0 ) continue;
 					var export = package.Exports[id - 1];
-					var parent = defaults;
-					if ( package.ClassName( export ) != type )
-					{
-						var classPath = package.ObjectPath( export.Class, owner );
-						if ( !DerivesFrom( classPath, baseClass ) ) continue;
-						parent = DerivedDefaults( classPath );
-					}
+					var classPath = package.ObjectPath( export.Class, owner );
+					if ( !classPath.Equals( baseClass, StringComparison.OrdinalIgnoreCase ) && !DerivesFrom( classPath, baseClass ) ) continue;
+					var parent = DefaultsFor( classPath );
 					using var sprite = new ExportReader( stream, package, export );
 					layers.Add( UnrealParticleEmitter.Read( sprite, package, owner, parent ) );
 				}
@@ -408,14 +403,15 @@ internal sealed partial class WeaponCatalog
 		}
 		throw new System.IO.InvalidDataException( $"Missing {type} on {key}." );
 
-		UnrealParticleEmitter DerivedDefaults( string classPath )
+		UnrealParticleEmitter DefaultsFor( string classPath )
 		{
+			if ( emitterDefaults.TryGetValue( classPath, out var cached ) ) return cached;
 			var derived = classes[classPath];
-			var parent = derived.Parent.Equals( baseClass, StringComparison.OrdinalIgnoreCase ) ? defaults : DerivedDefaults( derived.Parent );
+			var parent = DefaultsFor( derived.Parent );
 			using var source = files.OpenRead( derived.Source.Path );
 			using var fields = new ExportReader( source, derived.Source.Package, derived.Export );
 			fields.SeekClassDefaults();
-			return UnrealParticleEmitter.Read( fields, derived.Source.Package, derived.Source.Name, parent );
+			return emitterDefaults[classPath] = UnrealParticleEmitter.Read( fields, derived.Source.Package, derived.Source.Name, parent );
 		}
 	}
 
