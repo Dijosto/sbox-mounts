@@ -26,7 +26,11 @@ internal sealed class RequestGestureGraph( RequestGestureSetup gesture, string i
 		else
 		{
 			var end = State( gesture.End, gesture.Speed, variable: true );
-			machine.AddTransition( begin, First( gesture.End, end ), machine.Completed( begin ), fade );
+			var lower = gesture.AskTime is float time
+				? machine.TimeCondition( begin, new() { Type = GraphBuilder.StateMachineBuilder.TimeComparisonType.TimeInState,
+					Comparison = GraphBuilder.StateMachineBuilder.TimeComparison.GreaterThanEqual, Value = time - Weapon.FireTweenDuration } )
+				: machine.Completed( begin );
+			machine.AddTransition( begin, First( gesture.End, end ), lower, fade );
 			machine.AddTransition( end, rest, machine.Completed( end ), fade );
 		}
 		if ( gesture.Petition is not null )

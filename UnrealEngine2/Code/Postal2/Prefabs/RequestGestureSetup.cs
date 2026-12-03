@@ -7,6 +7,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 internal sealed record RequestGestureSetup( string Mesh, string Draw, string Begin, string End, float DrawSpeed, float Speed, float Variation, string[] Lines ) : WeaponSetup
 {
 	internal sealed record PetitionData( Vector3 Offset, float Reach, float Radius, string WritingSound, int Capacity );
+	public float? AskTime { get; init; }
 	public PetitionData Petition { get; init; }
 
 	public override Weapon Create( GameObject root, string mount )
@@ -47,7 +48,9 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 		else weapon = root.AddComponent<RequestGesture>();
 		weapon.UsesAmmo = false;
 		weapon.DeployTime = Seconds( Draw ) / DrawSpeed;
-		weapon.GestureDuration = (Seconds( Begin ) + (End is null ? 0 : Seconds( End ))) / Speed;
+		float endDuration = End is null ? 0 : Seconds( End ) / Speed;
+		weapon.GestureDuration = Seconds( Begin ) / Speed + endDuration;
+		weapon.PrimaryDelay = AskTime is float time ? time + Weapon.FireTweenDuration + endDuration : 0;
 		weapon.SpeedVariation = Variation / Speed;
 		weapon.Lines = Lines.Select( Speech ).ToArray();
 		return weapon;

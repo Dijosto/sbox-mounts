@@ -444,14 +444,15 @@ internal sealed partial class WeaponCatalog
 				else if ( key is "Inventory/ClipboardWeapon" or "PLInventory/CanWeapon" or "PLInventory/PhotoWeapon" )
 				{
 					bool clipboard = key == "Inventory/ClipboardWeapon", photo = key == "PLInventory/PhotoWeapon";
+					var speed = Inherited( key, e => e.PrimarySpeed ).Value;
 					var gesture = new RequestGestureSetup( mesh, draw, clipboard ? "Gesture" : "Gesture_Begin", clipboard ? null : "Gesture_End",
-						drawSpeed, Inherited( key, e => e.PrimarySpeed ).Value, photo ? 0 : Inherited( key, e => e.SpeedVariation ) ?? 0, key switch
+						drawSpeed, speed, photo ? 0 : Inherited( key, e => e.SpeedVariation ) ?? 0, key switch
 						{
 							"Inventory/ClipboardWeapon" => ["DudeDialog/dude_petition1a", "DudeDialog/dude_petition1b", "DudeDialog/dude_petition2a", "DudeDialog/dude_petition2b", "DudeDialog/dude_petition3a", "DudeDialog/dude_petition3b"],
 							"PLInventory/CanWeapon" => ["PL-Dialog/WednesdayA/Dude-2GenerousDonation", "PL-Dialog/WednesdayA/Dude-2HowAboutAnOffering",
 								"PL-Dialog/WednesdayA/Dude-2SpareSomeCash", "PL-Dialog/WednesdayA/Dude-2WantToChipIn"],
 							_ => ["PL-Dialog/MondayA/Dude-LostDog1b", "PL-Dialog/MondayA/Dude-LostDog1"]
-						} );
+						} ) { AskTime = photo ? 98f / (30 * speed) : null };
 					if ( clipboard )
 					{
 						var source = classes[key];
