@@ -24,6 +24,7 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 	public float ZoomSpeed { get; init; }
 	public (float WaitSpeed, float WaitVariation, float CatchSpeed)? ReturningBlade { get; init; }
 	public float FireTween { get; init; }
+	public float AlternateTween { get; init; }
 	public float DeployBlend { get; init; } = 0.05f;
 
 	protected override object Load()
@@ -105,21 +106,23 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 		{
 			var shoot = Play( "Shoot1", attacks.ShootSpeed, restart: FireTween > 0 ? default : attack );
 			if ( attacks.ShootSpeedVariation > 0 ) shoot = builder.SpeedScale( shoot, builder.Add( extraSpeed, 1f ) );
-			var firing = machine.AddState( shoot );
-			if ( FireTween > 0 )
-			{
-				var first = WeaponTween.Before( builder, machine, Clip.Load( $"{model}/Shoot1.anim" ), firing, FireTween );
-				var tween = new GraphBuilder.TransitionSettings { Duration = FireTween };
-				machine.AddTransition( idleState, first, attack, tween );
-				machine.AddTransition( firing, first, attack, tween );
-				machine.AddTransition( firing, idleState, machine.Completed( firing ), new GraphBuilder.TransitionSettings { Duration = 0 } );
-			}
-			else AddAction( firing, attack );
+			AddShot( "Shoot1", shoot, attack, FireTween );
 			if ( attacks.AlternateSpeed > 0 )
-				AddAction( machine.AddState( Play( "Shoot2", attacks.AlternateSpeed ) ), alternate );
+				AddShot( "Shoot2", Play( "Shoot2", attacks.AlternateSpeed ), alternate, AlternateTween );
 			if ( attacks.ReloadSpeed > 0 && Host.HasSequence( model, "Reload" ) ) AddAction( machine.AddState( Play( "Reload", attacks.ReloadSpeed ) ), reloading );
 		}
 		return builder.Create( machine.Build(), Path );
+
+		void AddShot( string clip, GraphBuilder.Node pose, GraphBuilder.Node trigger, float duration )
+		{
+			var firing = machine.AddState( pose );
+			if ( duration <= 0 ) { AddAction( firing, trigger ); return; }
+			var first = WeaponTween.Before( builder, machine, Clip.Load( $"{model}/{clip}.anim" ), firing, duration );
+			var blend = new GraphBuilder.TransitionSettings { Duration = duration };
+			machine.AddTransition( idleState, first, trigger, blend );
+			machine.AddTransition( firing, first, trigger, blend );
+			machine.AddTransition( firing, idleState, machine.Completed( firing ), new GraphBuilder.TransitionSettings { Duration = 0 } );
+		}
 
 		GraphBuilder.Node VaryIdle()
 		{

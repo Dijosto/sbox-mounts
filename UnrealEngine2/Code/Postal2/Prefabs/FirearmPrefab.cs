@@ -1,7 +1,6 @@
 using Sandbox;
 using Sandbox.Animation;
 using Sandbox.Mounting;
-using System.Linq;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
@@ -36,8 +35,8 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 			{
 				var alt = root.AddComponent<BetaShotgun>();
 				var clip = Clip.Load( $"{mount}/{data.ViewModel}/Shoot2.anim" );
-				alt.DischargeTime = clip.GetEvents<Base.AnimationNotify>().First( e => e.Data.Name == "Notify_AltFire" ).StartTime / data.AlternateSpeed;
-				alt.SecondaryDelay = clip.Duration / data.AlternateSpeed;
+				alt.DischargeTime = Weapon.FireTweenDuration + Base.AnimationNotify.TimeOf( clip, "Notify_AltFire" ) / data.AlternateSpeed;
+				alt.SecondaryDelay = Weapon.FireTweenDuration + clip.Duration / data.AlternateSpeed;
 				alt.AlternatePellets = data.AlternatePellets;
 				alt.ShellsPerBurst = data.AlternateAmmo;
 				alt.AlternateSound = GameResource.Load<SoundEvent>( $"{mount}/sounds/weapons/{id}_alternate.sound" );
