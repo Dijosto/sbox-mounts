@@ -26,6 +26,7 @@ public class Firearm : Weapon
 
 	[Property] public float HeldFireClipTime { get; set; }
 	TimeUntil nextHeldShot;
+	TimeUntil? recoilEnd;
 
 	// A fresh press can interrupt recoil once the normal primary cooldown expires.
 	protected override bool WantsPrimaryAttack() => base.WantsPrimaryAttack()
@@ -93,7 +94,18 @@ public class Firearm : Weapon
 	protected float SetFireAnimationSpeed()
 	{
 		float extra = ShootSpeedVariation > 0 ? Game.Random.Float( 0, ShootSpeedVariation ) : 0;
-		if ( WaitForFireAnimation ) SetNextPrimaryFire( FireTweenDuration + PrimaryDelay / (1 + extra) );
+		if ( WaitForFireAnimation )
+		{
+			float delay = FireTweenDuration + PrimaryDelay / (1 + extra);
+			// A held trigger refires when recoil ends, even if that falls between input ticks.
+			if ( recoilEnd is { } end && Holder is PlayerController && Input.Down( "attack1" ) && !Input.Pressed( "attack1" ) )
+			{
+				float remaining = end;
+				if ( remaining < 0 && remaining >= -Time.Delta && remaining > -delay ) delay += remaining;
+			}
+			recoilEnd = (TimeUntil)delay;
+			SetNextPrimaryFire( delay );
+		}
 		if ( ShootSpeedVariation > 0 && ViewModel.IsValid() && WeaponModel?.Renderer is { } renderer )
 			renderer.Animation.Parameters.TrySet( "fire_speed_extra", extra );
 		return 1 + extra;
