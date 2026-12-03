@@ -39,10 +39,16 @@ VS
 {
 	#include "common/vertex.hlsl"
 
+	// Decals, stickers and lenses lie exactly on the surface they cover. Drawn as they are, which of the two wins the
+	// depth test changes with the angle, and from frame to frame as the view jitters, so they flicker. Overlays are
+	// pulled towards the camera by this share of their distance (depth is reversed: nearer is larger).
+	float g_flDepthPull < Default( 0 ); >;
+
 	PixelInput MainVs( VertexInput v )
 	{
-		PixelInput i = ProcessVertex( v );
-		return FinalizeVertex( i );
+		PixelInput i = FinalizeVertex( ProcessVertex( v ) );
+		i.vPositionPs.z *= 1.0 + g_flDepthPull;
+		return i;
 	}
 }
 

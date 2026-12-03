@@ -16,6 +16,12 @@ internal static class MaterialConverter
 	public const string InteriorShaderPath = "shaders/cyberpunk2077_interior.shader";
 
 	/// <summary>
+	/// How far overlays are pulled towards the camera, as a share of their distance: 2 mm at 10 m. Enough to win
+	/// against the surface under them however the depth rounds, too little to show through anything in front.
+	/// </summary>
+	const float OverlayDepthPull = 0.0002f;
+
+	/// <summary>
 	/// The multilayer shader's parameters for one layer.
 	/// </summary>
 	sealed record LayerParameters( string Color, string Normal, string Roughness, string Metalness, string Uv, string Tint,
@@ -109,6 +115,7 @@ internal static class MaterialConverter
 		material.Set( "g_flOpacity", description.Opacity );
 		material.Set( "g_flGradientMode", (float)description.GradientMode );
 		material.Set( "g_flBillboard", description.Billboard ? 1f : 0f );
+		material.Set( "g_flDepthPull", description.Overlay ? OverlayDepthPull : 0f );
 		if ( alphaTest ) material.Set( "g_flAlphaTestReference", description.AlphaTest );
 
 		return material;

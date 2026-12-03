@@ -159,6 +159,7 @@ internal static class MaterialMapping
 		if ( description.Translucent ) description.AlphaTest = 0;
 		if ( description.Translucent && description.Opacity <= HiddenOpacity ) description.Hidden = true;
 		description.TwoSided |= IsTwoSided( template );
+		description.Overlay = template.Contains( "decal" ) || description.Translucent || description.AlphaTest > 0;
 
 		// Terrain proxies' baked colour maps carry no isGamma flag, but hold sRGB colour: read as linear, sand would
 		// reflect about 60% of the light and the desert would bleach white

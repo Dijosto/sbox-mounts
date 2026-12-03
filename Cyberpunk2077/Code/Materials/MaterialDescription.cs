@@ -106,6 +106,12 @@ internal sealed record MaterialDescription
 	public bool Hidden;
 
 	/// <summary>
+	/// Drawn over another surface in the same place (decals, stickers, cutouts, glass): pulled towards the camera
+	/// to win the depth test against it.
+	/// </summary>
+	public bool Overlay;
+
+	/// <summary>
 	/// Set for multilayered materials, which use their own shader and ignore the single-layer fields.
 	/// </summary>
 	public MultilayerDescription Multilayer;
