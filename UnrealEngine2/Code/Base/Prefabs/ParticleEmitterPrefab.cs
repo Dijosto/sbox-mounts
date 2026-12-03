@@ -6,6 +6,9 @@ namespace UnrealEngine2.Base;
 
 internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, float units, bool loop ) : ResourceLoader<GameMount>
 {
+	// UE2 sprite size is the distance from the center to the edge. The renderer expects the full width.
+	internal const float SpriteScale = 2;
+
 	internal record struct Layer( UnrealParticleEmitter Emitter, string Sheet, string StripMaterial = null, bool Ring = false, float ForwardSpeed = 0 );
 
 	public ParticleEmitterPrefab( UnrealParticleEmitter layer, string sheet, float units, bool loop = false, string stripMaterial = null )
@@ -116,6 +119,7 @@ internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, floa
 				effect.AngularVelocity = new() { Z = SpinSpeed( layer.SpinRate.x, layer.SpinRate.y, layer.ReverseSpinChance.x ) };
 			}
 			var renderer = root.AddComponent<ParticleSpriteRenderer>();
+			renderer.Scale = SpriteScale;
 			renderer.Sprite = GameResource.Load<Sprite>( $"mount://{Host.Ident}/{sheet}" );
 			renderer.Additive = layer.DrawStyle != 1;
 			renderer.Lighting = false;

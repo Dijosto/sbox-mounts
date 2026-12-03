@@ -70,6 +70,7 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 				emitters.Add( source );
 			}
 			var sprite = emitter.AddComponent<ParticleSpriteRenderer>();
+			sprite.Scale = Base.ParticleEmitterPrefab.SpriteScale;
 			sprite.Sprite = GameResource.Load<Sprite>( $"mount://{Host.Ident}/{flash.SpritePath}" );
 			sprite.Additive = layer is null || layer.DrawStyle != 1;
 			sprite.Lighting = false;
