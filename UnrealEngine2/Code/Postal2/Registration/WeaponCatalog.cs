@@ -199,6 +199,16 @@ internal sealed partial class WeaponCatalog
 		return string.IsNullOrEmpty( icon ) ? Inherited( ammo, e => e.Texture ) : icon;
 	}
 
+	public RangedFloat FirearmPitch
+	{
+		get
+		{
+			var weapon = classes["Postal2Game/P2Weapon"];
+			float pitch = weapon.FirePitchStart ?? 1;
+			return new( pitch, pitch + weapon.FirePitchRand.GetValueOrDefault() );
+		}
+	}
+
 	public void Register( MountContext context, BaseFileSystem files )
 	{
 		ReadDefaults( files );

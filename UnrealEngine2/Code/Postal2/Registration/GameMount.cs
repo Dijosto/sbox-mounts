@@ -21,6 +21,7 @@ public sealed class GameMount : Base.GameMount
 			AddPackages( context, folder, pattern, paradiseLost ? "Paradise Lost" : null );
 		AddMusic( context, "Music", paradiseLost ? "Paradise Lost" : null );
 		catalog.Register( context, GameFiles );
+		FirearmPitch = catalog.FirearmPitch;
 		catalog = null;
 		IsMounted = true;
 		return Task.CompletedTask;
@@ -29,27 +30,6 @@ public sealed class GameMount : Base.GameMount
 	private protected override void RegisterScriptPackage( MountContext context, string name, string path, System.IO.Stream stream, Formats.UnrealPackage package )
 	{
 		catalog.Index( name, path, package, stream );
-		if ( name.Equals( "Postal2Game", System.StringComparison.OrdinalIgnoreCase ) )
-		{
-			foreach ( var export in package.Exports )
-			{
-				if ( export.Class != 0 || package.Names[export.Object.Name] != "P2Weapon" ) continue;
-				using var reader = new Formats.ExportReader( stream, package, export );
-				reader.SeekClassDefaults();
-				float pitch = 1, variation = 0;
-				while ( reader.ReadTag( out var tag ) )
-				{
-					switch ( tag.Name )
-					{
-						case "WeaponFirePitchStart": pitch = reader.ReadSingle(); break;
-						case "WeaponFirePitchRand": variation = reader.ReadSingle(); break;
-					}
-					stream.Position = tag.End;
-				}
-				FirearmPitch = new( pitch, pitch + variation );
-				break;
-			}
-		}
 		if ( name is not ("Inventory" or "EDStuff" or "AWPStuff" or "PLInventory") ) return;
 		foreach ( var export in package.Exports )
 		{
