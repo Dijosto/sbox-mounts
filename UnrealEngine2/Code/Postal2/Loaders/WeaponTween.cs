@@ -15,7 +15,9 @@ internal static class WeaponTween
 		var first = machine.AddState( graph.Clip( hold.Create(), new ClipSettings { Looping = false } ) );
 		var ready = machine.TimeCondition( first, new() { Type = StateMachineBuilder.TimeComparisonType.TimeInState,
 			Comparison = StateMachineBuilder.TimeComparison.GreaterThanEqual, Value = duration } );
-		machine.AddTransition( first, playing, ready, new TransitionSettings { Duration = 0, TimeMode = TransitionTimeMode.MatchSourceTime,
+		// During the incoming blend, MatchSourceTime still includes the outgoing animation's clock.
+		var fullyInHold = machine.Completed( first, clip.Duration, default, requireFullyInState: true );
+		machine.AddTransition( first, playing, graph.And( ready, fullyInHold ), new TransitionSettings { Duration = 0, TimeMode = TransitionTimeMode.MatchSourceTime,
 			MatchTimeInSeconds = true, TimeOffset = -duration } );
 		return first;
 	}
