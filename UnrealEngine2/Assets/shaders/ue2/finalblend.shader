@@ -9,7 +9,7 @@ Feature( F_TRANSLUCENT, 0..1, "Blending" );
 Feature( F_UE2_COMBINER, 0..7( 0="Off", 1="Two layers", 2="Separate mask", 3="Texture stages", 4="Single layer", 5="Moving layer", 6="Detail", 7="Masked overlay" ), "Material Inputs" );
 Feature( F_UE2_UV_MOTION, 0..2( 0="Off", 1="Rotate", 2="Oscillate" ), "Material Inputs" );
 Feature( F_UE2_OPACITY, 0..1, "Material Inputs" );
-Feature( F_UE2_ANIMATED, 0..1, "Material Inputs" );
+Feature( F_UE2_ANIMATED, 0..2( 0="Off", 1="First layer", 2="Second layer" ), "Material Inputs" );
 Feature( F_UE2_ADDRESS, 0..3( 0="Wrap", 1="Clamp U", 2="Clamp V", 3="Clamp UV" ), "Material Inputs" );
 Feature( F_UE2_WRITE_DEPTH, 0..1, "Depth" );
 

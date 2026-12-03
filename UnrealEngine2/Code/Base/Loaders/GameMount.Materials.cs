@@ -32,6 +32,13 @@ public abstract partial class GameMount
 	static Material WhiteSurface => Material.Load( "materials/dev/primary_white.vmat" );
 	static Material CreateLitBitmap( string path ) => WhiteSurface.CreateCopy( path );
 
+	static void CopyFrameSequence( Material source, Material material )
+	{
+		material.Set( "g_tFrames", source.GetTexture( "g_tFrames" ) );
+		material.Set( "g_flFrameClock", source.GetVector4( "g_flFrameClock" ).x );
+		material.Set( "g_vFrameTiming", source.GetVector4( "g_vFrameTiming" ) );
+	}
+
 	static void SetDetail( Material material, Texture texture, float scale )
 	{
 		if ( material.ShaderName == EnvironmentShader ) material.SetFeature( "F_UE2_DETAIL", 1 );
@@ -467,6 +474,7 @@ public abstract partial class GameMount
 			string input = package.ClassName( shader.Diffuse );
 			bool combined = input == "Combiner" && source.GetFeature( "F_UE2_COMBINER" ) is 1 or 7;
 			bool animated = source.GetFeature( "F_UE2_ANIMATED" ) != 0;
+			if ( combined && animated ) return null;
 			if ( !combined && input is not ("Texture" or "ConstantColor" or "WetTexture" or "TexOscillator" or "TexRotator" or "TexPanner" or "TexScaler")
 				|| source.GetFeature( "F_UE2_ADDRESS" ) != 0
 				|| source.ShaderName == SurfaceShader && input != "Texture" && !combined && !animated && source.GetFeature( "F_UE2_UV_MOTION" ) == 0
@@ -521,9 +529,7 @@ public abstract partial class GameMount
 			if ( animated )
 			{
 				material.SetFeature( "F_UE2_DIFFUSE_INPUT", 1 );
-				material.Set( "g_tFrames", source.GetTexture( "g_tFrames" ) );
-				material.Set( "g_flFrameClock", source.GetVector4( "g_flFrameClock" ).x );
-				material.Set( "g_vFrameTiming", source.GetVector4( "g_vFrameTiming" ) );
+				CopyFrameSequence( source, material );
 			}
 			material.SetFeature( "F_UE2_ENV_MODE", mode );
 			material.Set( "g_tColor", diffuse );

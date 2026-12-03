@@ -48,14 +48,25 @@ float4 StageSample( Texture2D image, float2 uv, float4 transform, float2 scroll 
 
 float4 CombineLayers( float2 uv, float2 secondUV, float4 vertexColor )
 {
-	float4 a = StageSample( g_tColor, uv, g_vLayer1UV, g_vLayerScroll.xy );
+	#if S_UE2_ANIMATED == 1
+		float4 a = SampleFrame( g_sBitmap, uv * g_vLayer1UV.xy + g_vLayer1UV.zw + g_flTime * g_vLayerScroll.xy );
+		a.rgb = SrgbLinearToGamma( a.rgb );
+	#else
+		float4 a = StageSample( g_tColor, uv, g_vLayer1UV, g_vLayerScroll.xy );
+	#endif
+	#if S_UE2_COMBINER == 7
+		float2 layer2UV = uv;
+	#else
+		float2 layer2UV = secondUV;
+	#endif
 	#if S_UE2_COMBINER == 4
 		// The first fixed-function stage inherits diffuse vertex color when Material2 is empty.
 		float4 b = vertexColor;
-	#elif S_UE2_COMBINER == 7
-		float4 b = StageSample( g_tLayer2, uv, g_vLayer2UV, g_vLayerScroll.zw );
+	#elif S_UE2_ANIMATED == 2
+		float4 b = SampleFrame( g_sBitmap, layer2UV * g_vLayer2UV.xy + g_vLayer2UV.zw + g_flTime * g_vLayerScroll.zw );
+		b.rgb = SrgbLinearToGamma( b.rgb );
 	#else
-		float4 b = StageSample( g_tLayer2, secondUV, g_vLayer2UV, g_vLayerScroll.zw );
+		float4 b = StageSample( g_tLayer2, layer2UV, g_vLayer2UV, g_vLayerScroll.zw );
 	#endif
 	#if S_UE2_COMBINER == 2
 		float mask = LayerMask( uv );

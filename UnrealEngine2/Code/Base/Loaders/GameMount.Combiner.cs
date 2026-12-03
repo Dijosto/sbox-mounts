@@ -12,16 +12,17 @@ public abstract partial class GameMount
 		UnrealPackage Package { get; } = package;
 		string Owner => System.IO.Path.GetFileNameWithoutExtension( file );
 
-		readonly record struct Layer( Texture Image, Vector4 UV, Vector2 Scroll, Material Motion = null );
+		readonly record struct Layer( Texture Image, Vector4 UV, Vector2 Scroll, Material Motion = null, Material Animation = null );
 
-		Layer? ReadLayer( int reference, string owner, bool allowMotion = false )
+		Layer? ReadLayer( int reference, string owner, bool allowMotion = false, bool allowAnimation = false )
 		{
 			if ( reference == 0 ) return null;
 			string type = Package.ClassName( reference );
 			if ( type is "Texture" or "ConstantColor" or "WetTexture" )
 			{
-				var image = Texture.Load( Host.BitmapUri( Package, reference, owner ) );
-				return image is { IsError: false } ? new Layer( image, new( 1, 1, 0, 0 ), default ) : null;
+				var bitmap = allowAnimation && type == "Texture" ? Host.LoadMaterial( Package, reference, owner ) : null;
+				var image = bitmap?.GetTexture( "g_tColor" ) ?? Texture.Load( Host.BitmapUri( Package, reference, owner ) );
+				return image is { IsError: false } ? new Layer( image, new( 1, 1, 0, 0 ), default, Animation: bitmap?.GetFeature( "F_UE2_ANIMATED" ) == 1 ? bitmap : null ) : null;
 			}
 			if ( allowMotion && type is ("TexOscillator" or "TexRotator") )
 			{
@@ -38,7 +39,8 @@ public abstract partial class GameMount
 			var source = Host.GetByPath( path ) is TextureTransformMaterial transform ? transform.Resolve( false, out coords )
 				: Host.ReadBitmapInput( Package, reference, owner, out coords );
 			if ( source?.GetTexture( "g_tColor" ) is not { IsError: false } texture || source.GetFeature( "F_UE2_UV_MOTION" ) != 0 ) return null;
-			return new Layer( texture, new( coords.Scale.x, coords.Scale.y, coords.Offset.x, coords.Offset.y ), coords.Scroll );
+			return new Layer( texture, new( coords.Scale.x, coords.Scale.y, coords.Offset.x, coords.Offset.y ), coords.Scroll,
+				Animation: allowAnimation && source.GetFeature( "F_UE2_ANIMATED" ) == 1 ? source : null );
 		}
 
 		UnrealCombiner Read()
@@ -222,8 +224,8 @@ public abstract partial class GameMount
 			}
 			else
 			{
-				var second = ReadLayer( combine.Second, owner, allowMotion: !separate );
-				if ( ReadLayer( combine.First, owner, allowMotion: !single && !separate ) is not { } a || (!single && second is null) ) return null;
+				var second = ReadLayer( combine.Second, owner, allowMotion: !separate, allowAnimation: target is null );
+				if ( ReadLayer( combine.First, owner, allowMotion: !single && !separate, allowAnimation: target is null ) is not { } a || (!single && second is null) ) return null;
 				material = target ?? Material.Create( path, SurfaceShader );
 				if ( target is null ) material.SetFeature( "F_UE2_COMBINER", single ? 4 : maskLayer.HasValue ? 2 : 1 );
 				if ( (a.Motion ?? second?.Motion) is { } motion )
@@ -231,6 +233,12 @@ public abstract partial class GameMount
 					if ( !CopyBitmapMotion( motion, material, a.Motion is null ? MotionInput.SecondLayer : MotionInput.FirstLayer ) ) return null;
 					if ( a.Motion is not null && second?.Motion is { } other && !CopyBitmapMotion( other, material, MotionInput.SecondRotation ) ) return null;
 					material.SetFeature( "F_UE2_COMBINER", 5 );
+				}
+				if ( (a.Animation ?? second?.Animation) is { } frames )
+				{
+					if ( a.Animation is not null && second?.Animation is not null ) return null;
+					material.SetFeature( "F_UE2_ANIMATED", a.Animation is null ? 2 : 1 );
+					CopyFrameSequence( frames, material );
 				}
 				material.SetFeature( "F_UE2_WRITE_DEPTH", 1 );
 				material.Set( "g_tColor", a.Image );
