@@ -9,13 +9,14 @@ internal static class EmitterColor
 	{
 		ApplyFade( effect, layer, lifetime );
 		if ( !layer.UseColorScale || layer.Colors is not { Length: > 0 } keys ) return;
+		// RGB-only color scales leave every alpha byte at zero, including on alpha-blended smoke.
+		bool hasAlpha = layer.DrawStyle is 1 or 4 && System.Array.Exists( keys, key => (key.Bgra >> 24) != 0 );
 		var gradient = new Gradient();
 		foreach ( var key in keys )
 		{
 			uint c = key.Bgra;
 			gradient.AddColor( key.Time, new Color32( (byte)(c >> 16), (byte)(c >> 8), (byte)c ) );
-			// Brighten and translucent emitters commonly author RGB keys with a zero alpha byte.
-			if ( layer.DrawStyle is 1 or 4 ) gradient.AddAlpha( key.Time, (c >> 24) / 255f );
+			if ( hasAlpha ) gradient.AddAlpha( key.Time, (c >> 24) / 255f );
 		}
 		effect.ApplyColor = true;
 		effect.Gradient = new() { Type = ParticleGradient.ValueType.Gradient, GradientA = gradient };
