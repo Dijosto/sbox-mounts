@@ -28,22 +28,22 @@ public class Rocket : Component, Component.ICollisionListener
 	{
 		if ( Application.IsDedicatedServer || displayedPhase == phase ) return;
 		displayedPhase = phase;
-		EjectSound.Enabled = phase == Phase.Ejected;
+		if ( EjectSound is not null ) EjectSound.Enabled = phase == Phase.Ejected;
 		if ( MotorSound is not null ) MotorSound.Enabled = phase == Phase.Flying;
-		Smoke.Enabled = phase is Phase.Flying or Phase.Tumbling;
+		if ( Smoke is not null ) Smoke.Enabled = phase is Phase.Flying or Phase.Tumbling;
 		Fire.Enabled = phase == Phase.Flying;
-		if ( phase == Phase.Ejected ) EjectPuff.Clone( WorldPosition );
-		if ( phase == Phase.Tumbling ) BurnoutPuff.Clone( WorldPosition );
+		if ( phase == Phase.Ejected ) EjectPuff?.Clone( WorldPosition );
+		if ( phase == Phase.Tumbling ) BurnoutPuff?.Clone( WorldPosition );
 	}
 
-	internal void Launch( Vector3 ownerVelocity, float charge )
+	internal void Launch( Vector3 ownerVelocity, float charge, bool powered = false )
 	{
 		var forward = WorldRotation.Forward;
-		Body.Velocity = forward * (Flight.EjectSpeed + Vector3.Dot( ownerVelocity, forward )) + Vector3.Up * Flight.TossZ;
+		Body.Velocity = forward * (Flight.EjectSpeed + (powered ? Flight.Boost : 0) + Vector3.Dot( ownerVelocity, forward )) + Vector3.Up * Flight.TossZ;
 		IncomingVelocity = Body.Velocity;
 		fuel = charge + Flight.DefaultFuel;
 		launched = 0;
-		phase = Phase.Ejected;
+		phase = powered ? Phase.Flying : Phase.Ejected;
 	}
 
 	protected override void OnFixedUpdate()

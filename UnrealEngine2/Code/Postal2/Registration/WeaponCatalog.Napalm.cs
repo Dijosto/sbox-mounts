@@ -5,7 +5,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed partial class WeaponCatalog
 {
-	NapalmLauncherSetup RegisterNapalmLauncher( MountContext context, WeaponAssets assets, Sandbox.BaseFileSystem files, string mesh, string graph, string ammo,
+	CanisterLauncherSetup RegisterNapalmLauncher( MountContext context, WeaponAssets assets, Sandbox.BaseFileSystem files, string mesh, string graph, string ammo,
 		string pickup, float idle, float draw )
 	{
 		const string key = "Inventory/NapalmWeapon";

@@ -582,7 +582,7 @@ internal sealed partial class WeaponCatalog
 						Inherited( key, e => e.FireOffset ).Value, assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ) );
 					context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed, new( fire, variation, 0 ) ) { FireTween = Weapon.FireTweenDuration, DeployBlend = 0 } );
 				}
-				else if ( key is "Inventory/LauncherWeapon" or "AWPStuff/NukeWeapon" or "EDStuff/GrenadeLauncherWeapon" or "AWPStuff/AWPGrenadeLauncherWeapon" or "Inventory/BoxLauncherWeapon" or "Inventory/NapalmWeapon" )
+				else if ( key is "Inventory/LauncherWeapon" or "AWPStuff/NukeWeapon" or "EDStuff/GrenadeLauncherWeapon" or "AWPStuff/AWPGrenadeLauncherWeapon" or "Inventory/BoxLauncherWeapon" or "Inventory/NapalmWeapon" or "Inventory/PlagueWeapon" )
 				{
 					var ammo = Inherited( key, e => e.Ammo );
 					var ammoPath = RegisterAmmo( context, ammo, title );
@@ -595,6 +595,8 @@ internal sealed partial class WeaponCatalog
 							Inherited( key, e => e.SeekerSound ), assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ), ReadReticle( files ) );
 						context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed, new( fire, variation, 0 ) ) { FireTween = Weapon.FireTweenDuration, DeployBlend = 0 } );
 					}
+					else if ( key == "Inventory/PlagueWeapon" )
+						setup = RegisterPlagueLauncher( context, assets, mesh, graph, ammoPath, visuals, idleSpeed, drawSpeed );
 					else if ( key == "Inventory/NapalmWeapon" )
 						setup = RegisterNapalmLauncher( context, assets, files, mesh, graph, ammoPath, visuals, idleSpeed, drawSpeed );
 					else if ( key == "Inventory/BoxLauncherWeapon" )

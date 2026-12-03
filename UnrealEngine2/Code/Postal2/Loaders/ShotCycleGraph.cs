@@ -3,7 +3,7 @@ using Sandbox.Mounting;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed class ShotCycleGraph( string mesh, float idle, float draw, float primary, float alternate, float reload, float prep = 0, float charge = 0, float maxSpeedExtra = 0, string reloadClip = "Load", bool skipEmptyReload = false ) : ResourceLoader<GameMount>
+internal sealed class ShotCycleGraph( string mesh, float idle, float draw, float primary, float alternate, float reload, float prep = 0, float charge = 0, float maxSpeedExtra = 0, string reloadClip = "Load", bool skipEmptyReload = false, string alternateReloadClip = null ) : ResourceLoader<GameMount>
 {
 	protected override object Load()
 	{
@@ -36,17 +36,22 @@ internal sealed class ShotCycleGraph( string mesh, float idle, float draw, float
 			machine.AddTransition( windup, held, machine.Completed( windup ), fade );
 			machine.AddTransition( held, release, attack, fade );
 		}
-		else machine.AddTransition( rest, release, attack, fade );
-		machine.AddTransition( rest, drop, altAttack, fade );
+		else machine.AddTransition( rest, Entry( "Shoot1", release ), attack, fade );
+		machine.AddTransition( rest, Entry( "Shoot2", drop ), altAttack, fade );
 		if ( skipEmptyReload )
 		{
 			machine.AddTransition( release, rest, graph.And( empty, machine.Completed( release ) ), fade );
 			machine.AddTransition( drop, rest, graph.And( empty, machine.Completed( drop ) ), fade );
 		}
-		machine.AddTransition( release, next, machine.Completed( release ), fade );
-		machine.AddTransition( drop, next, machine.Completed( drop ), fade );
+		machine.AddTransition( release, Entry( reloadClip, next ), machine.Completed( release ), fade );
+		var altReload = alternateReloadClip is null ? next : State( alternateReloadClip, reload );
+		machine.AddTransition( drop, Entry( alternateReloadClip ?? reloadClip, altReload ), machine.Completed( drop ), fade );
+		if ( alternateReloadClip is not null ) machine.AddTransition( altReload, rest, machine.Completed( altReload ), fade );
 		machine.AddTransition( next, rest, machine.Completed( next ), fade );
 		return graph.Create( machine.Build(), Path );
+
+		GraphBuilder.StateMachineBuilder.State Entry( string name, GraphBuilder.StateMachineBuilder.State playing ) =>
+			alternateReloadClip is null ? playing : WeaponTween.Before( graph, machine, Clip.Load( $"{path}/{name}.anim" ), playing, Weapon.FireTweenDuration );
 
 		GraphBuilder.StateMachineBuilder.State State( string name, float speed, bool loop = false, bool variableSpeed = false )
 		{

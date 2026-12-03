@@ -2,9 +2,11 @@ using Sandbox;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed class RocketPrefab( string mesh, float radius, Rocket.FlightSettings flight, string blast, string ejectSound, string motorSound,
+internal class RocketPrefab( string mesh, float radius, Rocket.FlightSettings flight, string blast, string ejectSound, string motorSound,
 	string smoke, string fire, string ejectPuff, string burnoutPuff, string[] skins = null, SeekingRocket.Guidance? guidance = null, SeekingRocket.ReboundSettings rebound = default, string bounceSmoke = null, string sparks = null, string bounceSound = null ) : Base.WorldModelPrefab( $"models/{mesh}.vmdl", skins )
 {
+	protected virtual Rocket CreateRocket( GameObject root ) => root.AddComponent<Rocket>();
+
 	protected override void Configure( GameObject root, ModelRenderer renderer )
 	{
 		root.NetworkMode = NetworkMode.Object;
@@ -26,15 +28,15 @@ internal sealed class RocketPrefab( string mesh, float radius, Rocket.FlightSett
 			seeker.BounceSound = GameResource.Load<SoundEvent>( $"mount://{Host.Ident}/{bounceSound}" );
 			rocket = seeker;
 		}
-		else rocket = root.AddComponent<Rocket>();
+		else rocket = CreateRocket( root );
 		rocket.Flight = flight;
 		rocket.ExplosionPrefab = GameObject.GetPrefab( $"mount://{Host.Ident}/{blast}" );
 		rocket.EjectSound = Sound( ejectSound );
 		rocket.MotorSound = Sound( motorSound );
-		rocket.Smoke = Trail( smoke );
+		if ( smoke is not null ) rocket.Smoke = Trail( smoke );
 		rocket.Fire = Trail( fire );
-		rocket.EjectPuff = GameObject.GetPrefab( $"mount://{Host.Ident}/{ejectPuff}" );
-		rocket.BurnoutPuff = GameObject.GetPrefab( $"mount://{Host.Ident}/{burnoutPuff}" );
+		if ( ejectPuff is not null ) rocket.EjectPuff = GameObject.GetPrefab( $"mount://{Host.Ident}/{ejectPuff}" );
+		if ( burnoutPuff is not null ) rocket.BurnoutPuff = GameObject.GetPrefab( $"mount://{Host.Ident}/{burnoutPuff}" );
 
 		GameObject Trail( string path )
 		{
