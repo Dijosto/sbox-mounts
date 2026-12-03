@@ -8,13 +8,15 @@ public sealed class Kick : MeleeWeapon
 	[Property] public float DisplayFov { get; set; }
 
 	bool kicking;
+	bool hasKicked;
 	protected override float ViewFov( float aspect ) => DisplayFov;
 	public override bool CanSecondaryAttack() => false;
 
 	public override void PrimaryAttack()
 	{
 		kicking = true;
-		base.PrimaryAttack();
+		StartSwing( "b_attack", PrimaryDelay, PrimaryContact, Game.Random.Float( 0, SpeedVariation ), hasKicked ? FireTweenDuration : 0 );
+		hasKicked = true;
 	}
 
 	protected override void OnUpdate()
@@ -33,6 +35,7 @@ public sealed class Kick : MeleeWeapon
 	protected override void OnHolstered()
 	{
 		kicking = false;
+		hasKicked = false;
 		base.OnHolstered();
 	}
 }

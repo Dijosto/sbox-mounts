@@ -656,9 +656,10 @@ internal sealed partial class WeaponCatalog
 						Inherited( key, e => e.PrimarySpeed ).Value, Inherited( key, e => e.AlternateSpeed ).Value, melee.PrepVariation, melee.Attacks.ShootSpeedVariation,
 						Inherited( key, e => e.HolsterSpeed ).Value ) );
 				}
+				else if ( kick ) context.Add( ResourceType.AnimationGraph, graph, new KickGraph( mesh, melee.Attacks ) );
 				else
 				{
-					var viewGraph = new WeaponViewGraph( mesh, idleSpeed, drawSpeed, melee?.Attacks, kick ? "Load" : bali ? "Idle_Static" : idle, draw )
+					var viewGraph = new WeaponViewGraph( mesh, idleSpeed, drawSpeed, melee?.Attacks, bali ? "Idle_Static" : idle, draw )
 					{
 						ReturningBlade = machete && !katana ? (Inherited( key, e => e.BladeWaitSpeed ).Value, Inherited( key, e => e.BladeWaitVariation ) ?? 0,
 							Inherited( key, e => e.BladeCatchSpeed ).Value) : null,

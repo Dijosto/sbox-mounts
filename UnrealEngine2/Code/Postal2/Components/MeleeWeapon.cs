@@ -46,10 +46,10 @@ public class MeleeWeapon : Weapon
 
 	protected virtual SwingAnimation PickSwing( SwingAnimation[] swings ) => Game.Random.FromArray( swings );
 
-	protected void StartSwing( string trigger, float duration, float hitTime, float extra )
+	protected void StartSwing( string trigger, float duration, float hitTime, float extra, float tween = 0 )
 	{
-		SetNextFire( duration / (1 + extra) );
-		contact = hitTime / (1 + extra);
+		SetNextFire( tween + duration / (1 + extra) );
+		contact = tween + hitTime / (1 + extra);
 		PlaySwing( trigger, extra, Alternate );
 	}
 
