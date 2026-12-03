@@ -57,7 +57,7 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 
 		// The sky's sun sits 40 degrees up at 216 degrees round (where its image puts it, in the engine's lat-long
 		// convention), so the light travels the other way: behind the classic view of downtown from the Badlands edge
-		var sun = new GameObject( true, "Sun" ) { WorldRotation = Rotation.From( 28f, -44.0f, 0 ) };
+		var sun = new GameObject( true, "Sun" ) { WorldRotation = Rotation.From( 29f, -36f, 0 ) };
 		var light = sun.AddComponent<DirectionalLight>();
 		light.LightColor = SunLight;
 		light.Shadows = true;
