@@ -103,7 +103,7 @@ public sealed class Grenade : Component, Component.ICollisionListener
 				GameObject.Destroy();
 			return;
 		}
-		if ( ExplodeOnTouch || matchLit ) Explode( collision.Contact.Point, true );
+		if ( ExplodeOnTouch || matchLit ) Explode( collision.Contact.Point, true, (collision.Contact.Point - pawn.WorldPosition).Normal );
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
@@ -118,11 +118,11 @@ public sealed class Grenade : Component, Component.ICollisionListener
 	{
 		if ( GameObject.IsDestroyed ) return;
 		detonation = null;
-		var blast = ExplosionPrefab.Clone( position, normal.HasValue ? Rotation.FromToRotation( Vector3.Up, normal.Value ) : Rotation.Identity );
+		var blast = ExplosionPrefab.Clone( position, normal is { IsNearZeroLength: false } n ? Rotation.LookAt( n ) * Rotation.FromPitch( 90 ) : Rotation.Identity );
 		// GrenadeExplosion checks one stock Actor collision radius below its origin.
 		bool ground = !hitPawn && Scene.Trace.Ray( position, position + Vector3.Down * (22 * Units.InchesPerUnit) )
 			.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).Run().Hit;
-		if ( normal is { z: > 0.8f } && blast.GetComponent<MolotovFireColumn>() is { } fire ) fire.IgniteGround( thrower );
+		if ( !hitPawn && normal is { z: > 0.8f } && blast.GetComponent<MolotovFireColumn>() is { } fire ) fire.IgniteGround( thrower );
 		blast.GetComponent<Explosion>().Ignite( thrower, hitPawn, ground );
 		blast.NetworkSpawn();
 		GameObject.Destroy();
