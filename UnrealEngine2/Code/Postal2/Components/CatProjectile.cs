@@ -22,7 +22,7 @@ public sealed class CatProjectile : Component, Component.ICollisionListener
 	[Property] public float IntroDuration { get; set; }
 	[Property] public SoundEvent FlightSound { get; set; }
 	[Property] public SoundEvent BounceSound { get; set; }
-	TimeUntil expiry;
+	TimeUntil? expiry;
 	GameObject owner;
 	int bounces;
 	bool explosive, finished;
@@ -33,7 +33,8 @@ public sealed class CatProjectile : Component, Component.ICollisionListener
 		owner = attacker;
 		if ( Skins is { Length: > 0 } ) Skin = Game.Random.Int( 0, Skins.Length - 1 );
 		explosive = mode is CatLauncher.FireMode.Grenade or CatLauncher.FireMode.BouncyGrenade;
-		expiry = explosive ? Fuse : Lifetime;
+		float duration = explosive ? Fuse : Lifetime;
+		expiry = duration > 0 ? (TimeUntil)duration : null;
 		bounces = mode is CatLauncher.FireMode.BouncyCat or CatLauncher.FireMode.BouncyGrenade ? 20 : 0;
 		var forward = WorldRotation.Forward;
 		Body.Velocity = velocity = forward * (Speed + Vector3.Dot( forward, ownerVelocity ));
@@ -54,7 +55,7 @@ public sealed class CatProjectile : Component, Component.ICollisionListener
 	protected override void OnFixedUpdate()
 	{
 		if ( !Networking.IsHost || finished ) return;
-		if ( expiry <= 0 )
+		if ( expiry is { } remaining && remaining <= 0 )
 		{
 			finished = true;
 			if ( explosive ) Explode( false, false );
