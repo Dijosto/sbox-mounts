@@ -318,6 +318,7 @@ internal sealed partial class WeaponCatalog
 				case "CatIdleAnim": entry.CatIdle = package.Names[reader.ReadIndex()]; break;
 				case "CatFireAnim": entry.CatFire = package.Names[reader.ReadIndex()]; break;
 				case "CatSkin": entry.CatSkin = Reference(); break;
+				case "CatViolateSound": entry.CatAttachSound = Reference(); break;
 				case "MuzzleRotationOffset": entry.WorldMuzzleRotation = ReadRotation(); break;
 				case "PlayerViewOffset": entry.ViewOffset = reader.ReadVector(); break;
 				case "FireMode" when tag.Type == 1: entry.FireMode = reader.ReadByte(); break;

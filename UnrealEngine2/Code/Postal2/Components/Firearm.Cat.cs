@@ -7,6 +7,7 @@ public partial class Firearm
 	[Property] public GameObject CatProjectilePrefab { get; set; }
 	[Property] public GameObject CatViewPrefab { get; set; }
 	[Property] public SoundFile CatFireSound { get; set; }
+	[Property] public SoundFile CatAttachSound { get; set; }
 	[Property] public int CatCapacity { get; set; }
 	[Sync( SyncFlags.FromHost ), Change( nameof( OnCatChanged ) )] public int CatShotsLeft { get; private set; }
 	public bool CatAttached => CatShotsLeft > 0;
@@ -25,8 +26,13 @@ public partial class Firearm
 	private void AttachCat()
 	{
 		if ( CatAttached || !CatViewPrefab.IsValid() || !IsActive || IsReloading || !HasPrimaryAmmo() ) return;
-		if ( CatCapacity > 0 && CatPickup.TakeOne( Inventory ) ) CatShotsLeft = CatCapacity;
+		if ( CatCapacity <= 0 || !CatPickup.TakeOne( Inventory ) ) return;
+		CatShotsLeft = CatCapacity;
+		PlayCatAttachSound();
 	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	private void PlayCatAttachSound() => PlayEquipSound( CatAttachSound );
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	private void FireCatShot( bool outOfAmmo )

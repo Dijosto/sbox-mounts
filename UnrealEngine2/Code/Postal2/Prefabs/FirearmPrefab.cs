@@ -77,6 +77,7 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 				weapon.CatViewPrefab = GameObject.GetPrefab( $"{mount}/entities/parts/{id}_cat_view.prefab" );
 				weapon.CatProjectilePrefab = GameObject.GetPrefab( $"{mount}/{CatProjectilePrefab.SilencerPath}" );
 				weapon.CatCapacity = data.CatShots;
+				if ( data.CatAttachSound is { Length: > 0 } sample ) weapon.CatAttachSound = SoundFile.Load( $"{mount}/sounds/{sample}.vsnd" );
 				weapon.CatFireSound = SoundFile.Load( $"{mount}/{data.CatFireSound}" );
 			}
 			weapon.WorldModelPrefab = world;

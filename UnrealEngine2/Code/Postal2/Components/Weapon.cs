@@ -55,7 +55,7 @@ public abstract class Weapon : BaseCombatWeapon
 		base.OnHolstered();
 	}
 
-	void PlayEquipSound( SoundFile sample )
+	protected void PlayEquipSound( SoundFile sample )
 	{
 		if ( Application.IsDedicatedServer || sample is null ) return;
 		var handle = Sound.PlayFile( sample );

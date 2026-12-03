@@ -91,7 +91,7 @@ internal sealed partial class WeaponCatalog
 		public string WorldFlash;
 		public float? AttachmentDelay, AttachmentSpeed;
 		public Vector3? WorldMuzzleOffset, WorldCatOffset;
-		public string CatIdle, CatFire, CatSkin;
+		public string CatIdle, CatFire, CatSkin, CatAttachSound;
 		public Rotation? WorldMuzzleRotation, ViewMuzzleRotation;
 		public Vector2? FlashSize, FlashScale, FlashLife;
 		public Vector3? MuzzleOffset;
@@ -295,7 +295,10 @@ internal sealed partial class WeaponCatalog
 				if ( (data.Flashes[0].Texture is null || data.Flashes[0].Size == Vector2.Zero) && Inherited( key, e => e.FlashClass ) is { Length: > 0 } emitter )
 					assets.RegisterFlash( context, data, key, emitter );
 				if ( data.CatModel is not null )
+				{
 					data.CatFlash = assets.RegisterViewEffect( context, Inherited( key, e => e.BloodFlashClass ) );
+					data.CatAttachSound = Inherited( key, e => e.CatAttachSound );
+				}
 				foreach ( var flash in data.Flashes )
 					assets.RegisterSprite( context, flash.Texture, flash.SpritePath );
 				string pickup = Inherited( key, e => e.Pickup );
