@@ -47,7 +47,7 @@ internal static class MaterialConverter
 	/// </summary>
 	static readonly Dictionary<(string Shader, bool Translucent, bool AlphaTest, bool TwoSided, bool ClearCoat), Material> Templates = [];
 
-	static int _copies;
+	static int _translucentMaterials;
 
 	static readonly object BuildLock = new();
 	static Texture _flatNormal;
@@ -268,30 +268,37 @@ internal static class MaterialConverter
 	}
 
 	/// <summary>
-	/// A new material with a shader's features set, copied from its template.
+	/// A new material with a shader's features set: copied from its template, or for translucent ones, made afresh.
 	/// </summary>
 	static Material Create( string shader, bool translucent = false, bool alphaTest = false, bool twoSided = false, bool clearCoat = false )
 	{
+		var name = $"cyberpunk2077/{System.IO.Path.GetFileNameWithoutExtension( shader )}{(translucent ? "_translucent" : "")}{(alphaTest ? "_alphatest" : "")}{(twoSided ? "_twosided" : "")}{(clearCoat ? "_clearcoat" : "")}";
+
+		// Copies of one template share what the renderer compares to skip rebinding a material's parameters, so of two
+		// drawn one after the other the second can keep the first's. Translucent draws come one by one, in an order that
+		// changes as the camera moves: a car's glass would take a sticker's tint and opacity and flash white. Translucent
+		// materials are few enough to each be made from scratch, at about a millisecond apiece.
+		if ( translucent ) return New( $"{name}_{System.Threading.Interlocked.Increment( ref _translucentMaterials )}.vmat" );
+
 		Material template;
 		lock ( BuildLock )
 		{
 			var key = (shader, translucent, alphaTest, twoSided, clearCoat);
 			if ( !Templates.TryGetValue( key, out template ) )
-			{
-				var name = $"cyberpunk2077/{System.IO.Path.GetFileNameWithoutExtension( shader )}{(translucent ? "_translucent" : "")}{(alphaTest ? "_alphatest" : "")}{(twoSided ? "_twosided" : "")}{(clearCoat ? "_clearcoat" : "")}.vmat";
-				template = Material.Create( name, shader ) ?? throw new InvalidOperationException( $"Couldn't create a material with {shader}." );
-				if ( translucent ) template.SetFeature( "F_TRANSLUCENT", 1 );
-				if ( alphaTest ) template.SetFeature( "F_ALPHA_TEST", 1 );
-				if ( twoSided ) template.SetFeature( "F_RENDER_BACKFACES", 1 );
-				if ( clearCoat ) template.SetFeature( "F_CLEAR_COAT", 1 );
-				Templates[key] = template;
-			}
+				Templates[key] = template = New( $"{name}.vmat" );
 		}
 
-		// Each copy is named: unnamed copies of one template get mixed up in the translucent pass, which draws one with
-		// another's parameters depending on the order they're sorted in. Glass would turn white as the camera moved.
-		var copy = $"{System.IO.Path.ChangeExtension( template.Name, null )}_{System.Threading.Interlocked.Increment( ref _copies )}.vmat";
-		return template.CreateCopy( copy ) ?? throw new InvalidOperationException( $"Couldn't copy a material with {shader}." );
+		return template.CreateCopy() ?? throw new InvalidOperationException( $"Couldn't copy a material with {shader}." );
+
+		Material New( string materialName )
+		{
+			var material = Material.Create( materialName, shader ) ?? throw new InvalidOperationException( $"Couldn't create a material with {shader}." );
+			if ( translucent ) material.SetFeature( "F_TRANSLUCENT", 1 );
+			if ( alphaTest ) material.SetFeature( "F_ALPHA_TEST", 1 );
+			if ( twoSided ) material.SetFeature( "F_RENDER_BACKFACES", 1 );
+			if ( clearCoat ) material.SetFeature( "F_CLEAR_COAT", 1 );
+			return material;
+		}
 	}
 
 	/// <summary>
