@@ -13,7 +13,8 @@ internal sealed partial class WeaponCatalog
 		bool NeedsDefaults( KeyValuePair<string, Entry> pair )
 		{
 			if ( pair.Value.Export.Size == 0 ) return false;
-			if ( pair.Key is "BaseFX/BulletHitPack" or "FX/BulletSparkPack" or "FX/SmokeHitPuff" ) return true;
+			if ( pair.Key is "BaseFX/BulletHitPack" or "BaseFX/Splat" or "FX/PistolBulletSplat" or "FX/MachineGunBulletSplat" or "FX/ShotGunBulletSplat"
+				or "FX/BulletSparkPack" or "FX/PistolBulletHitPack" or "FX/MachinegunBulletHitPack" or "FX/ShotgunBulletHitPack" or "FX/SmokeHitPuff" ) return true;
 			if ( pair.Key is "FX/RocketExplosion" or "FX/DynamicFireStarterRing" or "FX/FirePillar" or "FX/NapalmExplosion" or "FX/FireNapalmPuddle" or "FX/MolotovExplosion" or "Inventory/MolotovProjectile" or "Inventory/MolotovAltProjectile" ) return true;
 			if ( pair.Key is "AWInventory/GaryHeadProjectile" or "AWInventory/GaryHeadHomingProjectile" or "AWInventory/GaryHeadBurnProjectile" or "BasePeople/VomitProjectile" ) return true;
 			if ( pair.Key is "BaseFX/Anth" or "FX/AnthBall" or "FX/AnthCloud" or "FX/AnthPuff" ) return true;
@@ -135,7 +136,21 @@ internal sealed partial class WeaponCatalog
 				case "timemax" when tag.Type == 4: entry.PuffTimeMax = reader.ReadSingle(); break;
 				case "timediv" when tag.Type == 4: entry.PuffTimeDivisor = reader.ReadSingle(); break;
 				case "timeminratio" when tag.Type == 4: entry.PuffMinLifeRatio = reader.ReadSingle(); break;
-				case "mysparkclass" when tag.Type == 5: entry.PropSparks = Reference(); break;
+				case "mysparkclass" when tag.Type == 5: entry.SparkClass = Reference(); break;
+				case "mysmokeclass" when tag.Type == 5: entry.SmokeClass = Reference(); break;
+				case "mydirtclass" when tag.Type == 5: entry.DirtClass = Reference(); break;
+				case "mysplatclass" when tag.Type == 5: entry.SplatClass = Reference(); break;
+				case "RandSpark": entry.SparkChance = reader.ReadSingle(); break;
+				case "RandDirt": entry.DirtChance = reader.ReadSingle(); break;
+				case "RandSmokeSound": entry.WallSoundChance = reader.ReadSingle(); break;
+				case "RandSparkSound": entry.RicochetChance = reader.ReadSingle(); break;
+				case "WallHit" when tag.Type == 5 && name == "BaseFX": (entry.WallSounds ??= new string[2])[tag.ArrayIndex] = Reference(); break;
+				case "Lifetime" when tag.Type == 4: entry.SplatLifetime = reader.ReadSingle(); break;
+				case "MaxTraceDistance" when tag.Type == 2: entry.ProjectorDepth = reader.ReadInt32(); break;
+				case "ProjTexture" when tag.Type == 5:
+					int material = reader.ReadIndex();
+					entry.ProjectedMaterial = Base.GameMount.MaterialPath( package.ClassName( material ), package.ObjectPath( material, name ) ) + ".vmat";
+					break;
 				case "RicHit" when tag.Type == 5: (entry.Ricochets ??= new string[2])[tag.ArrayIndex] = Reference(); break;
 				case "TrailClass" when tag.Type == 5: entry.FluidTrail = Reference(); break;
 				case "UseColRadius": entry.FluidRadius = reader.ReadSingle(); break;

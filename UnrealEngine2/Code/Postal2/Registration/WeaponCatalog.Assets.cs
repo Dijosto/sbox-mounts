@@ -16,6 +16,20 @@ internal sealed partial class WeaponCatalog
 		readonly HashSet<string> sprites = new( StringComparer.OrdinalIgnoreCase );
 		readonly Dictionary<string, UnrealParticleEmitter[]> emitters = new( StringComparer.OrdinalIgnoreCase );
 
+		public Ammo.Hits RegisterBulletHits( MountContext context, string pack )
+		{
+
+			var splat = catalog.Inherited( pack, e => e.SplatClass );
+			var decal = $"decals/{splat}.decal";
+			context.Add( ResourceType.GameResource, decal, new BulletHole( catalog.Inherited( splat, e => e.ProjectedMaterial ),
+				catalog.Inherited( splat, e => e.Scale ).Value * Units.InchesPerUnit ) );
+			return new( RegisterSpriteEffect( context, catalog.classes["FX/BulletSparkPack"].SparkClass ), RegisterSpriteEffect( context, catalog.Inherited( pack, e => e.SmokeClass ) ),
+				RegisterSpriteEffect( context, catalog.Inherited( pack, e => e.DirtClass ) ), RegisterSpriteEffect( context, catalog.Inherited( pack, e => e.SparkClass ) ),
+				catalog.Inherited( pack, e => e.WallSounds ), catalog.Inherited( pack, e => e.Ricochets ),
+				new( catalog.Inherited( pack, e => e.DirtChance ).Value, catalog.Inherited( pack, e => e.SparkChance ).Value,
+					catalog.Inherited( pack, e => e.WallSoundChance ).Value, catalog.Inherited( pack, e => e.RicochetChance ).Value ),
+				decal, 2 + 4 * catalog.Inherited( splat, e => e.SplatLifetime ).Value, catalog.Inherited( splat, e => e.ProjectorDepth ).Value * Units.InchesPerUnit );
+		}
 		public void RegisterSprite( MountContext context, string texture, string path )
 		{
 			if ( texture is not null && sprites.Add( texture ) )
@@ -88,6 +102,7 @@ internal sealed partial class WeaponCatalog
 
 		public string RegisterSpriteEffect( MountContext context, string effect, bool loop = false )
 		{
+			if ( string.IsNullOrEmpty( effect ) ) return null;
 			string path = $"effects/{effect}.prefab";
 			if ( spriteEffects.Add( effect ) )
 			{

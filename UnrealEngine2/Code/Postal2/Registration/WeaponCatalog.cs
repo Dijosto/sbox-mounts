@@ -48,8 +48,10 @@ internal sealed partial class WeaponCatalog
 		public float? VelocityMagnitude;
 		public float? ImpactSpeed;
 		public float? PuffTimeMax, PuffTimeDivisor, PuffMinLifeRatio;
-		public string PropSparks;
-		public string[] Ricochets;
+		public string SparkClass, SmokeClass, DirtClass, SplatClass, ProjectedMaterial;
+		public string[] Ricochets, WallSounds;
+		public float? SparkChance, DirtChance, WallSoundChance, RicochetChance, SplatLifetime;
+		public int? ProjectorDepth;
 		public float? FluidRadius;
 		public int? ArcSamples;
 		public Rotation? PourRotation;
@@ -645,10 +647,15 @@ internal sealed partial class WeaponCatalog
 		{
 			string path = $"ammo/{ammo}.ammo";
 			if ( !registeredAmmo.Add( ammo ) ) return path;
-			bool sparks = ammo is "Inventory/PistolBulletAmmoInv" or "Inventory/MachineGunBulletAmmoInv" or "Inventory/ShotGunBulletAmmoInv";
-			var effect = sparks ? assets.RegisterSpriteEffect( context, classes["FX/BulletSparkPack"].PropSparks ) : null;
+			var pack = ammo switch
+			{
+				"Inventory/PistolBulletAmmoInv" => "FX/PistolBulletHitPack",
+				"Inventory/MachineGunBulletAmmoInv" => "FX/MachinegunBulletHitPack",
+				"Inventory/ShotGunBulletAmmoInv" => "FX/ShotgunBulletHitPack",
+				_ => null
+			};
 			context.Add( ResourceType.GameResource, path, new Ammo( Inherited( ammo, e => e.Title ) ?? fallbackTitle,
-				Inherited( ammo, e => e.MaxAmmo ).Value, effect, sparks ? classes["BaseFX/BulletHitPack"].Ricochets : null ) );
+				Inherited( ammo, e => e.MaxAmmo ).Value, pack is null ? null : assets.RegisterBulletHits( context, pack ) ) );
 			return path;
 		}
 		ThrowableSetup RegisterThrowable( MountContext context, string key, string mesh, string pickup, string title )

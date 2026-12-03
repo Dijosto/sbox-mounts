@@ -25,11 +25,22 @@ public class Firearm : Weapon
 
 	protected override void OnShootImpact( in ShotEffect shot )
 	{
-		if ( shot.Hit && PrimaryAmmoType is BulletAmmo ammo && shot.HitObject.IsValid()
-			&& shot.HitObject.GetComponentInParent<Prop>() is { IsStatic: false } )
-			ammo.HitProp( shot.HitPosition, shot.Normal );
-		else
-			base.OnShootImpact( shot );
+		if ( shot.Hit && PrimaryAmmoType is BulletAmmo ammo && shot.HitObject.IsValid() )
+		{
+			var target = shot.HitObject;
+			var prop = target.GetComponentInParent<Prop>();
+			if ( prop is { IsStatic: false } )
+			{
+				ammo.HitProp( shot.HitPosition, shot.Normal );
+				return;
+			}
+			if ( prop is { IsStatic: true } || target.IsStatic || target.GetComponentInParent<Collider>() is { Static: true } )
+			{
+				ammo.HitWall( shot.HitPosition, shot.Normal );
+				return;
+			}
+		}
+		base.OnShootImpact( shot );
 	}
 
 	public override void PrimaryAttack()
