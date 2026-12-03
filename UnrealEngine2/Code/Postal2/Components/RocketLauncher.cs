@@ -6,6 +6,7 @@ public abstract class RocketLauncher : Weapon
 {
 	[Property] public Vector3 Offset { get; set; }
 
+	[Property] public SoundFile SeekerSound { get; set; }
 	[Property] public float TraceDistance { get; set; }
 	[Property] public Texture Reticle { get; set; }
 	[Property] public Color ReticleTint { get; set; }
@@ -15,6 +16,14 @@ public abstract class RocketLauncher : Weapon
 	GameObject target;
 	Vector3 projected;
 	TimeSince lastLock;
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	protected void PlaySeekerSound()
+	{
+		if ( Application.IsDedicatedServer || SeekerSound is null ) return;
+		var handle = Sound.PlayFile( SeekerSound );
+		if ( handle.IsValid() ) handle.Position = Attacker.WorldPosition;
+	}
 
 	protected void ClearTarget()
 	{

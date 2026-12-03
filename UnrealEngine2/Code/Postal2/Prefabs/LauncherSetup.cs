@@ -16,7 +16,7 @@ internal sealed record LauncherSetup( string Mesh, string Projectile, string Amm
 		weapon.TraditionalSeeker = GameObject.GetPrefab( $"{path}/{TraditionalSeeker}" );
 		weapon.TraditionalSound = GameResource.Load<SoundEvent>( $"{path}/{TraditionalSound}" );
 		weapon.ModernSound = GameResource.Load<SoundEvent>( $"{path}/{ModernSound}" );
-		weapon.SeekerSound = GameResource.Load<SoundEvent>( $"{path}/{SeekerSound}" );
+		weapon.SeekerSound = SoundFile.Load( $"{path}/sounds/{SeekerSound}.vsnd" );
 		weapon.SeekerFuelMultiplier = SeekerFuelMultiplier;
 		if ( Reticle.Texture is not null ) weapon.Reticle = Texture.Load( $"{path}/textures/{Reticle.Texture}.vtex" );
 		weapon.ReticleTint = Reticle.Color;

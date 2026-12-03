@@ -17,7 +17,7 @@ internal sealed record MiniNukeSetup( string Mesh, string Ammo, int Reserve, flo
 		weapon.Projectile = GameObject.GetPrefab( $"{path}/entities/projectiles/AWPStuff/NukeProjectile.prefab" );
 		weapon.Seeker = GameObject.GetPrefab( $"{path}/entities/projectiles/AWPStuff/NukeSeekingProjectile.prefab" );
 		weapon.AttackSound = GameResource.Load<SoundEvent>( $"{path}/{FireSound}" );
-		weapon.SeekerSound = GameResource.Load<SoundEvent>( $"{path}/{SeekerSound}" );
+		weapon.SeekerSound = SoundFile.Load( $"{path}/sounds/{SeekerSound}.vsnd" );
 		weapon.Offset = Offset.WithY( -Offset.y ) * Units.InchesPerUnit;
 		if ( Reticle.Texture is not null ) weapon.Reticle = Texture.Load( $"{path}/textures/{Reticle.Texture}.vtex" );
 		weapon.ReticleTint = Reticle.Color;

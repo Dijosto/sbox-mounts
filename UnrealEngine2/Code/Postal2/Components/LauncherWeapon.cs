@@ -15,7 +15,7 @@ public sealed class LauncherWeapon : RocketLauncher
 	[Property] public float MaxCharge { get; set; }
 	[Property] public float ReleaseDelay { get; set; }
 	[Property] public GameObject Seeker { get; set; }
-	[Property] public SoundEvent SeekerSound { get; set; }
+
 	[Property] public int SeekerFuelMultiplier { get; set; }
 	[Property] public GameObject TraditionalSeeker { get; set; }
 	[Property] public SoundEvent TraditionalSound { get; set; }
@@ -155,11 +155,6 @@ public sealed class LauncherWeapon : RocketLauncher
 		seeking = false;
 	}
 
-	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void PlaySeekerSound()
-	{
-		if ( !Application.IsDedicatedServer ) GameObject.PlaySound( SeekerSound );
-	}
 
 	protected override void OnHolstered()
 	{

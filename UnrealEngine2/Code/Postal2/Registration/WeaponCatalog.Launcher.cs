@@ -65,7 +65,7 @@ internal sealed partial class WeaponCatalog
 			drawSpeed, Inherited( key, e => e.ChargeSpeed ).Value, Inherited( key, e => e.PrimarySpeed ).Value, Inherited( key, e => e.FireOffset ).Value,
 			assets.RegisterWeaponSound( context, classes[key].StartSound ), seekerPath, traditionalPath,
 			assets.RegisterWeaponSound( context, classes[key].TraditionalSound ), assets.RegisterWeaponSound( context, classes[key].ModernSound ),
-			assets.RegisterWeaponSound( context, classes[key].SeekerSound ), classes[key].SeekerFuelMultiplier.Value, Inherited( key, e => e.TraceDistance ).Value, ReadReticle( files ) );
+			classes[key].SeekerSound, classes[key].SeekerFuelMultiplier.Value, Inherited( key, e => e.TraceDistance ).Value, ReadReticle( files ) );
 		context.Add( ResourceType.AnimationGraph, graph, new LauncherGraph( mesh, idleSpeed, drawSpeed,
 			Inherited( key, e => e.ChargeSpeed ).Value, Inherited( key, e => e.PrimarySpeed ).Value ) );
 		return setup;

@@ -540,7 +540,7 @@ internal sealed partial class WeaponCatalog
 						float fire = Inherited( key, e => e.PrimarySpeed ).Value;
 						setup = new MiniNukeSetup( mesh, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ) ?? 0, drawSpeed, fire,
 							Inherited( key, e => e.FireOffset ).Value, Inherited( key, e => e.TraceDistance ).Value, Inherited( key, e => e.SeekerFuelMultiplier ).Value,
-							assets.RegisterWeaponSound( context, Inherited( key, e => e.SeekerSound ) ), assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ), ReadReticle( files ) );
+							Inherited( key, e => e.SeekerSound ), assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ), ReadReticle( files ) );
 						context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed, new( fire, 0, 0 ) ) { FireTween = Weapon.FireTweenDuration } );
 					}
 					else if ( key == "Inventory/NapalmWeapon" )

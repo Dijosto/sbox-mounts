@@ -6,7 +6,7 @@ public sealed class MiniNukeLauncher : RocketLauncher
 {
 	[Property] public GameObject Projectile { get; set; }
 	[Property] public GameObject Seeker { get; set; }
-	[Property] public SoundEvent SeekerSound { get; set; }
+
 	[Property] public float ReleaseDelay { get; set; }
 	[Property] public int SeekerFuelMultiplier { get; set; }
 
@@ -35,11 +35,6 @@ public sealed class MiniNukeLauncher : RocketLauncher
 		nextShot = PrimaryDelay;
 	}
 
-	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void PlaySeekerSound()
-	{
-		if ( !Application.IsDedicatedServer ) GameObject.PlaySound( SeekerSound );
-	}
 
 	protected override void OnUpdate()
 	{
