@@ -81,7 +81,7 @@ internal sealed partial class WeaponCatalog
 		public float? SwingPrepSpeed, ThrowPrepSpeed, ThrowIdleSpeed, PrepVariation, HolsterSpeed;
 		public float? BladeWaitSpeed, BladeWaitVariation, BladeCatchSpeed;
 		public string FireSound, AltFireSound, SelectSound, HolsterSound, CatchSound;
-		public string FlashClass, Muzzle;
+		public string FlashClass, BloodFlashClass, Muzzle;
 		public string Projectile, AlternateProjectile, ExplosionClass;
 		public Vector3? SeekAdjust;
 		public float? SeekStart, SeekRandomChance, SeekRandomMagnitude;
@@ -294,6 +294,8 @@ internal sealed partial class WeaponCatalog
 				data.MuzzleRotation = Inherited( key, e => e.ViewMuzzleRotation ) ?? Rotation.Identity;
 				if ( (data.Flashes[0].Texture is null || data.Flashes[0].Size == Vector2.Zero) && Inherited( key, e => e.FlashClass ) is { Length: > 0 } emitter )
 					assets.RegisterFlash( context, data, key, emitter );
+				if ( data.CatModel is not null )
+					data.CatFlash = assets.RegisterViewEffect( context, Inherited( key, e => e.BloodFlashClass ) );
 				foreach ( var flash in data.Flashes )
 					assets.RegisterSprite( context, flash.Texture, flash.SpritePath );
 				string pickup = Inherited( key, e => e.Pickup );

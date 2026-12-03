@@ -349,6 +349,7 @@ internal sealed partial class WeaponCatalog
 				case "FireSound" when tag.Type == 5: entry.FireSound = Reference(); break;
 				case "AltFireSound" when tag.Type == 5: entry.AltFireSound = Reference(); break;
 				case "MFClass" when tag.ArrayIndex == 0: entry.FlashClass = Reference(); break;
+				case "BloodMFClass": entry.BloodFlashClass = Reference(); break;
 				case "MFBoneName": entry.Muzzle = reader.ReadObjectName(); break;
 				case "MFRelativeRotation": entry.ViewMuzzleRotation = ReadRotation(); break;
 				case "sparkoffset":

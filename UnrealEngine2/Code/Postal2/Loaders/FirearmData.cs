@@ -10,7 +10,7 @@ internal sealed class FirearmData
 	public EquipSounds EquipSounds;
 	public string[] Skins, PickupSkins;
 	public string Ammo;
-	public string CatModel, CatFireSound;
+	public string CatModel, CatFireSound, CatFlash;
 	public int CatShots;
 	public int PickupAmmo, ClipSize;
 	public float Damage, Momentum, Accuracy, DrawSpeed, ReloadSpeed = 1, FireRate;

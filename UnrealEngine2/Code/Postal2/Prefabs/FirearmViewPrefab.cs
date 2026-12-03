@@ -15,12 +15,34 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 		if ( actionSound is not null ) view.ActionSound = GameResource.Load<SoundEvent>( $"mount://{Host.Ident}/{actionSound}" );
 		view.Bone = data.MuzzleBone;
 		view.Offset = data.MuzzleOffset.WithY( -data.MuzzleOffset.y ) * Units.InchesPerUnit;
+		if ( modelPath is not null )
+		{
+			if ( data.CatFlash is not null )
+			{
+				view.MuzzleGameObject = new GameObject( MuzzleSocket(), true, "Muzzle" ) { LocalTransform = new Transform( view.Offset, data.MuzzleRotation ) };
+				view.MuzzleEffect = GameObject.GetPrefab( $"mount://{Host.Ident}/{data.CatFlash}" );
+			}
+			return view;
+		}
 		var emitters = new List<ParticleEmitter>();
 		view.PrimaryFlash = BuildFlash( data.Flashes[0] );
 		view.AlternateFlash = BuildFlash( data.Flashes[1] );
 		foreach ( var layer in data.AdditionalFlashes ) BuildFlash( layer );
 		view.MuzzleEmitters = emitters.ToArray();
 		return view;
+
+		GameObject MuzzleSocket()
+		{
+			model.CreateAttachments = true;
+			var socket = model.GetAttachmentObject( view.Bone );
+			if ( socket is null && model.Model.Bones.GetBone( view.Bone ) is { } bone )
+			{
+				model.CreateBoneObjects = true;
+				socket = model.GetBoneObject( bone );
+			}
+			if ( socket is null ) throw new System.InvalidOperationException( $"Missing muzzle {view.Bone} on {model.Model.ResourcePath}" );
+			return socket;
+		}
 
 		ParticleEffect BuildFlash( FirearmData.Flash flash )
 		{
@@ -48,15 +70,7 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 			if ( layer is not null ) Base.ParticleEmitterPrefab.ApplySheet( effect, layer );
 			if ( flash.Rate > 0 )
 			{
-				model.CreateAttachments = true;
-				var socket = model.GetAttachmentObject( view.Bone );
-				if ( socket is null && model.Model.Bones.GetBone( view.Bone ) is { } bone )
-				{
-					model.CreateBoneObjects = true;
-					socket = model.GetBoneObject( bone );
-				}
-				if ( socket is null ) throw new System.InvalidOperationException( $"Missing muzzle {view.Bone} on {model.Model.ResourcePath}" );
-				emitter.Parent = socket;
+				emitter.Parent = MuzzleSocket();
 				emitter.LocalTransform = new Transform( view.Offset, data.MuzzleRotation );
 				var bounds = layer?.Location ?? default;
 				var source = Base.ParticleEmitterPrefab.AddEmitter( emitter, layer, Units.InchesPerUnit );
