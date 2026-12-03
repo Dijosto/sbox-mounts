@@ -1,3 +1,5 @@
+using System;
+using System.Buffers;
 using System.IO;
 using static System.Buffers.Binary.BinaryPrimitives;
 
@@ -58,13 +60,22 @@ internal sealed record UnrealAnimation( UnrealAnimation.Bone[] Bones, UnrealAnim
 	{
 		var range = Motions[sequence];
 		stream.Position = range.Offset;
-		var bytes = new byte[range.Size];
-		stream.ReadExactly( bytes );
-		using var data = new MemoryStream( bytes, 0, bytes.Length, writable: false, publiclyVisible: true );
-		using var reader = new ExportReader( data, package, 0, bytes.Length );
+		var bytes = ArrayPool<byte>.Shared.Rent( range.Size );
+		try
+		{
+			stream.ReadExactly( bytes.AsSpan( 0, range.Size ) );
+			using var data = new MemoryStream( bytes, 0, range.Size, writable: false, publiclyVisible: true );
+			using var reader = new ExportReader( data, package, 0, range.Size );
+			return ReadMotion( reader );
+		}
+		finally { ArrayPool<byte>.Shared.Return( bytes ); }
+	}
+
+	static Motion ReadMotion( ExportReader reader )
+	{
 		var motion = new Motion( reader.ReadVector(), reader.ReadSingle(), reader.ReadInt32(), reader.ReadUInt32(),
 			reader.ReadPackedArray( 4, ReadInt32LittleEndian ), reader.ReadArray( 7, ReadTrack ), ReadTrack() );
-		if ( data.Position != reader.End ) throw new InvalidDataException( "Unexpected motion data length." );
+		if ( reader.BaseStream.Position != reader.End ) throw new InvalidDataException( "Unexpected motion data length." );
 		if ( motion.BoneIndices.Length != 0 && motion.BoneIndices.Length != motion.Tracks.Length ) throw new InvalidDataException( "Invalid motion bone map." );
 		foreach ( var track in motion.Tracks )
 		{
