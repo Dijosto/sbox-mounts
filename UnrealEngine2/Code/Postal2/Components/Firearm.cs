@@ -65,7 +65,9 @@ public partial class Firearm : Weapon
 		if ( IsHeld && !TakePrimaryAmmo() ) return;
 		float speed = SetFireAnimationSpeed();
 		if ( HeldFireClipTime > 0 ) nextHeldShot = FireTweenDuration + HeldFireClipTime / speed;
-		FireVolley( Ballistics.Pellets );
+		bool cat = CatAttached;
+		FireVolley( Ballistics.Pellets, cat );
+		if ( cat ) FireCatShot( !HasPrimaryAmmo() );
 	}
 
 	protected override SceneTrace BulletTrace( Ray ray, float distance, float radius )

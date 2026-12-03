@@ -73,7 +73,11 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 			weapon.WaitForFireAnimation = delay is null && data.FireRate <= 0;
 			weapon.ViewModelPrefab = view;
 			if ( data.CatModel is not null )
+			{
 				weapon.CatViewPrefab = GameObject.GetPrefab( $"{mount}/entities/parts/{id}_cat_view.prefab" );
+				weapon.CatCapacity = data.CatShots;
+				weapon.CatFireSound = SoundFile.Load( $"{mount}/{data.CatFireSound}" );
+			}
 			weapon.WorldModelPrefab = world;
 			weapon.PrimaryAmmoType = ammo;
 			weapon.UsesClips = data.ClipSize > 0;

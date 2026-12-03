@@ -5,7 +5,10 @@ namespace UnrealEngine2.Postal2.Weapons;
 public partial class Firearm
 {
 	[Property] public GameObject CatViewPrefab { get; set; }
-	[Sync( SyncFlags.FromHost ), Change( nameof( OnCatChanged ) )] public bool CatAttached { get; private set; }
+	[Property] public SoundFile CatFireSound { get; set; }
+	[Property] public int CatCapacity { get; set; }
+	[Sync( SyncFlags.FromHost ), Change( nameof( OnCatChanged ) )] public int CatShotsLeft { get; private set; }
+	public bool CatAttached => CatShotsLeft > 0;
 
 	protected override void OnControl()
 	{
@@ -21,12 +24,35 @@ public partial class Firearm
 	private void AttachCat()
 	{
 		if ( CatAttached || !CatViewPrefab.IsValid() || !IsActive || IsReloading || !HasPrimaryAmmo() ) return;
-		if ( CatPickup.TakeOne( Inventory ) ) CatAttached = true;
+		if ( CatCapacity > 0 && CatPickup.TakeOne( Inventory ) ) CatShotsLeft = CatCapacity;
 	}
 
-	private void OnCatChanged( bool previous, bool attached )
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	private void FireCatShot( bool outOfAmmo )
 	{
-		if ( !ViewModel.IsValid() ) return;
+		if ( !IsActive ) return;
+		// A client can fire again before the final shot's detach has reached it.
+		PlayCatShot( CatAttached ? CatCapacity - CatShotsLeft + 1 : 0 );
+		if ( CatAttached ) CatShotsLeft = outOfAmmo ? 0 : CatShotsLeft - 1;
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	private void PlayCatShot( int shot )
+	{
+		PostWeaponEvent( WeaponEvents.Attack );
+		if ( Application.IsDedicatedServer ) return;
+		WeaponModel?.OnAttack();
+		if ( shot == 0 ) { PlayAttackSound(); return; }
+		if ( CatFireSound is not null && Sound.PlayFile( CatFireSound, pitch: AttackSound.Pitch.Min + 0.03f * shot ) is { } sound && sound.IsValid() )
+		{
+			sound.Position = WorldPosition;
+			sound.SpacialBlend = Network.IsOwner ? 0 : 1;
+		}
+	}
+
+	private void OnCatChanged( int previous, int current )
+	{
+		if ( (previous > 0) == (current > 0) || !ViewModel.IsValid() ) return;
 		DestroyViewModel();
 		CreateViewModel();
 	}
