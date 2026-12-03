@@ -719,6 +719,12 @@ internal sealed partial class WeaponCatalog
 				else if ( setup is ShockerSetup )
 					viewPrefab = new ShockerViewPrefab( mesh, graph, skins, assets.RegisterLineEffect( context, "FX/ShockerLightning", "BeamEmitter", true ), Inherited( key, e => e.MuzzleOffset ).Value );
 				else viewPrefab = new Base.WeaponViewPrefab( mesh, graph, skins );
+				if ( key == "Inventory/MolotovWeapon" )
+				{
+					viewPrefab.NotifyEffects = new();
+					foreach ( var effect in new[] { "FX/FireMatchFPS", "FX/MolotovWickFireFPS" } )
+						viewPrefab.NotifyEffects.Add( effect, assets.RegisterViewEffect( context, effect, loop: true ) );
+				}
 				ApplyNotifySounds( key, key, viewPrefab.NotifySounds );
 				// These weapons attach the first-person mesh in script.
 				var (socket, attachment) = key switch

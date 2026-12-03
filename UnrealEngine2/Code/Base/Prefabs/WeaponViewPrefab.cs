@@ -9,6 +9,7 @@ internal class WeaponViewPrefab( string modelPath, string graphPath, string[] sk
 {
 	internal sealed record Part( string Socket, string Model, float Scale, string[] Skins, bool Skinned, string PoseGraph = null );
 	public Part Attachment { get; set; }
+	public Dictionary<string, string> NotifyEffects { get; set; }
 	internal record struct NotifyCue( string Sample, float MinPitch = 1, float MaxPitch = 1 );
 	public Dictionary<string, NotifyCue> NotifySounds { get; } = new();
 	protected virtual BaseWeaponModel AddWeaponModel( SkinnedModelRenderer renderer ) => renderer.GameObject.AddComponent<BaseWeaponModel>();
@@ -54,6 +55,13 @@ internal class WeaponViewPrefab( string modelPath, string graphPath, string[] sk
 				attached.RenderOptions.Overlay = true;
 			}
 			AddWeaponModel( renderer ).Renderer = renderer;
+			if ( NotifyEffects is not null )
+			{
+				renderer.CreateBoneObjects = true;
+				var effects = root.AddComponent<AnimationEffects>();
+				foreach ( var (name, path) in NotifyEffects )
+					effects.Prefabs[name] = GameObject.GetPrefab( $"mount://{Host.Ident}/{path}" );
+			}
 			var audio = root.AddComponent<AnimationSounds>();
 			foreach ( var (notify, cue) in NotifySounds )
 			{

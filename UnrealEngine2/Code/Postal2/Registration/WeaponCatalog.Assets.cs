@@ -136,12 +136,12 @@ internal sealed partial class WeaponCatalog
 			return layers;
 		}
 
-		public string RegisterViewEffect( MountContext context, string effect )
+		public string RegisterViewEffect( MountContext context, string effect, bool loop = false )
 		{
 			if ( string.IsNullOrEmpty( effect ) ) return null;
 			string path = $"effects/view/{effect}.prefab";
 			if ( spriteEffects.Add( path ) )
-				context.Add( ResourceType.PrefabFile, path, new Base.ParticleEmitterPrefab( ReadSpriteLayers( context, effect ), Units.InchesPerUnit, false ) { Overlay = true } );
+				context.Add( ResourceType.PrefabFile, path, new Base.ParticleEmitterPrefab( ReadSpriteLayers( context, effect ), Units.InchesPerUnit, loop ) { Overlay = true } );
 			return path;
 		}
 
