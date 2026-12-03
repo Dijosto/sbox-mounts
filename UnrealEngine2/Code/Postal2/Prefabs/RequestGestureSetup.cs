@@ -13,6 +13,14 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 	{
 		float Seconds( string clip ) => Clip.Load( $"mount://{mount}/{Mesh}/{clip}.anim" ).Duration;
 		SoundFile Sample( string path ) => SoundFile.Load( $"mount://{mount}/sounds/{path}.vsnd" );
+		RequestGesture.SpeechLine Speech( string path )
+		{
+			var sample = Application.IsHeadless ? null : Sample( path );
+			sample?.Preload();
+			var duration = sample is { IsLoaded: true } ? sample.Duration
+				: ((Base.GameMount)Sandbox.Mounting.Directory.Get( mount )).ReadSampleDuration( path );
+			return new( sample, duration );
+		}
 		RequestGesture weapon;
 		if ( Petition is { } data )
 		{
@@ -29,11 +37,11 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 			board.HandPrefab = hands.ViewModelPrefab;
 			board.HandOffset = hands.ViewOffset;
 			board.Finger = hands.SingleGesture;
-			board.Insult = Sample( "DudeDialog/dude_fuckyou" );
+			board.Insult = Speech( "DudeDialog/dude_fuckyou" );
 			board.Writing = Sample( data.WritingSound );
-			board.Thanks = Sample( "DudeDialog/dude_thanks2" );
+			board.Thanks = Speech( "DudeDialog/dude_thanks2" );
 			board.Replies = new[] { "wm_signpetition", "wm_imsorry", "wm_dontsignpetition", "wm_buzzoffcreep" }
-				.Select( name => Sample( $"WMaleDialog/{name}" ) ).ToArray();
+				.Select( name => Speech( $"WMaleDialog/{name}" ) ).ToArray();
 			weapon = board;
 		}
 		else weapon = root.AddComponent<RequestGesture>();
@@ -41,7 +49,7 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 		weapon.DeployTime = Seconds( Draw ) / DrawSpeed;
 		weapon.GestureDuration = (Seconds( Begin ) + (End is null ? 0 : Seconds( End ))) / Speed;
 		weapon.SpeedVariation = Variation / Speed;
-		weapon.Lines = Lines.Select( Sample ).ToArray();
+		weapon.Lines = Lines.Select( Speech ).ToArray();
 		return weapon;
 	}
 }

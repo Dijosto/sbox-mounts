@@ -5,7 +5,8 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public class RequestGesture : Weapon
 {
-	[Property] public SoundFile[] Lines { get; set; }
+	public record struct SpeechLine( SoundFile Sound, float Duration );
+	[Property] public SpeechLine[] Lines { get; set; }
 	[Property] public float GestureDuration { get; set; }
 	[Property] public float SpeedVariation { get; set; }
 
@@ -15,9 +16,7 @@ public class RequestGesture : Weapon
 	{
 		int line = Game.Random.Int( 0, Lines.Length - 1 );
 		float speed = 1 + Game.Random.Float( SpeedVariation );
-		var sample = Lines[line];
-		sample?.Preload();
-		SetNextFire( MathF.Max( GestureDuration / speed, sample is { IsLoaded: true } ? sample.Duration + 1 : 0 ) );
+		SetNextFire( MathF.Max( GestureDuration / speed, Lines[line].Duration + 1 ) );
 		Ask( line, speed );
 	}
 
@@ -35,6 +34,6 @@ public class RequestGesture : Weapon
 			if ( SpeedVariation > 0 ) renderer.Animation.Parameters.TrySet( "gesture_speed", speed.Clamp( 1, 1 + SpeedVariation ) );
 			renderer.Animation.Parameters.TryTrigger( "b_attack" );
 		}
-		if ( Sound.PlayFile( Lines[line] ) is { } voice && voice.IsValid() ) voice.Position = AimRay.Position;
+		if ( Sound.PlayFile( Lines[line].Sound ) is { } voice && voice.IsValid() ) voice.Position = AimRay.Position;
 	}
 }

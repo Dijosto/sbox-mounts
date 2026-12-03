@@ -17,8 +17,8 @@ public sealed partial class PetitionClipboard : RequestGesture
 	[Property] public float WriteTime { get; set; }
 	[Property] public int Capacity { get; set; }
 	[Property] public SoundFile Writing { get; set; }
-	[Property] public SoundFile Thanks { get; set; }
-	[Property] public SoundFile[] Replies { get; set; }
+	[Property] public SpeechLine Thanks { get; set; }
+	[Property] public SpeechLine[] Replies { get; set; }
 	[Sync( SyncFlags.FromHost )] public int Signatures { get; private set; }
 
 	public override void DrawHud( Painter painter, Vector2 crosshair )
@@ -73,7 +73,7 @@ public sealed partial class PetitionClipboard : RequestGesture
 		int line = Math.Clamp( attempts, 0, 2 ) * 2 + Game.Random.Int( 0, 1 );
 		float speed = 1 + Game.Random.Float( SpeedVariation );
 		ShowRequest( line, speed );
-		next = MathF.Max( GestureDuration / speed, Duration( Lines[line] ) + (listener.IsValid() ? 0.3f : 1) );
+		next = MathF.Max( GestureDuration / speed, Lines[line].Duration + (listener.IsValid() ? 0.3f : 1) );
 		if ( listener.IsValid() ) stage = Stage.Asked;
 	}
 
@@ -109,7 +109,7 @@ public sealed partial class PetitionClipboard : RequestGesture
 				PlayReply( reply, listener );
 				if ( reply != 0 ) ResetConversation();
 				else stage = Stage.Accepted;
-				next = Duration( Replies[reply] ) * (reply == 0 ? 0.5f : 1);
+				next = Replies[reply].Duration * (reply == 0 ? 0.5f : 1);
 				break;
 			case Stage.Accepted:
 				respondent.Requests = -1;
@@ -127,15 +127,9 @@ public sealed partial class PetitionClipboard : RequestGesture
 				PlayCue( true );
 				ResetConversation();
 				if ( Signatures == Capacity ) stage = Stage.Complete;
-				next = Duration( Thanks ) + 1;
+				next = Thanks.Duration + 1;
 				break;
 		}
-	}
-
-	static float Duration( SoundFile file )
-	{
-		file.Preload();
-		return file.IsLoaded ? file.Duration : 0;
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
@@ -148,15 +142,15 @@ public sealed partial class PetitionClipboard : RequestGesture
 	void PlayReply( int reply, BaseNpc npc )
 	{
 		if ( Application.IsDedicatedServer || !npc.IsValid() ) return;
-		if ( npc.Renderer.IsValid() ) npc.Renderer.SpeakSound( Replies[reply], 1, 1, npc.GameObject );
-		else PlayAt( Replies[reply], npc.EyePosition );
+		if ( npc.Renderer.IsValid() ) npc.Renderer.SpeakSound( Replies[reply].Sound, 1, 1, npc.GameObject );
+		else PlayAt( Replies[reply].Sound, npc.EyePosition );
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	void Sign() => WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "sign" );
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void PlayCue( bool thanks ) => PlayAt( thanks ? Thanks : Writing, AimRay.Position );
+	void PlayCue( bool thanks ) => PlayAt( thanks ? Thanks.Sound : Writing, AimRay.Position );
 
 	static void PlayAt( SoundFile file, Vector3 position )
 	{

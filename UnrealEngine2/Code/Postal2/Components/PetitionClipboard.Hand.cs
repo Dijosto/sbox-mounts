@@ -8,7 +8,7 @@ public sealed partial class PetitionClipboard
 	[Property] public GameObject HandPrefab { get; set; }
 	[Property] public Vector3 HandOffset { get; set; }
 	[Property] public Hands.Gesture Finger { get; set; }
-	[Property] public SoundFile Insult { get; set; }
+	[Property] public SpeechLine Insult { get; set; }
 
 	GameObject hand;
 	TimeUntil handTime;
@@ -26,14 +26,14 @@ public sealed partial class PetitionClipboard
 	{
 		if ( !IsActive || !IsHeld || stage != Stage.Idle || next > 0 ) return;
 		float speed = 1 + Game.Random.Float( Finger.SpeedVariation );
-		next = MathF.Max( Finger.Duration / speed, Duration( Insult ) + 0.5f );
+		next = MathF.Max( Finger.Duration / speed, Insult.Duration + 0.5f );
 		ShowFinger( speed );
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	void ShowFinger( float speed )
 	{
-		PlayAt( Insult, AimRay.Position );
+		PlayAt( Insult.Sound, AimRay.Position );
 		if ( IsProxy || !ViewModel.IsValid() ) return;
 		hand?.Destroy();
 		hand = HandPrefab.Clone( new CloneConfig { Parent = ViewModel, StartEnabled = false } );
