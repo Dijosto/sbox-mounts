@@ -2,7 +2,7 @@ using Sandbox;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public partial class Firearm : Weapon
+public partial class Firearm : CatWeapon
 {
 
 

@@ -7,7 +7,6 @@ internal sealed record SelectFireSetup( string Mesh, ModeClips Semi, ModeClips A
 	string Ammo, int Magazine, int Reserve, float Damage, float Momentum, float TraceDistance, Vector3 FireOffset, string Hold, string ShotSound, AutoFireCycle Cycle )
  : WeaponSetup
 {
-	internal CatSilencer Silencer { get; set; }
 
 	public override SelectFire Create( GameObject root, string mount )
 	{
@@ -36,7 +35,6 @@ internal sealed record SelectFireSetup( string Mesh, ModeClips Semi, ModeClips A
 		weapon.HoldType = Hold;
 		weapon.Ballistics = new() { Damage = Damage, Force = Momentum * Units.InchesPerUnit, Range = TraceDistance * Units.InchesPerUnit, Radius = 0 };
 		weapon.SpreadAngles = new( FirearmPrefab.SpreadAngle( Semi.Accuracy, TraceDistance ), FirearmPrefab.SpreadAngle( Auto.Accuracy, TraceDistance ) );
-		Silencer?.Apply( weapon, mount );
 		weapon.ApplyMode();
 		return weapon;
 	}

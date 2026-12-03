@@ -7,7 +7,7 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 {
 	internal FirearmViewPrefab WithSilencer( string weaponGraph )
 	{
-		var view = new FirearmViewPrefab( data, weaponGraph, actionSound, data.CatModel ?? data.ViewModel );
+		var view = new FirearmViewPrefab( data, weaponGraph, actionSound, data.CatModel ?? data.ViewModel ) { NotifyEffects = NotifyEffects };
 		foreach ( var cue in NotifySounds ) view.NotifySounds.Add( cue.Key, cue.Value );
 		return view;
 	}
@@ -26,12 +26,12 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 		{
 			if ( data.AttachCat )
 				view.Cat = data.Silencer.Create( Socket( data.CatBone ), data.CatPlacement, Host.Ident, firstPerson: true );
-			if ( data.CatFlash is not null )
+			if ( !data.KeepMuzzleFlash && data.CatFlash is not null )
 			{
 				view.MuzzleGameObject = new GameObject( Socket( view.Bone ), true, "Muzzle" ) { LocalTransform = new Transform( view.Offset, data.MuzzleRotation ) };
 				view.MuzzleEffect = GameObject.GetPrefab( $"mount://{Host.Ident}/{data.CatFlash}" );
 			}
-			return view;
+			if ( !data.KeepMuzzleFlash ) return view;
 		}
 		var emitters = new List<ParticleEmitter>();
 		view.PrimaryFlash = BuildFlash( data.Flashes[0] );

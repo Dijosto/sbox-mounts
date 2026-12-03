@@ -7,13 +7,16 @@ internal sealed record CatSilencer( string ModelPath, string GraphPath, string S
 {
 	public string ViewPath => $"entities/parts/{WeaponId}_cat_view.prefab";
 
-	public void Apply( Firearm weapon, string mount )
+	public void Apply( CatWeapon weapon, string mount )
 	{
 		weapon.CatViewPrefab = GameObject.GetPrefab( $"mount://{mount}/{ViewPath}" );
-		weapon.CatProjectilePrefab = GameObject.GetPrefab( $"mount://{mount}/{CatProjectilePrefab.SilencerPath}" );
 		weapon.CatCapacity = Shots;
 		if ( !string.IsNullOrEmpty( AttachSound ) ) weapon.CatAttachSound = SoundFile.Load( $"mount://{mount}/sounds/{AttachSound}.vsnd" );
-		weapon.CatFireSound = SoundFile.Load( $"mount://{mount}/sounds/{FireSound}.vsnd" );
+		if ( weapon is Firearm gun )
+		{
+			gun.CatProjectilePrefab = GameObject.GetPrefab( $"mount://{mount}/{CatProjectilePrefab.SilencerPath}" );
+			if ( !string.IsNullOrEmpty( FireSound ) ) gun.CatFireSound = SoundFile.Load( $"mount://{mount}/sounds/{FireSound}.vsnd" );
+		}
 	}
 
 	public SkinnedModelRenderer Create( GameObject parent, Transform placement, string mount, bool firstPerson )

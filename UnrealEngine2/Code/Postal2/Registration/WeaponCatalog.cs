@@ -270,7 +270,7 @@ internal sealed partial class WeaponCatalog
 
 		if ( Inherited( "EDStuff/GrenadeLauncherWeapon", e => e.CatRocketClass ) is { Length: > 0 } catGrenade )
 		{
-			var round = Projectile( catGrenade );
+			var round = Projectile( catGrenade, [ $"materials/{Inherited( "EDStuff/GrenadeLauncherWeapon", e => e.CatSkin )}.vmat" ] );
 			round.MaxBounces = Inherited( catGrenade, e => e.MaxBounces ).Value;
 			// The M79 raises MaxSpeed after launch, preserving the initial velocity.
 			round.MaxSpeed = 6000;
@@ -290,8 +290,8 @@ internal sealed partial class WeaponCatalog
 				Inherited( "EDStuff/GrenadeLauncherWeapon", e => e.CatSkin ) ) );
 		}
 
-		CatProjectilePrefab Projectile( string type ) => new( catMesh, flightGraph,
-			Inherited( type, e => e.CatSkins ), Inherited( cat, e => e.ProjectileRadius ).Value, Inherited( cat, e => e.ProjectileHeight ).Value,
+		CatProjectilePrefab Projectile( string type, string[] skins = null ) => new( catMesh, flightGraph,
+			skins ?? Inherited( type, e => e.CatSkins ), Inherited( cat, e => e.ProjectileRadius ).Value, Inherited( cat, e => e.ProjectileHeight ).Value,
 			Inherited( cat, e => e.ProjectileSpeed ).Value, Inherited( cat, e => e.Mass ).Value, Inherited( cat, e => e.Acceleration ).Value,
 			Inherited( type, e => e.LifeSpan ).Value, Inherited( type, e => e.Lifetime ).GetValueOrDefault(), catStart,
 			catIntro, catFlight, catBounce, catTrail, catExplosion, marks, new Vector2( mark.SplatSizeStart, mark.SplatSizeStart + mark.SplatSizeRange ),
@@ -378,6 +378,7 @@ internal sealed partial class WeaponCatalog
 			ThrowableSetup throwable = null;
 			if ( key is "Inventory/CowHeadWeapon" or "Inventory/ScissorsWeapon" )
 				setup = throwable = RegisterThrowable( context, key, viewMesh, visuals, title );
+			CatSilencer silencer = null;
 			bool kick = key == "Inventory/FootWeapon" || DerivesFrom( key, "Inventory/FootWeapon" );
 			bool shovel = key is "Inventory/ShovelWeapon" or "AWPStuff/PitchforkWeapon";
 			bool fists = key is "Inventory/FistsWeapon" or "AWPStuff/DustersWeapon";
@@ -746,11 +747,12 @@ internal sealed partial class WeaponCatalog
 					assets.RegisterFlash( context, data, key, Inherited( key, e => e.FlashClass ) );
 					var gunView = new FirearmViewPrefab( data, graph );
 					viewPrefab = gunView;
-					if ( setup is SelectFireSetup select && Inherited( key, e => e.AttachCat ) == true )
+					if ( (setup is SelectFireSetup or GrenadeLauncherSetup) && Inherited( key, e => e.AttachCat ) == true )
 					{
 						data.AttachCat = true;
 						RegisterSilencer( context, data, key, key );
-						select.Silencer = data.Silencer;
+						silencer = data.Silencer;
+						data.KeepMuzzleFlash = setup is GrenadeLauncherSetup;
 					}
 				}
 				else if ( setup is ShockerSetup )
@@ -786,17 +788,18 @@ internal sealed partial class WeaponCatalog
 					}
 					viewPrefab.Attachment = part;
 				}
-				if ( setup is SelectFireSetup { Silencer: { } attachmentSilencer } && viewPrefab is FirearmViewPrefab firearmView )
-					context.Add( ResourceType.PrefabFile, attachmentSilencer.ViewPath, firearmView.WithSilencer( graph ) );
+				if ( silencer is not null && viewPrefab is FirearmViewPrefab firearmView )
+					context.Add( ResourceType.PrefabFile, silencer.ViewPath, firearmView.WithSilencer( graph ) );
 				context.Add( ResourceType.PrefabFile, view, viewPrefab );
 			}
-			string world = kick ? null : RegisterWorldModel( context, key, key, setup is SelectFireSetup, (setup as SelectFireSetup)?.Silencer );
+			string world = kick ? null : RegisterWorldModel( context, key, key, setup is SelectFireSetup, silencer );
 			var prefab = new InventoryPrefab( title, model, Inherited( visuals, e => e.Skins ), view, ViewOffset( key ), world )
 			{
 				Icon = WeaponIcon( key, Inherited( key, e => e.Ammo ) ),
 				EquipSounds = kick ? default : EquipSounds( key ),
 				HoldBone = Inherited( key, e => e.CensorBarScale ).HasValue ? "pelvis" : null,
 				Setup = setup,
+				Silencer = silencer,
 				Slot = WeaponSlot( key, Inherited( key, e => e.Group ) ?? 1 )
 			};
 			prefab.Tags.Add( "weapon" );

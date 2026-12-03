@@ -13,6 +13,7 @@ internal sealed class InventoryPrefab( string title, string mesh, string[] skins
 	public EquipSounds EquipSounds { get; init; }
 	public string Icon { get; init; }
 	public int Slot { get; init; }
+	public CatSilencer Silencer { get; init; }
 	public WeaponSetup Setup { get; init; }
 	public string HoldBone { get; init; }
 
@@ -26,6 +27,7 @@ internal sealed class InventoryPrefab( string title, string mesh, string[] skins
 			Game.ActiveScene.Enabled = false;
 			var root = new GameObject( true, title ) { NetworkMode = NetworkMode.Object };
 			var weapon = Setup?.Create( root, Host.Ident ) ?? root.AddComponent<InventoryWeapon>();
+			if ( weapon is CatWeapon catWeapon ) Silencer?.Apply( catWeapon, Host.Ident );
 			weapon.DisplayName = title;
 			EquipSounds.Apply( weapon, Host.Ident );
 			weapon.PreferredSlot = Slot;

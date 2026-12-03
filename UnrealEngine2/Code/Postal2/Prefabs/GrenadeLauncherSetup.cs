@@ -3,7 +3,7 @@ using Sandbox.Animation;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed record GrenadeLauncherSetup( string Mesh, string Round, string Ammo, int Reserve, string Sound, float Draw, float Fire,
+internal sealed record GrenadeLauncherSetup( string Mesh, string Round, string CatRound, string BouncingCatRound, string Ammo, int Reserve, string Sound, float Draw, float Fire,
 	Vector3 Offset, float Speed, float TossZ, float ThrowMod ) : WeaponSetup
 {
 	public override Weapon Create( GameObject root, string mount )
@@ -20,6 +20,8 @@ internal sealed record GrenadeLauncherSetup( string Mesh, string Round, string A
 		weapon.PrimaryAmmoType = GameResource.Load<BaseAmmoResource>( $"{path}/{Ammo}" );
 		weapon.AttackSound = GameResource.Load<SoundEvent>( $"{path}/{Sound}" );
 		weapon.Round = GameObject.GetPrefab( $"{path}/{Round}" );
+		weapon.CatRound = GameObject.GetPrefab( $"{path}/entities/projectiles/{CatRound}.prefab" );
+		weapon.BouncingCatRound = GameObject.GetPrefab( $"{path}/entities/projectiles/{BouncingCatRound}.prefab" );
 		weapon.Offset = Offset.WithY( -Offset.y ) * Units.InchesPerUnit;
 		weapon.OwnerVelocityScale = ThrowMod;
 		weapon.Speed = Speed * Units.InchesPerUnit;
