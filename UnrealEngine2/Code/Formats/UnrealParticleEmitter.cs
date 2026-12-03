@@ -12,7 +12,7 @@ internal sealed record UnrealParticleEmitter
 	public Vector2 SpinRate => new( RotationRate.Mins.x, RotationRate.Maxs.x );
 	bool useSizeScale;
 	Vector2[] sizeScale;
-	public float SizeScaleRepeats;
+	public float SizeScaleRepeats, ColorScaleRepeats;
 	public Vector2[] SizeScale => useSizeScale ? sizeScale : null;
 	public float Rate, FadeInEnd, FadeOutStart;
 	public byte DirectionMode;
@@ -79,6 +79,7 @@ internal sealed record UnrealParticleEmitter
 					emitter.locationOffset = offset.WithY( -offset.y );
 					break;
 				case "UseColorScale": emitter.UseColorScale = tag.BoolValue; break;
+				case "ColorScaleRepeats": emitter.ColorScaleRepeats = reader.ReadSingle(); break;
 				case "ColorScale": emitter.Colors = reader.ReadArray( tag, ColorScaleKey ); break;
 				case "Texture": emitter.Texture = package.ObjectPath( reader.ReadIndex(), owner ); break;
 				case "StaticMesh":

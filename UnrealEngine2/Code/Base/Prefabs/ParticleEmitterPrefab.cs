@@ -196,35 +196,13 @@ internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, floa
 			curve.AddPoint( new Curve.Frame( key.x, key.y ) { Mode = Curve.HandleMode.Linear } );
 		}
 		if ( layer?.SizeScaleRepeats > 0 && curve.Length > 1 )
-			curve = RepeatSizeCurve( curve, 1 + layer.SizeScaleRepeats );
-		return new() { Type = ParticleFloat.ValueType.Curve, Evaluation = ParticleFloat.EvaluationType.Life, CurveA = curve };
-	}
-
-	static Curve RepeatSizeCurve( Curve source, float cycles )
-	{
-		// A repeat count of three runs the authored curve four times over the particle's life.
-		if ( !float.IsFinite( cycles ) || System.MathF.Ceiling( cycles ) * (source.Length + 2) > 65536 )
-			throw new System.IO.InvalidDataException( "Particle size curve has too many repeated keys." );
-
-		var frames = new System.Collections.Generic.List<Curve.Frame>();
-		for ( int cycle = 0; cycle < cycles; cycle++ )
 		{
-			float start = cycle / cycles;
-			frames.Add( Key( start, source.Evaluate( 0 ) ) );
-			foreach ( var frame in source.Frames )
-			{
-				float time = (cycle + frame.Time) / cycles;
-				if ( frame.Time > 0 && frame.Time < 1 && time < 1 ) frames.Add( Key( time, frame.Value ) );
-			}
-			float end = (cycle + 1) / cycles;
-			if ( end < 1 )
-				frames.Add( Key( System.MathF.BitDecrement( end ), source.Evaluate( 1 ) ) );
-			else
-				frames.Add( Key( 1, source.Evaluate( cycles - cycle ) ) );
+			var frames = new System.Collections.Generic.List<Curve.Frame>();
+			foreach ( var (time, source) in EmitterCurve.Repeat( curve.Frames, k => k.Time, layer.SizeScaleRepeats ) )
+				frames.Add( new Curve.Frame( time, curve.Evaluate( source ) ) { Mode = Curve.HandleMode.Linear } );
+			curve = new Curve( frames );
 		}
-		return new Curve( frames );
-
-		static Curve.Frame Key( float time, float value ) => new( time, value ) { Mode = Curve.HandleMode.Linear };
+		return new() { Type = ParticleFloat.ValueType.Curve, Evaluation = ParticleFloat.EvaluationType.Life, CurveA = curve };
 	}
 
 	internal static void ApplySheet( ParticleEffect effect, UnrealParticleEmitter layer )

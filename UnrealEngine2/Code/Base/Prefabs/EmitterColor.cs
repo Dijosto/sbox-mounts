@@ -18,6 +18,18 @@ internal static class EmitterColor
 			gradient.AddColor( key.Time, new Color32( (byte)(c >> 16), (byte)(c >> 8), (byte)c ) );
 			if ( hasAlpha ) gradient.AddAlpha( key.Time, (c >> 24) / 255f );
 		}
+		if ( layer.ColorScaleRepeats > 0 && keys.Length > 1 )
+		{
+			var repeated = new Gradient();
+			foreach ( var (time, source) in EmitterCurve.Repeat( gradient.Colors, k => k.Time, layer.ColorScaleRepeats ) )
+			{
+				var color = gradient.Evaluate( source );
+				repeated.AddColor( time, color.WithAlpha( 1 ) );
+				if ( hasAlpha ) repeated.AddAlpha( time, color.a );
+			}
+			gradient = repeated;
+		}
+
 		effect.ApplyColor = true;
 		effect.Gradient = new() { Type = ParticleGradient.ValueType.Gradient, GradientA = gradient };
 	}
