@@ -233,6 +233,7 @@ internal sealed partial class WeaponCatalog
 		context.Add( ResourceType.AnimationGraph, flightGraph, new Base.LoopingClipGraph( catMesh, "fall" ) );
 		var catStart = assets.RegisterWeaponSound( context, Inherited( cat, e => e.StartSound ) );
 		var catBounce = assets.RegisterWeaponSound( context, Inherited( cat, e => e.BounceSound ) );
+		var catTrail = assets.RegisterSpriteEffect( context, "FX/BloodChunksDripping", true );
 		var catExplosion = assets.RegisterImpactEffect( context, "FX/CatExplosion" );
 		const string splat = "Postal2Game/BloodMachineGunSplat";
 		var mark = classes[splat];
@@ -250,7 +251,7 @@ internal sealed partial class WeaponCatalog
 			Inherited( type, e => e.CatSkins ), Inherited( cat, e => e.ProjectileRadius ).Value, Inherited( cat, e => e.ProjectileHeight ).Value,
 			Inherited( cat, e => e.ProjectileSpeed ).Value, Inherited( cat, e => e.Mass ).Value, Inherited( cat, e => e.Acceleration ).Value,
 			Inherited( type, e => e.LifeSpan ).Value, Inherited( type, e => e.Lifetime ).GetValueOrDefault(), catStart,
-			catBounce, catExplosion, marks, new Vector2( mark.SplatSizeStart, mark.SplatSizeStart + mark.SplatSizeRange ),
+			catBounce, catTrail, catExplosion, marks, new Vector2( mark.SplatSizeStart, mark.SplatSizeStart + mark.SplatSizeRange ),
 			mark.Scale.Value, mark.Lifetime.Value, Inherited( splat, e => e.ProjectorDepth ).Value );
 
 		foreach ( string key in weapons )

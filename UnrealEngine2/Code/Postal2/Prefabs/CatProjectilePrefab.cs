@@ -5,7 +5,7 @@ using System.Linq;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed class CatProjectilePrefab( string model, string graph, string[] skins, float radius, float height, float speed, float mass, Vector3 acceleration,
-	float lifetime, float fuse, string launchSound, string bounceSound, string impactEffect, string[] marks, Vector2 scale, float netScale, float markLife, float markDepth )
+	float lifetime, float fuse, string launchSound, string bounceSound, string trail, string impactEffect, string[] marks, Vector2 scale, float netScale, float markLife, float markDepth )
 	: Base.WorldModelPrefab( model, null, skinned: true )
 {
 	internal const string SilencerPath = "entities/projectiles/Inventory/CatRocket.prefab";
@@ -16,6 +16,10 @@ internal sealed class CatProjectilePrefab( string model, string graph, string[] 
 		var visual = (SkinnedModelRenderer)renderer;
 		visual.UseAnimGraph = true;
 		visual.Animation.Graph = Graph.Load( $"mount://{Host.Ident}/{graph}" );
+		visual.CreateBoneObjects = true;
+		var pelvis = visual.GetBoneObject( "Bip01 Pelvis" );
+		var drips = GameObject.GetPrefab( $"mount://{Host.Ident}/{trail}" ).Clone( Transform.Zero, pelvis );
+		drips.NetworkMode = NetworkMode.Snapshot;
 		var collider = root.AddComponent<BoxCollider>();
 		collider.Scale = new Vector3( radius, radius, height ) * (2 * Units.InchesPerUnit);
 		var body = root.AddComponent<Rigidbody>();
