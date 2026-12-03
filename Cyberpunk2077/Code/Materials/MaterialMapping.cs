@@ -115,6 +115,7 @@ internal static class MaterialMapping
 			{
 				description.TwoSided = IsTwoSided( template );
 				description.Terrain = template.Contains( "terrain" ) || setup.Path?.Contains( "terrain", StringComparison.OrdinalIgnoreCase ) == true;
+				if ( template.StartsWith( "vehicle_destr" ) ) description.Coat = Coat( parameters, description.Multilayer );
 				return description;
 			}
 		}
@@ -190,6 +191,25 @@ internal static class MaterialMapping
 	}
 
 	static bool IsTwoSided( string template ) => template.Contains( "twosided" ) || template.Contains( "double_sided" );
+
+	/// <summary>
+	/// A vehicle paint's lacquer: CoatLayerMin to CoatLayerMax pick the layers it covers, CoatSpecularColor times
+	/// CoatFresnelBias how strongly it reflects. Its tints also darken the paint where it faces the viewer (191 of 255 by
+	/// default); here they're scaled to keep the paint's own colour there, leaving the shift towards its edges. Null
+	/// when it reflects nothing or covers none of the layers drawn.
+	/// </summary>
+	static ClearCoat Coat( MaterialParameters parameters, MultilayerDescription multilayer )
+	{
+		var reflection = (Tint( parameters, "CoatSpecularColor" ) ?? Vector3.One) * Math.Clamp( parameters.Float( "CoatFresnelBias" ) ?? 1, 0, 1 );
+		var facing = Tint( parameters, "CoatTintFwd" ) ?? Vector3.One;
+		var grazing = Tint( parameters, "CoatTintSide" ) ?? facing;
+		var brightest = Math.Max( facing.x, Math.Max( facing.y, facing.z ) );
+		(facing, grazing) = brightest > 0.001f ? (facing / brightest, grazing / brightest) : (Vector3.One, Vector3.One);
+
+		var coat = new ClearCoat( parameters.Float( "CoatLayerMin" ) ?? 0, parameters.Float( "CoatLayerMax" ) ?? 0, reflection, facing, grazing,
+			Math.Max( parameters.Float( "CoatTintFresnelBias" ) ?? 0, 0 ) );
+		return reflection.Length > 0.001f && multilayer.Layers.Any( coat.Covers ) ? coat : null;
+	}
 
 	/// <summary>
 	/// A Color, Vector3 or Vector4 parameter as a linear RGB multiplier.

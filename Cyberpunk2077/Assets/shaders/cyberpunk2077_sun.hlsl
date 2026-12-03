@@ -132,7 +132,7 @@ struct DistantSunShadow
 // fog go on. Direct light out there is all but the sun's, so the whole term is scaled rather than the sun's alone.
 // Keep in step with the engine's (common/shadingmodel.hlsl).
 //
-float4 ShadeWithDistantSun( PixelInput i, Material m )
+float4 ShadeWithDistantSun( PixelInput i, Material m, bool fog = true )
 {
 	m.WorldPositionWithOffset = i.vPositionWithOffsetWs;
 	m.WorldPosition = i.vPositionWithOffsetWs + g_vHighPrecisionLightingOffsetWs.xyz;
@@ -179,7 +179,7 @@ float4 ShadeWithDistantSun( PixelInput i, Material m )
 	if ( ToolsVis::WantsToolsVis() )
 		return ShadingModelStandard::DoToolsVis( color, m, lightingTerms );
 
-	if ( g_bFogEnabled )
+	if ( fog && g_bFogEnabled )
 		color.rgb = Fog::Apply( m.WorldPosition, m.ScreenPosition.xy, color.rgb );
 
 	return color;

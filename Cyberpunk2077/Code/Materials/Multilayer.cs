@@ -8,10 +8,11 @@ namespace Cyberpunk2077;
 /// Levels are ( in scale, in offset, out scale, out offset ): the texture's value times the scale plus the offset, in
 /// then out. The microblend is a tiled detail map whose height (alpha) shapes the edge of the layer's mask, and whose
 /// normal (red, green) adds detail where the layer is partly covered: the lower its contrast, the crisper the edge.
+/// <paramref name="Index"/> is the layer's place in its setup, base 0.
 /// </summary>
 internal sealed record LayerDefinition( RedResourceRef Color, RedResourceRef Normal, RedResourceRef Roughness, RedResourceRef Metalness,
 	bool ColorSrgb, Vector4 Uv, Vector3 Tint, Vector4 RoughnessLevels, Vector4 MetalnessLevels, float NormalStrength, float Opacity,
-	RedResourceRef Microblend = null, Vector4 MicroblendUv = default, float MicroblendContrast = 1, float MicroblendNormalStrength = 0 );
+	RedResourceRef Microblend = null, Vector4 MicroblendUv = default, float MicroblendContrast = 1, float MicroblendNormalStrength = 0, int Index = 0 );
 
 /// <summary>
 /// What <c>shaders/cyberpunk2077_multilayer.shader</c> draws: the layers kept, base first, the mask array holding
@@ -82,7 +83,7 @@ internal static class Multilayer
 			if ( template is null )
 			{
 				definitions.Add( new LayerDefinition( null, null, null, null, false, new Vector4( 1, 1, 0, 0 ), new Vector3( 0.5f ),
-					new Vector4( 1, 0, 0, 0.5f ), new Vector4( 1, 0, 0, 0 ), 0, layer.Float( "opacity", 1 ) ) );
+					new Vector4( 1, 0, 0, 0.5f ), new Vector4( 1, 0, 0, 0 ), 0, layer.Float( "opacity", 1 ), Index: definitions.Count ) );
 				continue;
 			}
 
@@ -103,7 +104,8 @@ internal static class Multilayer
 				new Vector4( Positive( layer.Float( "mbTile", 1 ) ), Positive( layer.Float( "mbTile", 1 ) ), layer.Float( "microblendOffsetU" ), layer.Float( "microblendOffsetV" ) ),
 				// RED leaves out values at the class default, and Multilayer_Layer's contrast defaults to 0.5, not 1
 				layer.Float( "microblendContrast", 0.5f ),
-				layer.Float( "microblendNormalStrength", 1 ) ) );
+				layer.Float( "microblendNormalStrength", 1 ),
+				definitions.Count ) );
 		}
 
 		return definitions.ToArray();

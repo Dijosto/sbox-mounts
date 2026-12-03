@@ -111,6 +111,11 @@ internal sealed record MaterialDescription
 	public MultilayerDescription Multilayer;
 
 	/// <summary>
+	/// Set for vehicle paint: the clear coat over some of its layers.
+	/// </summary>
+	public ClearCoat Coat;
+
+	/// <summary>
 	/// Set for windows onto rooms, which use their own shader and ignore the single-layer fields.
 	/// </summary>
 	public InteriorDescription Interior;
@@ -140,4 +145,15 @@ internal sealed record MaterialDescription
 				if ( map is not null ) yield return map;
 		}
 	}
+}
+
+/// <summary>
+/// A vehicle's lacquer, as its material (vehicle_destr_blendshape) sets it: over the setup's layers
+/// <paramref name="FirstLayer"/> to <paramref name="LastLayer"/>, a smooth glossy coat reflecting in
+/// <paramref name="Reflection"/>. Seen through the coat, the paint shifts from <paramref name="Facing"/> where it faces
+/// the viewer to <paramref name="Grazing"/> towards its edges, faster the higher <paramref name="Shift"/>.
+/// </summary>
+internal sealed record ClearCoat( float FirstLayer, float LastLayer, Vector3 Reflection, Vector3 Facing, Vector3 Grazing, float Shift )
+{
+	public bool Covers( LayerDefinition layer ) => layer.Index >= FirstLayer && layer.Index <= LastLayer;
 }

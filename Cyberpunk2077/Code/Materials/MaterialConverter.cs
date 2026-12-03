@@ -39,7 +39,7 @@ internal static class MaterialConverter
 	/// One material per shader and feature set, which every other is a copy of. Creating a material sets up its
 	/// shader from scratch, about a millisecond each time; copying one that's set up takes a twentieth of that.
 	/// </summary>
-	static readonly Dictionary<(string Shader, bool Translucent, bool AlphaTest, bool TwoSided), Material> Templates = [];
+	static readonly Dictionary<(string Shader, bool Translucent, bool AlphaTest, bool TwoSided, bool ClearCoat), Material> Templates = [];
 
 	static readonly object BuildLock = new();
 	static Texture _flatNormal;
@@ -153,7 +153,14 @@ internal static class MaterialConverter
 
 	static Material BuildMultilayer( TextureCache textures, MaterialDescription description, MultilayerDescription multilayer )
 	{
-		var material = Create( MultilayerShaderPath, twoSided: description.TwoSided );
+		var coat = description.Coat;
+		var material = Create( MultilayerShaderPath, twoSided: description.TwoSided, clearCoat: coat is not null );
+		if ( coat is not null )
+		{
+			material.Set( "g_vCoatReflection", coat.Reflection );
+			material.Set( "g_vCoatFacing", coat.Facing );
+			material.Set( "g_vCoatGrazing", new Vector4( coat.Grazing, coat.Shift ) );
+		}
 
 		material.Set( "g_flLayerCount", (float)multilayer.Layers.Count );
 		material.Set( "g_flAntiTile", description.Terrain ? 1f : 0f );
@@ -184,7 +191,7 @@ internal static class MaterialConverter
 			material.Set( names.Tint, new Vector4( layer.Tint, layer.ColorSrgb ? 1 : 0 ) );
 			material.Set( names.RoughnessLevels, layer.RoughnessLevels );
 			material.Set( names.MetalnessLevels, description.Terrain ? new Vector4( layer.MetalnessLevels.x, layer.MetalnessLevels.y, 0, 0 ) : layer.MetalnessLevels );
-			material.Set( names.Params, new Vector2( layer.NormalStrength, layer.Opacity ) );
+			material.Set( names.Params, new Vector3( layer.NormalStrength, layer.Opacity, coat?.Covers( layer ) == true ? 1 : 0 ) );
 
 			// Without its microblend a layer's mask is drawn as it is: full contrast, no detail normal
 			material.Set( names.MicroblendUv, layer.MicroblendUv );
@@ -254,19 +261,20 @@ internal static class MaterialConverter
 	/// <summary>
 	/// A new material with a shader's features set, copied from its template.
 	/// </summary>
-	static Material Create( string shader, bool translucent = false, bool alphaTest = false, bool twoSided = false )
+	static Material Create( string shader, bool translucent = false, bool alphaTest = false, bool twoSided = false, bool clearCoat = false )
 	{
 		Material template;
 		lock ( BuildLock )
 		{
-			var key = (shader, translucent, alphaTest, twoSided);
+			var key = (shader, translucent, alphaTest, twoSided, clearCoat);
 			if ( !Templates.TryGetValue( key, out template ) )
 			{
-				var name = $"cyberpunk2077/{System.IO.Path.GetFileNameWithoutExtension( shader )}{(translucent ? "_translucent" : "")}{(alphaTest ? "_alphatest" : "")}{(twoSided ? "_twosided" : "")}.vmat";
+				var name = $"cyberpunk2077/{System.IO.Path.GetFileNameWithoutExtension( shader )}{(translucent ? "_translucent" : "")}{(alphaTest ? "_alphatest" : "")}{(twoSided ? "_twosided" : "")}{(clearCoat ? "_clearcoat" : "")}.vmat";
 				template = Material.Create( name, shader ) ?? throw new InvalidOperationException( $"Couldn't create a material with {shader}." );
 				if ( translucent ) template.SetFeature( "F_TRANSLUCENT", 1 );
 				if ( alphaTest ) template.SetFeature( "F_ALPHA_TEST", 1 );
 				if ( twoSided ) template.SetFeature( "F_RENDER_BACKFACES", 1 );
+				if ( clearCoat ) template.SetFeature( "F_CLEAR_COAT", 1 );
 				Templates[key] = template;
 			}
 		}
