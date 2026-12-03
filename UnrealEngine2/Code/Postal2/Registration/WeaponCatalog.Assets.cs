@@ -144,6 +144,13 @@ internal sealed partial class WeaponCatalog
 			return new( layer, System.IO.Path.ChangeExtension( sheet, "sprite" ) );
 		}
 
+		public string RegisterGroundLayer( MountContext context, string effect, bool loop )
+		{
+			if ( spriteEffects.Add( effect ) )
+				return RegisterLayer( context, effect, catalog.ReadEmitters( effect, files )[0], loop, ring: true );
+			return $"effects/{effect}.prefab";
+		}
+
 		public string RegisterLayer( MountContext context, string effect, UnrealParticleEmitter layer, bool loop, bool ring = false )
 		{
 			string path = $"effects/{effect}.prefab";

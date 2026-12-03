@@ -5,6 +5,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 public sealed class FlameProjectile : Component
 {
 	[Property] public GameObject Fire { get; set; }
+	[Property] public GameObject GroundFire { get; set; }
 	[Property] public float Speed { get; set; }
 	[Property] public float Radius { get; set; }
 	[Property] public float Damage { get; set; }
@@ -37,7 +38,14 @@ public sealed class FlameProjectile : Component
 			.IgnoreGameObjectHierarchy( attacker ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).UseHitboxes().Run();
 		WorldPosition = hit.EndPosition;
 		if ( !hit.Hit ) return;
+		bool wall = hit.GameObject.GetComponentInParent<IDamageable>() is null && hit.Body?.BodyType != PhysicsBodyType.Dynamic;
 		BaseCombatWeapon.ShootBullet( hit, Networking.IsActive ? MultiplayerDamage : Damage, Momentum, attacker, GameObject, ["burn"], hitboxTags: false );
+		if ( wall )
+		{
+			var fire = GroundFire.Clone( WorldPosition );
+			fire.GetComponent<GroundFire>().Ignite( attacker );
+			fire.NetworkSpawn();
+		}
 		GameObject.Destroy();
 	}
 }
