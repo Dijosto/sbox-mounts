@@ -42,8 +42,15 @@ public sealed class RifleBullet : Component
 		var damageable = target.GetComponentInParent<IDamageable>();
 		bool stops = hit.Body?.BodyType == PhysicsBodyType.Static && damageable is null
 			|| target.GetComponentInParent<Prop>() is { IsStatic: true };
-		lastHit = damageable is Component component ? component.GameObject : target;
-		if ( !stops ) BaseCombatWeapon.ShootBullet( hit, damage, force, attacker, rifle.IsValid() ? rifle.GameObject : null, ["bullet"] );
+		if ( !stops )
+		{
+			// Retail advances by the target's collision radius plus half-height before the next trace.
+			var size = hit.Collider?.GetWorldBounds().Size ?? hit.Body?.GetBounds().Size ?? Vector3.Zero;
+			float clearance = (System.MathF.Max( size.x, size.y ) + size.z) * 0.5f;
+			WorldPosition += step.Normal * System.MathF.Max( 10 * Units.InchesPerUnit, clearance );
+			lastHit = damageable is Component component ? component.GameObject : target;
+			BaseCombatWeapon.ShootBullet( hit, damage, force, attacker, rifle.IsValid() ? rifle.GameObject : null, ["bullet"] );
+		}
 		if ( rifle.IsValid() ) rifle.ProjectileImpact( new( hit.EndPosition, true, hit.Normal, target, hit.Surface, NoEvents: true ) );
 		if ( stops ) GameObject.Destroy();
 	}
