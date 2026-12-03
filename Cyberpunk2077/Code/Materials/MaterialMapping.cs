@@ -36,6 +36,7 @@ internal static class MaterialMapping
 	/// Glass reflects and tints what's behind it; its own diffuse colour is close to black.
 	/// </summary>
 	const float GlassAlbedo = 0.06f;
+	const float VehicleGlassRoughness = 0.2f;
 
 	/// <summary>
 	/// A room seen through a window by day: the game's parallax rooms are projected by its own shader, so a dim
@@ -296,12 +297,16 @@ internal static class MaterialMapping
 		else if ( template.Contains( "glass" ) )
 		{
 			description.Translucent = true;
+			var vehicle = template.StartsWith( "vehicle_glass" );
 
 			// Vehicle glass sets its Opacity to 1 and is still seen through: there it scales how much the glass shows
-			description.Opacity = template.StartsWith( "vehicle_glass" ) ? GlassOpacity * Math.Clamp( parameters.Float( "Opacity" ) ?? 1, 0, 1 )
+			description.Opacity = vehicle ? GlassOpacity * Math.Clamp( parameters.Float( "Opacity" ) ?? 1, 0, 1 )
 				: parameters.IsSet( "Opacity" ) ? description.Opacity : GlassOpacity;
 			description.RoughnessMap = null;
-			description.RoughnessRange = Constant( 0.05f );
+
+			// A mirror-smooth pane reflects one direction across all of it, so as a car turns the whole window flips
+			// between the bright sky and the dark ground. Car glass is blurred enough that it fades between them.
+			description.RoughnessRange = Constant( vehicle ? VehicleGlassRoughness : 0.05f );
 			description.MetalnessMap = null;
 			description.MetalnessRange = default;
 
