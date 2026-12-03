@@ -7,12 +7,9 @@ using System.Linq;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed partial class PetitionClipboard : RequestGesture
+public sealed partial class PetitionClipboard : BystanderRequest
 {
 	[Property] public GameObject HandsWeapon { get; set; }
-	[Property] public Vector3 FireOffset { get; set; }
-	[Property] public float Reach { get; set; }
-	[Property] public float AskRadius { get; set; }
 	[Property] public float SignTime { get; set; }
 	[Property] public float WriteTime { get; set; }
 	[Property] public int Capacity { get; set; }
@@ -47,21 +44,7 @@ public sealed partial class PetitionClipboard : RequestGesture
 	void Request( Vector3 forward )
 	{
 		if ( !IsActive || !IsHeld || nextRequest > 0 || next > 0 || stage != Stage.Idle || Signatures >= Capacity || !(forward.LengthSquared is > 0.99f and < 1.01f) ) return;
-		var ray = new Ray( AimRay.Position + Rotation.LookAt( forward ) * FireOffset, forward );
-		var hit = BulletTrace( ray, Reach, 0 ).Run();
-		listener = hit.GameObject?.GetComponentInParent<BaseNpc>();
-		if ( !listener.IsValid() || listener.Health <= 0 )
-		{
-			listener = null;
-			float closest = AskRadius;
-			foreach ( var npc in Scene.GetAllComponents<BaseNpc>() )
-			{
-				float distance = npc.EyePosition.Distance( hit.EndPosition );
-				if ( distance >= closest || !PaysAttention( npc, ray ) ) continue;
-				listener = npc;
-				closest = distance;
-			}
-		}
+		listener = FindListener( forward );
 
 		int attempts = 0;
 		if ( listener.IsValid() )
@@ -78,15 +61,6 @@ public sealed partial class PetitionClipboard : RequestGesture
 		nextRequest = Lines[line].Duration + 1;
 		next = MathF.Max( FireTweenDuration + GestureDuration / speed, Lines[line].Duration + (listener.IsValid() ? 0.3f : 1) );
 		if ( listener.IsValid() ) stage = Stage.Asked;
-	}
-
-	bool PaysAttention( BaseNpc npc, Ray ray )
-	{
-		if ( !npc.IsValid() || npc.Health <= 0 || npc.GameObject == Attacker ) return false;
-		var delta = npc.EyePosition - ray.Position;
-		if ( delta.Length > 600 * Units.InchesPerUnit || delta.Normal.Dot( ray.Forward ) <= 0.2f ) return false;
-		return !Scene.Trace.Ray( ray.Position, npc.EyePosition ).IgnoreGameObjectHierarchy( Attacker )
-			.IgnoreGameObjectHierarchy( npc.GameObject ).WithoutTags( "trigger" ).Run().Hit;
 	}
 
 	protected override void OnUpdate()

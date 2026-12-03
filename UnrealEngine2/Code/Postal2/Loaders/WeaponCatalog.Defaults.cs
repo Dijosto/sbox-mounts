@@ -74,6 +74,7 @@ internal sealed partial class WeaponCatalog
 				case "DamageMP" when tag.Type == 4: entry.MultiplayerDamage = reader.ReadSingle(); break;
 				case "TraceAccuracy" when tag.Type == 4: entry.TraceAccuracy = reader.ReadSingle(); break;
 				case "WritingSound": entry.WritingSound = Reference(); break;
+				case "PhotoGestureEndDelay": entry.PhotoEndDelay = reader.ReadRange( tag ); break;
 				case "AskRadius": entry.AskRadius = reader.ReadSingle(); break;
 				case "TraceDist": entry.TraceDistance = reader.ReadSingle(); break;
 				case "FireEffectSizeMod": entry.FlameGrowth = reader.ReadSingle(); break;

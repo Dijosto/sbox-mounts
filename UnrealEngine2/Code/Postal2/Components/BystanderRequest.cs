@@ -1,0 +1,40 @@
+using Sandbox;
+using Sandbox.Npcs;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+public abstract class BystanderRequest : RequestGesture
+{
+	[Property] public Vector3 FireOffset { get; set; }
+	[Property] public float Reach { get; set; }
+	[Property] public float AskRadius { get; set; }
+
+	protected BaseNpc FindListener( Vector3 forward )
+	{
+		var ray = new Ray( AimRay.Position + Rotation.LookAt( forward ) * FireOffset, forward );
+		var hit = BulletTrace( ray, Reach, 0 ).Run();
+		var listener = hit.GameObject?.GetComponentInParent<BaseNpc>();
+		if ( !listener.IsValid() || listener.Health <= 0 )
+		{
+			listener = null;
+			float closest = AskRadius;
+			foreach ( var npc in Scene.GetAllComponents<BaseNpc>() )
+			{
+				float distance = npc.EyePosition.Distance( hit.EndPosition );
+				if ( distance >= closest || !PaysAttention( npc, ray ) ) continue;
+				listener = npc;
+				closest = distance;
+			}
+		}
+		return listener;
+	}
+
+	protected bool PaysAttention( BaseNpc npc, Ray ray )
+	{
+		if ( !npc.IsValid() || npc.Health <= 0 || npc.GameObject == Attacker ) return false;
+		var delta = npc.EyePosition - ray.Position;
+		if ( delta.Length > 600 * Units.InchesPerUnit || delta.Normal.Dot( ray.Forward ) <= 0.2f ) return false;
+		return !Scene.Trace.Ray( ray.Position, npc.EyePosition ).IgnoreGameObjectHierarchy( Attacker )
+			.IgnoreGameObjectHierarchy( npc.GameObject ).WithoutTags( "trigger" ).Run().Hit;
+	}
+}

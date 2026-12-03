@@ -6,8 +6,12 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed record RequestGestureSetup( string Mesh, string Draw, string Begin, string End, float DrawSpeed, float Speed, float Variation, string[] Lines ) : WeaponSetup
 {
-	internal sealed record PetitionData( Vector3 Offset, float Reach, float Radius, string WritingSound, int Capacity );
+	internal sealed record PetitionData( string WritingSound, int Capacity );
 	public float? AskTime { get; init; }
+	public Vector3 Offset { get; init; }
+	public float Reach { get; init; }
+	public float Radius { get; init; }
+	public Vector2? PhotoEndDelay { get; init; }
 	public PetitionData Petition { get; init; }
 
 	public override Weapon Create( GameObject root, string mount )
@@ -29,9 +33,6 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 			var clip = Clip.Load( $"mount://{mount}/{Mesh}/GetSignature.anim" );
 			board.SignTime = Weapon.FireTweenDuration + clip.Duration / Speed;
 			board.WriteTime = Weapon.FireTweenDuration + Base.AnimationNotify.TimeOf( clip, "Notify_PetitionSigned" ) / Speed;
-			board.FireOffset = data.Offset.WithY( -data.Offset.y ) * Units.InchesPerUnit;
-			board.Reach = data.Reach * Units.InchesPerUnit;
-			board.AskRadius = data.Radius * Units.InchesPerUnit;
 			board.Capacity = data.Capacity;
 			board.HandsWeapon = GameObject.GetPrefab( $"mount://{mount}/entities/weapons/Inventory/HandsWeapon.prefab" );
 			var hands = board.HandsWeapon.GetComponent<Hands>();
@@ -45,7 +46,21 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 				.Select( name => Speech( $"WMaleDialog/{name}" ) ).ToArray();
 			weapon = board;
 		}
+		else if ( PhotoEndDelay is Vector2 delay )
+		{
+			var photo = root.AddComponent<LostDogPhoto>();
+			photo.EndDelay = delay;
+			photo.AskTime = AskTime.Value;
+			photo.Reactions = new[] { 1, 2, 3, 4, 5, 7, 9, 6, 8 }.Select( i => SoundFile.Load( $"mount://{mount}/sounds/PL-Dialog/MondayA/Dude-DogReaction{i}.vsnd" ) ).ToArray();
+			weapon = photo;
+		}
 		else weapon = root.AddComponent<RequestGesture>();
+		if ( weapon is BystanderRequest request )
+		{
+			request.FireOffset = Offset.WithY( -Offset.y ) * Units.InchesPerUnit;
+			request.Reach = Reach * Units.InchesPerUnit;
+			request.AskRadius = Radius * Units.InchesPerUnit;
+		}
 		weapon.UsesAmmo = false;
 		weapon.DeployTime = Seconds( Draw ) / DrawSpeed;
 		float endDuration = End is null ? 0 : Seconds( End ) / Speed;

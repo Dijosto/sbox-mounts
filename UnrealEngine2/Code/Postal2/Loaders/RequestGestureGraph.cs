@@ -15,6 +15,7 @@ internal sealed class RequestGestureGraph( RequestGestureSetup gesture, string i
 		var deploy = graph.BoolParameter( "b_deploy" );
 		var attack = graph.BoolParameter( "b_attack" );
 		var accepted = gesture.Petition is null ? default : graph.BoolParameter( "sign" );
+		var waiting = gesture.PhotoEndDelay.HasValue ? graph.BoolParameter( "photo_wait" ) : default;
 		var rest = State( idle, idleSpeed, loop: true );
 		var draw = State( gesture.Draw, gesture.DrawSpeed );
 		var begin = State( gesture.Begin, gesture.Speed, variable: true );
@@ -30,7 +31,15 @@ internal sealed class RequestGestureGraph( RequestGestureSetup gesture, string i
 				? machine.TimeCondition( begin, new() { Type = GraphBuilder.StateMachineBuilder.TimeComparisonType.TimeInState,
 					Comparison = GraphBuilder.StateMachineBuilder.TimeComparison.GreaterThanEqual, Value = time - Weapon.FireTweenDuration } )
 				: machine.Completed( begin );
-			machine.AddTransition( begin, First( gesture.End, end ), lower, fade );
+			var closing = First( gesture.End, end );
+			if ( gesture.PhotoEndDelay.HasValue )
+			{
+				var loop = State( "Gesture_Loop", gesture.Speed, loop: true );
+				machine.AddTransition( begin, First( "Gesture_Loop", loop ), graph.And( lower, waiting ), fade );
+				machine.AddTransition( loop, closing, graph.Not( waiting ), fade );
+				lower = graph.And( lower, graph.Not( waiting ) );
+			}
+			machine.AddTransition( begin, closing, lower, fade );
 			machine.AddTransition( end, rest, machine.Completed( end ), fade );
 		}
 		if ( gesture.Petition is not null )

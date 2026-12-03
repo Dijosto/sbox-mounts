@@ -18,6 +18,7 @@ internal sealed partial class WeaponCatalog
 		public UnrealPackage.Export Export => Source.Package.Exports[index];
 		public bool DefaultsLoaded;
 		public float? AskRadius;
+		public Vector2? PhotoEndDelay;
 		public string WritingSound;
 		public float? FreezeFrame, ShrinkScale, ShrinkDuration;
 		public string[] Skins, BloodSkins, ChainSkins;
@@ -451,13 +452,15 @@ internal sealed partial class WeaponCatalog
 							"Inventory/ClipboardWeapon" => ["DudeDialog/dude_petition1a", "DudeDialog/dude_petition1b", "DudeDialog/dude_petition2a", "DudeDialog/dude_petition2b", "DudeDialog/dude_petition3a", "DudeDialog/dude_petition3b"],
 							"PLInventory/CanWeapon" => ["PL-Dialog/WednesdayA/Dude-2GenerousDonation", "PL-Dialog/WednesdayA/Dude-2HowAboutAnOffering",
 								"PL-Dialog/WednesdayA/Dude-2SpareSomeCash", "PL-Dialog/WednesdayA/Dude-2WantToChipIn"],
-							_ => ["PL-Dialog/MondayA/Dude-LostDog1b", "PL-Dialog/MondayA/Dude-LostDog1"]
+							_ => Enumerable.Range( 1, 8 ).SelectMany( i => new[] { $"PL-Dialog/MondayA/Dude-LostDog{i}b", $"PL-Dialog/MondayA/Dude-LostDog{i}" } ).ToArray()
 						} ) { AskTime = photo ? 98f / (30 * speed) : null };
 					if ( clipboard )
 					{
 						var source = classes[key];
-						gesture = gesture with { Petition = new( Inherited( key, e => e.FireOffset ) ?? Vector3.Zero, source.TraceDistance.Value, source.AskRadius.Value, source.WritingSound, Inherited( source.Ammo, e => e.MaxAmmo ).Value ) };
+						gesture = gesture with { Petition = new( source.WritingSound, Inherited( source.Ammo, e => e.MaxAmmo ).Value ) };
 					}
+					if ( clipboard || photo ) gesture = gesture with { Offset = Inherited( key, e => e.FireOffset ) ?? Vector3.Zero,
+						Reach = Inherited( key, e => e.TraceDistance ).Value, Radius = Inherited( key, e => e.AskRadius ).Value, PhotoEndDelay = classes[key].PhotoEndDelay };
 					context.Add( ResourceType.AnimationGraph, graph, new RequestGestureGraph( gesture, idle, idleSpeed ) );
 					setup = gesture;
 				}
