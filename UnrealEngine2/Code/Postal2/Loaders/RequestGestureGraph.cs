@@ -20,7 +20,9 @@ internal sealed class RequestGestureGraph( RequestGestureSetup gesture, string i
 		var begin = State( gesture.Begin, gesture.Speed, variable: true );
 		machine.AddTransition( rest, draw, deploy, fade );
 		machine.AddTransition( draw, rest, machine.Completed( draw ), fade );
-		machine.AddTransition( rest, begin, attack, fade );
+		var request = gesture.Petition is null ? begin : WeaponTween.Before( graph, machine,
+			Clip.Load( $"{path}/{gesture.Begin}.anim" ), begin, Weapon.FireTweenDuration );
+		machine.AddTransition( rest, request, attack, fade );
 		if ( gesture.End is null ) machine.AddTransition( begin, rest, machine.Completed( begin ), fade );
 		else
 		{

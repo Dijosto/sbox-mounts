@@ -39,7 +39,7 @@ public sealed partial class PetitionClipboard : RequestGesture
 	public override bool CanPrimaryAttack() => Signatures < Capacity && base.CanPrimaryAttack();
 	public override void PrimaryAttack()
 	{
-		SetNextFire( GestureDuration / (1 + SpeedVariation) );
+		SetNextFire( FireTweenDuration + GestureDuration / (1 + SpeedVariation) );
 		Request( AimRay.Forward );
 	}
 
@@ -76,7 +76,7 @@ public sealed partial class PetitionClipboard : RequestGesture
 		ShowRequest( line, speed );
 		// Losing the listener ends the conversation while the speaker finishes the line.
 		nextRequest = Lines[line].Duration + 1;
-		next = MathF.Max( GestureDuration / speed, Lines[line].Duration + (listener.IsValid() ? 0.3f : 1) );
+		next = MathF.Max( FireTweenDuration + GestureDuration / speed, Lines[line].Duration + (listener.IsValid() ? 0.3f : 1) );
 		if ( listener.IsValid() ) stage = Stage.Asked;
 	}
 
