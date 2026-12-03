@@ -20,25 +20,27 @@ internal sealed class RequestGestureGraph( RequestGestureSetup gesture, string i
 		var begin = State( gesture.Begin, gesture.Speed, variable: true );
 		machine.AddTransition( rest, draw, deploy, fade );
 		machine.AddTransition( draw, rest, machine.Completed( draw ), fade );
-		var request = gesture.Petition is null ? begin : WeaponTween.Before( graph, machine,
-			Clip.Load( $"{path}/{gesture.Begin}.anim" ), begin, Weapon.FireTweenDuration );
+		var request = First( gesture.Begin, begin );
 		machine.AddTransition( rest, request, attack, fade );
 		if ( gesture.End is null ) machine.AddTransition( begin, rest, machine.Completed( begin ), fade );
 		else
 		{
 			var end = State( gesture.End, gesture.Speed, variable: true );
-			machine.AddTransition( begin, end, machine.Completed( begin ), fade );
+			machine.AddTransition( begin, First( gesture.End, end ), machine.Completed( begin ), fade );
 			machine.AddTransition( end, rest, machine.Completed( end ), fade );
 		}
 		if ( gesture.Petition is not null )
 		{
 			var sign = State( "GetSignature", gesture.Speed );
-			var first = WeaponTween.Before( graph, machine, Clip.Load( $"{path}/GetSignature.anim" ), sign, Weapon.FireTweenDuration );
+			var first = First( "GetSignature", sign );
 			machine.AddTransition( rest, first, accepted, fade );
 			machine.AddTransition( begin, first, accepted, fade );
 			machine.AddTransition( sign, rest, machine.Completed( sign ), fade );
 		}
 		return graph.Create( machine.Build(), Path );
+
+		GraphBuilder.StateMachineBuilder.State First( string name, GraphBuilder.StateMachineBuilder.State playing ) =>
+			WeaponTween.Before( graph, machine, Clip.Load( $"{path}/{name}.anim" ), playing, Weapon.FireTweenDuration );
 
 		GraphBuilder.StateMachineBuilder.State State( string clip, float speed, bool variable = false, bool loop = false )
 		{

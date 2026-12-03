@@ -16,7 +16,7 @@ public class RequestGesture : Weapon
 	{
 		int line = Game.Random.Int( 0, Lines.Length - 1 );
 		float speed = 1 + Game.Random.Float( SpeedVariation );
-		SetNextFire( MathF.Max( GestureDuration / speed, Lines[line].Duration + 1 ) );
+		SetNextFire( MathF.Max( 2 * FireTweenDuration + GestureDuration / speed, Lines[line].Duration + 1 ) );
 		Ask( line, speed );
 	}
 
