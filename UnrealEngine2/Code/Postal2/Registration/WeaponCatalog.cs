@@ -47,6 +47,8 @@ internal sealed partial class WeaponCatalog
 		public float? FireRadius, FireHeight, ParticleSpacing;
 		public float? VelocityMagnitude;
 		public float? ImpactSpeed;
+		public string PropSparks;
+		public string[] Ricochets;
 		public float? FluidRadius;
 		public int? ArcSamples;
 		public Rotation? PourRotation;
@@ -244,11 +246,9 @@ internal sealed partial class WeaponCatalog
 						Inherited( bag, e => e.LifeSpan ).Value, Inherited( bag, e => e.ProjectileDamage ).Value, Inherited( bag, e => e.MultiplayerDamage ) ?? 0, Inherited( bag, e => e.MomentumTransfer ).Value,
 						Inherited( bag, e => e.BodyHit ), Inherited( bag, e => e.WallHit ), impactPath );
 				}
-				data.Ammo = $"ammo/{ammo}.ammo";
+				data.Ammo = RegisterAmmo( context, ammo, $"{data.Title} rounds" );
 				data.Damage = Inherited( ammo, e => key == "AWPStuff/SawnOffWeapon" ? e.AltDamage : e.Damage ).Value;
 				data.Icon = WeaponIcon( key, ammo );
-				if ( registeredAmmo.Add( ammo ) )
-					context.Add( ResourceType.GameResource, data.Ammo, new Ammo( Inherited( ammo, e => e.Title ) ?? $"{data.Title} rounds", Inherited( ammo, e => e.MaxAmmo ).Value ) );
 				data.UseBulletTracer = data.ScopeCorner is null && data.BeanBag is null;
 				RegisterWorldModel( context, key, firearm.Id, data.UseBulletTracer );
 				continue;
@@ -397,8 +397,7 @@ internal sealed partial class WeaponCatalog
 					}
 					else assets.RegisterExplosion( context, effect, flashbang ? null : 1, flashbang ? 0 : 2, flashbang ? classes["PLGame/PLHud"] : null );
 					var ammo = Inherited( key, e => e.Ammo );
-					var ammoPath = $"ammo/{ammo}.ammo";
-					if ( registeredAmmo.Add( ammo ) ) context.Add( ResourceType.GameResource, ammoPath, new Ammo( Inherited( ammo, e => e.Title ) ?? title, Inherited( ammo, e => e.MaxAmmo ).Value ) );
+					var ammoPath = RegisterAmmo( context, ammo, title );
 					string puff = assets.RegisterSpriteEffect( context, "FX/SmokeHitPuffMelee" );
 					var wick = molotov ? assets.RegisterSpriteEffect( context, "FX/MolotovWickFire", true ) : dynamite ? assets.RegisterSpriteEffect( context, "EDStuff/DynamiteSparkler", true ) : null;
 					RegisterGrenade( context, projectile + "Projectile", effect, puff, null, flightEffect: wick );
@@ -420,8 +419,7 @@ internal sealed partial class WeaponCatalog
 					var cycle = smg ? new AutoFireCycle( Inherited( key, e => e.FirePrep ), Inherited( key, e => e.PrepSpeed ).Value, Inherited( key, e => e.FireLoop ),
 						Inherited( key, e => e.LoopSpeed ).Value, Inherited( key, e => e.FireEnd ), Inherited( key, e => e.EndSpeed ).Value ) : null;
 					context.Add( ResourceType.AnimationGraph, graph, new SelectFireGraph( viewMesh, semi, auto, idleSpeed, drawSpeed, switchSpeed, reloadSpeed, cycle ) );
-					string ammo = Inherited( key, e => e.Ammo ), ammoPath = $"ammo/{ammo}.ammo";
-					if ( registeredAmmo.Add( ammo ) ) context.Add( ResourceType.GameResource, ammoPath, new Ammo( Inherited( ammo, e => e.Title ), Inherited( ammo, e => e.MaxAmmo ).Value ) );
+					string ammo = Inherited( key, e => e.Ammo ), ammoPath = RegisterAmmo( context, ammo, null );
 					string shot = Inherited( key, e => e.FireSound ), sound = $"sounds/weapons/{key}_fire.sound";
 					context.Add( ResourceType.GameResource, sound, new WeaponSound( $"sounds/{shot}.vsnd", smg ? 0.5f : 1 ) );
 					setup = new SelectFireSetup( viewMesh, semi, auto, mode == 2, switchSpeed, reloadSpeed, drawSpeed, ammoPath, Inherited( key, e => e.ReloadCount ) ?? 0,
@@ -452,8 +450,7 @@ internal sealed partial class WeaponCatalog
 				else if ( key == "Inventory/ShockerWeapon" )
 				{
 					var ammo = Inherited( key, e => e.Ammo );
-					var path = $"ammo/{ammo}.ammo";
-					if ( registeredAmmo.Add( ammo ) ) context.Add( ResourceType.GameResource, path, new Ammo( Inherited( ammo, e => e.Title ) ?? title, Inherited( ammo, e => e.MaxAmmo ).Value ) );
+					var path = RegisterAmmo( context, ammo, title );
 					var prep = Inherited( key, e => e.StreamPrep ).Value;
 					var end = Inherited( key, e => e.StreamEnd ).Value;
 					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, Inherited( key, e => e.PrimarySpeed ).Value, end, 1, new( "Shoot1Prep", "Shoot1", "Shoot1End", [] ) ) );
@@ -466,8 +463,7 @@ internal sealed partial class WeaponCatalog
 				else if ( key is "AWPStuff/ChainsawWeapon" or "PLInventory/WeedWeapon" )
 				{
 					var ammo = Inherited( key, e => e.Ammo );
-					var ammoPath = $"ammo/{ammo}.ammo";
-					if ( registeredAmmo.Add( ammo ) ) context.Add( ResourceType.GameResource, ammoPath, new Ammo( Inherited( ammo, e => e.Title ) ?? title, Inherited( ammo, e => e.MaxAmmo ).Value ) );
+					var ammoPath = RegisterAmmo( context, ammo, title );
 					var saw = new ChainsawSetup( mesh, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ).Value, drawSpeed,
 						Inherited( key, e => e.StreamPrep ).Value, Inherited( key, e => e.PrimarySpeed ).Value, Inherited( key, e => e.StreamEnd ).Value, Inherited( key, e => e.AlternateSpeed ).Value,
 						Inherited( key, e => e.FuelRate ).Value, Inherited( key, e => e.HitInterval ).Value, Inherited( key, e => e.Damage ).Value,
@@ -505,8 +501,7 @@ internal sealed partial class WeaponCatalog
 				else if ( key == "Inventory/GasCanWeapon" )
 				{
 					var ammo = Inherited( key, e => e.Ammo );
-					var ammoPath = $"ammo/{ammo}.ammo";
-					if ( registeredAmmo.Add( ammo ) ) context.Add( ResourceType.GameResource, ammoPath, new Ammo( Inherited( ammo, e => e.Title ) ?? title, Inherited( ammo, e => e.MaxAmmo ).Value ) );
+					var ammoPath = RegisterAmmo( context, ammo, title );
 					float alt = Inherited( key, e => e.AlternateSpeed ).Value;
 					float prep = Inherited( key, e => e.StreamPrep ).Value, end = Inherited( key, e => e.StreamEnd ).Value;
 					const string feeder = "FX/GasPourFeeder";
@@ -536,8 +531,7 @@ internal sealed partial class WeaponCatalog
 				else if ( key is "Inventory/LauncherWeapon" or "EDStuff/GrenadeLauncherWeapon" or "AWPStuff/AWPGrenadeLauncherWeapon" or "Inventory/BoxLauncherWeapon" or "Inventory/NapalmWeapon" )
 				{
 					var ammo = Inherited( key, e => e.Ammo );
-					var ammoPath = $"ammo/{ammo}.ammo";
-					if ( registeredAmmo.Add( ammo ) ) context.Add( ResourceType.GameResource, ammoPath, new Ammo( Inherited( ammo, e => e.Title ) ?? title, Inherited( ammo, e => e.MaxAmmo ).Value ) );
+					var ammoPath = RegisterAmmo( context, ammo, title );
 					if ( key == "Inventory/NapalmWeapon" )
 						setup = RegisterNapalmLauncher( context, assets, files, mesh, graph, ammoPath, visuals, idleSpeed, drawSpeed );
 					else if ( key == "Inventory/BoxLauncherWeapon" )
@@ -646,11 +640,20 @@ internal sealed partial class WeaponCatalog
 			context.Add( ResourceType.PrefabFile, $"entities/weapons/{key}.prefab", prefab );
 		}
 
+		string RegisterAmmo( MountContext context, string ammo, string fallbackTitle )
+		{
+			string path = $"ammo/{ammo}.ammo";
+			if ( !registeredAmmo.Add( ammo ) ) return path;
+			bool sparks = ammo is "Inventory/PistolBulletAmmoInv" or "Inventory/MachineGunBulletAmmoInv" or "Inventory/ShotGunBulletAmmoInv";
+			var effect = sparks ? assets.RegisterSpriteEffect( context, classes["FX/BulletSparkPack"].PropSparks ) : null;
+			context.Add( ResourceType.GameResource, path, new Ammo( Inherited( ammo, e => e.Title ) ?? fallbackTitle,
+				Inherited( ammo, e => e.MaxAmmo ).Value, effect, sparks ? classes["BaseFX/BulletHitPack"].Ricochets : null ) );
+			return path;
+		}
 		ThrowableSetup RegisterThrowable( MountContext context, string key, string mesh, string pickup, string title )
 		{
 			var ammo = Inherited( key, e => e.Ammo );
-			var ammoPath = $"ammo/{ammo}.ammo";
-			if ( registeredAmmo.Add( ammo ) ) context.Add( ResourceType.GameResource, ammoPath, new Ammo( Inherited( ammo, e => e.Title ) ?? title, Inherited( ammo, e => e.MaxAmmo ).Value ) );
+			var ammoPath = RegisterAmmo( context, ammo, title );
 			float primary = Inherited( key, e => e.PrimarySpeed ).Value, alternate = Inherited( key, e => e.AlternateSpeed ).Value;
 			ThrowableSetup.Mode toss, drop;
 			ThrowableSetup.CowHeadFlight? flight = null;

@@ -23,6 +23,15 @@ public class Firearm : Weapon
 
 	[Property] public bool WaitForFireAnimation { get; set; }
 
+	protected override void OnShootImpact( in ShotEffect shot )
+	{
+		if ( shot.Hit && PrimaryAmmoType is BulletAmmo ammo && shot.HitObject.IsValid()
+			&& shot.HitObject.GetComponentInParent<Prop>() is { IsStatic: false } )
+			ammo.HitProp( shot.HitPosition, shot.Normal );
+		else
+			base.OnShootImpact( shot );
+	}
+
 	public override void PrimaryAttack()
 	{
 		if ( IsHeld && !TakePrimaryAmmo() ) return;
