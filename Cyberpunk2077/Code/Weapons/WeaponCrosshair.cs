@@ -1,46 +1,38 @@
 namespace Cyberpunk2077;
 
 /// <summary>
-/// The game's hip-fire crosshair: a pale cyan dot, short ticks above and below it and longer dashes either side, each
-/// with a soft glow and a slight shadow down and to the right, opening up as shots bloom the spread. Measured from the
-/// game at 1080p and scaled to the screen it's drawn on.
+/// The game's hip-fire crosshair: a pale cyan dot, short ticks above and below it and longer dashes either side, a
+/// little further out, each with a slight shadow down and to the right. It stays put as shots bloom the spread.
+/// Measured from the game at 1080p and scaled to the screen it's drawn on.
 /// </summary>
 internal static class WeaponCrosshair
 {
 	static readonly Color Cyan = new( 0.6f, 0.91f, 0.93f );
-	static readonly Color Glow = Cyan.WithAlpha( 0.6f );
 	static readonly Color Shadow = new( 0, 0.2f, 0.22f, 0.9f );
 
 	/// <summary>
-	/// From the centre to the inner ends of the ticks and dashes, settled; the dashes sit a little further out.
+	/// From the centre to the inner ends of the ticks and dashes.
 	/// </summary>
-	const float TickGap = 113;
-	const float DashGap = 118;
-
-	/// <summary>
-	/// How much further out they sit right after a shot.
-	/// </summary>
-	const float BloomGap = 40;
+	const float TickGap = 32;
+	const float DashGap = 44;
 
 	const float Dot = 4;
 	const float TickWidth = 3;
-	const float TickLength = 8;
+	const float TickLength = 12;
 	const float DashLength = 32;
-	const float DashThickness = 4;
+	const float DashThickness = 3;
 
-	const float GlowBlur = 5;
-	const float ShadowBlur = 1.5f;
+	const float ShadowBlur = 0.0f;
 	const float ShadowOffset = 2;
 
-	/// <param name="bloom">How bloomed the spread is, 0 settled to 1 right after a shot.</param>
 	/// <param name="opacity">Fades the crosshair out, as the sights come up.</param>
-	public static void Draw( Painter painter, Vector2 center, float bloom, float opacity )
+	public static void Draw( Painter painter, Vector2 center, float opacity )
 	{
 		if ( opacity <= 0 ) return;
 
 		var scale = painter.Bounds.Height / 1080;
-		var tick = TickGap + BloomGap * bloom + TickLength / 2;
-		var dash = DashGap + BloomGap * bloom + DashLength / 2;
+		const float tick = TickGap + TickLength / 2;
+		const float dash = DashGap + DashLength / 2;
 
 		Span<Rect> bars =
 		[
@@ -58,9 +50,6 @@ internal static class WeaponCrosshair
 		// Shadows and glows under every bar first, so neither covers a neighbour's core. The bars' ends are round.
 		foreach ( var bar in bars )
 			painter.RectShadow( bar, Round( bar ), Shadow, ShadowBlur * scale, 0, Vector2.One * ShadowOffset * scale, false );
-
-		foreach ( var bar in bars )
-			painter.RectShadow( bar, Round( bar ), Glow, GlowBlur * scale, 0, Vector2.Zero, false );
 
 		painter.Fill = Cyan;
 		foreach ( var bar in bars )

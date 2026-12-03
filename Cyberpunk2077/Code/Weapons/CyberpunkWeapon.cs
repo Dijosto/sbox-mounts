@@ -114,7 +114,7 @@ public abstract class CyberpunkWeapon : BaseCombatWeapon
 
 	// Gone by the time the sights are halfway up
 	public override void DrawCrosshair( Painter painter, Vector2 center ) =>
-		WeaponCrosshair.Draw( painter, center, SpreadBloom, 1 - Math.Clamp( _aimBlend * 2, 0, 1 ) );
+		WeaponCrosshair.Draw( painter, center, 1 - Math.Clamp( _aimBlend * 2, 0, 1 ) );
 
 	public override void DryFire()
 	{
