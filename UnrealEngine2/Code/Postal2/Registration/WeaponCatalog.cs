@@ -85,7 +85,7 @@ internal sealed partial class WeaponCatalog
 		public Vector3? SeekAdjust;
 		public float? SeekStart, SeekRandomChance, SeekRandomMagnitude;
 		public float? TraceAccuracy, TraceDistance, ProjectileSpeed, LifeSpan, ProjectileDamage, MultiplayerDamage, ProjectileRadius, MomentumTransfer, TossZ;
-		public Vector3? Acceleration, FireOffset;
+		public Vector3? Acceleration, Velocity, FireOffset;
 		public string WallHit, BodyHit, HitEffect;
 		public string WorldFlash;
 		public float? AttachmentDelay, AttachmentSpeed;

@@ -115,15 +115,31 @@ internal sealed partial class WeaponCatalog
 			return path;
 		}
 
+		public string RegisterChemicalPillar( MountContext context, string ball )
+		{
+			const string effect = "FX/ChemPillar";
+			var path = $"effects/{effect}.prefab";
+			var layers = ReadSpriteLayers( context, effect );
+			context.Add( ResourceType.PrefabFile, path, new ChemicalPillarPrefab( layers, catalog.Inherited( effect, e => e.Velocity ).Value,
+				RegisterSpriteEffect( context, ball ) ) );
+			return path;
+		}
+
+		Base.ParticleEmitterPrefab.Layer[] ReadSpriteLayers( MountContext context, string effect )
+		{
+			var emitters = catalog.ReadEmitters( effect, files );
+			var layers = new Base.ParticleEmitterPrefab.Layer[emitters.Length];
+			for ( int i = 0; i < layers.Length; i++ ) layers[i] = SpriteLayer( context, emitters[i] );
+			return layers;
+		}
+
 		public string RegisterSpriteEffect( MountContext context, string effect, bool loop = false )
 		{
 			if ( string.IsNullOrEmpty( effect ) ) return null;
 			string path = $"effects/{effect}.prefab";
 			if ( spriteEffects.Add( effect ) )
 			{
-				var emitters = catalog.ReadEmitters( effect, files );
-				var layers = new Base.ParticleEmitterPrefab.Layer[emitters.Length];
-				for ( int i = 0; i < layers.Length; i++ ) layers[i] = SpriteLayer( context, emitters[i] );
+				var layers = ReadSpriteLayers( context, effect );
 				var speed = catalog.Inherited( effect, e => e.ImpactSpeed ) ?? 0;
 				if ( catalog.DerivesFrom( effect, "FX/SmokeHitPuff" ) )
 					context.Add( ResourceType.PrefabFile, path, new SmokeHitPrefab( layers, speed,
