@@ -73,7 +73,7 @@ public abstract partial class GameMount
 			sequences = source.Sequences;
 			frameCount = source.Positions.Length / source.VerticesPerFrame;
 			var builder = Model.Builder.WithName( Path );
-			builder.AddBone( "root", Vector3.Zero, Rotation.Identity, null );
+
 			var owner = System.IO.Path.GetFileNameWithoutExtension( file );
 			const float degrees = 360f / 65536;
 			var basis = Rotation.From( -source.Rotation.Pitch * degrees, -source.Rotation.Yaw * degrees, source.Rotation.Roll * degrees );
@@ -86,6 +86,7 @@ public abstract partial class GameMount
 				return basis * ToEngine( normal / source.Scale ).Normal;
 			}
 
+			var bounds = BBox.FromPositionAndSize( Position( 0 ), 0 );
 			foreach ( var section in source.Faces.GroupBy( face => face.MaterialSlot ) )
 			{
 				var slot = source.Materials[section.Key].TextureSlot;
@@ -99,15 +100,15 @@ public abstract partial class GameMount
 					indices[index++] = face.C;
 				}
 
-				var vertices = new Vertex[source.Wedges.Length];
-				var bounds = BBox.FromPositionAndSize( Position( source.Wedges[0].Point ), 0 );
+				var vertices = new SkinVertex[source.Wedges.Length];
+
 				for ( int i = 0; i < vertices.Length; i++ )
 				{
 					var wedge = source.Wedges[i];
-					vertices[i] = new Vertex( Position( wedge.Point ), Normal( wedge.Point ), Vector3.Zero, wedge.Uv );
+					vertices[i] = new SkinVertex { Position = Position( wedge.Point ), Normal = Normal( wedge.Point ), Uv = wedge.Uv, Weights = new( 255, 0, 0, 0 ) };
 					bounds = bounds.AddPoint( vertices[i].Position );
 				}
-				mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
+				mesh.CreateVertexBuffer<SkinVertex>( vertices.Length, vertices );
 				mesh.CreateIndexBuffer( indices.Length, indices );
 
 				// Frame zero is the base mesh. Each subsequent shape is relative to it.
@@ -126,6 +127,7 @@ public abstract partial class GameMount
 				mesh.Bounds = bounds;
 				builder.AddMesh( mesh );
 			}
+			builder.AddBone( "root", Vector3.Zero, Rotation.Identity, bounds );
 			return builder.Create();
 		}
 	}

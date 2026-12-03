@@ -10,6 +10,15 @@ namespace UnrealEngine2.Base;
 
 public abstract partial class GameMount
 {
+	struct SkinVertex
+	{
+		[VertexLayout.Position] public Vector3 Position;
+		[VertexLayout.Normal] public Vector3 Normal;
+		[VertexLayout.TexCoord] public Vector2 Uv;
+		[VertexLayout.BlendIndices] public Color32 Bones;
+		[VertexLayout.BlendWeight] public Color32 Weights;
+	}
+
 	sealed partial class SkeletalModel( string file, UnrealPackage package, UnrealPackage.Export export ) : ResourceLoader<GameMount>
 	{
 		protected override object Load()
@@ -75,15 +84,6 @@ public abstract partial class GameMount
 				}
 			}
 			return builder.Create();
-		}
-
-		struct SkinVertex
-		{
-			[VertexLayout.Position] public Vector3 Position;
-			[VertexLayout.Normal] public Vector3 Normal;
-			[VertexLayout.TexCoord] public Vector2 Uv;
-			[VertexLayout.BlendIndices] public Color32 Bones;
-			[VertexLayout.BlendWeight] public Color32 Weights;
 		}
 
 		static SkinVertex[] DecodeVertices( Lod level, UnrealSkeletalMesh source, Rotation basis, float unitsToInches )
