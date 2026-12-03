@@ -28,7 +28,9 @@ public sealed class BouncingPlagueRocket : Rocket
 		extraDamping += Game.Random.Float( 0.05f );
 		if ( extraDamping > 0.7f ) extraDamping = -0.2f + Game.Random.Float( 0.05f );
 		var velocity = Vector3.Reflect( IncomingVelocity, collision.Contact.Normal ) * (Damping + extraDamping);
-		Body.Velocity = velocity;
+		Body.Velocity = velocity.ClampLength( Flight.MaxSpeed );
+		WorldRotation = Rotation.LookAt( velocity );
+		Transform.ClearInterpolation();
 		thrust = velocity.Normal * Flight.Thrust;
 		gravityStarts = 0.3f;
 		PlayBounce( collision.Contact.Point, collision.Contact.Normal );
