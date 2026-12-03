@@ -43,7 +43,7 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 			if ( layer is not null )
 			{
 				Base.EmitterVelocity.Apply( effect, layer, Units.InchesPerUnit );
-				Base.EmitterColor.Apply( effect, layer, flash.Life.y );
+				Base.EmitterColor.Apply( effect, layer, flash.Life.y, sprite: true );
 			}
 			if ( layer is not null ) Base.ParticleEmitterPrefab.ApplySheet( effect, layer );
 			if ( flash.Rate > 0 )

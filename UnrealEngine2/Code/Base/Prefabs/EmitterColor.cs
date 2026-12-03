@@ -5,7 +5,7 @@ namespace UnrealEngine2.Base;
 
 internal static class EmitterColor
 {
-	public static void Apply( ParticleEffect effect, UnrealParticleEmitter layer, float lifetime )
+	public static void Apply( ParticleEffect effect, UnrealParticleEmitter layer, float lifetime, bool sprite )
 	{
 		ApplyFade( effect, layer, lifetime );
 		if ( !layer.UseColorScale || layer.Colors is not { Length: > 0 } keys ) return;
@@ -15,7 +15,8 @@ internal static class EmitterColor
 		foreach ( var key in keys )
 		{
 			uint c = key.Bgra;
-			gradient.AddColor( key.Time, new Color32( (byte)(c >> 16), (byte)(c >> 8), (byte)c ) );
+			// The sprite renderer multiplies its texture by a linear tint. UE2 stores display-space bytes.
+			gradient.AddColor( key.Time, Color32.FromRgb( c ).ToColor( srgb: sprite ) );
 			if ( hasAlpha ) gradient.AddAlpha( key.Time, (c >> 24) / 255f );
 		}
 		if ( layer.ColorScaleRepeats > 0 && keys.Length > 1 )

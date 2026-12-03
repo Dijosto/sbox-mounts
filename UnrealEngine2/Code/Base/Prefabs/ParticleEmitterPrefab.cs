@@ -36,7 +36,7 @@ internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, floa
 		var (layer, sheet, stripMaterial, ringShape, forwardSpeed) = source;
 		var root = new GameObject( true, layer.Mesh ?? layer.Texture ) { NetworkMode = NetworkMode.Never, Parent = parent };
 		var effect = root.AddComponent<ParticleEffect>();
-		EmitterColor.Apply( effect, layer, layer.Life.y );
+		EmitterColor.Apply( effect, layer, layer.Life.y, sprite: layer.Mesh is null && stripMaterial is null );
 		effect.MaxParticles = layer.Count;
 		effect.Lifetime = new( layer.Life.x, layer.Life.y );
 		effect.LocalSpace = layer.CoordinateSystem == 1 ? 1 : 0;
