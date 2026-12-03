@@ -23,7 +23,7 @@ internal sealed record UnrealParticleEmitter
 	BBox locationRange;
 	Vector3 locationOffset;
 	public BBox Location => new( locationRange.Mins + locationOffset, locationRange.Maxs + locationOffset );
-	public BBox Velocity;
+	public BBox Velocity, VelocityLoss;
 	public byte LocationShape, VelocityDirection;
 	public Vector2 SphereRadius, RadialSpeed;
 	public byte BeamEndMode;
@@ -63,6 +63,7 @@ internal sealed record UnrealParticleEmitter
 				case "BeamTextureUScale": emitter.BeamTextureU = reader.ReadSingle(); break;
 				case "CoordinateSystem": emitter.CoordinateSystem = reader.ReadByte(); break;
 				case "InitialDelayRange": emitter.Delay = reader.ReadRange( tag ); break;
+				case "VelocityLossRange": emitter.VelocityLoss = VectorRange( tag, false ); break;
 				case "StartVelocityRange": emitter.Velocity = VectorRange( tag ); break;
 				case "Acceleration":
 					var acceleration = reader.ReadVector();
