@@ -62,7 +62,7 @@ public abstract partial class GameMount
 			using var reader = new ExportReader( stream, package, export );
 			bool masked = false, alpha = false, twoSided = false;
 			int address = 0, nextFrame = 0, detail = 0, primeCount = 0;
-			float rate = 0, detailScale = 8;
+			float minRate = 0, maxRate = 0, detailScale = 8;
 			while ( reader.ReadTag( out var tag ) )
 			{
 				switch ( tag.Name )
@@ -71,7 +71,8 @@ public abstract partial class GameMount
 					case "Detail": detail = reader.ReadIndex(); break;
 					case "DetailScale": detailScale = reader.ReadSingle(); break;
 					case "PrimeCount": primeCount = reader.ReadByte(); break;
-					case "MaxFrameRate": rate = reader.ReadSingle(); break;
+					case "MinFrameRate": minRate = reader.ReadSingle(); break;
+					case "MaxFrameRate": maxRate = reader.ReadSingle(); break;
 					case "UClampMode": if ( reader.ReadByte() == 1 ) address |= 1; break;
 					case "VClampMode": if ( reader.ReadByte() == 1 ) address |= 2; break;
 					case "bMasked": masked = tag.BoolValue; break;
@@ -95,7 +96,8 @@ public abstract partial class GameMount
 					.WithMips( sequence.Levels ).WithData( sequence.Pixels ).WithStaticUsage().Finish();
 				material.SetFeature( "F_UE2_ANIMATED", 1 );
 				material.Set( "g_tFrames", frames );
-				material.Set( "g_vFrameTiming", new Vector4( rate, count, loop, primeCount ) );
+				material.Set( "g_flFrameClock", (float)TextureAnimationFrame.Register( minRate, maxRate ) );
+				material.Set( "g_vFrameTiming", new Vector4( maxRate, count, loop, primeCount ) );
 			}
 			SetSurfaceFlags( material, alpha && !masked ? FrameBufferBlending.AlphaBlend : FrameBufferBlending.Overwrite, masked, twoSided );
 			material.Set( "g_tColor", color );
@@ -524,6 +526,7 @@ public abstract partial class GameMount
 			{
 				material.SetFeature( "F_UE2_DIFFUSE_INPUT", 1 );
 				material.Set( "g_tFrames", source.GetTexture( "g_tFrames" ) );
+				material.Set( "g_flFrameClock", source.GetVector4( "g_flFrameClock" ).x );
 				material.Set( "g_vFrameTiming", source.GetVector4( "g_vFrameTiming" ) );
 			}
 			material.SetFeature( "F_UE2_ENV_MODE", mode );
