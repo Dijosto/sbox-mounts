@@ -1,65 +1,55 @@
 using System;
-using System.Buffers.Binary;
 using System.IO;
+using static System.Buffers.Binary.BinaryPrimitives;
 
 namespace UnrealEngine2.Formats;
 
-internal static class UnrealSound
+internal readonly record struct UnrealSound( long Offset, int Length, int Channels, uint Rate, int Bits )
 {
-	public static Span<byte> Read( Stream stream, UnrealPackage package, UnrealPackage.Export export )
-	{
-		stream.Position = export.Offset;
-		long end = (long)export.Offset + export.Size;
-		using var reader = new BinaryReader( stream, System.Text.Encoding.UTF8, leaveOpen: true );
-		while ( PropertyTag.Read( reader, package.Names, end, out var tag ) ) stream.Position = tag.End;
-		int format = reader.ReadIndex();
-		if ( (uint)format >= package.Names.Length ) throw new InvalidDataException( "Invalid sound format." );
-		int next = reader.ReadInt32(); // Absolute end offset of the lazily serialized sample.
-		int bytes = reader.ReadIndex();
-		if ( bytes < 0 || stream.Position + bytes != next || next > end ) throw new InvalidDataException( "Invalid sound payload." );
-		var data = reader.ReadBytes( bytes );
-		if ( data.Length != bytes ) throw new EndOfStreamException();
-		// Some exports append editor metadata after the complete RIFF container.
-		if ( data.Length >= 12 && data.AsSpan( 0, 4 ).SequenceEqual( "RIFF"u8 ) )
-		{
-			uint length = BinaryPrimitives.ReadUInt32LittleEndian( data.AsSpan( 4 ) );
-			if ( length >= 4 && length < data.Length - 8 ) return data.AsSpan( 0, (int)length + 8 );
-		}
-		return data;
-	}
-	internal readonly record struct Pcm( int Offset, int Length, int Channels, uint Rate, int Bits );
+	public bool IsPcm => Rate != 0;
+	public float Duration => IsPcm ? Length / (Channels * (Bits / 8) * (float)Rate) : 0;
 
-	// WAV cue points are editor markers. The actor playing a UE2 sample selects whether it loops.
-	public static bool TryGetPcm( ReadOnlySpan<byte> wave, out Pcm pcm )
+	// PCM samples reference their data chunk directly. Other codecs use the complete WAV container.
+	public static UnrealSound Read( Stream stream, UnrealPackage package, UnrealPackage.Export export )
 	{
-		pcm = default;
-		if ( wave.Length < 12 || !wave[..4].SequenceEqual( "RIFF"u8 ) || !wave.Slice( 8, 4 ).SequenceEqual( "WAVE"u8 ) ) return false;
-		long end = BinaryPrimitives.ReadUInt32LittleEndian( wave[4..] ) + 8L;
-		if ( end != wave.Length && end != wave.Length + 1L ) return false;
-		int channels = 0, bits = 0, offset = 0, length = 0;
+		using var r = new ExportReader( stream, package, export );
+		while ( r.ReadTag( out var tag ) ) stream.Position = tag.End;
+		if ( (uint)r.ReadIndex() >= package.Names.Length ) throw new InvalidDataException( "Invalid sound format." );
+		int end = r.ReadInt32(), size = r.ReadIndex();
+		long start = stream.Position;
+		if ( size < 0 || start + size != end || end > r.End ) throw new InvalidDataException( "Invalid sound payload." );
+		var container = new UnrealSound( start, size, 0, 0, 0 );
+		Span<byte> header = stackalloc byte[16];
+		if ( size < 12 ) return container;
+		stream.ReadExactly( header[..12] );
+		if ( !header[..4].SequenceEqual( "RIFF"u8 ) ) return container;
+		long riffSize = ReadUInt32LittleEndian( header[4..] ) + 8L;
+		// An export may append editor metadata or omit the final RIFF padding byte.
+		if ( riffSize >= 12 && riffSize < size ) container = container with { Length = (int)riffSize };
+		if ( !header[8..12].SequenceEqual( "WAVE"u8 ) || riffSize < 12 || riffSize > size + 1L ) return container;
+
+		long limit = start + container.Length, offset = 0;
+		int channels = 0, bits = 0, length = 0;
 		uint rate = 0;
-		for ( int pos = 12; wave.Length - pos >= 8; )
+		while ( limit - stream.Position >= 8 )
 		{
-			var tag = wave.Slice( pos, 4 );
-			int size = BinaryPrimitives.ReadInt32LittleEndian( wave[(pos + 4)..] );
-			pos += 8;
-			if ( (uint)size > wave.Length - pos ) return false;
-			if ( tag.SequenceEqual( "fmt "u8 ) )
+			stream.ReadExactly( header[..8] );
+			int bytes = ReadInt32LittleEndian( header[4..] );
+			long data = stream.Position;
+			if ( (uint)bytes > limit - data ) return container;
+			if ( header[..4].SequenceEqual( "fmt "u8 ) )
 			{
-				var fmt = wave.Slice( pos, size );
-				if ( size < 16 || BinaryPrimitives.ReadUInt16LittleEndian( fmt ) != 1 ) return false;
-				channels = BinaryPrimitives.ReadUInt16LittleEndian( fmt[2..] );
-				rate = BinaryPrimitives.ReadUInt32LittleEndian( fmt[4..] );
-				bits = BinaryPrimitives.ReadUInt16LittleEndian( fmt[14..] );
+				if ( bytes < 16 ) return container;
+				stream.ReadExactly( header );
+				if ( ReadUInt16LittleEndian( header ) != 1 ) return container;
+				channels = ReadUInt16LittleEndian( header[2..] );
+				rate = ReadUInt32LittleEndian( header[4..] );
+				bits = ReadUInt16LittleEndian( header[14..] );
 			}
-			else if ( tag.SequenceEqual( "data"u8 ) ) (offset, length) = (pos, size);
-			pos += size;
-			if ( pos == wave.Length ) break;
-			pos += size & 1;
+			else if ( header[..4].SequenceEqual( "data"u8 ) ) (offset, length) = (data, bytes);
+			stream.Position = Math.Min( limit, data + bytes + (bytes & 1) );
 		}
-		if ( channels is not (1 or 2) || bits is not (8 or 16) || rate == 0 || length == 0 || length % (channels * (bits / 8)) != 0 ) return false;
-		pcm = new( offset, length, channels, rate, bits );
-		return true;
+		if ( channels is not (1 or 2) || bits is not (8 or 16) || rate == 0 || length == 0 || length % (channels * (bits / 8)) != 0 ) return container;
+		return new( offset, length, channels, rate, bits );
 	}
-
 }

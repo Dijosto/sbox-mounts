@@ -23,17 +23,19 @@ public abstract partial class GameMount
 		{
 			using var stream = Host.files.OpenRead( file );
 			var wave = UnrealSound.Read( stream, package, export );
-			if ( UnrealSound.TryGetPcm( wave, out var pcm ) )
-				return SoundFile.FromPcm( Path, wave.Slice( pcm.Offset, pcm.Length ), new SoundFile.PcmOptions { Channels = pcm.Channels, Rate = pcm.Rate, Bits = pcm.Bits, Loop = loop } );
+			stream.Position = wave.Offset;
+			var data = new byte[wave.Length];
+			stream.ReadExactly( data );
+			if ( wave.IsPcm )
+				return SoundFile.FromPcm( Path, data, new SoundFile.PcmOptions { Channels = wave.Channels, Rate = wave.Rate, Bits = wave.Bits, Loop = loop } );
 
-			return SoundFile.FromWav( Path, wave, new SoundFile.LoadOptions { Loop = loop } );
+			return SoundFile.FromWav( Path, data, new SoundFile.LoadOptions { Loop = loop } );
 		}
 
 		internal float ReadDuration()
 		{
 			using var stream = Host.files.OpenRead( file );
-			var wave = UnrealSound.Read( stream, package, export );
-			return UnrealSound.TryGetPcm( wave, out var pcm ) ? pcm.Length / (pcm.Channels * (pcm.Bits / 8) * (float)pcm.Rate) : 0;
+			return UnrealSound.Read( stream, package, export ).Duration;
 		}
 	}
 
