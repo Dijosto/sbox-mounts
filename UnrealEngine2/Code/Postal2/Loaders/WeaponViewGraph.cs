@@ -108,15 +108,23 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 			var firing = machine.AddState( shoot );
 			if ( FireTween > 0 )
 			{
-				// PlayAnim blends to frame zero before the firing clip starts advancing.
-				var first = machine.AddState( builder.Pose( Clip.Load( $"{model}/Shoot1.anim" ), new GraphBuilder.PoseSettings { FixedTime = 0 } ) );
+				// A timed hold preserves the part of a tick left over when the blend to frame zero ends.
+				var clip = Clip.Load( $"{model}/Shoot1.anim" );
+				var hold = new ClipBuilder { Skeleton = clip.Skeleton, FrameRate = 1 / clip.Duration };
+				var pose = clip.Skeleton.Bones.Select( b => clip.GetLocalTransform( 0, b.Index ) ).ToArray();
+				hold.AddFrame( pose ).AddFrame( pose );
+				var first = machine.AddState( builder.Clip( hold.Create(), new GraphBuilder.ClipSettings { Looping = false } ) );
 				var tween = new GraphBuilder.TransitionSettings { Duration = FireTween };
 				machine.AddTransition( idleState, first, attack, tween );
 				machine.AddTransition( firing, first, attack, tween );
 				var ready = machine.TimeCondition( first, new() { Type = GraphBuilder.StateMachineBuilder.TimeComparisonType.TimeInState,
 					Comparison = GraphBuilder.StateMachineBuilder.TimeComparison.GreaterThanEqual, Value = FireTween } );
-				machine.AddTransition( first, firing, ready, new GraphBuilder.TransitionSettings { Duration = 0 } );
-				machine.AddTransition( firing, idleState, machine.Completed( firing ), fade );
+				machine.AddTransition( first, firing, ready, new GraphBuilder.TransitionSettings
+				{
+					Duration = 0, TimeMode = GraphBuilder.TransitionTimeMode.MatchSourceTime,
+					MatchTimeInSeconds = true, TimeOffset = -FireTween
+				} );
+				machine.AddTransition( firing, idleState, machine.Completed( firing ), new GraphBuilder.TransitionSettings { Duration = 0 } );
 			}
 			else AddAction( firing, attack );
 			if ( attacks.AlternateSpeed > 0 )
