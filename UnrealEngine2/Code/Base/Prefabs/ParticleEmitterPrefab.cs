@@ -126,19 +126,30 @@ internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, floa
 			renderer.Sprite = GameResource.Load<Sprite>( $"mount://{Host.Ident}/{sheet}" );
 			renderer.Additive = layer.DrawStyle != 1;
 			renderer.Lighting = false;
-			if ( layer.DirectionMode == 4 )
-			{
-				renderer.Alignment = ParticleSpriteRenderer.BillboardAlignment.Object;
-				if ( layer.ProjectionNormal != Vector3.Zero )
-				{
-					var angles = Rotation.LookAt( layer.ProjectionNormal.Normal ).Angles();
-					effect.ApplyRotation = true;
-					effect.InitialPitch = angles.pitch;
-					effect.InitialYaw = angles.yaw;
-				}
-			}
+			ApplyDirection( renderer, effect, layer );
 		}
 		return effect;
+	}
+
+	internal static void ApplyDirection( ParticleSpriteRenderer renderer, ParticleEffect effect, UnrealParticleEmitter layer )
+	{
+		if ( layer.DirectionMode is 1 or 2 )
+		{
+			// UE2 uses velocity as the sprite's up or right axis.
+			renderer.FaceVelocity = true;
+			renderer.RotationOffset = layer.DirectionMode == 2 ? 270 : 0;
+		}
+		else if ( layer.DirectionMode == 4 )
+		{
+			renderer.Alignment = ParticleSpriteRenderer.BillboardAlignment.Object;
+			if ( layer.ProjectionNormal != Vector3.Zero )
+			{
+				var angles = Rotation.LookAt( layer.ProjectionNormal.Normal ).Angles();
+				effect.ApplyRotation = true;
+				effect.InitialPitch = angles.pitch;
+				effect.InitialYaw = angles.yaw;
+			}
+		}
 	}
 
 	protected virtual void ConfigurePrimaryEmitter( ParticleEffect effect, UnrealParticleEmitter layer ) { }
