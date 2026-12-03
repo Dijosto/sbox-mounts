@@ -35,7 +35,7 @@ public sealed class BulletAmmo : BaseAmmoResource
 		if ( Game.Random.Float() < Probability.WallSound ) Play( WallSounds, position );
 		if ( Networking.IsActive ) return;
 
-		var mark = new GameObject( false, "Bullet Hole" ) { NetworkMode = NetworkMode.Never, WorldPosition = position, WorldRotation = Rotation.LookAt( -normal ) };
+		var mark = new GameObject( false, "Bullet Hole" ) { NetworkMode = NetworkMode.Never, WorldPosition = position, WorldRotation = Rotation.LookAt( -normal ) * Rotation.FromRoll( Game.Random.Float( 0, 360 ) ) };
 		var decal = mark.AddComponent<Decal>();
 		decal.Decals = [BulletHole];
 		decal.LifeTime = DecalLife;
