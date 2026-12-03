@@ -5,6 +5,13 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed class FirearmViewPrefab( FirearmData data, string graph, string actionSound = null, string modelPath = null ) : Base.WeaponViewPrefab( modelPath ?? data.ViewModel, graph, data.Skins )
 {
+	internal FirearmViewPrefab WithSilencer( string weaponGraph )
+	{
+		var view = new FirearmViewPrefab( data, weaponGraph, actionSound, data.CatModel ?? data.ViewModel );
+		foreach ( var cue in NotifySounds ) view.NotifySounds.Add( cue.Key, cue.Value );
+		return view;
+	}
+
 	protected override BaseWeaponModel AddWeaponModel( SkinnedModelRenderer model )
 	{
 		var root = model.GameObject;

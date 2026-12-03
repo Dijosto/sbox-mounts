@@ -63,8 +63,7 @@ public sealed class GameMount : Base.GameMount
 			ctx.Add( ResourceType.PrefabFile, $"entities/parts/{id}_view.prefab", view );
 			if ( data.SupportsCat )
 			{
-				var catView = new Weapons.FirearmViewPrefab( data, data.AttachCat ? graph : $"animations/weapons/{id}_cat.ag", actionSound, data.CatModel ?? data.ViewModel );
-				foreach ( var cue in view.NotifySounds ) catView.NotifySounds.Add( cue.Key, cue.Value );
+				var catView = view.WithSilencer( data.AttachCat ? graph : $"animations/weapons/{id}_cat.ag" );
 				ctx.Add( ResourceType.PrefabFile, $"entities/parts/{id}_cat_view.prefab", catView );
 			}
 			catalog.AddFirearm( $"{name}/{package.ObjectPath( export.Object )}", id, data );

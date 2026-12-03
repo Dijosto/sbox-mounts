@@ -3,8 +3,19 @@ using Sandbox.Animation;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed record CatSilencer( string ModelPath, string GraphPath, string Skin )
+internal sealed record CatSilencer( string ModelPath, string GraphPath, string Skin, string WeaponId, int Shots, string AttachSound, string FireSound )
 {
+	public string ViewPath => $"entities/parts/{WeaponId}_cat_view.prefab";
+
+	public void Apply( Firearm weapon, string mount )
+	{
+		weapon.CatViewPrefab = GameObject.GetPrefab( $"mount://{mount}/{ViewPath}" );
+		weapon.CatProjectilePrefab = GameObject.GetPrefab( $"mount://{mount}/{CatProjectilePrefab.SilencerPath}" );
+		weapon.CatCapacity = Shots;
+		if ( !string.IsNullOrEmpty( AttachSound ) ) weapon.CatAttachSound = SoundFile.Load( $"mount://{mount}/sounds/{AttachSound}.vsnd" );
+		weapon.CatFireSound = SoundFile.Load( $"mount://{mount}/sounds/{FireSound}.vsnd" );
+	}
+
 	public SkinnedModelRenderer Create( GameObject parent, Transform placement, string mount, bool firstPerson )
 	{
 		var child = new GameObject( parent, firstPerson, "Cat silencer" ) { LocalTransform = placement };

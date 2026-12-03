@@ -94,6 +94,9 @@ internal sealed partial class WeaponCatalog
 		public Vector3? CatOffset;
 		public Rotation? CatRotation;
 		public float? CatScale;
+		public bool? AttachCat;
+		public int? CatShots;
+		public string CatBone, CatFireSound;
 		public string CatIdle, CatFire, CatSkin, CatAttachSound;
 		public Rotation? WorldMuzzleRotation, ViewMuzzleRotation;
 		public Vector2? FlashSize, FlashScale, FlashLife;
@@ -297,16 +300,7 @@ internal sealed partial class WeaponCatalog
 				data.MuzzleRotation = Inherited( key, e => e.ViewMuzzleRotation ) ?? Rotation.Identity;
 				if ( (data.Flashes[0].Texture is null || data.Flashes[0].Size == Vector2.Zero) && Inherited( key, e => e.FlashClass ) is { Length: > 0 } emitter )
 					assets.RegisterFlash( context, data, key, emitter );
-				if ( data.SupportsCat )
-				{
-					var silencer = data.Silencer = new( $"models/{Inherited( "Postal2Game/xCatSilencer", e => e.Mesh )}.vmdl",
-						$"animations/weapons/{firearm.Id}_cat_world.ag", Inherited( key, e => e.CatSkin ) );
-					context.Add( ResourceType.AnimationGraph, silencer.GraphPath, new CatSilencerGraph( silencer.ModelPath, Inherited( key, e => e.CatIdle ), Inherited( key, e => e.CatFire ) ) );
-					var catOffset = Inherited( key, e => e.CatOffset ) ?? Vector3.Zero;
-					data.CatPlacement = new( catOffset.WithY( -catOffset.y ) * Units.InchesPerUnit, Inherited( key, e => e.CatRotation ) ?? Rotation.Identity, Inherited( key, e => e.CatScale ) ?? 1 );
-					data.CatFlash = assets.RegisterViewEffect( context, Inherited( key, e => e.BloodFlashClass ) );
-					data.CatAttachSound = Inherited( key, e => e.CatAttachSound );
-				}
+				if ( data.SupportsCat ) RegisterSilencer( context, data, key, firearm.Id );
 				foreach ( var flash in data.Flashes )
 					assets.RegisterSprite( context, flash.Texture, flash.SpritePath );
 				string pickup = Inherited( key, e => e.Pickup );
@@ -725,7 +719,14 @@ internal sealed partial class WeaponCatalog
 					var data = new FirearmData { ViewModel = mesh, Skins = skins, MuzzleBone = Inherited( key, e => e.Muzzle ), MuzzleRotation = Inherited( key, e => e.ViewMuzzleRotation ) ?? Rotation.Identity, MuzzleOffset = Inherited( key, e => e.MuzzleOffset ) ?? Vector3.Zero };
 					data.UseBulletTracer = setup is SelectFireSetup;
 					assets.RegisterFlash( context, data, key, Inherited( key, e => e.FlashClass ) );
-					viewPrefab = new FirearmViewPrefab( data, graph );
+					var gunView = new FirearmViewPrefab( data, graph );
+					viewPrefab = gunView;
+					if ( setup is SelectFireSetup select && Inherited( key, e => e.AttachCat ) == true )
+					{
+						data.AttachCat = true;
+						RegisterSilencer( context, data, key, key );
+						select.Silencer = data.Silencer;
+					}
 				}
 				else if ( setup is ShockerSetup )
 					viewPrefab = new ShockerViewPrefab( mesh, graph, skins, assets.RegisterLineEffect( context, "FX/ShockerLightning", "BeamEmitter", true ), Inherited( key, e => e.MuzzleOffset ).Value );
@@ -760,9 +761,11 @@ internal sealed partial class WeaponCatalog
 					}
 					viewPrefab.Attachment = part;
 				}
+				if ( setup is SelectFireSetup { Silencer: { } attachmentSilencer } && viewPrefab is FirearmViewPrefab firearmView )
+					context.Add( ResourceType.PrefabFile, attachmentSilencer.ViewPath, firearmView.WithSilencer( graph ) );
 				context.Add( ResourceType.PrefabFile, view, viewPrefab );
 			}
-			string world = kick ? null : RegisterWorldModel( context, key, key, setup is SelectFireSetup );
+			string world = kick ? null : RegisterWorldModel( context, key, key, setup is SelectFireSetup, (setup as SelectFireSetup)?.Silencer );
 			var prefab = new InventoryPrefab( title, model, Inherited( visuals, e => e.Skins ), view, ViewOffset( key ), world )
 			{
 				Icon = WeaponIcon( key, Inherited( key, e => e.Ammo ) ),
@@ -773,6 +776,17 @@ internal sealed partial class WeaponCatalog
 			};
 			prefab.Tags.Add( "weapon" );
 			context.Add( ResourceType.PrefabFile, $"entities/weapons/{key}.prefab", prefab );
+		}
+
+		void RegisterSilencer( MountContext context, FirearmData data, string key, string id )
+		{
+			var silencer = data.Silencer = new( $"models/{Inherited( "Postal2Game/xCatSilencer", e => e.Mesh )}.vmdl",
+				$"animations/weapons/{id}_cat_world.ag", Inherited( key, e => e.CatSkin ), id, Inherited( key, e => e.CatShots ).Value, Inherited( key, e => e.CatAttachSound ), Inherited( key, e => e.CatFireSound ) );
+			context.Add( ResourceType.AnimationGraph, silencer.GraphPath, new CatSilencerGraph( silencer.ModelPath, Inherited( key, e => e.CatIdle ), Inherited( key, e => e.CatFire ) ) );
+			var catOffset = Inherited( key, e => e.CatOffset ) ?? Vector3.Zero;
+			data.CatPlacement = new( catOffset.WithY( -catOffset.y ) * Units.InchesPerUnit, Inherited( key, e => e.CatRotation ) ?? Rotation.Identity, Inherited( key, e => e.CatScale ) ?? 1 );
+			data.CatFlash = assets.RegisterViewEffect( context, Inherited( key, e => e.BloodFlashClass ) );
+			data.CatBone = Inherited( key, e => e.CatBone );
 		}
 
 		string RegisterAmmo( MountContext context, string ammo, string fallbackTitle )
