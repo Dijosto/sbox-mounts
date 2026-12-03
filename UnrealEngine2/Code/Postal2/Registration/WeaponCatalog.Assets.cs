@@ -1,0 +1,126 @@
+using Sandbox;
+using Sandbox.Mounting;
+using System;
+using System.Collections.Generic;
+using UnrealEngine2.Formats;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+internal sealed partial class WeaponCatalog
+{
+	sealed class WeaponAssets( WeaponCatalog catalog, BaseFileSystem files )
+	{
+		readonly HashSet<string> weaponSounds = new( StringComparer.OrdinalIgnoreCase );
+		readonly HashSet<string> lineMaterials = new( StringComparer.OrdinalIgnoreCase );
+		readonly HashSet<string> spriteEffects = new( StringComparer.OrdinalIgnoreCase );
+		readonly HashSet<string> sprites = new( StringComparer.OrdinalIgnoreCase );
+		readonly Dictionary<string, UnrealParticleEmitter[]> emitters = new( StringComparer.OrdinalIgnoreCase );
+
+		public void RegisterSprite( MountContext context, string texture, string path )
+		{
+			if ( texture is not null && sprites.Add( texture ) )
+				context.Add( ResourceType.GameResource, path, new Base.TextureSprite( texture ) );
+		}
+
+		public string RegisterExplosion( MountContext context, string effect, int? common, int ground, Entry hud = null )
+		{
+			var layers = catalog.ReadEmitters( effect, files );
+			var paths = new string[layers.Length];
+			for ( int i = 0; i < paths.Length; i++ ) paths[i] = RegisterLayer( context, $"{effect}/{i}", layers[i], false );
+			int groundStart = common ?? paths.Length;
+			int groundEnd = groundStart + ground;
+			string path = $"effects/{effect}.prefab";
+			context.Add( ResourceType.PrefabFile, path, new ExplosionPrefab(
+				catalog.Inherited( effect, e => e.BlastDelay ).Value, catalog.Inherited( effect, e => e.BlastDamage ).Value,
+				catalog.Inherited( effect, e => e.BlastRadius ).Value * Units.InchesPerUnit, catalog.Inherited( effect, e => e.BlastForce ).Value * Units.InchesPerUnit,
+				common.HasValue ? paths[..groundStart] : paths, paths[groundStart..groundEnd], paths[groundEnd..],
+				catalog.Inherited( effect, e => e.BlastAirSound ), catalog.Inherited( effect, e => e.BlastGroundSound ) )
+			{ FlashFill = hud?.FlashFill, FlashOverlay = hud?.FlashOverlay, FlashRing = hud?.FlashRing } );
+			return path;
+		}
+
+		public string RegisterLineEffect( MountContext context, string effect, string type, bool sprites )
+		{
+			var lines = catalog.ReadEmitters( effect, files, type );
+			var layers = new List<Base.ParticleEmitterPrefab.Layer>();
+			foreach ( var line in lines )
+			{
+				if ( type == "BeamEmitter" && line.BeamEndMode != 1 ) throw new System.IO.InvalidDataException( $"Expected a distance beam in {effect}." );
+				string material = $"materials/particles/{line.Texture}_{line.DrawStyle}.vmat";
+				if ( lineMaterials.Add( material ) ) context.Add( ResourceType.Material, material, new Base.StripMaterial( line.Texture, line.DrawStyle ) );
+				layers.Add( new( line, null, material ) );
+			}
+			if ( sprites )
+				foreach ( var sprite in catalog.ReadEmitters( effect, files ) ) layers.Add( SpriteLayer( context, sprite ) );
+			string path = $"effects/{effect}.prefab";
+			context.Add( ResourceType.PrefabFile, path, new Base.ParticleEmitterPrefab( layers.ToArray(), Units.InchesPerUnit, true ) );
+			return path;
+		}
+
+		public string RegisterWeaponSound( MountContext context, string sample, bool loop = false )
+		{
+			if ( string.IsNullOrEmpty( sample ) ) return null;
+			string path = loop ? $"sounds/weapons/loops/{sample}.sound" : $"sounds/weapons/{sample}.sound";
+			if ( weaponSounds.Add( path ) ) context.Add( ResourceType.GameResource, path, loop ? new WeaponSound( $"sounds/{sample}.vsnd/loop.vsnd", pitch: 1 ) : new WeaponSound( $"sounds/{sample}.vsnd" ) );
+			return path;
+		}
+
+		public void RegisterFlash( MountContext context, FirearmData data, string key, string emitter )
+		{
+			if ( !emitters.TryGetValue( emitter, out var layers ) ) emitters[emitter] = layers = catalog.ReadEmitters( emitter, files );
+			data.AdditionalFlashes = new FirearmData.Flash[layers.Length - 1];
+			for ( int i = 0; i < layers.Length; i++ )
+			{
+				var source = layers[i];
+				var flash = i == 0 ? data.Flashes[0] : data.AdditionalFlashes[i - 1] = new();
+				flash.Source = source;
+				var bitmap = flash.Texture ?? $"textures/{source.Texture}.vtex";
+				flash.Texture = RegisterSheet( context, bitmap, source );
+				flash.Count = source.Count;
+				flash.Rate = source.Rate;
+				flash.Size = (i == 0 ? catalog.Inherited( key, e => e.FlashSize ) : null) ?? source.Size;
+				flash.Scale = (i == 0 ? catalog.Inherited( key, e => e.FlashScale ) : null) ?? (source.SizeScale is { Length: > 0 } scale ? new Vector2( scale[0].y, scale[^1].y ) : Vector2.One);
+				flash.Life = (i == 0 ? catalog.Inherited( key, e => e.FlashLife ) : null) ?? source.Life;
+				flash.Spin = source.Spin;
+				flash.SpinRate = source.SpinRate;
+			}
+		}
+
+		public string RegisterSpriteEffect( MountContext context, string effect, bool loop = false )
+		{
+			string path = $"effects/{effect}.prefab";
+			if ( spriteEffects.Add( effect ) )
+			{
+				var emitters = catalog.ReadEmitters( effect, files );
+				var layers = new Base.ParticleEmitterPrefab.Layer[emitters.Length];
+				for ( int i = 0; i < layers.Length; i++ ) layers[i] = SpriteLayer( context, emitters[i] );
+				context.Add( ResourceType.PrefabFile, path, new Base.ParticleEmitterPrefab( layers, Units.InchesPerUnit, loop ) );
+			}
+			return path;
+		}
+
+		Base.ParticleEmitterPrefab.Layer SpriteLayer( MountContext context, UnrealParticleEmitter layer )
+		{
+			var sheet = RegisterSheet( context, $"textures/{layer.Texture}.vtex", layer );
+			return new( layer, System.IO.Path.ChangeExtension( sheet, "sprite" ) );
+		}
+
+		public string RegisterLayer( MountContext context, string effect, UnrealParticleEmitter layer, bool loop, bool ring = false )
+		{
+			string path = $"effects/{effect}.prefab";
+			context.Add( ResourceType.PrefabFile, path, new Base.ParticleEmitterPrefab( [SpriteLayer( context, layer ) with { Ring = ring }], Units.InchesPerUnit, loop ) );
+			return path;
+		}
+
+		string RegisterSheet( MountContext context, string bitmap, UnrealParticleEmitter source )
+		{
+			var sheet = $"textures/particles/{System.IO.Path.ChangeExtension( bitmap["textures/".Length..], null )}_{source.Columns}x{source.Rows}.vtex";
+			if ( sprites.Add( sheet ) )
+			{
+				context.Add( ResourceType.Texture, sheet, new Base.GameMount.SheetTexture( bitmap, source.Columns, source.Rows ) );
+				context.Add( ResourceType.GameResource, System.IO.Path.ChangeExtension( sheet, "sprite" ), new Base.TextureSprite( sheet ) );
+			}
+			return sheet;
+		}
+	}
+}

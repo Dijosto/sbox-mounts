@@ -1,0 +1,427 @@
+using Sandbox;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnrealEngine2.Formats;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+internal sealed partial class WeaponCatalog
+{
+	void ReadDefaults( BaseFileSystem files )
+	{
+		bool NeedsDefaults( KeyValuePair<string, Entry> pair )
+		{
+			if ( pair.Value.Export.Size == 0 ) return false;
+			if ( pair.Key is "FX/RocketExplosion" or "FX/DynamicFireStarterRing" or "FX/FirePillar" or "FX/NapalmExplosion" or "FX/FireNapalmPuddle" or "FX/MolotovExplosion" or "Inventory/MolotovProjectile" or "Inventory/MolotovAltProjectile" ) return true;
+			if ( pair.Key is "AWInventory/GaryHeadProjectile" or "AWInventory/GaryHeadHomingProjectile" or "AWInventory/GaryHeadBurnProjectile" or "BasePeople/VomitProjectile" ) return true;
+			if ( pair.Key is "BaseFX/Anth" or "FX/AnthBall" or "FX/AnthCloud" or "FX/AnthPuff" ) return true;
+			if ( pair.Key.Equals( "FX/SparkHitScissors", StringComparison.OrdinalIgnoreCase ) ) return true;
+			if ( pair.Key is "BaseFX/FireEmitter" or "FX/FireMatch" or "EDStuff/DynamiteExplosion" or "EDStuff/DynamiteProjectile" or "EDStuff/DynamiteAltProjectile" ) return true;
+			if ( pair.Key is "FX/FireNapalmStreak" or "FX/FireStreak" or "FX/NapalmPourFeeder" or "FX/NapalmStarterFollow" or "FX/NapalmTrail" or "FX/GasTrail" or "FX/FluidPosFeeder" or "FX/FluidFeeder" or "FX/GasPourFeeder" or "FX/FluidPourFeeder" or "Inventory/NapalmProjectile" or "Inventory/BoxLauncherProjectile" or "EDStuff/GrenadeLauncherProjectile" or "Inventory/LauncherSeekingProjectile" or "Inventory/LauncherSeekingProjectileTrad" or "PLInventory/EnsmallenHelper" ) return true;
+			if ( pair.Key is "PLGame/PLHud" or "Inventory/MrDKNadeExplosion" or "PLInventory/FGrenadeExplosion" or "FX/GrenadeExplosion" or "BaseFX/Explosion" or "Postal2Game/P2Explosion" ) return true;
+			if ( pair.Key is "AWInventory/MacheteProjectile" or "Inventory/GrenadeProjectile" or "Inventory/GrenadeAltProjectile" or "Inventory/MrDKNadeProjectile" or "Inventory/MrDKNadeAltProjectile" or "PLInventory/FGrenadeProjectile" or "PLInventory/FGrenadeAltProjectile" ) return true;
+			if ( pair.Key is "Inventory/CowHeadProjectile" or "Inventory/ScissorsProjectile" or "Inventory/ScissorsAltProjectile" or "Engine/Projectile" or "Engine/Actor" ) return true;
+			if ( pair.Key is "Engine/Weapon" or "Postal2Game/P2Weapon" or "AWInventory/ScytheProjectile" or "AWInventory/SledgeProjectile" or "Inventory/RifleProjectile" or "PLInventory/BeanBagGunProjectile" or "Inventory/LauncherProjectile" or "Postal2Game/P2Projectile" ) return true;
+			var entry = pair.Value;
+			do
+			{
+				if ( WeaponRoots.Contains( entry.Parent ) ) return true;
+			} while ( classes.TryGetValue( entry.Parent, out entry ) );
+			return false;
+		}
+
+		foreach ( var group in classes.Where( NeedsDefaults ).GroupBy( pair => pair.Value.Source ) )
+		{
+			using var stream = files.OpenRead( group.Key.Path );
+			foreach ( var (_, entry) in group ) ReadDefaults( entry, stream );
+		}
+	}
+
+	static void ReadDefaults( Entry entry, System.IO.Stream stream )
+	{
+		var (name, _, package) = entry.Source;
+		using var reader = new ExportReader( stream, package, entry.Export );
+		reader.SeekClassDefaults();
+		while ( reader.ReadTag( out var tag ) )
+		{
+			switch ( tag.Name )
+			{
+				case "ItemName": entry.Title = reader.ReadName(); break;
+				case "InventoryGroup": entry.Group = reader.ReadByte(); break;
+				case "AmmoName": entry.Ammo = Reference(); break;
+				case "AltFireProjClass" when tag.Type == 5: entry.AlternateProjectile = Reference(); break;
+				case "explclass" when tag.Type == 5: entry.ExplosionClass = Reference(); break;
+				case "SeekAdjust" when tag.Type == 10: entry.SeekAdjust = reader.ReadVector(); break;
+				case "AccSeekMag": entry.SeekThrust = reader.ReadSingle(); break;
+				case "StartTime" when tag.Type == 4: entry.SeekStart = reader.ReadSingle(); break;
+				case "UpdateTime" when tag.Type == 4: entry.SeekInterval = reader.ReadSingle(); break;
+				case "SeekRandFreq": entry.SeekRandomChance = reader.ReadSingle(); break;
+				case "SeekRandMag": entry.SeekRandomMagnitude = reader.ReadSingle(); break;
+				case "StartSound" when tag.Type == 5: entry.StartSound = Reference(); break;
+				case "FireProjClass" when tag.Type == 5:
+				case "ProjectileClass" when tag.Type == 5: entry.Projectile = Reference(); break;
+				case "speed" when tag.Type == 4: entry.ProjectileSpeed = reader.ReadSingle(); break;
+				case "MaxSpeed" when tag.Type == 4: entry.ProjectileMaxSpeed = reader.ReadSingle(); break;
+				case "Damage" when tag.Type == 4: entry.ProjectileDamage = reader.ReadSingle(); break;
+				case "DamageDistMag": entry.CloudRadius = reader.ReadSingle(); break;
+				case "DamageRadius" when tag.Type == 4: entry.ProjectileDamageRadius = reader.ReadSingle(); break;
+				case "DamageMP" when tag.Type == 4: entry.MultiplayerDamage = reader.ReadSingle(); break;
+				case "TraceAccuracy" when tag.Type == 4: entry.TraceAccuracy = reader.ReadSingle(); break;
+				case "WritingSound": entry.WritingSound = Reference(); break;
+				case "AskRadius": entry.AskRadius = reader.ReadSingle(); break;
+				case "TraceDist": entry.TraceDistance = reader.ReadSingle(); break;
+				case "WakeEffectClass" when tag.Type == 5: entry.WakeClass = Reference(); break;
+				case "MolotovFuse":
+				case "DynamiteFuse" when tag.Type == 5: entry.FuseSound = Reference(); break;
+				case "FlyingSound" when tag.Type == 5: entry.FlightSound = Reference(); break;
+				case "FlySoundTime": entry.FlightSoundInterval = reader.ReadSingle(); break;
+				case "MyDamageType": entry.DamageType = Reference(); break;
+				case "Health" when tag.Type == 2: entry.ProjectileHealth = reader.ReadInt32(); break;
+				case "Mass" when tag.Type == 4: entry.Mass = reader.ReadSingle(); break;
+				case "VelDampen" when tag.Type == 4: entry.Rebound = reader.ReadSingle(); break;
+				case "StartSpinMag": entry.Spin = reader.ReadSingle(); break;
+				case "WeaponSpeedPrep": entry.StreamPrep = reader.ReadSingle(); break;
+				case "WeaponSpeedEnd": entry.StreamEnd = reader.ReadSingle(); break;
+				case "ShockerHit": entry.ImpactSound = Reference(); break;
+				case "AmmoGainRate": entry.RechargeRate = reader.ReadSingle(); break;
+				case "ThrowMod" when tag.Type == 4: entry.ThrowMod = reader.ReadSingle(); break;
+				case "AmmoUseRate": entry.FuelRate = reader.ReadSingle(); break;
+				case "BurningSound": entry.LoopSound = Reference(); break;
+				case "FuelingSound":
+				case "RocketLaunch": entry.StartSound = Reference(); break;
+				case "RocketFlying": entry.FlightSound = Reference(); break;
+				case "SeekingChargeMultiplier": entry.SeekerFuelMultiplier = reader.ReadInt32(); break;
+				case "TradSwitchSound": entry.TraditionalSound = Reference(); break;
+				case "NewSwitchSound": entry.ModernSound = Reference(); break;
+				case "SeekerSound": entry.SeekerSound = Reference(); break;
+				case "TargetRadius" when tag.Type == 4: entry.SeekRadius = reader.ReadSingle(); break;
+				case "SeekReadjustFreq": entry.SeekInterval = reader.ReadSingle(); break;
+				case "ReadjustSpeed": entry.SeekTurn = reader.ReadSingle(); break;
+				case "SeekingAccelerationMag": entry.SeekThrust = reader.ReadSingle(); break;
+				case "GravAccZ": entry.SeekGravity = reader.ReadSingle(); break;
+				case "InitialAmmoCost": entry.InitialFuel = reader.ReadSingle(); break;
+				case "BlastOffVelMag": entry.BlastOffSpeed = reader.ReadSingle(); break;
+				case "ForwardAccelerationMag": entry.Thrust = reader.ReadSingle(); break;
+				case "DefaultFuelTime": entry.DefaultFuel = reader.ReadSingle(); break;
+				case "FallAfterNoFuelTime": entry.FallTime = reader.ReadSingle(); break;
+				case "DeltaTimeForHit": entry.HitInterval = reader.ReadSingle(); break;
+				case "SpinUpTime" when tag.Type == 4: entry.SpinUp = reader.ReadSingle(); break;
+				case "SpinDownTime" when tag.Type == 4: entry.SpinDown = reader.ReadSingle(); break;
+				case "WeedMesh": entry.WeedMesh = Reference(); break;
+				case "WeedHitEmitter": entry.WeedEmitter = Reference(); break;
+				case "WeedHitSound": entry.WeedSound = Reference(); break;
+				case "soundStart" when tag.Type == 5: entry.StartSound = Reference(); break;
+				case "BuzzingSound":
+				case "IdleSound" when tag.Type == 5: entry.IdleSound = Reference(); break;
+				case "soundLoop1" when tag.Type == 5: entry.LoopSound = Reference(); break;
+				case "soundEnd" when tag.Type == 5: entry.EndSound = Reference(); break;
+				case "bArmed": entry.Armed = tag.BoolValue; break;
+				case "MinChargeTime": entry.MinChargeTime = reader.ReadSingle(); break;
+				case "MinTossTime": entry.MinTossTime = reader.ReadSingle(); break;
+				case "CowHeadBounce":
+				case "FirstBounceSpinMag": entry.BounceSpin = reader.ReadSingle(); break;
+				case "RotDampen": entry.SpinDamping = reader.ReadSingle(); break;
+				case "NapalmBounce":
+				case "GrenadeBounce": entry.BounceSound = Reference(); break;
+				case "MinExtraSoundSpeed": entry.MinimumRepeatSoundSpeed = reader.ReadSingle(); break;
+				case "FireClass" when tag.Type == 5: entry.TrailFire = Reference(); break;
+				case "DistToParticleRatio": entry.ParticleSpacing = reader.ReadSingle(); break;
+				case "DefCollRadius": entry.FireRadius = reader.ReadSingle(); break;
+				case "DefCollHeight": entry.FireHeight = reader.ReadSingle(); break;
+				case "StarterClass" when tag.Type == 5: entry.TrailStarter = Reference(); break;
+				case "velmag" when tag.Type == 4: entry.VelocityMagnitude = reader.ReadSingle(); break;
+				case "TrailClass" when tag.Type == 5: entry.FluidTrail = Reference(); break;
+				case "UseColRadius": entry.FluidRadius = reader.ReadSingle(); break;
+				case "ArcMax" when tag.Type == 2: entry.ArcSamples = reader.ReadInt32(); break;
+				case "SpawnDripTime": entry.DripInterval = reader.ReadSingle(); break;
+				case "InitialPourSpeed": entry.PourSpeed = reader.ReadSingle(); break;
+				case "InitialSpeedZPlus": entry.PourLift = reader.ReadSingle(); break;
+				case "SpeedVariance" when tag.Type == 4: entry.PourVariance = reader.ReadSingle(); break;
+				case "MinSpeedForBounce": entry.MinimumBounceSpeed = reader.ReadSingle(); break;
+				case "DetonateTime": entry.Fuse = reader.ReadSingle(); break;
+				case "DelayToHurtTime": entry.BlastDelay = reader.ReadSingle(); break;
+				case "ExplosionRadius": entry.BlastRadius = reader.ReadSingle(); break;
+				case "MaxSafeBounceSpeed": entry.SafeBounceSpeed = reader.ReadSingle(); break;
+				case "breakclass": entry.BreakEffect = Reference(); break;
+				case "puddclass": entry.PuddleEffect = Reference(); break;
+				case "CheckTime" when tag.Type == 4: entry.CheckTime = reader.ReadSingle(); break;
+				case "FirePuddleTime": entry.PuddleTime = reader.ReadSingle(); break;
+				case "UseRadius": entry.UseRadius = reader.ReadSingle(); break;
+				case "GrowTime": entry.GrowTime = reader.ReadSingle(); break;
+				case "BallHeight": entry.BallHeight = reader.ReadSingle(); break;
+				case "ballclass": entry.FireballEffect = Reference(); break;
+				case "pillclass": entry.PillarEffect = Reference(); break;
+				case "ExplosionDamage": entry.BlastDamage = reader.ReadSingle(); break;
+				case "ExplosionMag": entry.BlastForce = reader.ReadSingle(); break;
+				case "FlashbangFill": entry.FlashFill = Reference(); break;
+				case "FlashbangOverlay": entry.FlashOverlay = Reference(); break;
+				case "FlashbangRing": entry.FlashRing = Reference(); break;
+				case "FlashExplodeSound":
+				case "ExplodingSound":
+				case "GrenadeExplodeAir": entry.BlastAirSound = Reference(); break;
+				case "GrenadeExplodeGround": entry.BlastGroundSound = Reference(); break;
+				case "UpRatio": entry.UpRatio = reader.ReadSingle(); break;
+				case "FallAcc": entry.FallAcceleration = reader.ReadSingle(); break;
+				case "FlyTimeInterval": entry.FlightInterval = reader.ReadSingle(); break;
+				case "SeekThrowerTime": entry.SeekInterval = reader.ReadSingle(); break;
+				case "ReturnMag": entry.ReturnAcceleration = reader.ReadSingle(); break;
+				case "ReturnRatio": entry.ReturnRatio = reader.ReadSingle(); break;
+				case "ReturnRatioMax": entry.MaxReturnRatio = reader.ReadSingle(); break;
+				case "FlyTimesLeft": entry.FlightIntervals = reader.ReadInt32(); break;
+				case "TossZ": entry.TossZ = reader.ReadSingle(); break;
+				case "MomentumTransfer": entry.MomentumTransfer = reader.ReadSingle(); break;
+				case "CollisionRadius": entry.ProjectileRadius = reader.ReadSingle(); break;
+				case "CollisionHeight" when tag.Type == 4: entry.ProjectileHeight = reader.ReadSingle(); break;
+				case "BounceMax" when tag.Type == 2: entry.BounceLimit = reader.ReadInt32(); break;
+				case "BumpReadjustFreq": entry.BounceInterval = reader.ReadSingle(); break;
+				case "VelDampenThink": entry.RecoveryDamping = reader.ReadSingle(); break;
+				case "JumpstartMag": entry.JumpSpeed = reader.ReadSingle(); break;
+				case "RocketBounce": entry.BounceSound = Reference(); break;
+				case "BounceMax" when tag.Type == 1: entry.BounceLimit = reader.ReadByte(); break;
+				case "Acc" when tag.Type == 10:
+				case "Acceleration": entry.Acceleration = reader.ReadVector(); break;
+				case "FireRotator": entry.PourRotation = ReadRotation(); break;
+				case "FireOffset": entry.FireOffset = reader.ReadVector(); break;
+				case "AltFireOffset": entry.AltFireOffset = reader.ReadVector(); break;
+				case "WeaponSpeedShoot1MP": entry.PrimarySpeedMP = reader.ReadSingle(); break;
+				case "WeaponSpeedShoot2MP": entry.AlternateSpeedMP = reader.ReadSingle(); break;
+				case "ChargeDistRatio": entry.ChargeDistanceRatio = reader.ReadSingle(); break;
+				case "ChargeTimeMaxAI": entry.MaxAimCharge = reader.ReadSingle(); break;
+				case "ChargeTimeMinAI": entry.MinAimCharge = reader.ReadSingle(); break;
+				case "ChargeTimeModifier": entry.ChargeModifier = reader.ReadSingle(); break;
+				case "ScissorsWallStick": entry.WallHit = Reference(); break;
+				case "ScissorsBodyStick": entry.BodyHit = Reference(); break;
+				case "HitEffect" when tag.Type == 5: entry.HitEffect = Reference(); break;
+				case "LightBrightness" when tag.Type == 4: entry.Light.Brightness = reader.ReadSingle(); break;
+				case "LightRadius" when tag.Type == 4: entry.Light.Radius = reader.ReadSingle(); break;
+				case "LightHue": entry.Light.Hue = reader.ReadByte(); break;
+				case "LightSaturation": entry.Light.Saturation = reader.ReadByte(); break;
+				case "FadeTime": entry.FadeTime = reader.ReadSingle(); break;
+				case "WaitAfterFadeTime": entry.WaitAfterFadeTime = reader.ReadSingle(); break;
+				case "LifeSpan": entry.LifeSpan = reader.ReadSingle(); break;
+				case "MomentumHitMag": entry.Momentum = reader.ReadSingle(); break;
+				case "DisplayFOV": entry.DisplayFov = reader.ReadSingle(); break;
+				case "BotHit":
+				case "FootKickWall":
+				case "BatonHit":
+				case "WallHitSound" when tag.Type == 5:
+				case "ScissorsBounce" when tag.Type == 5:
+				case "scythehitwall":
+				case "SledgeHitWall":
+				case "MacheteHitWall":
+				case "machetehitwall":
+				case "PunchWall":
+				case "SignHitWall":
+				case "BatCrack":
+				case "ShovelHitWall": entry.ImpactSound = Reference(); break;
+				case "FleshHit":
+				case "ScytheHitBody":
+				case "SledgeHitBody":
+				case "MacheteHitBody":
+				case "BatSmash":
+				case "SignHitBody":
+				case "ShovelHitBody": entry.BodySound = Reference(); break;
+				case "SignStab":
+				case "ShovelStab": entry.StabSound = Reference(); break;
+				case "PunchSounds": entry.PunchSounds = reader.ReadArray( tag, Reference ); break;
+				case "HitWallSound" when tag.Type == 5: entry.ImpactSound = Reference(); break;
+				case "BodySound" when tag.Type == 9: entry.BodySounds = reader.ReadArray( tag, Reference ); break;
+				case "DamageJab": entry.Jab = reader.ReadInt32(); break;
+				case "DamageUppercut": entry.Uppercut = reader.ReadInt32(); break;
+				case "DamageDownward": entry.Downward = reader.ReadInt32(); break;
+				case "NonLethalDamageBoost": entry.PlayerPunchScale = reader.ReadSingle(); break;
+				case "MaxAmmo": entry.MaxAmmo = reader.ReadInt32(); break;
+				case "AmmoGiveCount": entry.AmmoGiveCount = reader.ReadInt32(); break;
+				case "bReloadableWeaponPickup": entry.ReloadablePickup = tag.BoolValue; break;
+				case "DamageAmount" when tag.Type == 4: entry.Damage = reader.ReadSingle(); break;
+				case "DamageAmountMP" when tag.Type == 4: entry.MultiplayerDamage = reader.ReadSingle(); break;
+				case "AltDamageAmount" when tag.Type == 4: entry.AltDamage = reader.ReadSingle(); break;
+				case "OverrideHUDIcon": entry.Icon = Reference(); break;
+				case "Texture": entry.Texture = Reference(); break;
+				case "cocksound": NotifySound( "Notify_Cock" ); break;
+				case "CanisterSound": NotifySound( "Notify_CanisterSound" ); break;
+				case "HandleSound": NotifySound( "Notify_HandleSound" ); break;
+				case "SlideBackSound": NotifySound( "Notify_SlideBack" ); break;
+				case "SlideSnapSound": NotifySound( "Notify_SlideSnap" ); break;
+				case "PullCordSound1": NotifySound( "Notify_PlayPullCord1" ); break;
+				case "PullCordSound2": NotifySound( "Notify_PlayPullCord2" ); break;
+				case "PrepStartSound": NotifySound( "Notify_PlayPrepStart" ); break;
+				case "PrepEndSound": NotifySound( "Notify_PlayPrepEnd" ); break;
+				case "InventoryType": entry.Inventory = Reference(); break;
+				case "Mesh": entry.Mesh = Reference(); break;
+				case "FreezeFrame" when tag.Type == 4: entry.FreezeFrame = reader.ReadSingle(); break;
+				case "DrawType": entry.DrawType = reader.ReadByte(); break;
+				case "DrawScale": entry.Scale = reader.ReadSingle(); break;
+				case "CensorBarScale": entry.CensorBarScale = reader.ReadSingle(); break;
+				case "DrawScale3D": entry.Scale3D = reader.ReadVector(); break;
+				case "ThirdPersonRelativeLocation": entry.WorldOffset = reader.ReadVector(); break;
+				case "ThirdPersonRelativeRotation": entry.WorldRotation = ReadRotation(); break;
+				case "animdelay" when tag.Type == 4: entry.AttachmentDelay = reader.ReadSingle(); break;
+				case "AnimSpeed" when tag.Type == 4: entry.AttachmentSpeed = reader.ReadSingle(); break;
+				case "MuzzleFlashClass": entry.WorldFlash = Reference(); break;
+				case "MuzzleOffset" when tag.Type == 10 || tag.Type == 11: entry.WorldMuzzleOffset = reader.ReadVector(); break;
+				case "MuzzleRotationOffset": entry.WorldMuzzleRotation = ReadRotation(); break;
+				case "PlayerViewOffset": entry.ViewOffset = reader.ReadVector(); break;
+				case "FireMode" when tag.Type == 1: entry.FireMode = reader.ReadByte(); break;
+				case "SwitchAnims" when tag.Type == 9: entry.SwitchAnims = reader.ReadArray( tag, reader.ReadObjectName ); break;
+				case "FireAnims" when tag.Type == 9: entry.FireAnims = reader.ReadArray( tag, reader.ReadObjectName ); break;
+				case "ReloadAnims" when tag.Type == 9: entry.ReloadAnims = reader.ReadArray( tag, reader.ReadObjectName ); break;
+				case "WeaponSpeedSwitch": entry.SwitchSpeed = reader.ReadSingle(); break;
+				case "PrepFireAnim": entry.FirePrep = reader.ReadObjectName(); break;
+				case "NoAmmoChangeState": entry.EmptyState = reader.ReadObjectName(); break;
+				case "LoopFireAnim": entry.FireLoop = reader.ReadObjectName(); break;
+				case "EndFireAnim": entry.FireEnd = reader.ReadObjectName(); break;
+				case "WeaponSpeedPrepFire": entry.PrepSpeed = reader.ReadSingle(); break;
+				case "WeaponSpeedWait": entry.BladeWaitSpeed = reader.ReadSingle(); break;
+				case "WeaponSpeedWaitRand": entry.BladeWaitVariation = reader.ReadSingle(); break;
+				case "WeaponSpeedCatch": entry.BladeCatchSpeed = reader.ReadSingle(); break;
+				case "WeaponCatchSound": entry.CatchSound = Reference(); break;
+				case "WeaponSpeedLoopFire": entry.LoopSpeed = reader.ReadSingle(); break;
+				case "WeaponSpeedEndFire": entry.EndSpeed = reader.ReadSingle(); break;
+				case "WeaponSpeedPullBackRand": entry.PrepVariation = reader.ReadSingle(); break;
+				case "WeaponSpeedPullBackSwing": entry.SwingPrepSpeed = reader.ReadSingle(); break;
+				case "WeaponSpeedHolster": entry.HolsterSpeed = reader.ReadSingle(); break;
+				case "WeaponSpeedPullBackThrow": entry.ThrowPrepSpeed = reader.ReadSingle(); break;
+				case "WeaponSpeedThrowIdle": entry.ThrowIdleSpeed = reader.ReadSingle(); break;
+				case "WeaponSpeedReload": entry.ReloadSpeed = reader.ReadSingle(); break;
+				case "TraceAccuracySemi": entry.SemiAccuracy = reader.ReadSingle(); break;
+				case "TraceAccuracyAuto": entry.AutoAccuracy = reader.ReadSingle(); break;
+				case "HolsterSound": entry.HolsterSound = Reference(); break;
+				case "SelectSound": entry.SelectSound = Reference(); break;
+				case "FireSound" when tag.Type == 5: entry.FireSound = Reference(); break;
+				case "AltFireSound" when tag.Type == 5: entry.AltFireSound = Reference(); break;
+				case "MFClass" when tag.ArrayIndex == 0: entry.FlashClass = Reference(); break;
+				case "MFBoneName": entry.Muzzle = reader.ReadObjectName(); break;
+				case "MFRelativeRotation": entry.ViewMuzzleRotation = ReadRotation(); break;
+				case "sparkoffset":
+				case "MFRelativeLocation": entry.MuzzleOffset = reader.ReadVector(); break;
+				case "MFSizeRange" when tag.ArrayIndex == 0: entry.FlashSize = reader.ReadRange( tag ); break;
+				case "MFScale" when tag.ArrayIndex == 0: entry.FlashScale = reader.ReadRange( tag ); break;
+				case "MFLifetime" when tag.ArrayIndex == 0: entry.FlashLife = reader.ReadRange( tag ); break;
+				case "ReloadCount" when tag.Type == 1: entry.ReloadCount = reader.ReadByte(); break;
+				case "IdleAnims" when tag.Type == 9: entry.IdleAnims = reader.ReadArray( tag, reader.ReadObjectName ); break;
+				case "SelectAnims" when tag.Type == 9: entry.SelectAnims = reader.ReadArray( tag, reader.ReadObjectName ); break;
+				case "WeaponSpeedAltIdle": entry.AltIdleSpeed = reader.ReadSingle(); break;
+				case "WeaponSpeedIdle": entry.IdleSpeed = reader.ReadSingle(); break;
+				case "WeaponSpeedShoot1": entry.PrimarySpeed = reader.ReadSingle(); break;
+				case "WeaponSpeedShoot1Rand": entry.SpeedVariation = reader.ReadSingle(); break;
+				case "WeaponSpeedShoot2": entry.AlternateSpeed = reader.ReadSingle(); break;
+				case "WeaponSpeedShoot2Rand": entry.RightSpeedVariation = reader.ReadSingle(); break;
+				case "WeaponSpeedCharge": entry.ChargeSpeed = reader.ReadSingle(); break;
+				case "WeaponSpeedChargeIntro": entry.ChargeIntroSpeed = reader.ReadSingle(); break;
+				case "StartFrame" when tag.Type == 4: entry.ReleaseFrame = reader.ReadSingle(); break;
+				case "MaxDamageAmount" when tag.Type == 4: entry.ChargedDamage = reader.ReadSingle(); break;
+				case "PercentToShrinkTarget": entry.ShrinkScale = reader.ReadSingle(); break;
+				case "TimeToShrinkTarget": entry.ShrinkDuration = reader.ReadSingle(); break;
+				case "PlayerMeleeDist": entry.PlayerReach = reader.ReadSingle(); break;
+				case "NPCMeleeDist": entry.NpcReach = reader.ReadSingle(); break;
+				case "WeaponSpeedLoad": entry.DrawSpeed = reader.ReadSingle(); break;
+				case "BloodSkins" when tag.Type == 9:
+				case "BloodTextures": entry.BloodSkins = Base.SkinLoader.Read( reader, tag, package, name ); break;
+				case "BloodSkins2" when tag.Type == 9: entry.ChainSkins = Base.SkinLoader.Read( reader, tag, package, name ); break;
+				case "BloodSkinIndex": entry.BloodSlot = reader.ReadInt32(); break;
+				case "ThirdPersonBloodSkinIndex": entry.WorldBloodSlot = reader.ReadInt32(); break;
+				case "Skins": entry.Skins = Base.SkinLoader.Read( reader, tag, package, name ); break;
+				case "StaticMesh": entry.Model = Reference(); break;
+				case "SwitchSound" when tag.Type == 5: entry.BoxSwitchSound = Reference(); break;
+				case "CurrentColor" when tag.Type == 5: entry.BoxColor = Reference(); break;
+				case "UseSkin" when tag.Type == 5: entry.ContactSkin = Reference(); break;
+				case "AttachmentClass": entry.Attachment = Reference(); break;
+				case "FPAttachmentClass": entry.ViewAttachment = Reference(); break;
+				case "FPAttachmentBone":
+				case "RadioBoltonBone": entry.ViewAttachmentBone = reader.ReadObjectName(); break;
+				case "PickupClass": entry.Pickup = Reference(); break;
+			}
+			stream.Position = tag.End;
+		}
+
+		entry.DefaultsLoaded = true;
+
+		void NotifySound( string notify ) => (entry.NotifySounds ??= new())[notify] = Reference();
+
+		string Reference()
+		{
+			int id = reader.ReadIndex();
+			return id == 0 ? "" : package.ObjectPath( id, name );
+		}
+		Rotation ReadRotation()
+		{
+			const float degrees = 360f / 65536;
+			return Rotation.From( -reader.ReadInt32() * degrees, -reader.ReadInt32() * degrees, reader.ReadInt32() * degrees );
+		}
+	}
+
+	UnrealParticleEmitter[] ReadEmitters( string key, BaseFileSystem files, string type = "SpriteEmitter" )
+	{
+		var entry = classes[key];
+		var (owner, path, package) = entry.Source;
+		string baseClass = $"Engine/{type}";
+		var defaults = type switch { "MeshEmitter" => meshDefaults, "StripEmitter" => stripDefaults, "BeamEmitter" => beamDefaults, _ => spriteDefaults };
+		using var stream = files.OpenRead( path );
+		using var reader = new ExportReader( stream, package, entry.Export );
+		reader.SeekClassDefaults();
+		while ( reader.ReadTag( out var tag ) )
+		{
+			if ( tag.Name == "Emitters" )
+			{
+				var indices = reader.ReadArray( tag, reader.ReadIndex );
+				var layers = new List<UnrealParticleEmitter>( indices.Length );
+				foreach ( int id in indices )
+				{
+					if ( id <= 0 ) continue;
+					var export = package.Exports[id - 1];
+					var parent = defaults;
+					if ( package.ClassName( export ) != type )
+					{
+						var classPath = package.ObjectPath( export.Class, owner );
+						if ( !DerivesFrom( classPath, baseClass ) ) continue;
+						parent = DerivedDefaults( classPath );
+					}
+					using var sprite = new ExportReader( stream, package, export );
+					layers.Add( UnrealParticleEmitter.Read( sprite, package, owner, parent ) );
+				}
+				if ( layers.Count > 0 ) return layers.ToArray();
+			}
+			stream.Position = tag.End;
+		}
+		throw new System.IO.InvalidDataException( $"Missing {type} on {key}." );
+
+		UnrealParticleEmitter DerivedDefaults( string classPath )
+		{
+			var derived = classes[classPath];
+			var parent = derived.Parent.Equals( baseClass, StringComparison.OrdinalIgnoreCase ) ? defaults : DerivedDefaults( derived.Parent );
+			using var source = files.OpenRead( derived.Source.Path );
+			using var fields = new ExportReader( source, derived.Source.Package, derived.Export );
+			fields.SeekClassDefaults();
+			return UnrealParticleEmitter.Read( fields, derived.Source.Package, derived.Source.Name, parent );
+		}
+	}
+
+	Base.WeaponViewPrefab.Part ReadAttachment( string key, string socket, BaseFileSystem files, out float? freezeFrame )
+	{
+		freezeFrame = null;
+		string mesh = null, staticMesh = null;
+		byte? drawType = null;
+		float? scale = null;
+		string[] skins = null;
+		while ( key is not null && classes.TryGetValue( key, out var entry ) )
+		{
+			if ( entry.Export.Size == 0 || key == "Engine/Actor" ) break;
+			if ( !entry.DefaultsLoaded )
+			{
+				using var stream = files.OpenRead( entry.Source.Path );
+				ReadDefaults( entry, stream );
+			}
+			freezeFrame ??= entry.FreezeFrame;
+			drawType ??= entry.DrawType;
+			mesh ??= entry.Mesh;
+			staticMesh ??= entry.Model;
+			scale ??= entry.Scale;
+			skins ??= entry.Skins;
+			key = entry.Parent;
+		}
+		string selected = drawType == 2 ? mesh : staticMesh;
+		return string.IsNullOrEmpty( selected ) ? null : new( socket, $"models/{selected}.vmdl", scale ?? 1, skins, drawType == 2 );
+	}
+}

@@ -1,0 +1,50 @@
+using Sandbox;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+public sealed class RifleBullet : Component
+{
+	const float Interval = 0.05f;
+	Rifle rifle;
+	GameObject attacker;
+	Vector3 step;
+	float damage, force;
+	TimeUntil expiry, next;
+	GameObject lastHit;
+
+	internal void Launch( Rifle source, GameObject shooter, Vector3 direction )
+	{
+		rifle = source;
+		attacker = shooter;
+		damage = source.Ballistics.Damage;
+		force = source.Ballistics.Force;
+		step = direction * source.ProjectileSpeed * Interval;
+		expiry = source.ProjectileLife;
+		Advance();
+	}
+
+	protected override void OnFixedUpdate()
+	{
+		if ( expiry <= 0 ) GameObject.Destroy();
+		else if ( next <= 0 ) Advance();
+	}
+
+	void Advance()
+	{
+		next = Interval;
+		var trace = Scene.Trace.Ray( WorldPosition, WorldPosition + step ).WithoutTags( "trigger", "playerclip" ).UseHitboxes();
+		if ( attacker.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( attacker );
+		if ( lastHit.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( lastHit );
+		var hit = trace.Run();
+		WorldPosition = hit.EndPosition;
+		if ( !hit.Hit ) return;
+		var target = hit.GameObject;
+		var damageable = target.GetComponentInParent<IDamageable>();
+		bool stops = hit.Body?.BodyType == PhysicsBodyType.Static && damageable is null
+			|| target.GetComponentInParent<Prop>() is { IsStatic: true };
+		lastHit = damageable is Component component ? component.GameObject : target;
+		if ( !stops ) BaseCombatWeapon.ShootBullet( hit, damage, force, attacker, rifle.IsValid() ? rifle.GameObject : null, ["bullet"] );
+		if ( rifle.IsValid() ) rifle.ShootEffects( new BaseCombatWeapon.ShotEffect( hit.EndPosition, true, hit.Normal, target, hit.Surface, NoEvents: true ) );
+		if ( stops ) GameObject.Destroy();
+	}
+}

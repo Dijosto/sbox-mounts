@@ -1,0 +1,57 @@
+using Sandbox;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+public abstract class Weapon : BaseCombatWeapon
+{
+	[Property] public Vector3 ViewOffset { get; set; }
+	[Property] public SoundFile SelectSound { get; set; }
+	[Property] public SoundFile HolsterSound { get; set; }
+	[Property] public ModelRenderer PickupRenderer { get; set; }
+
+	protected virtual float ViewFov( float aspect ) => aspect <= 1.8f ? 23 * aspect + 36.333333f : 139.666666f - 99.555555f / aspect;
+
+	protected override void PlaceViewModel( CameraComponent camera, in CameraView view )
+	{
+		base.PlaceViewModel( camera, view );
+		if ( !ViewModel.IsValid() ) return;
+
+		var rect = camera.ScreenRect;
+		float aspect = rect.Height > 0 ? rect.Width / rect.Height : Screen.Aspect;
+		// POSTAL 2 draws the weapon with a separate horizontal FOV that varies with aspect ratio.
+		float fov = ViewFov( aspect );
+		float tangent = System.MathF.Tan( (view.FieldOfView * 0.5f).DegreeToRadian() );
+		if ( camera.FovAxis == CameraComponent.Axis.Vertical ) tangent *= aspect;
+		float stretch = tangent / System.MathF.Tan( (fov * 0.5f).DegreeToRadian() );
+		var scale = new Vector3( 1, stretch, stretch );
+		var offset = ViewOffset;
+		if ( aspect > 1.8f ) offset.z -= 2 * Units.InchesPerUnit;
+		ViewModel.WorldScale = scale;
+		ViewModel.WorldPosition += view.Rotation * (offset * scale);
+	}
+
+	protected override void OnEquipped()
+	{
+		PlayEquipSound( SelectSound );
+		base.OnEquipped();
+	}
+
+	protected override void OnHolstered()
+	{
+		PlayEquipSound( HolsterSound );
+		base.OnHolstered();
+	}
+
+	void PlayEquipSound( SoundFile sample )
+	{
+		if ( Application.IsDedicatedServer || sample is null ) return;
+		var handle = Sound.PlayFile( sample );
+		if ( handle.IsValid() ) handle.Position = Holder?.GameObject.WorldPosition ?? WorldPosition;
+	}
+
+	protected override void OnUpdate()
+	{
+		base.OnUpdate();
+		if ( PickupRenderer.IsValid() ) PickupRenderer.Enabled = !IsHeld;
+	}
+}

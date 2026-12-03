@@ -1,0 +1,11 @@
+CreateInputTexture2D( IlluminationColor, Srgb, 8, "", "_emissive", "Self-illumination", Default4( 0, 0, 0, 1 ) );
+Texture2D g_tIlluminationColor < Channel( RGB, Box( IlluminationColor ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
+bool g_bIlluminationTexture < Default( 0 ); >;
+float4 g_vIlluminationUV < Default4( 1, 1, 0, 0 ); >;
+float2 g_vIlluminationScroll < Default2( 0, 0 ); >;
+
+float3 IlluminationColorAt( float2 uv, float3 diffuse )
+{
+	if ( !g_bIlluminationTexture ) return diffuse;
+	return Tex2DS( g_tIlluminationColor, g_sAniso, uv * g_vIlluminationUV.xy + g_vIlluminationUV.zw + g_flTime * g_vIlluminationScroll ).rgb;
+}

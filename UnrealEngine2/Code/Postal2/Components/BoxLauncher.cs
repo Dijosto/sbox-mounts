@@ -1,0 +1,95 @@
+using Sandbox;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+public sealed partial class BoxLauncher : Weapon
+{
+	[Property] public GameObject Box { get; set; }
+	[Property] public Material WhiteMaterial { get; set; }
+	[Sync( SyncFlags.FromHost ), Change( nameof( ColorChanged ) )] Color nextColor { get; set; }
+	Material skin;
+	[Property] public Vector3 Offset { get; set; }
+	[Property] public float ReleaseDelay { get; set; }
+	TimeUntil? release;
+	TimeUntil nextShot;
+	Vector3 direction;
+
+	public override bool CanPrimaryAttack() => !controlled.IsValid() && base.CanPrimaryAttack();
+
+	public override void PrimaryAttack()
+	{
+		ShootEffects();
+		SetNextFire( PrimaryDelay );
+		Fire( AimRay.Forward );
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	void Fire( Vector3 aim )
+	{
+		if ( !IsActive || controlled.IsValid() || release.HasValue || nextShot > 0 || !HasPrimaryAmmo() || !(aim.LengthSquared is > 0.99f and < 1.01f) ) return;
+		direction = aim;
+		release = ReleaseDelay;
+		nextShot = PrimaryDelay;
+	}
+
+	protected override void OnUpdate()
+	{
+		base.OnUpdate();
+		if ( IsActive && ViewModel.IsValid() ) ViewModel.Enabled = !controlled.IsValid();
+		if ( !Networking.IsHost || !IsActive || release is not { } delay || delay > 0 ) return;
+		release = null;
+		var rotation = Rotation.LookAt( direction );
+		var muzzle = AimRay.Position + rotation * Offset;
+		var player = Holder as PlayerController;
+		var center = player is null ? Attacker.WorldPosition : player.WorldTransform.PointToWorld( Vector3.Up * player.CurrentHeight * 0.5f );
+		var hit = Scene.Trace.Ray( center, muzzle ).IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger" ).Run();
+		if ( (hit.Hit || hit.StartedSolid) && (hit.Body is null || hit.Body.BodyType == PhysicsBodyType.Static) ) return;
+		if ( !TakePrimaryAmmo() ) return;
+		var box = Box.Clone( muzzle, rotation );
+		if ( nextColor.a > 0 )
+		{
+			var renderer = box.GetComponentInChildren<ModelRenderer>();
+			renderer.Materials.SetOverride( 0, WhiteMaterial );
+			renderer.Tint = nextColor;
+		}
+		var projectile = box.GetComponent<LaunchedBox>();
+		projectile.Launch( Attacker, direction, player?.Velocity ?? Vector3.Zero );
+		box.NetworkSpawn();
+		if ( cameraMode )
+		{
+			controlled = projectile;
+			projectile.Controller = this;
+		}
+		nextColor = new ColorHsv( Game.Random.Float( 0, 360 ), 1, 1 );
+	}
+
+	void ColorChanged( Color before, Color after )
+	{
+		if ( Application.IsDedicatedServer || after.a == 0 ) return;
+		skin ??= WhiteMaterial.CreateCopy();
+		skin.Set( "g_vColorTint", new Vector3( after.r, after.g, after.b ) );
+		ApplyColor( ViewModel );
+		ApplyColor( WorldModel );
+	}
+
+	void ApplyColor( GameObject model )
+	{
+		if ( skin is null || !model.IsValid() || model.GetComponentInChildren<ModelRenderer>() is not { } renderer ) return;
+		for ( int slot = 2; slot < 4 && slot < renderer.Materials.Count; slot++ )
+			renderer.Materials.SetOverride( slot, skin );
+	}
+
+	protected override void OnEquipped()
+	{
+		base.OnEquipped();
+		ColorChanged( default, nextColor );
+	}
+
+	protected override void OnHolstered()
+	{
+		release = null;
+		if ( Networking.IsHost ) StopControl();
+		if ( !IsProxy ) Steering = default;
+		base.OnHolstered();
+	}
+}

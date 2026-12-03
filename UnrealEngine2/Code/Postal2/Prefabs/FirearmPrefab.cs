@@ -1,0 +1,99 @@
+using Sandbox;
+using Sandbox.Animation;
+using Sandbox.Mounting;
+using System.Linq;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+internal sealed class FirearmPrefab( string id, FirearmData data, string hold, int slot, float? delay, int pellets ) : ResourceLoader<GameMount>
+{
+	protected override object Load()
+	{
+		string mount = $"mount://{Host.Ident}";
+		string path = $"{mount}/{data.PickupModel}";
+		var model = Model.Load( path );
+		var view = GameObject.GetPrefab( $"{mount}/entities/parts/{id}_view.prefab" );
+		var world = GameObject.GetPrefab( $"{mount}/entities/parts/{id}_world.prefab" );
+		var ammo = GameResource.Load<BaseAmmoResource>( $"{mount}/{data.Ammo}" );
+		var draw = Clip.Load( $"{mount}/{data.ViewModel}/Load.anim" );
+		if ( model is not { IsError: false } || !view.IsValid() || !world.IsValid() || ammo is null || draw is null || data.DrawSpeed <= 0 ) return null;
+		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", data.Title )
+			.WithMetadata( "Group", Host.Title ).WithMetadata( "PreviewModel", path );
+		using ( builder.Scope() )
+		{
+			Game.ActiveScene.Enabled = false;
+			var root = new GameObject( true, data.Title ) { NetworkMode = NetworkMode.Object };
+			var renderer = root.AddComponent<ModelRenderer>();
+			renderer.Model = model;
+			Base.ModelSkins.Apply( renderer, Host.Ident, data.PickupSkins );
+			var hull = root.AddComponent<BoxCollider>();
+			hull.Center = model.Bounds.Center;
+			hull.Scale = model.Bounds.Size;
+			root.AddComponent<Rigidbody>();
+			Firearm weapon;
+			if ( data.BeanBag is { } bag ) weapon = bag.Create( root, mount, data );
+			else if ( data.AlternatePellets > 0 )
+			{
+				var alt = root.AddComponent<BetaShotgun>();
+				var clip = Clip.Load( $"{mount}/{data.ViewModel}/Shoot2.anim" );
+				alt.DischargeTime = clip.GetEvents<Base.AnimationNotify>().First( e => e.Data.Name == "Notify_AltFire" ).StartTime / data.AlternateSpeed;
+				alt.SecondaryDelay = clip.Duration / data.AlternateSpeed;
+				alt.AlternatePellets = data.AlternatePellets;
+				alt.ShellsPerBurst = data.AlternateAmmo;
+				alt.AlternateSound = GameResource.Load<SoundEvent>( $"{mount}/sounds/weapons/{id}_alternate.sound" );
+				weapon = alt;
+			}
+			else if ( data.ShotAmmoUse > 1 )
+			{
+				var shotgun = root.AddComponent<SawnOff>();
+				shotgun.ShellsPerShot = data.ShotAmmoUse;
+				shotgun.ReloadTime = Clip.Load( $"{mount}/{data.ViewModel}/Reload.anim" ).Duration / data.ReloadSpeed;
+				weapon = shotgun;
+			}
+			else if ( data.ScopeCorner is not null )
+			{
+				var rifle = root.AddComponent<Rifle>();
+				rifle.Corner = Texture.Load( $"{mount}/{data.ScopeCorner}" );
+				rifle.Reticle = Texture.Load( $"{mount}/{data.ScopeCenter}" );
+				rifle.ZoomSound = SoundFile.Load( $"{mount}/{data.ZoomSound}" );
+				rifle.EnterTime = Clip.Load( $"{mount}/{data.ViewModel}/StartZoom.anim" ).Duration / data.ZoomSpeed;
+				rifle.ExitTime = Clip.Load( $"{mount}/{data.ViewModel}/EndZoom.anim" ).Duration / data.ZoomSpeed;
+				rifle.ProjectileSpeed = data.ProjectileSpeed * Units.InchesPerUnit;
+				rifle.ProjectileLife = data.ProjectileLife;
+				rifle.AimDeviation = new Vector3( data.Accuracy, data.ScopedAccuracy, data.BotAccuracy ) * (1000 / data.TraceDistance);
+				weapon = rifle;
+			}
+			else weapon = root.AddComponent<Firearm>();
+			weapon.PickupRenderer = renderer;
+			data.EquipSounds.Apply( weapon, Host.Ident );
+			weapon.ViewOffset = data.ViewOffset;
+			weapon.DisplayName = data.Title;
+			weapon.ShootSpeedVariation = data.ShootSpeedVariation / data.ShootSpeed;
+			weapon.WaitForFireAnimation = delay is null && data.FireRate <= 0;
+			weapon.ViewModelPrefab = view;
+			weapon.WorldModelPrefab = world;
+			weapon.PrimaryAmmoType = ammo;
+			weapon.UsesClips = data.ClipSize > 0;
+			if ( weapon.UsesClips )
+			{
+				weapon.ClipMaxSize = data.ClipSize;
+				weapon.ReloadTime = Clip.Load( $"{mount}/{data.ViewModel}/Reload.anim" ).Duration / data.ReloadSpeed;
+			}
+			weapon.StartingAmmo = data.PickupAmmo;
+			weapon.PrimaryDelay = delay ?? (data.FireRate > 0 ? 1 / data.FireRate
+				: Clip.Load( $"{mount}/{data.ViewModel}/Shoot1.anim" ).Duration / data.ShootSpeed);
+			weapon.AttackSound = GameResource.Load<SoundEvent>( $"{mount}/sounds/weapons/{id}_fire.sound" );
+			weapon.DeployTime = draw.Duration / data.DrawSpeed;
+			// The trace offsets each axis by half the accuracy value times 1,000 at full range.
+			float cone = SpreadAngle( data.Accuracy, data.TraceDistance );
+			if ( data.SinglePlayerAccuracy is { } singlePlayer ) weapon.SinglePlayerSpread = SpreadAngle( singlePlayer, data.TraceDistance );
+			weapon.Ballistics = new() { Pellets = pellets, Damage = data.Damage, Range = data.TraceDistance * Units.InchesPerUnit, Radius = 0, SpreadBase = Vector2.One * cone, SpreadGrowth = Vector2.Zero };
+			weapon.HoldType = hold;
+			weapon.PreferredSlot = slot;
+			if ( !string.IsNullOrEmpty( data.Icon ) ) weapon.DisplayIcon = Texture.Load( $"{mount}/textures/{data.Icon}.vtex" );
+		}
+		return builder.Create();
+	}
+
+	internal static float SpreadAngle( float accuracy, float range ) => 2 * System.MathF.Atan( 500 * accuracy / range ).RadianToDegree();
+}

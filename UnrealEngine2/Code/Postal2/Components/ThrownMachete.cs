@@ -1,0 +1,103 @@
+using Sandbox;
+using Sandbox.Npcs;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+public sealed class ThrownMachete : Component
+{
+	public record struct FlightSettings( float Speed, float MaxSpeed, float Spin, float Radius, float FlightInterval, int Intervals, float SeekInterval,
+		float ReturnAcceleration, float ReturnRatio, float MaxReturnRatio, float Height, int BounceLimit );
+	[Property] public FlightSettings Flight { get; set; }
+	public record struct HitSettings( float Damage, float MultiplayerDamage, float Momentum );
+	[Property] public HitSettings Impact { get; set; }
+
+	GameObject thrower, pickup, lastPawn;
+	internal Machete Weapon { get; set; }
+	PlayerController player;
+	Vector3 velocity, acceleration;
+	float elapsed, seekTime, returnTime;
+	int bounces;
+
+	internal void Launch( GameObject owner, Vector3 direction, GameObject pickupPrefab )
+	{
+		thrower = owner;
+		pickup = pickupPrefab;
+		returnTime = 0.2f + Flight.Intervals * Flight.FlightInterval;
+		player = owner.GetComponent<PlayerController>();
+		float forwardSpeed = player.IsValid() ? System.MathF.Max( 0, Vector3.Dot( player.Velocity, direction ) ) : 0;
+		velocity = direction * (Flight.Speed + 0.4f * forwardSpeed);
+		WorldRotation = Rotation.LookAt( -velocity );
+	}
+
+	protected override void OnFixedUpdate()
+	{
+		if ( !Networking.IsHost || thrower is null ) return;
+		if ( !thrower.IsValid() ) { GameObject.Destroy(); return; }
+		float dt = Time.Delta;
+		if ( elapsed <= returnTime && elapsed + dt > returnTime ) lastPawn = null;
+		elapsed += dt;
+		float returning = elapsed - returnTime;
+		if ( returning > 0 )
+		{
+			var target = player.IsValid() ? (thrower.WorldPosition + player.EyeTransform.Position) * 0.5f : thrower.WorldPosition;
+			var offset = target - WorldPosition;
+			if ( offset.LengthSquared < 2.25f * Flight.Radius * Flight.Radius )
+			{
+				if ( Weapon.IsValid() )
+					Weapon.Catch();
+				else if ( pickup.IsValid() )
+					thrower.GetComponent<BaseInventoryComponent>()?.Pickup( pickup );
+				GameObject.Destroy();
+				return;
+			}
+			seekTime += dt;
+			if ( seekTime >= Flight.SeekInterval )
+			{
+				seekTime -= Flight.SeekInterval;
+				float ratio = System.MathF.Min( Flight.MaxReturnRatio, Flight.ReturnRatio + 0.1f * System.MathF.Floor( returning / (3 * Flight.FlightInterval) ) );
+				acceleration = offset.Normal * Flight.ReturnAcceleration;
+				velocity = Vector3.Lerp( velocity, offset.Normal * velocity.Length, ratio );
+			}
+		}
+		velocity += acceleration * dt;
+		if ( Flight.MaxSpeed > 0 ) velocity = velocity.ClampLength( Flight.MaxSpeed );
+		var bounds = new Vector3( Flight.Radius, Flight.Radius, Flight.Height );
+		var trace = Scene.Trace.Box( new BBox( -bounds, bounds ), WorldPosition, WorldPosition + velocity * dt )
+			.IgnoreGameObjectHierarchy( thrower ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).UseHitboxes();
+		if ( lastPawn.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( lastPawn );
+		var hit = trace.Run();
+		WorldPosition = hit.EndPosition;
+		if ( hit.Hit )
+		{
+			var pawn = (Component)hit.GameObject.GetComponentInParent<BaseNpc>() ?? hit.GameObject.GetComponentInParent<PlayerController>();
+			bool damageable = hit.GameObject.GetComponentInParent<IDamageable>() is not null;
+			if ( pawn.IsValid() ) lastPawn = pawn.GameObject;
+			if ( damageable )
+				BaseCombatWeapon.ShootBullet( hit, Networking.IsActive ? Impact.MultiplayerDamage : Impact.Damage, Impact.Momentum, thrower, GameObject, ["melee", "slash"], hitboxTags: false );
+			if ( pawn is not null ) return;
+			lastPawn = null;
+			if ( !damageable && ++bounces >= Flight.BounceLimit )
+			{
+				if ( pickup.IsValid() )
+				{
+					var item = pickup.Clone( WorldPosition );
+					var toss = velocity.WithZ( System.MathF.Abs( velocity.z + Game.Random.Float( 0, 500 ) * Units.InchesPerUnit ) );
+					item.GetComponent<Rigidbody>().Velocity = toss;
+					item.NetworkSpawn();
+				}
+				if ( Weapon.IsValid() ) Weapon.Inventory?.Remove( Weapon );
+				GameObject.Destroy();
+				return;
+			}
+			if ( returning < 0 )
+			{
+				// Floors and ceilings leave one outbound flight interval. Walls start the return immediately.
+				float nextInterval = 0.2f + (System.MathF.Max( 0, System.MathF.Floor( (elapsed - 0.2f) / Flight.FlightInterval ) ) + 1) * Flight.FlightInterval;
+				returnTime = !damageable && System.MathF.Abs( hit.Normal.z ) > 0.5f ? System.MathF.Min( returnTime, nextInterval ) : elapsed;
+			}
+			velocity = Vector3.Reflect( velocity, hit.Normal );
+			WorldRotation = Rotation.LookAt( -velocity );
+		}
+		WorldRotation = Rotation.FromYaw( Flight.Spin * dt ) * WorldRotation;
+	}
+}

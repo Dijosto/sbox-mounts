@@ -1,0 +1,44 @@
+using Sandbox;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+public class Firearm : Weapon
+{
+	[Property] public float? SinglePlayerSpread { get; set; }
+	public override Vector2 CurrentSpread => !Networking.IsActive && SinglePlayerSpread is { } spread
+		? (Vector2.One * spread + Ballistics.SpreadGrowth * SpreadBloom) * SpreadScale : base.CurrentSpread;
+
+	[Property] public float ShootSpeedVariation { get; set; }
+
+	[Property] public bool WaitForFireAnimation { get; set; }
+
+	public override void PrimaryAttack()
+	{
+		SetFireAnimationSpeed();
+		base.PrimaryAttack();
+	}
+
+	protected void FireVolley( int pellets, bool suppressEvents = false )
+	{
+		var shot = Ballistics;
+		var hits = ShootBullets( pellets, CurrentSpread, shot.Range, shot.Radius, shot.Damage, shot.Force );
+		var volley = new ShotEffect[hits.Length];
+		for ( int i = 0; i < hits.Length; i++ )
+		{
+			var hit = hits[i];
+			volley[i] = new( hit.EndPosition, hit.Hit, hit.Normal, hit.GameObject, hit.Surface, NoEvents: suppressEvents || i > 0 );
+		}
+		TimeSinceShoot = 0;
+		ShootEffects( volley );
+	}
+
+	protected float SetFireAnimationSpeed()
+	{
+		if ( ShootSpeedVariation <= 0 ) return 1;
+		float extra = Game.Random.Float( 0, ShootSpeedVariation );
+		if ( WaitForFireAnimation ) SetNextPrimaryFire( PrimaryDelay / (1 + extra) );
+		if ( ViewModel.IsValid() && WeaponModel?.Renderer is { } renderer )
+			renderer.Animation.Parameters.TrySet( "fire_speed_extra", extra );
+		return 1 + extra;
+	}
+}

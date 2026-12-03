@@ -1,0 +1,88 @@
+using Sandbox;
+using UnrealEngine2.Formats;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+public sealed class ThrownMatch : Component
+{
+	[Property] public Vector3 Acceleration { get; set; }
+	[Property] public float Lifetime { get; set; }
+	[Property] public float Radius { get; set; }
+	Vector3 velocity;
+	GameObject thrower, lastProjectile;
+	[Sync( SyncFlags.FromHost )] TimeUntil expires { get; set; }
+	[Sync( SyncFlags.FromHost )] bool burning { get; set; }
+	[Property] public float FadeTime { get; set; }
+	[Property] public float WaitAfterFade { get; set; }
+	[Property] public ParticleEffect Flame { get; set; }
+	[Property] public PointLight Light { get; set; }
+	[Property] public float LightRadius { get; set; }
+	[Property] public float LightBrightness { get; set; }
+	[Property] public Vector2 FlameSize { get; set; }
+	float FullLifetime => Lifetime + FadeTime + WaitAfterFade;
+	bool settled, smoked;
+	[Property] public GameObject Smoke { get; set; }
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void Extinguish( Vector3 position )
+	{
+		if ( !Application.IsDedicatedServer ) Smoke.Clone( position );
+	}
+
+	internal void Launch( GameObject owner )
+	{
+		thrower = owner;
+		velocity = WorldRotation.Forward * (800 * Units.InchesPerUnit);
+		expires = FullLifetime;
+	}
+
+	protected override void OnUpdate()
+	{
+		if ( Application.IsDedicatedServer || !burning || !Flame.IsValid() ) return;
+		float elapsed = FadeTime + WaitAfterFade - expires;
+		if ( elapsed <= 0 ) return;
+		float fade = (elapsed / (FadeTime + 1)).Clamp( 0, 1 );
+		if ( Light.IsValid() )
+		{
+			Light.Radius = UnrealLight.WorldRadius( LightRadius * (1 - fade) ) * Units.InchesPerUnit;
+			Light.Intensity = UnrealLight.Intensity( LightBrightness * (1 - fade) );
+		}
+		float shrink = FlameSize.x * fade;
+		Flame.InitialScale = new( System.MathF.Max( 0, FlameSize.x - shrink ), System.MathF.Max( 0, FlameSize.y - shrink ) );
+	}
+
+	protected override void OnFixedUpdate()
+	{
+		if ( !Networking.IsHost ) return;
+		if ( expires <= 0 ) { GameObject.Destroy(); return; }
+		if ( burning && !smoked && expires <= WaitAfterFade )
+		{
+			smoked = true;
+			Extinguish( WorldPosition );
+		}
+		if ( settled ) return;
+		if ( !burning || expires > FadeTime + WaitAfterFade ) velocity += Acceleration * Time.Delta;
+		var trace = Scene.Trace.Ray( WorldPosition, WorldPosition + velocity * Time.Delta ).Radius( Radius )
+			.IgnoreGameObjectHierarchy( thrower ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" );
+		var hit = trace.Run();
+		// Touch projectiles along the sweep while still testing solid geometry behind them.
+		GameObject touching = null;
+		while ( hit.Hit && hit.GameObject.GetComponentInParent<Grenade>() is { } grenade )
+		{
+			touching = grenade.GameObject;
+			if ( touching != lastProjectile ) grenade.LightByMatch();
+			trace = trace.IgnoreGameObjectHierarchy( touching );
+			hit = trace.Run();
+		}
+		lastProjectile = touching;
+		WorldPosition = hit.EndPosition;
+		if ( !hit.Hit ) return;
+		if ( !burning )
+		{
+			burning = true;
+			expires = FullLifetime;
+		}
+		velocity = Vector3.Reflect( velocity, hit.Normal ) * 0.15f;
+		settled = velocity.Length < 60 * Units.InchesPerUnit && hit.Normal.z > 0.7f;
+	}
+}

@@ -1,0 +1,152 @@
+using Sandbox;
+using Sandbox.Mounting;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnrealEngine2.Formats;
+
+namespace UnrealEngine2.Base;
+
+public abstract partial class GameMount : BaseGameMount
+{
+	BaseFileSystem files;
+	private protected BaseFileSystem GameFiles => files;
+	readonly Dictionary<string, AnimationSet> animations = new( StringComparer.OrdinalIgnoreCase );
+	readonly Dictionary<string, NotifySource> notifies = new( StringComparer.OrdinalIgnoreCase );
+
+	readonly Dictionary<string, (string File, UnrealPackage Package, UnrealPackage.Export Export)> palettes = new( StringComparer.OrdinalIgnoreCase );
+
+	protected override void Shutdown()
+	{
+		animations.Clear();
+		notifies.Clear();
+		palettes.Clear();
+	}
+
+	protected override void Initialize( InitializeContext context )
+	{
+		if ( context.IsAppInstalled( SteamAppId.Value ) ) files = context.GetFileSystem( SteamAppId.Value );
+		IsInstalled = files is not null;
+	}
+
+	IEnumerable<string> FindContent( string folder, string pattern, string contentRoot )
+	{
+		var directory = contentRoot is null ? folder : $"{contentRoot}/{folder}";
+		foreach ( var file in files.FindFile( directory, pattern ) )
+		{
+			if ( contentRoot is not null && files.FileExists( $"{folder}/{file}" ) ) continue;
+			yield return $"{directory}/{file}";
+		}
+	}
+
+	protected void AddPackages( MountContext context, string folder, string pattern, string contentRoot = null )
+	{
+		foreach ( var path in FindContent( folder, pattern, null ) )
+		{
+			var overlay = contentRoot is null ? null : $"{contentRoot}/{path}";
+			if ( overlay is not null && pattern != "*.u" && files.FileExists( overlay ) )
+			{
+				var names = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+				Register( context, path, names );
+				Register( context, overlay, names );
+			}
+			else Register( context, path, null );
+		}
+		if ( contentRoot is not null )
+			foreach ( var path in FindContent( folder, pattern, contentRoot ) ) Register( context, path, null );
+
+		void Register( MountContext context, string path, HashSet<string> names )
+		{
+			using var stream = files.OpenRead( path );
+			var package = new UnrealPackage( stream );
+			string name = System.IO.Path.GetFileNameWithoutExtension( path );
+			string sounds = null, models = null, textures = null;
+			if ( pattern == "*.u" ) RegisterScriptPackage( context, name, path, stream, package );
+			foreach ( var export in package.Exports )
+			{
+				if ( export.Size == 0 ) continue;
+				if ( names is not null && !names.Add( package.ObjectPath( export.Object ) ) ) continue;
+				var type = package.ClassName( export );
+				switch ( type )
+				{
+					case "Sound":
+						context.Add( ResourceType.Sound, package.ObjectPath( export.Object, sounds ??= $"sounds/{name}" ), new Sample( path, package, export ) );
+						break;
+					case "Palette":
+						palettes.Add( package.ObjectPath( export.Object, name ), (path, package, export) );
+						break;
+					case "Texture":
+					case "MovieTexture": // The package stores a still image alongside the external movie reference.
+					case "ConstantColor":
+						var bitmap = package.ObjectPath( export.Object, name );
+						context.Add( ResourceType.Texture, $"textures/{bitmap}", type == "ConstantColor"
+							? new ConstantColorTexture( path, package, export ) : new BitmapTexture( path, package, export ) );
+						context.Add( ResourceType.Material, MaterialPath( type, bitmap ), new BitmapMaterial( path, package, export, bitmap ) );
+						break;
+					case "WetTexture":
+						var waterPath = package.ObjectPath( export.Object, name );
+						var water = new WetBitmap( path, package, export );
+						context.Add( ResourceType.Texture, $"textures/WetTexture/{waterPath}", water );
+						context.Add( ResourceType.Material, MaterialPath( type, waterPath ), new WetMaterial( water ) );
+						break;
+					case "ColorModifier":
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new ColorModifier( path, package, export ) );
+						break;
+					case "TexEnvMap":
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new EnvironmentMaterial( path, package, export ) );
+						break;
+					case "TexOscillator":
+					case "TexRotator":
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new MovingTextureMaterial( path, package, export, type == "TexOscillator" ) );
+						break;
+					case "TexPanner":
+					case "TexScaler":
+					case "TexCoordSource":
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new TextureTransformMaterial( path, package, export, type == "TexPanner" ) );
+						break;
+					case "Combiner":
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new CombinerMaterial( path, package, export ) );
+						break;
+					case "FinalBlend":
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new FinalBlendMaterial( path, package, export ) );
+						break;
+					case "VertexColor":
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new VertexColorMaterial() );
+						break;
+					case "MaterialSwitch":
+					case "OpacityModifier":
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new MaterialReference( path, package, export, type == "OpacityModifier" ) );
+						break;
+					case "Shader":
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new ShaderMaterial( path, package, export ) );
+						break;
+					case "Cubemap":
+						context.Add( ResourceType.Texture, package.ObjectPath( export.Object, textures ??= $"textures/{name}" ), new BitmapTexture( path, package, export, cube: true ) );
+						break;
+					case "StaticMesh":
+						context.Add( ResourceType.Model, package.ObjectPath( export.Object, models ??= $"models/{name}" ), new StaticModel( path, package, export ) );
+						break;
+					case "SkeletalMesh":
+						context.Add( ResourceType.Model, package.ObjectPath( export.Object, models ??= $"models/{name}" ), new SkeletalModel( path, package, export ) );
+						break;
+					case "MeshAnimation":
+						animations.Add( package.ObjectPath( export.Object, name ), new( path, package, export ) );
+						break;
+					case "AnimNotify_Script":
+					case "AnimNotify_Trigger":
+					case "AnimNotify_Sound":
+						notifies.Add( package.ObjectPath( export.Object, name ), new( path, package, export ) );
+						break;
+				}
+			}
+		}
+	}
+
+	private protected virtual void RegisterScriptPackage( MountContext context, string name, string path, Stream stream, UnrealPackage package ) { }
+
+	protected void AddMusic( MountContext context, string folder, string contentRoot = null )
+	{
+		foreach ( var track in FindContent( folder, "*.ogg", contentRoot ) )
+			context.Add( ResourceType.Sound, $"music/{System.IO.Path.GetFileNameWithoutExtension( track )}", new Music( track ) );
+	}
+}

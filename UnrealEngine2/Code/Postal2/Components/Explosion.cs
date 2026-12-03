@@ -1,0 +1,43 @@
+using Sandbox;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+public class Explosion : Component
+{
+	[Property] public float Delay { get; set; }
+	[Property] public GameObject[] Layers { get; set; }
+	[Property] public GameObject[] GroundLayers { get; set; }
+	[Property] public GameObject[] PawnLayers { get; set; }
+	[Property] public SoundFile AirSound { get; set; }
+	[Property] public SoundFile GroundSound { get; set; }
+	public enum Impact : byte { Air, Ground, Pawn }
+	[Sync( SyncFlags.FromHost )] Impact Hit { get; set; }
+	TimeUntil? damageTime;
+
+	internal void Ignite( GameObject attacker, bool hitPawn, bool ground )
+	{
+		Hit = hitPawn ? Impact.Pawn : ground ? Impact.Ground : Impact.Air;
+		GetComponent<RadiusDamage>().Attacker = attacker;
+		damageTime = Delay;
+	}
+
+	protected override void OnStart()
+	{
+		if ( Application.IsDedicatedServer ) return;
+		foreach ( var layer in Layers ) layer.Clone( WorldPosition );
+		if ( Hit != Impact.Air )
+			foreach ( var layer in Hit == Impact.Ground ? GroundLayers : PawnLayers ) layer.Clone( WorldPosition );
+		var sound = Sound.PlayFile( Hit == Impact.Air ? AirSound : GroundSound ?? AirSound );
+		if ( sound.IsValid() ) sound.Position = WorldPosition;
+	}
+
+	protected override void OnFixedUpdate()
+	{
+		if ( !Networking.IsHost || damageTime is not { } time || time > 0 ) return;
+		damageTime = null;
+		Apply( GetComponent<RadiusDamage>() );
+		GameObject.Destroy();
+	}
+
+	protected virtual void Apply( RadiusDamage blast ) => blast.Apply();
+}

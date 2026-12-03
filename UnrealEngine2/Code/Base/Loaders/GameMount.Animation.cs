@@ -1,0 +1,142 @@
+using Sandbox;
+using Sandbox.Animation;
+using Sandbox.Mounting;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnrealEngine2.Formats;
+
+namespace UnrealEngine2.Base;
+
+public abstract partial class GameMount
+{
+	readonly record struct MeshSpace( Vector3 Origin, Vector3 Scale, Rotation Basis, float UnitsToInches )
+	{
+		public Transform BoneTransform( Vector3 position, Rotation rotation, bool root )
+		{
+			var q = root ? rotation : rotation.Conjugate;
+			var orientation = new Rotation( -q.x, q.y, -q.z, q.w );
+			var translation = ToEngine( (root ? position - Origin : position) * Scale ) * UnitsToInches;
+			return root ? new( Basis * translation, Basis * orientation ) : new( translation, orientation );
+		}
+	}
+
+	sealed class AnimationSet( string path, UnrealPackage package, UnrealPackage.Export export )
+	{
+		UnrealAnimation directory;
+
+		public int FindSequence( string name ) => Array.FindIndex( directory.Sequences,
+			s => s.Name.Equals( name, StringComparison.OrdinalIgnoreCase ) );
+
+		public bool Contains( BaseFileSystem files, string name )
+		{
+			if ( directory is null )
+			{
+				using var stream = files.OpenRead( path );
+				directory = UnrealAnimation.Read( stream, package, export );
+			}
+			return FindSequence( name ) >= 0;
+		}
+
+		public Clip Load( GameMount host, string sequenceName, string clipPath, Skeleton skeleton, MeshSpace space )
+		{
+			using var stream = host.files.OpenRead( path );
+			directory ??= UnrealAnimation.Read( stream, package, export );
+			int index = FindSequence( sequenceName );
+			if ( index < 0 ) return null;
+			var sequence = directory.Sequences[index];
+			var motion = directory.ReadMotion( stream, package, index );
+			var builder = new ClipBuilder { Skeleton = skeleton, FrameRate = sequence.Rate };
+			var tracks = new UnrealAnimation.Track[skeleton.BoneCount];
+			var boneIds = new Dictionary<string, int>( StringComparer.OrdinalIgnoreCase );
+			var frame = new Transform[skeleton.BoneCount];
+			foreach ( var bone in skeleton.Bones )
+			{
+				boneIds.Add( bone.Name, bone.Index );
+				frame[bone.Index] = bone.LocalTransform;
+			}
+			for ( int i = 0; i < motion.Tracks.Length; i++ )
+			{
+				int source = motion.BoneIndices.Length == 0 ? i : motion.BoneIndices[i];
+				if ( (uint)source < directory.Bones.Length && boneIds.TryGetValue( directory.Bones[source].Name, out int bone ) )
+					tracks[bone] = motion.Tracks[i];
+			}
+			var keys = new int[tracks.Length];
+			for ( int f = 0; f < sequence.Frames; f++ )
+			{
+				for ( int b = 0; b < tracks.Length; b++ )
+				{
+					if ( tracks[b] is not { } track ) continue;
+					if ( f > 0 && track.Times.Length == 1 ) continue;
+					var times = track.Times;
+					int key = keys[b];
+					while ( key + 1 < times.Length && times[key + 1] <= f ) key++;
+					keys[b] = key;
+					int next = Math.Min( key + 1, times.Length - 1 );
+					float t = next == key ? 0 : (f - times[key]) / (times[next] - times[key]);
+					var position = track.Positions.Length == 1 ? track.Positions[0] : Vector3.Lerp( track.Positions[key], track.Positions[next], t );
+					var rotation = t == 0 ? track.Rotations[key] : Rotation.Slerp( track.Rotations[key], track.Rotations[next], t );
+					frame[b] = space.BoneTransform( position, rotation, skeleton.Bones[b].ParentIndex < 0 );
+				}
+				builder.AddFrame( frame );
+			}
+			if ( sequence.Frames == 1 ) builder.AddFrame( frame );
+			var owner = System.IO.Path.GetFileNameWithoutExtension( path );
+			foreach ( var notify in sequence.Notifies )
+			{
+				AnimationEvent payload = null;
+				if ( notify.Object != 0 && host.notifies.TryGetValue( package.ObjectPath( notify.Object, owner ), out var source ) )
+					payload = source.Load( host, notify.Object > 0 ? stream : null );
+				if ( payload is null && notify.Function != "None" ) payload = new AnimationNotify { Name = notify.Function };
+				if ( payload is not null ) builder.AddEvent( notify.Time, payload );
+			}
+			return builder.Create( clipPath );
+		}
+	}
+
+	internal bool HasSequence( string model, string name ) =>
+		GetByPath( model ) is SkeletalModel source && source.HasSequence( name );
+
+	sealed partial class SkeletalModel
+	{
+		public bool HasSequence( string name ) => animation?.Contains( Host.files, name ) == true;
+		MeshSpace space;
+		AnimationSet animation;
+		const string SkeletonName = "skeleton.skel";
+
+		protected override ResourceLoader ResolveChild( string name, out ResourceType type )
+		{
+			type = default;
+			if ( name.Equals( SkeletonName, StringComparison.OrdinalIgnoreCase ) )
+			{
+				type = ResourceType.AnimationSkeleton;
+				return new AnimationResource();
+			}
+			if ( !name.EndsWith( ".anim", StringComparison.OrdinalIgnoreCase ) ) return null;
+			type = ResourceType.AnimationClip;
+			return new AnimationResource( name[..^5] );
+		}
+
+		sealed class AnimationResource( string sequence = null ) : ResourceLoader<GameMount>
+		{
+			protected override object Load()
+			{
+				var parent = (SkeletalModel)Parent;
+				if ( Model.Load( parent.Path ) is not { IsError: false } model ) return null;
+				if ( sequence is not null )
+				{
+					var skeleton = Skeleton.Load( $"{parent.Path}/{SkeletonName}" );
+					return parent.animation?.Load( Host, sequence, Path, skeleton, parent.space );
+				}
+				var builder = new SkeletonBuilder();
+				foreach ( var bone in model.Bones.AllBones )
+				{
+					var bind = bone.LocalTransform;
+					var local = bone.Parent is { } parentBone ? parentBone.LocalTransform.ToLocal( bind ) : bind;
+					builder.AddBone( bone.Name, local, bone.Parent?.Name );
+				}
+				return builder.Create( Path );
+			}
+		}
+	}
+}

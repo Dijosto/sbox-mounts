@@ -1,0 +1,135 @@
+using Sandbox;
+using Sandbox.Animation;
+using System.Linq;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float DrawSpeed, float PlayerReach, float NpcReach, float Damage, bool Shovel, bool TwoHanded,
+	string ImpactSound, string BodySound, string StabSound )
+ : WeaponSetup
+{
+	public (string Smoke, string Dirt, string Sparks, bool SoundAtContact)? WallImpact { get; init; }
+	public float TraceAccuracy { get; init; }
+	public bool Machete { get; init; }
+	public string BladeProjectile { get; init; }
+	public string CatchSound { get; init; }
+	public bool AimDirectedSwings { get; init; }
+	public float? AlternateSlashDamage { get; init; }
+	public float PrepVariation { get; init; }
+	public MeleeThrowSetup Throw { get; init; }
+	public float? SwingPrepSpeed { get; init; }
+	public float? ChargedDamage { get; init; }
+	public BloodSkinSetup Blood { get; init; }
+	public float? KickMomentum { get; init; }
+	public float? MultiplayerDamage { get; init; }
+	public string SwingSound { get; init; }
+	public string AlternateSwingSound { get; init; }
+	public float KickFov { get; init; }
+	public FistSetup Fists { get; init; }
+	public override MeleeWeapon Create( GameObject root, string mount )
+	{
+		MeleeWeapon weapon;
+		if ( KickMomentum is float momentum )
+		{
+			var kick = root.AddComponent<Kick>();
+			kick.Momentum = momentum * Units.InchesPerUnit;
+			kick.DisplayFov = KickFov;
+			weapon = kick;
+		}
+		else if ( Blood is not null )
+		{
+			BloodMeleeWeapon bloody;
+			if ( SwingPrepSpeed is float prepSpeed )
+			{
+				WindupMeleeWeapon windup = Throw.Scythe ? root.AddComponent<Scythe>() : root.AddComponent<Sledge>();
+				Throw.Apply( windup, mount, Mesh, PrepVariation );
+				windup.PrepVariation = PrepVariation / prepSpeed;
+				string prep = windup is Scythe ? "PullBackSwing" : "PrepSwing";
+				windup.PrepTime = Clip.Load( $"mount://{mount}/models/{Mesh}.vmdl/{prep}.anim" ).Duration / prepSpeed;
+				bloody = windup;
+			}
+			else if ( AlternateSlashDamage is float slash )
+			{
+				var knife = root.AddComponent<Bali>();
+				knife.AlternateDamage = slash;
+				bloody = knife;
+			}
+			else if ( ChargedDamage is float charged )
+			{
+				var axe = root.AddComponent<Axe>();
+				var clip = Clip.Load( $"mount://{mount}/models/{Mesh}.vmdl/Shoot1Right.anim" );
+				float start = clip.Duration * Attacks.ReleaseFrame;
+				axe.ChargedDamage = charged;
+				axe.WindupSpeed = Attacks.ChargeSpeed;
+				axe.WaitTime = Base.AnimationNotify.TimeOf( clip, "Notify_WaitToSwing" );
+				axe.SecondaryDelay = (clip.Duration - start) / Attacks.AlternateSpeed;
+				axe.SecondaryContact = (Base.AnimationNotify.TimeOf( clip, "Notify_StartHit" ) - start) / Attacks.AlternateSpeed;
+				axe.ReleaseVariation = Attacks.RightPunchVariation.Value;
+				bloody = axe;
+			}
+			else if ( Machete )
+			{
+				var blade = root.AddComponent<Machete>();
+				if ( BladeProjectile is not null )
+				{
+					blade.Projectile = GameObject.GetPrefab( $"mount://{mount}/{BladeProjectile}" );
+					blade.CatchSound = Sample( CatchSound );
+					var clip = Clip.Load( $"mount://{mount}/models/{Mesh}.vmdl/Shoot2.anim" );
+					blade.SecondaryContact = Base.AnimationNotify.TimeOf( clip, "NotifyMacheteThrow" ) / Attacks.AlternateSpeed;
+					blade.SecondaryDelay = clip.Duration / Attacks.AlternateSpeed;
+				}
+				blade.AimDirectedSwings = AimDirectedSwings;
+				bloody = blade;
+			}
+			else bloody = root.AddComponent<BloodMeleeWeapon>();
+			Blood.Apply( bloody, mount );
+			weapon = bloody;
+		}
+		else weapon = Fists?.Create( root, mount, Mesh, Attacks ) ?? root.AddComponent<MeleeWeapon>();
+		weapon.DeployTime = Clip.Load( $"mount://{mount}/models/{Mesh}.vmdl/Load.anim" ).Duration / DrawSpeed;
+		if ( Fists is null && Attacks.Swings is { } swings )
+		{
+			weapon.PrimarySwings = swings.Where( s => !s.Secondary ).Select( Swing ).ToArray();
+			weapon.SecondarySwings = swings.Where( s => s.Secondary ).Select( Swing ).ToArray();
+		}
+		else if ( Fists is null )
+		{
+			var primary = Clip.Load( $"mount://{mount}/models/{Mesh}.vmdl/Shoot1.anim" );
+			weapon.PrimaryDelay = primary.Duration / Attacks.ShootSpeed;
+			weapon.PrimaryContact = Base.AnimationNotify.TimeOf( primary, weapon switch { Kick => "NotifyKickHit", Sledge => "NotifySledgeSmash", Scythe => "NotifyScytheChop", _ => "Notify_StartHit" } ) / Attacks.ShootSpeed;
+			if ( Attacks.AlternateSpeed > 0 )
+			{
+				var secondary = Clip.Load( $"mount://{mount}/models/{Mesh}.vmdl/Shoot2.anim" );
+				weapon.SecondaryDelay = secondary.Duration / Attacks.AlternateSpeed;
+				weapon.SecondaryContact = Base.AnimationNotify.TimeOf( secondary, "Notify_StartHit" ) / Attacks.AlternateSpeed;
+			}
+		}
+		weapon.SpeedVariation = Attacks.ShootSpeedVariation / Attacks.ShootSpeed;
+		// The direct trace spans the diameter of the original melee search sphere.
+		weapon.PlayerRange = PlayerReach * 2 * Units.InchesPerUnit;
+		weapon.NpcRange = NpcReach * 2 * Units.InchesPerUnit;
+		weapon.TraceDeviation = 500 * TraceAccuracy * Units.InchesPerUnit;
+		weapon.Damage = Damage;
+		weapon.MultiplayerDamage = MultiplayerDamage;
+		weapon.CuttingAlternate = Shovel;
+		weapon.HoldType = Fists is not null ? WeaponHolds.Fists : TwoHanded ? WeaponHolds.MeleeTwoHanded : WeaponHolds.Melee;
+		weapon.UsesAmmo = false;
+		if ( SwingSound is not null ) weapon.AttackSound = GameResource.Load<SoundEvent>( $"mount://{mount}/{SwingSound}" );
+		if ( AlternateSwingSound is not null ) weapon.AlternateSwingSound = GameResource.Load<SoundEvent>( $"mount://{mount}/{AlternateSwingSound}" );
+		if ( WallImpact is { } fx ) weapon.WallImpact = new( Effect( fx.Smoke ), Effect( fx.Dirt ), Effect( fx.Sparks ), fx.SoundAtContact );
+		weapon.ImpactSound = Sample( ImpactSound );
+		weapon.BodySound = Sample( BodySound ) ?? weapon.ImpactSound;
+		weapon.AlternateBodySound = Sample( StabSound ) ?? weapon.ImpactSound;
+		return weapon;
+
+		GameObject Effect( string path ) => GameObject.GetPrefab( $"mount://{mount}/{path}" );
+		SoundFile Sample( string path ) => string.IsNullOrEmpty( path ) ? null : SoundFile.Load( $"mount://{mount}/sounds/{path}.vsnd" );
+		MeleeWeapon.SwingAnimation Swing( SwingClip swing )
+		{
+			var clip = Clip.Load( $"mount://{mount}/models/{Mesh}.vmdl/{swing.Name}.anim" );
+			float speed = swing.Secondary ? Attacks.AlternateSpeed : Attacks.ShootSpeed;
+			float variation = Machete && swing.Secondary ? 0 : Attacks.ShootSpeedVariation / speed;
+			return new( swing.Trigger, clip.Duration / speed, Base.AnimationNotify.TimeOf( clip, Machete ? "NotifyMacheteChop" : "Notify_StartHit" ) / speed, variation );
+		}
+	}
+}

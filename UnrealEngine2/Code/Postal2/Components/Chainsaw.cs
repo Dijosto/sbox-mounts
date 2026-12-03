@@ -1,0 +1,140 @@
+using Sandbox;
+using Sandbox.Npcs;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+public class Chainsaw : BloodMeleeWeapon
+{
+	[Property] public float StartDuration { get; set; }
+	[Property] public float CutDuration { get; set; }
+	[Property] public float EndDuration { get; set; }
+	[Property] public float FuelRate { get; set; }
+	[Property] public float HitInterval { get; set; }
+	[Property] public float SpinUp { get; set; }
+	[Property] public float SpinDown { get; set; }
+	[Property] public SoundPointComponent Motor { get; set; }
+	[Property] public SoundPointComponent IdleMotor { get; set; }
+	[Property] public SoundEvent StartSound { get; set; }
+	[Property] public SoundEvent EndSound { get; set; }
+	[Property] public Material[] ChainSkins { get; set; }
+	[Property] public SoundFile[] BodySounds { get; set; }
+	public enum MotorState : byte { Silent, Idle, Cutting }
+	[Sync] MotorState motorState { get; set; }
+	TimeUntil? starting, cycle;
+	float fuel, hitTime;
+	protected float BladeSpeed { get; private set; }
+	int bodyHits;
+	bool hitPawn;
+
+	public override bool CanPrimaryAttack() => starting is null && cycle is null && base.CanPrimaryAttack();
+	public override bool CanSecondaryAttack() => starting is null && cycle is null && HasPrimaryAmmo() && base.CanSecondaryAttack();
+
+	public override void PrimaryAttack()
+	{
+		starting = StartDuration;
+		motorState = MotorState.Silent;
+		if ( SpinUp <= 0 ) PlayMotorSound( true );
+		WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "b_attack" );
+		PostWeaponEvent( WeaponEvents.Attack );
+	}
+
+	public override void SecondaryAttack()
+	{
+		if ( SpinUp > 0 || Ammo1 <= 1 ) motorState = MotorState.Silent;
+		base.SecondaryAttack();
+	}
+
+	protected override void Think()
+	{
+		if ( starting is { } delay && delay <= 0 )
+		{
+			starting = null;
+			cycle = CutDuration;
+			BladeSpeed = SpinUp > 0 ? 0 : 1;
+			if ( SpinUp > 0 ) PlayMotorSound( true );
+		}
+		if ( cycle is not { } remaining )
+		{
+			if ( SpinDown > 0 ) BladeSpeed = BladeSpeed.Approach( 0, Time.Delta / SpinDown );
+			if ( starting is null && NextPrimaryFire <= 0 ) motorState = MotorState.Idle;
+			return;
+		}
+		if ( BladeSpeed < 1 && SpinUp > 0 )
+		{
+			// The original blade loses speed in its global tick before the spin-up state accelerates it.
+			BladeSpeed = BladeSpeed.Approach( 0, Time.Delta / SpinDown ).Approach( 1, Time.Delta / SpinUp );
+		}
+		if ( BladeSpeed >= 1 ) motorState = MotorState.Cutting;
+		float cuttingTime = Time.Delta * BladeSpeed;
+		fuel -= cuttingTime * FuelRate;
+		if ( fuel < 0 && TakePrimaryAmmo() ) fuel++;
+		hitTime += cuttingTime;
+		if ( hitTime >= HitInterval && HasPrimaryAmmo() )
+		{
+			hitTime -= HitInterval;
+			Strike();
+		}
+		if ( SpinUp <= 0 && remaining > 0 ) return;
+		if ( Input.Down( "attack1" ) && HasPrimaryAmmo() ) cycle = CutDuration;
+		else
+		{
+			cycle = null;
+			motorState = MotorState.Silent;
+			PlayMotorSound( false );
+			WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "end_cut" );
+			SetNextFire( EndDuration );
+		}
+	}
+
+	[Rpc.Broadcast( NetFlags.OwnerOnly )]
+	void PlayMotorSound( bool start )
+	{
+		if ( !Application.IsDedicatedServer ) GameObject.PlaySound( start ? StartSound : EndSound );
+	}
+
+	protected override void OnUpdate()
+	{
+		base.OnUpdate();
+		if ( Motor.IsValid() ) Motor.Enabled = IsActive && motorState == MotorState.Cutting;
+		if ( IdleMotor.IsValid() ) IdleMotor.Enabled = IsActive && motorState == MotorState.Idle;
+	}
+
+	protected override void Strike()
+	{
+		if ( !cycle.HasValue && !TakePrimaryAmmo() ) return;
+		hitPawn = false;
+		base.Strike();
+	}
+
+	protected override bool AdvancesBloodStage( SceneTraceResult hit )
+	{
+		if ( hitPawn || !(hit.GameObject.GetComponentInParent<BaseNpc>().IsValid() || hit.GameObject.GetComponentInParent<PlayerController>().IsValid()) ) return false;
+		hitPawn = true;
+		if ( ++bodyHits < 12 && cycle.HasValue && BloodStage > 0 ) return false;
+		bodyHits = 0;
+		return true;
+	}
+
+	protected override void ApplyBloodStage( int stage )
+	{
+		base.ApplyBloodStage( stage );
+		if ( ChainSkins is not { Length: > 0 } ) return;
+		var chain = ChainSkins[stage - 1];
+		ApplySkin( ViewModel, 1, chain );
+		ApplySkin( WorldModel, 1, chain );
+	}
+
+	protected bool IsCutting => cycle.HasValue;
+	protected override void ApplyHit( SceneTraceResult hit ) => ShootBullet( hit, IsCutting ? Damage : Damage * 5, 0, ["melee", "slash"], hitboxTags: false );
+	protected override Vector3 BodyImpactPosition( SceneTraceResult hit ) => hit.HitPosition;
+	protected override SoundFile GetBodySound( bool secondary ) => Game.Random.FromArray( BodySounds );
+
+	protected override void OnHolstered()
+	{
+		starting = cycle = null;
+		if ( !IsProxy ) motorState = MotorState.Silent;
+		if ( Motor.IsValid() ) Motor.Enabled = false;
+		if ( IdleMotor.IsValid() ) IdleMotor.Enabled = false;
+		base.OnHolstered();
+	}
+}

@@ -1,0 +1,44 @@
+using Sandbox;
+using Sandbox.Animation;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+internal sealed record GrenadeSetup( string Mesh, string ProjectilePrefix, string Ammo, int Reserve, float Draw, float Prep, float Charge, float Modifier,
+	float Primary, float Alternate, float Reload, Vector3 FireOffset, Vector3 AltOffset, string ThrowSound, string ReleaseNotify, bool CookFuse, string ChargeSound )
+ : WeaponSetup
+{
+	public override GrenadeWeapon Create( GameObject root, string mount )
+	{
+		var path = $"mount://{mount}";
+		Clip Load( string name ) => Clip.Load( $"{path}/{Mesh}/{name}.anim" );
+		var weapon = root.AddComponent<GrenadeWeapon>();
+		var load = Load( "Load" ).Duration;
+		weapon.DeployTime = load / Draw;
+		weapon.PrimaryAmmoType = GameResource.Load<BaseAmmoResource>( $"{path}/{Ammo}" );
+		weapon.UsesClips = false;
+		weapon.StartingAmmo = Reserve;
+		weapon.PrimaryAutomatic = false;
+		weapon.AttackSound = GameResource.Load<SoundEvent>( $"{path}/{ThrowSound}" );
+		weapon.Preparation = Load( "Shoot1Prep" ).Duration / Prep;
+		weapon.ChargeDuration = Load( "ShootDistance" ).Duration / Charge;
+		weapon.ChargeModifier = Modifier;
+		weapon.CookFuse = CookFuse;
+		if ( ChargeSound is not null )
+		{
+			weapon.ChargeSound = root.AddComponent<SoundPointComponent>();
+			weapon.ChargeSound.Enabled = false;
+			weapon.ChargeSound.SoundEvent = GameResource.Load<SoundEvent>( $"{path}/{ChargeSound}" );
+			weapon.ChargeSound.SoundOverride = true;
+		}
+		weapon.Throw = Mode( "Projectile", "Shoot1", Primary, FireOffset );
+		weapon.DropMode = Mode( "AltProjectile", "Shoot2", Alternate, AltOffset );
+		return weapon;
+
+		GrenadeWeapon.ThrowMode Mode( string projectile, string animation, float speed, Vector3 offset )
+		{
+			var clip = Load( animation );
+			return new( GameObject.GetPrefab( $"{path}/entities/projectiles/{ProjectilePrefix}{projectile}.prefab" ), offset.WithY( -offset.y ) * Units.InchesPerUnit,
+				Base.AnimationNotify.TimeOf( clip, ReleaseNotify ) / speed, clip.Duration / speed + load / Reload );
+		}
+	}
+}

@@ -1,0 +1,52 @@
+using Sandbox;
+using Sandbox.Mounting;
+using System.Linq;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+internal class ExplosionPrefab( float delay, float amount, float radius, float force, string[] layers, string[] groundLayers, string[] pawnLayers, string airSound, string groundSound ) : ResourceLoader<GameMount>
+{
+	public bool Burns { get; init; }
+	public string FlashFill { get; init; }
+	public string FlashOverlay { get; init; }
+	public string FlashRing { get; init; }
+
+	protected override object Load()
+	{
+		var builder = new PrefabBuilder().WithName( Path );
+		using ( builder.Scope() )
+		{
+			Game.ActiveScene.Enabled = false;
+			var root = new GameObject( true, "Explosion" ) { NetworkMode = NetworkMode.Object };
+			var damage = root.AddComponent<RadiusDamage>();
+			damage.DamageOnEnabled = false;
+			damage.DamageAmount = amount;
+			damage.Radius = radius;
+			damage.PhysicsForceScale = force;
+			damage.DamageTags.Add( "blast" );
+			if ( Burns ) damage.DamageTags.Add( "burn" );
+			Explosion explosion;
+			if ( FlashOverlay is not null )
+			{
+				var flash = root.AddComponent<FlashbangExplosion>();
+				flash.Fill = Texture.Load( $"mount://{Host.Ident}/textures/{FlashFill}.vtex" );
+				flash.Overlay = Texture.Load( $"mount://{Host.Ident}/textures/{FlashOverlay}.vtex" );
+				flash.Ring = SoundFile.Load( $"mount://{Host.Ident}/sounds/{FlashRing}.vsnd" );
+				explosion = flash;
+			}
+			else explosion = root.AddComponent<Explosion>();
+			Configure( root );
+			explosion.Delay = delay;
+			explosion.Layers = LoadLayers( layers );
+			explosion.GroundLayers = LoadLayers( groundLayers );
+			explosion.PawnLayers = LoadLayers( pawnLayers );
+			explosion.AirSound = SoundFile.Load( $"mount://{Host.Ident}/sounds/{airSound}.vsnd" );
+			if ( groundSound is not null ) explosion.GroundSound = SoundFile.Load( $"mount://{Host.Ident}/sounds/{groundSound}.vsnd" );
+		}
+		return builder.Create();
+
+		GameObject[] LoadLayers( string[] paths ) => paths.Select( path => GameObject.GetPrefab( $"mount://{Host.Ident}/{path}" ) ).ToArray();
+	}
+
+	protected virtual void Configure( GameObject root ) { }
+}
