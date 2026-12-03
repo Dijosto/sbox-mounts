@@ -17,7 +17,6 @@ public sealed class BeanBagLauncher : Firearm
 	[Property] public SoundFile BodySound { get; set; }
 	[Property] public SoundFile WallSound { get; set; }
 	[Property] public GameObject ImpactPuff { get; set; }
-	[Property] public Vector3 FireOffset { get; set; }
 	[Property] public float ReleaseTime { get; set; }
 
 	TimeUntil? release;
@@ -49,9 +48,8 @@ public sealed class BeanBagLauncher : Firearm
 	void Launch( Vector3 direction )
 	{
 		if ( !IsHeld || !IsActive || !(direction.LengthSquared is > 0.99f and < 1.01f) ) return;
-		var rotation = Rotation.LookAt( direction );
 		float moving = Holder is PlayerController player ? Vector3.Dot( player.Velocity, direction ) : 0;
-		var bag = new GameObject( true, "Bean bag" ) { WorldPosition = AimRay.Position + rotation * FireOffset, WorldRotation = Rotation.LookAt( -direction ) };
+		var bag = new GameObject( true, "Bean bag" ) { WorldPosition = AimRay.Position, WorldRotation = Rotation.LookAt( -direction ) };
 		var visual = new GameObject( bag, true, "Model" ) { LocalScale = BagScale };
 		visual.AddComponent<ModelRenderer>().Model = BagModel;
 		bag.AddComponent<BeanBag>().Launch( this, Attacker, direction * (Speed + 0.4f * System.MathF.Max( moving, 0 )) + Vector3.Up * TossZ );

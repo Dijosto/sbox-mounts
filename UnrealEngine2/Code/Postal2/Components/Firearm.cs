@@ -4,6 +4,17 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public class Firearm : Weapon
 {
+	[Property] public Vector3 FireOffset { get; set; }
+	public override Ray AimRay
+	{
+		get
+		{
+			if ( Holder is not PlayerController player ) return base.AimRay;
+			var eye = player.EyeTransform;
+			return new Ray( eye.Position + eye.Rotation * FireOffset, eye.Rotation.Forward );
+		}
+	}
+
 	[Property] public float? SinglePlayerSpread { get; set; }
 	public override Vector2 CurrentSpread => !Networking.IsActive && SinglePlayerSpread is { } spread
 		? (Vector2.One * spread + Ballistics.SpreadGrowth * SpreadBloom) * SpreadScale : base.CurrentSpread;

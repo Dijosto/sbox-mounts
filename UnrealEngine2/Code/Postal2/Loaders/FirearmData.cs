@@ -18,7 +18,7 @@ internal sealed class FirearmData
 	public int AlternatePellets, AlternateAmmo;
 	public float AlternateSpeed = 1;
 	public string AlternateSound;
-	public Vector3 ViewOffset;
+	public Vector3 ViewOffset, FireOffset;
 	public string MuzzleBone;
 	public string ScopeCorner, ScopeCenter, ZoomSound;
 	public float ZoomSpeed;

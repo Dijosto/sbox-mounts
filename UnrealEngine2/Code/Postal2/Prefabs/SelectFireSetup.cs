@@ -4,7 +4,7 @@ using Sandbox.Animation;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed record SelectFireSetup( string Mesh, ModeClips Semi, ModeClips Auto, bool StartsAutomatic, float SwitchSpeed, float ReloadSpeed, float DrawSpeed,
-	string Ammo, int Magazine, int Reserve, float Damage, float TraceDistance, string Hold, string ShotSound, AutoFireCycle Cycle )
+	string Ammo, int Magazine, int Reserve, float Damage, float TraceDistance, Vector3 FireOffset, string Hold, string ShotSound, AutoFireCycle Cycle )
  : WeaponSetup
 {
 	public override SelectFire Create( GameObject root, string mount )
@@ -19,6 +19,7 @@ internal sealed record SelectFireSetup( string Mesh, ModeClips Semi, ModeClips A
 			weapon = gun;
 		}
 		else weapon = root.AddComponent<SelectFire>();
+		weapon.FireOffset = FireOffset.WithY( -FireOffset.y ) * Units.InchesPerUnit;
 		weapon.StartsAutomatic = StartsAutomatic;
 		weapon.SwitchTimes = new Vector2( Duration( Semi.Switch ), Duration( Auto.Switch ) ) / SwitchSpeed;
 		weapon.ReloadTimes = new Vector2( Duration( Semi.Reload ), Duration( Auto.Reload ) ) / ReloadSpeed;

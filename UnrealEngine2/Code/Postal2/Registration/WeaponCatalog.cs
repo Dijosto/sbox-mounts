@@ -202,6 +202,7 @@ internal sealed partial class WeaponCatalog
 			{
 				var data = firearm.Data;
 				data.ViewOffset = ViewOffset( key );
+				data.FireOffset = Inherited( key, e => e.FireOffset ) ?? Vector3.Zero;
 				data.TraceDistance = Inherited( key, e => e.TraceDistance ).Value;
 				data.DrawSpeed = Inherited( key, e => e.DrawSpeed ).Value;
 				data.IdleSpeed = Inherited( key, e => e.IdleSpeed ).Value;
@@ -236,7 +237,7 @@ internal sealed partial class WeaponCatalog
 					data.BeanBag = new( Inherited( bag, e => e.Model ), Inherited( bag, e => e.Scale ).Value, Inherited( bag, e => e.ProjectileSpeed ).Value,
 						Inherited( bag, e => e.TossZ ) ?? 0, Inherited( bag, e => e.Acceleration ).Value, Inherited( bag, e => e.ProjectileRadius ).Value,
 						Inherited( bag, e => e.LifeSpan ).Value, Inherited( bag, e => e.ProjectileDamage ).Value, Inherited( bag, e => e.MultiplayerDamage ) ?? 0, Inherited( bag, e => e.MomentumTransfer ).Value,
-						Inherited( bag, e => e.BodyHit ), Inherited( bag, e => e.WallHit ), Inherited( key, e => e.FireOffset ).Value, impactPath );
+						Inherited( bag, e => e.BodyHit ), Inherited( bag, e => e.WallHit ), impactPath );
 				}
 				data.Ammo = $"ammo/{ammo}.ammo";
 				data.Damage = Inherited( ammo, e => key == "AWPStuff/SawnOffWeapon" ? e.AltDamage : e.Damage ).Value;
@@ -419,7 +420,7 @@ internal sealed partial class WeaponCatalog
 					context.Add( ResourceType.GameResource, sound, new WeaponSound( $"sounds/{shot}.vsnd", smg ? 0.5f : 1 ) );
 					setup = new SelectFireSetup( viewMesh, semi, auto, mode == 2, switchSpeed, reloadSpeed, drawSpeed, ammoPath, Inherited( key, e => e.ReloadCount ) ?? 0,
 						Inherited( visuals, e => e.ReloadablePickup ) == true ? 0 : Inherited( visuals, e => e.AmmoGiveCount ) ?? 0,
-						Inherited( ammo, e => smg ? e.AltDamage : e.Damage ).Value, Inherited( key, e => e.TraceDistance ).Value, smg ? WeaponHolds.Rifle : WeaponHolds.Pistol, sound, cycle );
+						Inherited( ammo, e => smg ? e.AltDamage : e.Damage ).Value, Inherited( key, e => e.TraceDistance ).Value, Inherited( key, e => e.FireOffset ) ?? Vector3.Zero, smg ? WeaponHolds.Rifle : WeaponHolds.Pistol, sound, cycle );
 				}
 				else if ( key is "Inventory/ClipboardWeapon" or "PLInventory/CanWeapon" or "PLInventory/PhotoWeapon" )
 				{
