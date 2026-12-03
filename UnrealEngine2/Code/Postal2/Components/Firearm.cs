@@ -50,10 +50,19 @@ public class Firearm : Weapon
 		FireVolley( Ballistics.Pellets );
 	}
 
+	protected override SceneTrace BulletTrace( Ray ray, float distance, float radius )
+	{
+		// POSTAL 2 scatters endpoints across a plane at the full forward trace distance.
+		var axes = Holder is PlayerController player ? player.EyeTransform.Rotation : Rotation.LookAt( ray.Forward );
+		var spread = CurrentSpread;
+		float Offset( float degrees ) => Game.Random.Float( -1, 1 ) * System.MathF.Tan( (degrees * 0.5f).DegreeToRadian() ) * distance;
+		var delta = ray.Forward * distance + axes.Right * Offset( spread.x ) + axes.Up * Offset( spread.y );
+		return base.BulletTrace( new Ray( ray.Position, delta.Normal ), delta.Length, radius );
+	}
 	protected void FireVolley( int pellets, bool suppressEvents = false )
 	{
 		var shot = Ballistics;
-		var hits = ShootBullets( pellets, CurrentSpread, shot.Range, shot.Radius, shot.Damage, shot.Force );
+		var hits = ShootBullets( pellets, Vector2.Zero, shot.Range, shot.Radius, shot.Damage, shot.Force );
 		var volley = new ShotEffect[hits.Length];
 		for ( int i = 0; i < hits.Length; i++ )
 		{
