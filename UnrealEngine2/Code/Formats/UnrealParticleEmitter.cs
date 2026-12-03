@@ -7,7 +7,7 @@ internal sealed record UnrealParticleEmitter
 	public Vector2 Size, Life;
 	public BBox StartRotation, RotationRate;
 	public Vector3 ReverseSpinChance;
-	public bool SpinParticles;
+	public bool SpinParticles, UseCollision;
 	public Vector2 Spin => new( StartRotation.Mins.x, StartRotation.Maxs.x );
 	public Vector2 SpinRate => new( RotationRate.Mins.x, RotationRate.Maxs.x );
 	bool useSizeScale;
@@ -43,6 +43,7 @@ internal sealed record UnrealParticleEmitter
 		{
 			switch ( tag.Name )
 			{
+				case "UseCollision": emitter.UseCollision = tag.BoolValue; break;
 				case "UseDirectionAs": emitter.DirectionMode = reader.ReadByte(); break;
 				case "ProjectionNormal":
 					var normal = reader.ReadVector();

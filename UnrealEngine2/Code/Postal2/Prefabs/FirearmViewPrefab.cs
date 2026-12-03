@@ -64,6 +64,7 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 			effect.LocalSpace = layer is null || layer.CoordinateSystem == 1 ? 1 : 0;
 			if ( layer is not null )
 			{
+				effect.Collision = layer.UseCollision;
 				Base.EmitterVelocity.Apply( effect, layer, Units.InchesPerUnit );
 				Base.EmitterColor.Apply( effect, layer, flash.Life.y, sprite: true );
 			}
