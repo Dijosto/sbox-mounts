@@ -8,6 +8,7 @@ internal sealed class FirearmWorldPrefab( string model, string[] skins, Transfor
 	protected override void Configure( GameObject root, ModelRenderer renderer )
 	{
 		var world = root.AddComponent<FirearmWorld>();
+		world.MuzzleEffect = null;
 		world.TracerEffect = useBulletTracer ? GameObject.GetPrefab( $"mount://{Host.Ident}/{BulletTracerPrefab.AssetPath}" ) : null;
 		world.Renderer = renderer as SkinnedModelRenderer;
 		// Both the weapon mesh and the muzzle offset are relative to the holder's weapon bone.
