@@ -69,6 +69,7 @@ internal sealed class ExportReader : BinaryReader
 			switch ( token )
 			{
 				case 0x01: // Instance variable
+				case 0x2E: // Dynamic cast class
 					this.ReadIndex();
 					size -= 4;
 					break;
