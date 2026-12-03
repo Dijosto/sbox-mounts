@@ -47,6 +47,7 @@ internal sealed partial class WeaponCatalog
 		public float? FireRadius, FireHeight, ParticleSpacing;
 		public float? VelocityMagnitude;
 		public float? ImpactSpeed;
+		public float? PuffTimeMax, PuffTimeDivisor, PuffMinLifeRatio;
 		public string PropSparks;
 		public string[] Ricochets;
 		public float? FluidRadius;
@@ -111,8 +112,8 @@ internal sealed partial class WeaponCatalog
 
 	readonly Dictionary<string, Entry> classes = new( StringComparer.OrdinalIgnoreCase );
 	UnrealParticleEmitter spriteDefaults, stripDefaults, meshDefaults, beamDefaults;
-	static readonly HashSet<string> WeaponRoots = new( StringComparer.OrdinalIgnoreCase )
-		{ "Postal2Game/P2Weapon", "Engine/WeaponPickup", "Engine/WeaponAttachment", "Engine/Ammunition", "Postal2Game/MuzzleFlashAttachment" };
+	static readonly HashSet<string> DefaultsRoots = new( StringComparer.OrdinalIgnoreCase )
+		{ "Postal2Game/P2Weapon", "Engine/WeaponPickup", "Engine/WeaponAttachment", "Engine/Ammunition", "Postal2Game/MuzzleFlashAttachment", "FX/SparkHit", "FX/SmokeHitPuff" };
 	readonly Dictionary<string, (string Id, FirearmData Data)> firearms = new( StringComparer.OrdinalIgnoreCase );
 
 	public void AddFirearm( string weapon, string id, FirearmData data ) => firearms.Add( weapon, (id, data) );

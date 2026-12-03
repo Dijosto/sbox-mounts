@@ -13,7 +13,7 @@ internal sealed partial class WeaponCatalog
 		bool NeedsDefaults( KeyValuePair<string, Entry> pair )
 		{
 			if ( pair.Value.Export.Size == 0 ) return false;
-			if ( pair.Key is "BaseFX/BulletHitPack" or "FX/BulletSparkPack" ) return true;
+			if ( pair.Key is "BaseFX/BulletHitPack" or "FX/BulletSparkPack" or "FX/SmokeHitPuff" ) return true;
 			if ( pair.Key is "FX/RocketExplosion" or "FX/DynamicFireStarterRing" or "FX/FirePillar" or "FX/NapalmExplosion" or "FX/FireNapalmPuddle" or "FX/MolotovExplosion" or "Inventory/MolotovProjectile" or "Inventory/MolotovAltProjectile" ) return true;
 			if ( pair.Key is "AWInventory/GaryHeadProjectile" or "AWInventory/GaryHeadHomingProjectile" or "AWInventory/GaryHeadBurnProjectile" or "BasePeople/VomitProjectile" ) return true;
 			if ( pair.Key is "BaseFX/Anth" or "FX/AnthBall" or "FX/AnthCloud" or "FX/AnthPuff" ) return true;
@@ -26,7 +26,7 @@ internal sealed partial class WeaponCatalog
 			var entry = pair.Value;
 			do
 			{
-				if ( WeaponRoots.Contains( entry.Parent ) || entry.Parent.Equals( "FX/SparkHit", StringComparison.OrdinalIgnoreCase ) ) return true;
+				if ( DefaultsRoots.Contains( entry.Parent ) ) return true;
 			} while ( classes.TryGetValue( entry.Parent, out entry ) );
 			return false;
 		}
@@ -132,6 +132,9 @@ internal sealed partial class WeaponCatalog
 				case "StarterClass" when tag.Type == 5: entry.TrailStarter = Reference(); break;
 				case "velmag" when tag.Type == 4: entry.VelocityMagnitude = reader.ReadSingle(); break;
 				case "VelMax" when tag.Type == 4: entry.ImpactSpeed = reader.ReadSingle(); break;
+				case "timemax" when tag.Type == 4: entry.PuffTimeMax = reader.ReadSingle(); break;
+				case "timediv" when tag.Type == 4: entry.PuffTimeDivisor = reader.ReadSingle(); break;
+				case "timeminratio" when tag.Type == 4: entry.PuffMinLifeRatio = reader.ReadSingle(); break;
 				case "mysparkclass" when tag.Type == 5: entry.PropSparks = Reference(); break;
 				case "RicHit" when tag.Type == 5: (entry.Ricochets ??= new string[2])[tag.ArrayIndex] = Reference(); break;
 				case "TrailClass" when tag.Type == 5: entry.FluidTrail = Reference(); break;

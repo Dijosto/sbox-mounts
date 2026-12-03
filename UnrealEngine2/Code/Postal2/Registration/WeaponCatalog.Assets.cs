@@ -94,9 +94,16 @@ internal sealed partial class WeaponCatalog
 				var emitters = catalog.ReadEmitters( effect, files );
 				var layers = new Base.ParticleEmitterPrefab.Layer[emitters.Length];
 				for ( int i = 0; i < layers.Length; i++ ) layers[i] = SpriteLayer( context, emitters[i] );
-				// Impact actors add speed along the hit normal to their first emitter's world-space spread.
-				layers[0] = layers[0] with { ForwardSpeed = effect == "FX/DirtClodsMachineGun" ? 280 : catalog.Inherited( effect, e => e.ImpactSpeed ) ?? 0 };
-				context.Add( ResourceType.PrefabFile, path, new Base.ParticleEmitterPrefab( layers, Units.InchesPerUnit, loop ) );
+				var speed = catalog.Inherited( effect, e => e.ImpactSpeed ) ?? 0;
+				if ( catalog.DerivesFrom( effect, "FX/SmokeHitPuff" ) )
+					context.Add( ResourceType.PrefabFile, path, new SmokeHitPrefab( layers, speed,
+						catalog.Inherited( effect, e => e.PuffTimeMax ).Value / catalog.Inherited( effect, e => e.PuffTimeDivisor ).Value,
+						catalog.Inherited( effect, e => e.PuffMinLifeRatio ).Value ) );
+				else
+				{
+					layers[0] = layers[0] with { ForwardSpeed = effect == "FX/DirtClodsMachineGun" ? 280 : speed };
+					context.Add( ResourceType.PrefabFile, path, new Base.ParticleEmitterPrefab( layers, Units.InchesPerUnit, loop ) );
+				}
 			}
 			return path;
 		}

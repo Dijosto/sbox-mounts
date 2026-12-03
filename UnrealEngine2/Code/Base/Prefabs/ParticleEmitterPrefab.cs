@@ -4,7 +4,7 @@ using UnrealEngine2.Formats;
 
 namespace UnrealEngine2.Base;
 
-internal sealed class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, float units, bool loop ) : ResourceLoader<GameMount>
+internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, float units, bool loop ) : ResourceLoader<GameMount>
 {
 	internal record struct Layer( UnrealParticleEmitter Emitter, string Sheet, string StripMaterial = null, bool Ring = false, float ForwardSpeed = 0 );
 
@@ -19,12 +19,16 @@ internal sealed class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layer
 			Game.ActiveScene.Enabled = false;
 			var group = layers.Length > 1 ? new GameObject( true, Path ) { NetworkMode = NetworkMode.Never } : null;
 			if ( group is not null && !loop ) group.AddComponent<TemporaryEffect>();
-			foreach ( var layer in layers ) AddLayer( group, layer );
+			for ( int i = 0; i < layers.Length; i++ )
+			{
+				var effect = AddLayer( group, layers[i] );
+				if ( i == 0 ) ConfigurePrimaryEmitter( effect, layers[i].Emitter );
+			}
 		}
 		return builder.Create();
 	}
 
-	void AddLayer( GameObject parent, Layer source )
+	ParticleEffect AddLayer( GameObject parent, Layer source )
 	{
 		var (layer, sheet, stripMaterial, ringShape, forwardSpeed) = source;
 		var root = new GameObject( true, layer.Mesh ?? layer.Texture ) { NetworkMode = NetworkMode.Never, Parent = parent };
@@ -130,7 +134,10 @@ internal sealed class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layer
 			curve.AddPoint( new Curve.Frame( 1, 0 ) { Mode = Curve.HandleMode.Linear } );
 			effect.Alpha = new() { Type = ParticleFloat.ValueType.Curve, Evaluation = ParticleFloat.EvaluationType.Life, CurveA = curve };
 		}
+		return effect;
 	}
+
+	protected virtual void ConfigurePrimaryEmitter( ParticleEffect effect, UnrealParticleEmitter layer ) { }
 
 	internal static ParticleEmitter AddEmitter( GameObject origin, Vector3 size )
 	{
