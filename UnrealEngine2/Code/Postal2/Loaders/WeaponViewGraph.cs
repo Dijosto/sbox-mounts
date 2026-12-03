@@ -23,6 +23,8 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 	public (string Clip, float Speed, int Weight)[] IdleVariations { get; init; }
 	public float ZoomSpeed { get; init; }
 	public (float WaitSpeed, float WaitVariation, float CatchSpeed)? ReturningBlade { get; init; }
+	public float FireTween { get; init; }
+
 	protected override object Load()
 	{
 		string model = $"mount://{Host.Ident}/{modelPath}";
@@ -100,9 +102,22 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 		}
 		else if ( attacks is not null )
 		{
-			var shoot = Play( "Shoot1", attacks.ShootSpeed, restart: attack );
+			var shoot = Play( "Shoot1", attacks.ShootSpeed, restart: FireTween > 0 ? default : attack );
 			if ( attacks.ShootSpeedVariation > 0 ) shoot = builder.SpeedScale( shoot, builder.Add( extraSpeed, 1f ) );
-			AddAction( machine.AddState( shoot ), attack );
+			var firing = machine.AddState( shoot );
+			if ( FireTween > 0 )
+			{
+				// PlayAnim blends to frame zero before the firing clip starts advancing.
+				var first = machine.AddState( builder.Pose( Clip.Load( $"{model}/Shoot1.anim" ), new GraphBuilder.PoseSettings { FixedTime = 0 } ) );
+				var tween = new GraphBuilder.TransitionSettings { Duration = FireTween };
+				machine.AddTransition( idleState, first, attack, tween );
+				machine.AddTransition( firing, first, attack, tween );
+				var ready = machine.TimeCondition( first, new() { Type = GraphBuilder.StateMachineBuilder.TimeComparisonType.TimeInState,
+					Comparison = GraphBuilder.StateMachineBuilder.TimeComparison.GreaterThanEqual, Value = FireTween } );
+				machine.AddTransition( first, firing, ready, new GraphBuilder.TransitionSettings { Duration = 0 } );
+				machine.AddTransition( firing, idleState, machine.Completed( firing ), fade );
+			}
+			else AddAction( firing, attack );
 			if ( attacks.AlternateSpeed > 0 )
 				AddAction( machine.AddState( Play( "Shoot2", attacks.AlternateSpeed ) ), alternate );
 			if ( attacks.ReloadSpeed > 0 && Host.HasSequence( model, "Reload" ) ) AddAction( machine.AddState( Play( "Reload", attacks.ReloadSpeed ) ), reloading );
