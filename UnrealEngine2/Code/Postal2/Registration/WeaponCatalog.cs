@@ -194,7 +194,7 @@ internal sealed partial class WeaponCatalog
 		var weapons = classes.Values.Where( e => !string.IsNullOrEmpty( e.Inventory ) ).Select( e => e.Inventory ).ToHashSet( StringComparer.OrdinalIgnoreCase );
 		// These inventory actions are granted directly by the game and have no weapon pickup.
 		weapons.UnionWith( ["Inventory/HandsWeapon", "Inventory/FistsWeapon", "Inventory/FootWeapon", "AWPStuff/MightyFootWeapon",
-			"Inventory/MatchesWeapon", "Inventory/UrethraWeapon", "Inventory/HandCuffsWeapon", "Inventory/CellPhoneWeapon", "AWInventory/GaryHeadWeapon"] );
+			"Inventory/MatchesWeapon", "Inventory/UrethraWeapon", "Inventory/HandCuffsWeapon", "AWInventory/GaryHeadWeapon"] );
 		var registeredAmmo = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 		if ( classes.ContainsKey( "PLInventory/PLHandsWeapon" ) ) weapons.Add( "PLInventory/PLHandsWeapon" );
 		var assets = new WeaponAssets( this, files );
@@ -716,7 +716,7 @@ internal sealed partial class WeaponCatalog
 	{
 		"AWPStuff/ChainsawWeapon" or "PLInventory/WeedWeapon" => 0,
 		"AWPStuff/FlameWeapon" or "PLInventory/BeanBagWeapon" => 2,
-		"PLPawns/PartnerRadioWeapon" or "Inventory/CellPhoneWeapon" or "PLInventory/BoltonEditor" => 5,
+		"PLPawns/PartnerRadioWeapon" or "PLInventory/BoltonEditor" => 5,
 		_ => group switch { 1 => 0, 2 => 1, 4 => 2, 3 or 8 => 3, 6 or 7 or 9 or 10 => 4, _ => 5 }
 	};
 
