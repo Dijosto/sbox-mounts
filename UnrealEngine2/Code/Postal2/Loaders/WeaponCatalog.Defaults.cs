@@ -16,7 +16,7 @@ internal sealed partial class WeaponCatalog
 			if ( pair.Key.Equals( "Inventory/CatInv", StringComparison.OrdinalIgnoreCase ) || pair.Key == "Inventory/CatPickup" ) return true;
 			if ( pair.Key is "Postal2Game/BloodMachineGunSplat" or "BaseFX/BulletHitPack" or "BaseFX/Splat" or "FX/PistolBulletSplat" or "FX/MachineGunBulletSplat" or "FX/ShotGunBulletSplat"
 				or "FX/BulletSparkPack" or "FX/PistolBulletHitPack" or "FX/MachinegunBulletHitPack" or "FX/ShotgunBulletHitPack" or "FX/RifleBulletHitPack" or "FX/SmokeHitPuff" ) return true;
-			if ( pair.Key is "Postal2Game/xCatSilencer" or "Postal2Game/AnimalPawn" or "People/AWCatController" or "People/CatPawn" or "AWPStuff/CatRocketPawn" or "Inventory/CatRocket" or "AWPStuff/CatRocket2" or "EDStuff/CatRocketGrenade" or "AWPStuff/NukeProjectile" or "AWPStuff/NukeSeekingProjectile" or "AWPStuff/MiniNukeExplosion" or "FX/RocketExplosion" or "FX/DynamicFireStarterRing" or "FX/FirePillar" or "FX/NapalmExplosion" or "FX/FireNapalmPuddle" or "FX/MolotovExplosion" or "Inventory/MolotovProjectile" or "Inventory/MolotovAltProjectile" ) return true;
+			if ( pair.Key is "Postal2Game/xCatSilencer" or "Postal2Game/AnimalPawn" or "People/AWCatController" or "People/CatPawn" or "AWPStuff/CatRocketPawn" or "Inventory/CatRocket" or "AWPStuff/CatRocket2" or "People/CatGrenadePawn" or "Engine/Pawn" or "FPSGame/FPSPawn" or "Inventory/xCatGrenadeProjectile" or "EDStuff/CatRocketGrenade" or "AWPStuff/NukeProjectile" or "AWPStuff/NukeSeekingProjectile" or "AWPStuff/MiniNukeExplosion" or "FX/RocketExplosion" or "FX/DynamicFireStarterRing" or "FX/FirePillar" or "FX/NapalmExplosion" or "FX/FireNapalmPuddle" or "FX/MolotovExplosion" or "Inventory/MolotovProjectile" or "Inventory/MolotovAltProjectile" ) return true;
 			if ( pair.Key is "FX/ChemPillar" or "FX/PlagueExplosion" or "Inventory/PlagueProjectile" or "Inventory/PlagueBounceProjectile" ) return true;
 			if ( pair.Key is "AWPStuff/FlameProjectile" or "AWPStuffToo/DynamicFireStarterRingSmall" or "FX/FireStarterRing" or "FX/FirePuddle" ) return true;
 			if ( pair.Key is "AWInventory/GaryHeadProjectile" or "AWInventory/GaryHeadHomingProjectile" or "AWInventory/GaryHeadBurnProjectile" or "BasePeople/VomitProjectile" ) return true;
@@ -321,6 +321,10 @@ internal sealed partial class WeaponCatalog
 				case "CatRelativeLocation": entry.CatOffset = reader.ReadVector(); break;
 				case "CatRelativeRotation": entry.CatRotation = ReadRotation(); break;
 				case "CatScale": entry.CatScale = reader.ReadSingle(); break;
+				case "CatGrenadeClass": entry.CatGrenadeClass = Reference(); break;
+				case "GroundSpeed" when tag.Type == 4: entry.GroundSpeed = reader.ReadSingle(); break;
+				case "AccelRate" when tag.Type == 4: entry.AccelRate = reader.ReadSingle(); break;
+				case "Thrown" when tag.Type == 5: entry.ThrownSound = Reference(); break;
 				case "CatRocketClass": entry.CatRocketClass = Reference(); break;
 				case "MaxBounces" when tag.Type == 2: entry.MaxBounces = reader.ReadInt32(); break;
 				case "CatOffset": entry.WorldCatOffset = reader.ReadVector(); break;

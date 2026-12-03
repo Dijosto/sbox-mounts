@@ -24,7 +24,8 @@ internal sealed partial class WeaponCatalog
 		public string[] Skins, BloodSkins, ChainSkins;
 		public int? BloodSlot, WorldBloodSlot;
 		public string[] CatSkins;
-		public string CatRocketClass;
+		public string CatRocketClass, CatGrenadeClass, ThrownSound;
+		public float? GroundSpeed, AccelRate;
 		public int? MaxBounces;
 		public string[] BloodSprites;
 		public float SplatSizeStart, SplatSizeRange;
@@ -274,6 +275,19 @@ internal sealed partial class WeaponCatalog
 			// The M79 raises MaxSpeed after launch, preserving the initial velocity.
 			round.MaxSpeed = 6000;
 			context.Add( ResourceType.PrefabFile, $"entities/projectiles/{catGrenade}.prefab", round );
+		}
+
+		if ( Inherited( "EDStuff/GrenadeLauncherWeapon", e => e.CatGrenadeClass ) is { Length: > 0 } pawnClass )
+		{
+			const string payload = "Inventory/xCatGrenadeProjectile";
+			string model = $"models/{Inherited( pawnClass, e => e.Mesh )}.vmdl";
+			const string graph = "animations/projectiles/grenade_cat.ag";
+			context.Add( ResourceType.AnimationGraph, graph, new GrenadeCatGraph( model ) );
+			context.Add( ResourceType.PrefabFile, $"entities/projectiles/{pawnClass}.prefab", new GrenadeCatPrefab( model, graph,
+				Inherited( pawnClass, e => e.ProjectileRadius ).Value, Inherited( pawnClass, e => e.ProjectileHeight ).Value,
+				Inherited( pawnClass, e => e.GroundSpeed ).Value, Inherited( pawnClass, e => e.AccelRate ).Value, Inherited( pawnClass, e => e.ProjectileHealth ).Value,
+				Inherited( payload, e => e.Fuse ).Value, assets.RegisterWeaponSound( context, Inherited( pawnClass, e => e.ThrownSound ) ),
+				Inherited( "EDStuff/GrenadeLauncherWeapon", e => e.CatSkin ) ) );
 		}
 
 		CatProjectilePrefab Projectile( string type ) => new( catMesh, flightGraph,

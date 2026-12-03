@@ -85,7 +85,7 @@ public sealed class DervishCat : Component, Component.ICollisionListener, Compon
 		if ( target is null && nextSearch <= 0 )
 		{
 			nextSearch = 0.25f;
-			target = FindTarget();
+			target = CatTarget.FindTarget( GameObject, 600 * Units.InchesPerUnit );
 			if ( target is null && (!destination.HasValue || WorldPosition.Distance( destination.Value ) <= EndRadius) )
 				destination = Scene.NavMesh.GetRandomPoint( WorldPosition, 2048 * Units.InchesPerUnit );
 		}
@@ -94,25 +94,6 @@ public sealed class DervishCat : Component, Component.ICollisionListener, Compon
 		var direction = goal.HasValue ? (goal.Value - WorldPosition).WithZ( 0 ).Normal : Vector3.Zero;
 		var current = Body.Velocity.WithZ( 0 );
 		Body.Velocity = current + (direction * GroundSpeed - current).ClampLength( Acceleration * Time.Delta );
-	}
-
-	BaseNpc FindTarget()
-	{
-		float radius = 600 * Units.InchesPerUnit;
-		float nearest = radius * radius;
-		BaseNpc best = null;
-		foreach ( var obj in Scene.FindInPhysics( new Sphere( WorldPosition, radius ) ) )
-		{
-			var pawn = obj.GetComponentInParent<BaseNpc>();
-			if ( !pawn.IsValid() || pawn.Health <= 0 ) continue;
-			float distance = WorldPosition.DistanceSquared( pawn.WorldPosition );
-			if ( distance >= nearest ) continue;
-			var hit = Scene.Trace.Ray( WorldPosition, pawn.WorldPosition ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).Run();
-			if ( hit.Hit && hit.GameObject.GetComponentInParent<BaseNpc>() != pawn ) continue;
-			nearest = distance;
-			best = pawn;
-		}
-		return best;
 	}
 
 	protected override void OnUpdate()
