@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed class FirearmViewPrefab( FirearmData data, string graph, string actionSound = null ) : Base.WeaponViewPrefab( data.ViewModel, graph, data.Skins )
+internal sealed class FirearmViewPrefab( FirearmData data, string graph, string actionSound = null, string modelPath = null ) : Base.WeaponViewPrefab( modelPath ?? data.ViewModel, graph, data.Skins )
 {
 	protected override BaseWeaponModel AddWeaponModel( SkinnedModelRenderer model )
 	{

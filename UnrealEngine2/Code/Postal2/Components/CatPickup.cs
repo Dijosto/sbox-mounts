@@ -10,6 +10,13 @@ public sealed class CatPickup : BaseInventoryItem
 	public override bool ShouldAvoid => true;
 	protected override bool OnCanSwitchTo() => false;
 
+	internal static bool TakeOne( BaseInventoryComponent inventory )
+	{
+		if ( !Networking.IsHost || inventory.Items.OfType<CatPickup>().FirstOrDefault() is not { Count: > 0 } stack ) return false;
+		if ( --stack.Count == 0 ) inventory.Remove( stack );
+		return true;
+	}
+
 	protected override bool OnAdding( BaseInventoryComponent inventory )
 	{
 		if ( Inventory is not null ) return Inventory != inventory;
