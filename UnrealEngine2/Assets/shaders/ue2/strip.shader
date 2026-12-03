@@ -1,61 +1,43 @@
-HEADER
-{
-	Description = "Unreal Engine 2 particle strips";
-}
+// Particle strips arrive as world-space line vertices.
+#include "sbox/pass.slangh"
 
-FEATURES
-{
-	Feature( F_UE2_BLEND, 0..6( 0="Overwrite", 1="Modulate", 2="Alpha", 3="Alpha Modulate", 4="Translucent", 5="Darken", 6="Brighten" ), "Blending" );
-}
+Mode( Forward );
+Feature( F_UE2_BLEND, 0..6, "Blending" );
 
-MODES
-{
-	Forward();
-}
-
-COMMON
-{
-	#include "common/shared.hlsl"
-}
+#include "sbox/shared.slangh"
+#define F_UE2_WRITE_DEPTH 0
+#include "blendstate.fxc"
+RenderState( CullMode, NONE );
 
 struct VertexInput
 {
-	float3 position : POSITION < Semantic( None ); >;
-	float4 color : COLOR0 < Semantic( None ); >;
-	float2 uv : TEXCOORD0 < Semantic( None ); >;
+	float3 Position : POSITION < Semantic( None ); >;
+	float4 Color : COLOR0 < Semantic( None ); >;
+	float2 UV : TEXCOORD0 < Semantic( None ); >;
 };
 
 struct PixelInput
 {
-	float4 position : SV_Position;
-	float4 color : COLOR0;
-	float2 uv : TEXCOORD0;
+	float4 Position : SV_Position;
+	float4 Color : COLOR0;
+	float2 UV : TEXCOORD0;
 };
 
-VS
+[shader( "vertex" )]
+PixelInput MainVs( VertexInput v )
 {
-	PixelInput MainVs( VertexInput v )
-	{
-		PixelInput o;
-		o.position = Position3WsToPs( v.position );
-		o.color = v.color;
-		o.uv = v.uv;
-		return o;
-	}
+	PixelInput o;
+	o.Position = Position3WsToPs( v.Position );
+	o.Color = v.Color;
+	o.UV = v.UV;
+	return o;
 }
 
-PS
+CreateInputTexture2D( TextureColor, Srgb, 8, "", "_color", "Color", Default4( 1, 1, 1, 1 ) );
+Texture2D g_tColor < Channel( RGBA, Box( TextureColor ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
+
+[shader( "fragment" )]
+float4 MainPs( PixelInput i ) : SV_Target0
 {
-	#define S_MODE_DEPTH 0
-	#define F_UE2_WRITE_DEPTH 0
-	#include "ue2/blendstate.fxc"
-	RenderState( CullMode, NONE );
-
-	CreateInputTexture2D( TextureColor, Srgb, 8, "", "_color", "Color", Default4( 1, 1, 1, 1 ) );
-	Texture2D g_tColor < Channel( RGBA, Box( TextureColor ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
-
-	float4 MainPs( PixelInput i ) : SV_Target0
-	{
-		return g_tColor.Sample( g_sAniso, i.uv ) * i.color;
-	}
+	return g_tColor.Sample( g_sAniso, i.UV ) * i.Color;
 }
