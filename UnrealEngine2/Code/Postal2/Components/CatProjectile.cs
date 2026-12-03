@@ -18,6 +18,9 @@ public sealed class CatProjectile : Component, Component.ICollisionListener
 	[Sync( SyncFlags.FromHost )] int Skin { get; set; }
 	[Property] public float Fuse { get; set; }
 	[Property] public float Lifetime { get; set; }
+	[Property] public SoundPointComponent Voice { get; set; }
+	[Property] public float IntroDuration { get; set; }
+	[Property] public SoundEvent FlightSound { get; set; }
 	[Property] public SoundEvent BounceSound { get; set; }
 	TimeUntil expiry;
 	GameObject owner;
@@ -39,6 +42,13 @@ public sealed class CatProjectile : Component, Component.ICollisionListener
 	protected override void OnStart()
 	{
 		if ( Skins is { Length: > 0 } ) GetComponent<SkinnedModelRenderer>().Materials.SetOverride( 0, Skins[Skin] );
+		if ( !Application.IsDedicatedServer )
+			Invoke( IntroDuration, () =>
+			{
+				Voice.StopSound();
+				Voice.SoundEvent = FlightSound;
+				Voice.StartSound();
+			} );
 	}
 
 	protected override void OnFixedUpdate()

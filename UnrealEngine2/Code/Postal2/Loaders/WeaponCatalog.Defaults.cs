@@ -102,6 +102,7 @@ internal sealed partial class WeaponCatalog
 				case "FuelingSound":
 				case "CatStartFlying":
 				case "RocketLaunch": entry.StartSound = Reference(); break;
+				case "CatFlying":
 				case "RocketFlying": entry.FlightSound = Reference(); break;
 				case "SeekingChargeMultiplier": entry.SeekerFuelMultiplier = reader.ReadInt32(); break;
 				case "TradSwitchSound": entry.TraditionalSound = Reference(); break;

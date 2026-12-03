@@ -5,7 +5,7 @@ using System.Linq;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed class CatProjectilePrefab( string model, string graph, string[] skins, float radius, float height, float speed, float mass, Vector3 acceleration,
-	float lifetime, float fuse, string launchSound, string bounceSound, string trail, string impactEffect, string[] marks, Vector2 scale, float netScale, float markLife, float markDepth )
+	float lifetime, float fuse, string launchSound, string introSample, string flightSound, string bounceSound, string trail, string impactEffect, string[] marks, Vector2 scale, float netScale, float markLife, float markDepth )
 	: Base.WorldModelPrefab( model, null, skinned: true )
 {
 	internal const string SilencerPath = "entities/projectiles/Inventory/CatRocket.prefab";
@@ -29,7 +29,9 @@ internal sealed class CatProjectilePrefab( string model, string graph, string[] 
 		body.EnhancedCcd = true;
 		body.EnableImpactDamage = false;
 		var cat = root.AddComponent<CatProjectile>();
-		var launch = root.AddComponent<SoundPointComponent>();
+		var launch = cat.Voice = root.AddComponent<SoundPointComponent>();
+		cat.IntroDuration = Host.ReadSampleDuration( introSample );
+		cat.FlightSound = GameResource.Load<SoundEvent>( $"mount://{Host.Ident}/{flightSound}" );
 		launch.SoundEvent = GameResource.Load<SoundEvent>( $"mount://{Host.Ident}/{launchSound}" );
 		launch.SoundOverride = true;
 		launch.DistanceAttenuationOverride = true;

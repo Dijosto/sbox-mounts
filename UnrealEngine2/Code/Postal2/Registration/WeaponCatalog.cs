@@ -231,7 +231,9 @@ internal sealed partial class WeaponCatalog
 		const string flightGraph = "animations/projectiles/cat.ag";
 		const string catPath = "entities/projectiles/AWPStuff/CatRocket2.prefab";
 		context.Add( ResourceType.AnimationGraph, flightGraph, new Base.LoopingClipGraph( catMesh, "fall" ) );
-		var catStart = assets.RegisterWeaponSound( context, Inherited( cat, e => e.StartSound ) );
+		var catIntro = Inherited( cat, e => e.StartSound );
+		var catStart = assets.RegisterWeaponSound( context, catIntro );
+		var catFlight = assets.RegisterWeaponSound( context, Inherited( cat, e => e.FlightSound ), true );
 		var catBounce = assets.RegisterWeaponSound( context, Inherited( cat, e => e.BounceSound ) );
 		var catTrail = assets.RegisterSpriteEffect( context, "FX/BloodChunksDripping", true );
 		var catExplosion = assets.RegisterImpactEffect( context, "FX/CatExplosion" );
@@ -251,7 +253,7 @@ internal sealed partial class WeaponCatalog
 			Inherited( type, e => e.CatSkins ), Inherited( cat, e => e.ProjectileRadius ).Value, Inherited( cat, e => e.ProjectileHeight ).Value,
 			Inherited( cat, e => e.ProjectileSpeed ).Value, Inherited( cat, e => e.Mass ).Value, Inherited( cat, e => e.Acceleration ).Value,
 			Inherited( type, e => e.LifeSpan ).Value, Inherited( type, e => e.Lifetime ).GetValueOrDefault(), catStart,
-			catBounce, catTrail, catExplosion, marks, new Vector2( mark.SplatSizeStart, mark.SplatSizeStart + mark.SplatSizeRange ),
+			catIntro, catFlight, catBounce, catTrail, catExplosion, marks, new Vector2( mark.SplatSizeStart, mark.SplatSizeStart + mark.SplatSizeRange ),
 			mark.Scale.Value, mark.Lifetime.Value, Inherited( splat, e => e.ProjectorDepth ).Value );
 
 		foreach ( string key in weapons )
