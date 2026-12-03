@@ -60,7 +60,7 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 				emitter.Parent = socket;
 				emitter.LocalTransform = new Transform( view.Offset, data.MuzzleRotation );
 				var bounds = layer?.Location ?? default;
-				var source = Base.ParticleEmitterPrefab.AddEmitter( emitter, bounds.Size * Units.InchesPerUnit );
+				var source = Base.ParticleEmitterPrefab.AddEmitter( emitter, layer, Units.InchesPerUnit );
 				emitter.LocalPosition += data.MuzzleRotation * bounds.Center * Units.InchesPerUnit;
 				source.Enabled = false;
 				if ( layer is not null ) source.Delay = new( layer.Delay.x, layer.Delay.y );

@@ -68,7 +68,7 @@ internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, floa
 			ring.Thickness = 0;
 			emitter = ring;
 		}
-		else emitter = AddEmitter( origin, layer.Location.Size * units );
+		else emitter = AddEmitter( origin, layer, units );
 		emitter.Delay = new( layer.Delay.x, layer.Delay.y );
 		float rate = layer.Rate > 0 ? layer.Rate : layer.Count / layer.Life.y;
 		emitter.Rate = rate;
@@ -139,18 +139,24 @@ internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, floa
 
 	protected virtual void ConfigurePrimaryEmitter( ParticleEffect effect, UnrealParticleEmitter layer ) { }
 
-	internal static ParticleEmitter AddEmitter( GameObject origin, Vector3 size )
+	internal static ParticleEmitter AddEmitter( GameObject origin, UnrealParticleEmitter layer, float units )
 	{
-		if ( size != Vector3.Zero )
+		if ( layer is not null && layer.LocationShape != 1 && layer.Location.Size != Vector3.Zero )
 		{
 			var box = origin.AddComponent<ParticleBoxEmitter>();
-			box.Size = size;
+			box.Size = layer.Location.Size * units;
 			return box;
 		}
-		var point = origin.AddComponent<ParticleSphereEmitter>();
-		point.Radius = 0;
-		point.Velocity = 0;
-		return point;
+		var sphere = origin.AddComponent<ParticleSphereEmitter>();
+		sphere.Radius = layer is { LocationShape: 1 } ? layer.SphereRadius.y * units : 0;
+		if ( layer is { LocationShape: 1 } )
+		{
+			sphere.MinimumRadius = layer.SphereRadius.x * units;
+			if ( layer.VelocityDirection == 3 )
+				sphere.RadialVelocity = new( layer.RadialSpeed.x * units, layer.RadialSpeed.y * units );
+		}
+		sphere.Velocity = 0;
+		return sphere;
 	}
 
 	internal static void ApplySheet( ParticleEffect effect, UnrealParticleEmitter layer )

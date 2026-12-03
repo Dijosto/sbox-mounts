@@ -21,6 +21,8 @@ internal sealed record UnrealParticleEmitter
 	Vector3 locationOffset;
 	public BBox Location => new( locationRange.Mins + locationOffset, locationRange.Maxs + locationOffset );
 	public BBox Velocity;
+	public byte LocationShape, VelocityDirection;
+	public Vector2 SphereRadius, RadialSpeed;
 	public byte BeamEndMode;
 	public Vector2 BeamDistance;
 	public int LowPoints, HighPoints;
@@ -61,6 +63,10 @@ internal sealed record UnrealParticleEmitter
 					var acceleration = reader.ReadVector();
 					emitter.Acceleration = acceleration.WithY( -acceleration.y );
 					break;
+				case "StartLocationShape": emitter.LocationShape = reader.ReadByte(); break;
+				case "SphereRadiusRange": emitter.SphereRadius = reader.ReadRange( tag ); break;
+				case "GetVelocityDirectionFrom": emitter.VelocityDirection = reader.ReadByte(); break;
+				case "StartVelocityRadialRange": emitter.RadialSpeed = reader.ReadRange( tag ); break;
 				case "StartLocationRange": emitter.locationRange = VectorRange( tag ); break;
 				case "StartLocationOffset":
 					var offset = reader.ReadVector();
