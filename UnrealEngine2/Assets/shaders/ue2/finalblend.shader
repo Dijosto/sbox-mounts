@@ -177,6 +177,9 @@ PS
 			float4 combined = Tex2DS( g_tColor, g_sAniso, i.vTextureCoords.xy );
 		#endif
 		FinalCombinerInput_t surface = PS_CommonProcessing( i );
+		#if S_TRANSLUCENT
+			surface.flOpacity *= g_flOpacityScale;
+		#endif
 		surface = CalculateDiffuseAndSpecularFromAlbedoAndMetalness( surface, combined.rgb * i.vVertexColor.rgb, 0 );
 		#if S_UE2_OPACITY
 			surface.flOpacity *= SampleOpacity( i.vOpacityUV );

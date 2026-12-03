@@ -203,6 +203,9 @@ PS
 				env.rgb = SrgbGammaToLinear( saturate( SrgbLinearToGamma( env.rgb ) * g_vEnvironmentTint ) );
 		#endif
 		FinalCombinerInput_t surface = PS_CommonProcessing( i );
+		#if S_TRANSLUCENT
+			surface.flOpacity *= g_flOpacityScale;
+		#endif
 		#if S_UE2_ENV_MODE
 			#if S_UE2_DIFFUSE_INPUT == 1
 				float4 diffuse = SampleFrame( g_sAniso, i.vTextureCoords.xy );
