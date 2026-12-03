@@ -44,7 +44,7 @@ public sealed class RifleBullet : Component
 			|| target.GetComponentInParent<Prop>() is { IsStatic: true };
 		lastHit = damageable is Component component ? component.GameObject : target;
 		if ( !stops ) BaseCombatWeapon.ShootBullet( hit, damage, force, attacker, rifle.IsValid() ? rifle.GameObject : null, ["bullet"] );
-		if ( rifle.IsValid() ) rifle.ShootEffects( new BaseCombatWeapon.ShotEffect( hit.EndPosition, true, hit.Normal, target, hit.Surface, NoEvents: true ) );
+		if ( rifle.IsValid() ) rifle.ProjectileImpact( new( hit.EndPosition, true, hit.Normal, target, hit.Surface, NoEvents: true ) );
 		if ( stops ) GameObject.Destroy();
 	}
 }

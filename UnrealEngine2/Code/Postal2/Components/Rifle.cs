@@ -37,6 +37,11 @@ public sealed class Rifle : Firearm
 		var bullet = new GameObject( true, "Rifle bullet" ) { NetworkMode = NetworkMode.Never, WorldPosition = AimRay.Position };
 		bullet.AddComponent<RifleBullet>().Launch( this, Attacker, direction );
 	}
+
+	// Only the host traces the projectile, so the firing client needs its impact too.
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	internal void ProjectileImpact( ShotEffect shot ) => OnShootEffects( shot );
+
 	public override bool CanSecondaryAttack() => !entering && (zoom == 0 || Fade <= 100f / 255) && HasPrimaryAmmo()
 		&& Holder is PlayerController { IsOnGround: true } && base.CanSecondaryAttack();
 	float Fade => (1 - (float)scopeEntered / 1.4f).Clamp( 0, 1 );

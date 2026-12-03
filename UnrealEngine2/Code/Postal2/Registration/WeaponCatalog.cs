@@ -723,6 +723,7 @@ internal sealed partial class WeaponCatalog
 			{
 				"Inventory/PistolBulletAmmoInv" or "PLInventory/RevolverAmmoInv" or "EDStuff/NineAmmoInv" => "FX/PistolBulletHitPack",
 				"Inventory/MachineGunBulletAmmoInv" => "FX/MachinegunBulletHitPack",
+				"Inventory/RifleAmmoInv" => "FX/RifleBulletHitPack",
 				"Inventory/ShotGunBulletAmmoInv" => "FX/ShotgunBulletHitPack",
 				_ => null
 			};

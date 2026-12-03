@@ -17,7 +17,10 @@ public sealed class BulletAmmo : BaseAmmoResource
 	[Property] public float DecalLife { get; set; }
 	[Property] public float DecalDepth { get; set; }
 
-	internal void HitFlesh( Vector3 position ) => Play( FleshSounds, position );
+	internal void HitFlesh( Vector3 position )
+	{
+		if ( FleshSounds is { Length: > 0 } ) Play( FleshSounds, position );
+	}
 
 	internal void HitProp( Vector3 position, Vector3 normal )
 	{

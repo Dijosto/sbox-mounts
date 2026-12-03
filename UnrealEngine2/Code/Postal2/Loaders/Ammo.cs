@@ -23,7 +23,7 @@ internal sealed class Ammo( string title, int capacity, Ammo.Hits hits = null ) 
 	}
 
 	GameObject Effect( string path ) => path is null ? null : GameObject.GetPrefab( $"mount://{Host.Ident}/{path}" );
-	SoundFile[] Sounds( string[] paths ) => paths.Select( path => SoundFile.Load( $"mount://{Host.Ident}/sounds/{path}.vsnd" ) ).ToArray();
+	SoundFile[] Sounds( string[] paths ) => paths?.Select( path => SoundFile.Load( $"mount://{Host.Ident}/sounds/{path}.vsnd" ) ).ToArray();
 }
 
 internal sealed class BulletHole( string material, float scale ) : ResourceLoader<GameMount>
