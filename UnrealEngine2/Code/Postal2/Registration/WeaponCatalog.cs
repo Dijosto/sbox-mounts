@@ -201,6 +201,15 @@ internal sealed partial class WeaponCatalog
 	public void Register( MountContext context, BaseFileSystem files )
 	{
 		ReadDefaults( files );
+		if ( classes.TryGetValue( "Inventory/CatPickup", out var catPickup ) && catPickup.Inventory is not null && classes.TryGetValue( catPickup.Inventory, out var item ) )
+		{
+			string model = $"models/{catPickup.Mesh}.vmdl";
+			const string graph = "animations/items/cat.ag";
+			context.Add( ResourceType.AnimationGraph, graph, new Base.LoopingClipGraph( model, "sit_on" ) );
+			var pickup = new CatPickupPrefab( item.Title, model, item.Icon, graph );
+			pickup.Tags.Add( "item" );
+			context.Add( ResourceType.PrefabFile, "entities/items/cat.prefab", pickup );
+		}
 
 		// Pickups identify distinct inventory weapons, including variants that inherit their display name.
 		var weapons = classes.Values.Where( e => !string.IsNullOrEmpty( e.Inventory ) ).Select( e => e.Inventory ).ToHashSet( StringComparer.OrdinalIgnoreCase );
