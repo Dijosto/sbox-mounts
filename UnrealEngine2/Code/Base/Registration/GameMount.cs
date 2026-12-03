@@ -131,6 +131,9 @@ public abstract partial class GameMount : BaseGameMount
 					case "StaticMesh":
 						context.Add( ResourceType.Model, package.ObjectPath( export.Object, models ??= $"models/{name}" ), new StaticModel( path, package, export ) );
 						break;
+					case "VertMesh":
+						context.Add( ResourceType.Model, package.ObjectPath( export.Object, models ??= $"models/{name}" ), new VertexModel( path, package, export ) );
+						break;
 					case "SkeletalMesh":
 						context.Add( ResourceType.Model, package.ObjectPath( export.Object, models ??= $"models/{name}" ), new SkeletalModel( path, package, export ) );
 						break;
