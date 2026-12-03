@@ -721,7 +721,7 @@ internal sealed partial class WeaponCatalog
 			if ( !registeredAmmo.Add( ammo ) ) return path;
 			var pack = ammo switch
 			{
-				"Inventory/PistolBulletAmmoInv" => "FX/PistolBulletHitPack",
+				"Inventory/PistolBulletAmmoInv" or "PLInventory/RevolverAmmoInv" => "FX/PistolBulletHitPack",
 				"Inventory/MachineGunBulletAmmoInv" => "FX/MachinegunBulletHitPack",
 				"Inventory/ShotGunBulletAmmoInv" => "FX/ShotgunBulletHitPack",
 				_ => null

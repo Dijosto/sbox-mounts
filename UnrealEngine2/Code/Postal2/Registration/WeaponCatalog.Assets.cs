@@ -11,6 +11,7 @@ internal sealed partial class WeaponCatalog
 	sealed class WeaponAssets( WeaponCatalog catalog, BaseFileSystem files )
 	{
 		readonly HashSet<string> weaponSounds = new( StringComparer.OrdinalIgnoreCase );
+		readonly HashSet<string> bulletHoles = new( StringComparer.OrdinalIgnoreCase );
 		readonly HashSet<string> lineMaterials = new( StringComparer.OrdinalIgnoreCase );
 		readonly HashSet<string> spriteEffects = new( StringComparer.OrdinalIgnoreCase );
 		readonly HashSet<string> sprites = new( StringComparer.OrdinalIgnoreCase );
@@ -18,11 +19,11 @@ internal sealed partial class WeaponCatalog
 
 		public Ammo.Hits RegisterBulletHits( MountContext context, string pack, string ammo )
 		{
-
 			var splat = catalog.Inherited( pack, e => e.SplatClass );
 			var decal = $"decals/{splat}.decal";
-			context.Add( ResourceType.GameResource, decal, new BulletHole( catalog.Inherited( splat, e => e.ProjectedMaterial ),
-				catalog.Inherited( splat, e => e.Scale ).Value * Units.InchesPerUnit ) );
+			if ( bulletHoles.Add( splat ) )
+				context.Add( ResourceType.GameResource, decal, new BulletHole( catalog.Inherited( splat, e => e.ProjectedMaterial ),
+					catalog.Inherited( splat, e => e.Scale ).Value * Units.InchesPerUnit ) );
 			return new( RegisterSpriteEffect( context, catalog.classes["FX/BulletSparkPack"].SparkClass ), RegisterSpriteEffect( context, catalog.Inherited( pack, e => e.SmokeClass ) ),
 				RegisterSpriteEffect( context, catalog.Inherited( pack, e => e.DirtClass ) ), RegisterSpriteEffect( context, catalog.Inherited( pack, e => e.SparkClass ) ),
 				catalog.Inherited( pack, e => e.WallSounds ), catalog.Inherited( pack, e => e.Ricochets ), catalog.Inherited( ammo, e => e.BodySounds ),
