@@ -61,7 +61,7 @@ public abstract partial class GameMount
 			using var stream = Host.files.OpenRead( file );
 			using var reader = new ExportReader( stream, package, export );
 			bool masked = false, alpha = false, twoSided = false;
-			int address = 0, nextFrame = 0, detail = 0;
+			int address = 0, nextFrame = 0, detail = 0, primeCount = 0;
 			float rate = 0, detailScale = 8;
 			while ( reader.ReadTag( out var tag ) )
 			{
@@ -70,6 +70,7 @@ public abstract partial class GameMount
 					case "AnimNext": nextFrame = reader.ReadIndex(); break;
 					case "Detail": detail = reader.ReadIndex(); break;
 					case "DetailScale": detailScale = reader.ReadSingle(); break;
+					case "PrimeCount": primeCount = reader.ReadByte(); break;
 					case "MaxFrameRate": rate = reader.ReadSingle(); break;
 					case "UClampMode": if ( reader.ReadByte() == 1 ) address |= 1; break;
 					case "VClampMode": if ( reader.ReadByte() == 1 ) address |= 2; break;
@@ -94,7 +95,7 @@ public abstract partial class GameMount
 					.WithMips( sequence.Levels ).WithData( sequence.Pixels ).WithStaticUsage().Finish();
 				material.SetFeature( "F_UE2_ANIMATED", 1 );
 				material.Set( "g_tFrames", frames );
-				material.Set( "g_vFrameTiming", new Vector3( rate, count, loop ) );
+				material.Set( "g_vFrameTiming", new Vector4( rate, count, loop, primeCount ) );
 			}
 			SetSurfaceFlags( material, alpha && !masked ? FrameBufferBlending.AlphaBlend : FrameBufferBlending.Overwrite, masked, twoSided );
 			material.Set( "g_tColor", color );
