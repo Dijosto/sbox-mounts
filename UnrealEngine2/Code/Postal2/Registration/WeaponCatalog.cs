@@ -219,7 +219,7 @@ internal sealed partial class WeaponCatalog
 				bool pistol = key == "Inventory/PistolWeapon";
 				context.Add( ResourceType.AnimationGraph, $"animations/weapons/{firearm.Id}.ag", new WeaponViewGraph( data.ViewModel, data.IdleSpeed, data.DrawSpeed, actions )
 				{
-					ZoomSpeed = data.ZoomSpeed, FireTween = pistol ? 0.05f : 0, DeployBlend = pistol ? 0 : 0.05f
+					ZoomSpeed = data.ZoomSpeed, FireTween = pistol ? Firearm.PistolFireTween : 0, DeployBlend = pistol ? 0 : 0.05f
 				} );
 				data.EquipSounds = EquipSounds( key );
 				data.MuzzleRotation = Inherited( key, e => e.ViewMuzzleRotation ) ?? Rotation.Identity;

@@ -81,6 +81,7 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 				weapon.ReloadTime = Clip.Load( $"{mount}/{data.ViewModel}/Reload.anim" ).Duration / data.ReloadSpeed;
 			}
 			weapon.StartingAmmo = data.PickupAmmo;
+			if ( delay.HasValue ) weapon.HeldFireClipTime = Clip.Load( $"{mount}/{data.ViewModel}/Shoot1.anim" ).Duration / data.ShootSpeed;
 			weapon.PrimaryDelay = delay ?? (data.FireRate > 0 ? 1 / data.FireRate
 				: Clip.Load( $"{mount}/{data.ViewModel}/Shoot1.anim" ).Duration / data.ShootSpeed);
 			weapon.AttackSound = GameResource.Load<SoundEvent>( $"{mount}/sounds/weapons/{id}_fire.sound" );

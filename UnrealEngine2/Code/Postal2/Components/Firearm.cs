@@ -4,7 +4,10 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public class Firearm : Weapon
 {
+	internal const float PistolFireTween = 0.05f;
+
 	[Property] public Vector3 FireOffset { get; set; }
+
 	public override Ray AimRay
 	{
 		get
@@ -20,6 +23,13 @@ public class Firearm : Weapon
 		? (Vector2.One * spread + Ballistics.SpreadGrowth * SpreadBloom) * SpreadScale : base.CurrentSpread;
 
 	[Property] public float ShootSpeedVariation { get; set; }
+
+	[Property] public float HeldFireClipTime { get; set; }
+	TimeUntil nextHeldShot;
+
+	// A fresh press can interrupt recoil once the normal primary cooldown expires.
+	protected override bool WantsPrimaryAttack() => base.WantsPrimaryAttack()
+		&& (HeldFireClipTime <= 0 || nextHeldShot <= 0 || Input.Pressed( "attack1" ));
 
 	[Property] public bool WaitForFireAnimation { get; set; }
 
@@ -46,7 +56,8 @@ public class Firearm : Weapon
 	public override void PrimaryAttack()
 	{
 		if ( IsHeld && !TakePrimaryAmmo() ) return;
-		SetFireAnimationSpeed();
+		float speed = SetFireAnimationSpeed();
+		if ( HeldFireClipTime > 0 ) nextHeldShot = PistolFireTween + HeldFireClipTime / speed;
 		FireVolley( Ballistics.Pellets );
 	}
 
