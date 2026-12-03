@@ -255,7 +255,7 @@ internal sealed partial class WeaponCatalog
 				case "SignHitWall":
 				case "BatCrack":
 				case "ShovelHitWall": entry.ImpactSound = Reference(); break;
-				case "FleshHit" when package.Names[entry.Export.Object.Name] is "PistolBulletAmmoInv" or "MachineGunBulletAmmoInv" or "ShotGunBulletAmmoInv":
+				case "FleshHit" when package.Names[entry.Export.Object.Name] is "PistolBulletAmmoInv" or "MachineGunBulletAmmoInv" or "ShotGunBulletAmmoInv" or "NineAmmoInv":
 					(entry.BodySounds ??= new string[4])[tag.ArrayIndex] = Reference(); break;
 				case "FleshHit":
 				case "ScytheHitBody":

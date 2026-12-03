@@ -21,6 +21,11 @@ public sealed class BulletAmmo : BaseAmmoResource
 
 	internal void HitProp( Vector3 position, Vector3 normal )
 	{
+		if ( PropSparks is null )
+		{
+			HitWall( position, normal );
+			return;
+		}
 		PropSparks.Clone( position, Rotation.LookAt( normal ) );
 		Play( Ricochets, position );
 	}

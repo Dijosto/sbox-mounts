@@ -24,7 +24,9 @@ internal sealed partial class WeaponCatalog
 			if ( bulletHoles.Add( splat ) )
 				context.Add( ResourceType.GameResource, decal, new BulletHole( catalog.Inherited( splat, e => e.ProjectedMaterial ),
 					catalog.Inherited( splat, e => e.Scale ).Value * Units.InchesPerUnit ) );
-			return new( RegisterSpriteEffect( context, catalog.classes["FX/BulletSparkPack"].SparkClass ), RegisterSpriteEffect( context, catalog.Inherited( pack, e => e.SmokeClass ) ),
+			// The shared 9 mm round uses its wall impact on movable props too.
+			var propSparks = ammo == "EDStuff/NineAmmoInv" ? null : catalog.classes["FX/BulletSparkPack"].SparkClass;
+			return new( RegisterSpriteEffect( context, propSparks ), RegisterSpriteEffect( context, catalog.Inherited( pack, e => e.SmokeClass ) ),
 				RegisterSpriteEffect( context, catalog.Inherited( pack, e => e.DirtClass ) ), RegisterSpriteEffect( context, catalog.Inherited( pack, e => e.SparkClass ) ),
 				catalog.Inherited( pack, e => e.WallSounds ), catalog.Inherited( pack, e => e.Ricochets ), catalog.Inherited( ammo, e => e.BodySounds ),
 				new( catalog.Inherited( pack, e => e.DirtChance ).Value, catalog.Inherited( pack, e => e.SparkChance ).Value,
