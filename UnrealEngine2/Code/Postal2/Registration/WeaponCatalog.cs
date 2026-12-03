@@ -593,7 +593,7 @@ internal sealed partial class WeaponCatalog
 				}
 				var skins = Inherited( key, e => e.Skins );
 				Base.WeaponViewPrefab viewPrefab;
-				if ( setup is SelectFireSetup or GrenadeLauncherSetup )
+				if ( setup is SelectFireSetup or GrenadeLauncherSetup or LauncherSetup )
 				{
 					var data = new FirearmData { ViewModel = mesh, Skins = skins, MuzzleBone = Inherited( key, e => e.Muzzle ), MuzzleRotation = Inherited( key, e => e.ViewMuzzleRotation ) ?? Rotation.Identity, MuzzleOffset = Inherited( key, e => e.MuzzleOffset ) ?? Vector3.Zero };
 					data.UseBulletTracer = setup is SelectFireSetup;

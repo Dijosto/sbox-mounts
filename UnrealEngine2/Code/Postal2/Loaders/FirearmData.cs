@@ -35,7 +35,8 @@ internal sealed class FirearmData
 	{
 		public string Texture;
 		public string SpritePath => Path.ChangeExtension( Texture, "sprite" );
-		public Vector2 Size, Life, Scale, Spin, SpinRate;
+		public Vector2 Size, Life, Spin, SpinRate;
+		public Vector2? Scale;
 		public int Count = 1;
 		public float Rate;
 		public UnrealParticleEmitter Source;

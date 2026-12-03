@@ -88,6 +88,7 @@ public sealed class LauncherWeapon : Weapon
 		}
 		heldInput = null;
 		WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "release_charge" );
+		(WeaponModel as FirearmView)?.PlayMuzzleFlash();
 		PostWeaponEvent( WeaponEvents.Attack );
 		SetNextFire( PrimaryDelay );
 		Release( AimRay.Forward );

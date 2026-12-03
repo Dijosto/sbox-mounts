@@ -93,7 +93,7 @@ internal sealed partial class WeaponCatalog
 				flash.Count = source.Count;
 				flash.Rate = source.Rate;
 				flash.Size = (i == 0 ? catalog.Inherited( key, e => e.FlashSize ) : null) ?? source.Size;
-				flash.Scale = (i == 0 ? catalog.Inherited( key, e => e.FlashScale ) : null) ?? (source.SizeScale is { Length: > 0 } scale ? new Vector2( scale[0].y, scale[^1].y ) : Vector2.One);
+				flash.Scale = i == 0 ? catalog.Inherited( key, e => e.FlashScale ) : null;
 				flash.Life = (i == 0 ? catalog.Inherited( key, e => e.FlashLife ) : null) ?? source.Life;
 				flash.Spin = source.Spin;
 				flash.SpinRate = source.SpinRate;

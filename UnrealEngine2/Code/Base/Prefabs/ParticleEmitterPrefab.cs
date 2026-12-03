@@ -47,13 +47,7 @@ internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, floa
 		effect.Force = layer.Acceleration != Vector3.Zero;
 		effect.ForceDirection = layer.Acceleration * units;
 		effect.ForceSpace = layer.CoordinateSystem == 1 ? ParticleEffect.SimulationSpace.Local : ParticleEffect.SimulationSpace.World;
-		if ( layer.SizeScale is { Length: > 0 } keys )
-		{
-			var curve = new Curve();
-			foreach ( var key in keys ) curve.AddPoint( new Curve.Frame( key.x, key.y ) { Mode = Curve.HandleMode.Linear } );
-			effect.ApplyShape = true;
-			effect.Scale = new() { Type = ParticleFloat.ValueType.Curve, Evaluation = ParticleFloat.EvaluationType.Life, CurveA = curve };
-		}
+		effect.Scale = SizeCurve( layer.SizeScale );
 		ApplySheet( effect, layer );
 		var origin = root;
 		if ( layer.Location.Center != Vector3.Zero )
@@ -147,6 +141,25 @@ internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, floa
 		}
 		sphere.Velocity = 0;
 		return sphere;
+	}
+
+	internal static ParticleFloat SizeCurve( Vector2[] keys, Vector2? firstTwoSizes = null )
+	{
+		if ( keys is not { Length: > 0 } )
+		{
+			if ( firstTwoSizes is not { } sizes ) return 1;
+			if ( sizes.x == sizes.y ) return sizes.x;
+			keys = [new( 0, sizes.x ), new( 1, sizes.y )];
+		}
+
+		var curve = new Curve();
+		for ( int i = 0; i < keys.Length; i++ )
+		{
+			var key = keys[i];
+			if ( firstTwoSizes is { } sizes && i < 2 && sizes[i] != 0 ) key.y = sizes[i];
+			curve.AddPoint( new Curve.Frame( key.x, key.y ) { Mode = Curve.HandleMode.Linear } );
+		}
+		return new() { Type = ParticleFloat.ValueType.Curve, Evaluation = ParticleFloat.EvaluationType.Life, CurveA = curve };
 	}
 
 	internal static void ApplySheet( ParticleEffect effect, UnrealParticleEmitter layer )

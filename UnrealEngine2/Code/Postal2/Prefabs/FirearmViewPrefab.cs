@@ -31,11 +31,7 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 			effect.Lifetime = new( flash.Life.x, flash.Life.y );
 			effect.ApplyShape = true;
 			effect.InitialScale = new( flash.Size.x * Units.InchesPerUnit, flash.Size.y * Units.InchesPerUnit );
-			effect.Scale = flash.Scale.x == flash.Scale.y ? flash.Scale.x : new ParticleFloat
-			{
-				Type = ParticleFloat.ValueType.Curve, Evaluation = ParticleFloat.EvaluationType.Life,
-				CurveA = new Curve( new Curve.Frame( 0, flash.Scale.x ) { Mode = Curve.HandleMode.Linear }, new Curve.Frame( 1, flash.Scale.y ) )
-			};
+			effect.Scale = Base.ParticleEmitterPrefab.SizeCurve( flash.Source?.SizeScale, flash.Scale );
 			effect.InitialRoll = new( flash.Spin.x * 360, flash.Spin.y * 360 );
 			effect.ApplyRotation = flash.SpinRate != Vector2.Zero;
 			effect.AngularVelocity = new() { Z = new( flash.SpinRate.x * 360, flash.SpinRate.y * 360 ) };
