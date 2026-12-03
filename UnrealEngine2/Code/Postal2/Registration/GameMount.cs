@@ -79,7 +79,7 @@ public sealed class GameMount : Base.GameMount
 				ctx.Add( ResourceType.GameResource, actionSound, new Weapons.WeaponSound( data.ActionSample ) );
 			}
 			var view = new Weapons.FirearmViewPrefab( data, graph, actionSound );
-			if ( data.LeverSound is not null ) view.NotifySounds.Add( "Notify_PlayLeverSound", data.LeverSound );
+			if ( data.LeverSound is not null ) view.NotifySounds.Add( "Notify_PlayLeverSound", new( data.LeverSound ) );
 			ctx.Add( ResourceType.PrefabFile, $"entities/parts/{id}_view.prefab", view );
 			catalog.AddFirearm( $"{name}/{package.ObjectPath( export.Object )}", id, data );
 			ctx.Add( ResourceType.GameResource, $"sounds/weapons/{id}_fire.sound", new Weapons.WeaponSound( data.FireSound ) );

@@ -281,6 +281,13 @@ internal sealed partial class WeaponCatalog
 				case "OverrideHUDIcon": entry.Icon = Reference(); break;
 				case "Texture": entry.Texture = Reference(); break;
 				case "cocksound": NotifySound( "Notify_Cock" ); break;
+				case "WeaponFirePitchStart": entry.FirePitchStart = reader.ReadSingle(); break;
+				case "WeaponFirePitchRand": entry.FirePitchRand = reader.ReadSingle(); break;
+				case "SqueakSound":
+					var squeak = Reference();
+					(entry.NotifySounds ??= new())["Notify_WMDSqueak"] = new( squeak, 1.96f, 2.04f );
+					entry.NotifySounds["Notify_WMDSqueak2"] = new( squeak, 1.46f, 1.54f );
+					break;
 				case "CanisterSound": NotifySound( "Notify_CanisterSound" ); break;
 				case "HandleSound": NotifySound( "Notify_HandleSound" ); break;
 				case "SlideBackSound": NotifySound( "Notify_SlideBack" ); break;
@@ -393,7 +400,7 @@ internal sealed partial class WeaponCatalog
 
 		entry.DefaultsLoaded = true;
 
-		void NotifySound( string notify ) => (entry.NotifySounds ??= new())[notify] = Reference();
+		void NotifySound( string notify ) => (entry.NotifySounds ??= new())[notify] = new( Reference() );
 
 		string Reference()
 		{

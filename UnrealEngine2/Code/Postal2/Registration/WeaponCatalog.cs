@@ -102,7 +102,8 @@ internal sealed partial class WeaponCatalog
 		public float? PrimarySpeedMP, AlternateSpeedMP;
 		public float? PrimarySpeed, SpeedVariation, AlternateSpeed, PlayerReach, NpcReach;
 		public string ImpactSound, BodySound, StabSound;
-		public Dictionary<string, string> NotifySounds;
+		public Dictionary<string, Base.WeaponViewPrefab.NotifyCue> NotifySounds;
+		public float? FirePitchStart, FirePitchRand;
 		public int? MaxAmmo;
 		public int? AmmoGiveCount;
 		public bool? ReloadablePickup;
@@ -173,15 +174,20 @@ internal sealed partial class WeaponCatalog
 
 	EquipSounds EquipSounds( string key ) => new( Inherited( key, e => e.SelectSound ), Inherited( key, e => e.HolsterSound ) );
 
-	void ApplyNotifySounds( string key, Dictionary<string, string> sounds )
+	void ApplyNotifySounds( string weapon, string key, Dictionary<string, Base.WeaponViewPrefab.NotifyCue> sounds )
 	{
 		if ( !classes.TryGetValue( key, out var entry ) ) return;
-		ApplyNotifySounds( entry.Parent, sounds );
+		ApplyNotifySounds( weapon, entry.Parent, sounds );
 		if ( entry.NotifySounds is null ) return;
-		foreach ( var (notify, sample) in entry.NotifySounds )
+		foreach ( var (notify, cue) in entry.NotifySounds )
 		{
-			if ( sample.Length == 0 ) sounds.Remove( notify );
-			else sounds[notify] = sample;
+			if ( cue.Sample.Length == 0 ) sounds.Remove( notify );
+			else if ( notify is "Notify_HandleSound" or "Notify_CanisterSound" )
+			{
+				float pitch = Inherited( weapon, e => e.FirePitchStart ).Value;
+				sounds[notify] = cue with { MinPitch = pitch, MaxPitch = pitch + Inherited( weapon, e => e.FirePitchRand ).Value };
+			}
+			else sounds[notify] = cue;
 		}
 	}
 
@@ -669,7 +675,7 @@ internal sealed partial class WeaponCatalog
 				else if ( setup is ShockerSetup )
 					viewPrefab = new ShockerViewPrefab( mesh, graph, skins, assets.RegisterLineEffect( context, "FX/ShockerLightning", "BeamEmitter", true ), Inherited( key, e => e.MuzzleOffset ).Value );
 				else viewPrefab = new Base.WeaponViewPrefab( mesh, graph, skins );
-				ApplyNotifySounds( key, viewPrefab.NotifySounds );
+				ApplyNotifySounds( key, key, viewPrefab.NotifySounds );
 				// These weapons attach the first-person mesh in script.
 				var (socket, attachment) = key switch
 				{
