@@ -586,10 +586,11 @@ internal sealed partial class WeaponCatalog
 					if ( key == "AWPStuff/NukeWeapon" )
 					{
 						float fire = Inherited( key, e => e.PrimarySpeed ).Value;
-						setup = new MiniNukeSetup( mesh, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ) ?? 0, drawSpeed, fire,
+						float variation = Inherited( key, e => e.SpeedVariation ).GetValueOrDefault();
+						setup = new MiniNukeSetup( mesh, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ) ?? 0, drawSpeed, fire, variation,
 							Inherited( key, e => e.FireOffset ).Value, Inherited( key, e => e.TraceDistance ).Value, Inherited( key, e => e.SeekerFuelMultiplier ).Value,
 							Inherited( key, e => e.SeekerSound ), assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ), ReadReticle( files ) );
-						context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed, new( fire, 0, 0 ) ) { FireTween = Weapon.FireTweenDuration } );
+						context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed, new( fire, variation, 0 ) ) { FireTween = Weapon.FireTweenDuration, DeployBlend = 0 } );
 					}
 					else if ( key == "Inventory/NapalmWeapon" )
 						setup = RegisterNapalmLauncher( context, assets, files, mesh, graph, ammoPath, visuals, idleSpeed, drawSpeed );

@@ -7,6 +7,7 @@ public sealed class MiniNukeLauncher : RocketLauncher
 	[Property] public GameObject Projectile { get; set; }
 	[Property] public GameObject Seeker { get; set; }
 
+	[Property] public float SpeedVariation { get; set; }
 	[Property] public float ReleaseDelay { get; set; }
 	[Property] public int SeekerFuelMultiplier { get; set; }
 
@@ -18,21 +19,16 @@ public sealed class MiniNukeLauncher : RocketLauncher
 	public override void PrimaryAttack() => Fire( false );
 	public override void SecondaryAttack() => Fire( true );
 
-	void Fire( bool alternate )
-	{
-		SetNextFire( PrimaryDelay );
-		ShootEffects();
-		StartShot( alternate );
-	}
+	void Fire( bool alternate ) => StartShot( alternate, StartTimedShot( SpeedVariation ) );
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void StartShot( bool alternate )
+	void StartShot( bool alternate, float extra )
 	{
-		if ( !IsActive || !HasPrimaryAmmo() || nextShot > 0 || release.HasValue ) return;
+		if ( !IsActive || !HasPrimaryAmmo() || nextShot > 0 || release.HasValue || !float.IsFinite( extra ) || extra < 0 || extra > SpeedVariation ) return;
 		seeking = alternate;
 		if ( seeking ) PlaySeekerSound();
-		release = ReleaseDelay;
-		nextShot = PrimaryDelay;
+		release = FireTweenDuration + ReleaseDelay / (1 + extra);
+		nextShot = FireTweenDuration + PrimaryDelay / (1 + extra);
 	}
 
 

@@ -17,14 +17,7 @@ public sealed class CatLauncher : Weapon
 	TimeUntil? release;
 	TimeUntil nextShot;
 
-	public override void PrimaryAttack()
-	{
-		float extra = Game.Random.Float( 0, SpeedVariation );
-		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "fire_speed_extra", extra );
-		SetNextFire( FireTweenDuration + PrimaryDelay / (1 + extra) );
-		ShootEffects();
-		BeginShot( extra );
-	}
+	public override void PrimaryAttack() => BeginShot( StartTimedShot( SpeedVariation ) );
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void BeginShot( float extra )

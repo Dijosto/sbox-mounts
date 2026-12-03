@@ -3,7 +3,7 @@ using Sandbox.Animation;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed record MiniNukeSetup( string Mesh, string Ammo, int Reserve, float Draw, float Fire, Vector3 Offset, float TraceDistance,
+internal sealed record MiniNukeSetup( string Mesh, string Ammo, int Reserve, float Draw, float Fire, float Variation, Vector3 Offset, float TraceDistance,
 	int SeekerFuelMultiplier, string SeekerSound, string FireSound, WeaponCatalog.Reticle Reticle ) : WeaponSetup
 {
 	public override Weapon Create( GameObject root, string mount )
@@ -12,8 +12,9 @@ internal sealed record MiniNukeSetup( string Mesh, string Ammo, int Reserve, flo
 		var weapon = root.AddComponent<MiniNukeLauncher>();
 		var shot = Clip.Load( $"{path}/{Mesh}/Shoot1.anim" );
 		weapon.DeployTime = Clip.Load( $"{path}/{Mesh}/Load.anim" ).Duration / Draw;
-		weapon.PrimaryDelay = weapon.SecondaryDelay = Weapon.FireTweenDuration + shot.Duration / Fire;
-		weapon.ReleaseDelay = Weapon.FireTweenDuration + Base.AnimationNotify.TimeOf( shot, "Notify_ShootLauncher" ) / Fire;
+		weapon.SpeedVariation = Variation / Fire;
+		weapon.PrimaryDelay = weapon.SecondaryDelay = shot.Duration / Fire;
+		weapon.ReleaseDelay = Base.AnimationNotify.TimeOf( shot, "Notify_ShootLauncher" ) / Fire;
 		weapon.Projectile = GameObject.GetPrefab( $"{path}/entities/projectiles/AWPStuff/NukeProjectile.prefab" );
 		weapon.Seeker = GameObject.GetPrefab( $"{path}/entities/projectiles/AWPStuff/NukeSeekingProjectile.prefab" );
 		weapon.AttackSound = GameResource.Load<SoundEvent>( $"{path}/{FireSound}" );

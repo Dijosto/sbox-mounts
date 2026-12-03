@@ -10,6 +10,15 @@ public abstract class Weapon : BaseCombatWeapon
 	[Property] public SoundFile HolsterSound { get; set; }
 	[Property] public ModelRenderer PickupRenderer { get; set; }
 
+	protected float StartTimedShot( float speedVariation )
+	{
+		float extra = Game.Random.Float( 0, speedVariation );
+		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "fire_speed_extra", extra );
+		SetNextFire( FireTweenDuration + PrimaryDelay / (1 + extra) );
+		ShootEffects();
+		return extra;
+	}
+
 	internal static bool IsFlesh( Surface surface ) => surface is not null &&
 		(surface.ResourcePath == "surfaces/flesh.surface" || surface.BaseSurface == "surfaces/flesh.surface" || surface.HasTag( "flesh" ));
 
