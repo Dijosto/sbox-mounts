@@ -15,9 +15,9 @@ internal sealed record FlameSetup( string Mesh, string Projectile, Vector3 Offse
 		weapon.Projectile = GameObject.GetPrefab( $"{path}/{Projectile}" );
 		weapon.Offset = Offset.WithY( -Offset.y ) * Units.InchesPerUnit;
 		weapon.DeployTime = Duration( "Load" ) / Draw;
-		weapon.PrepTime = Duration( "Shoot1Prep" ) / Prep;
+		weapon.PrepTime = Weapon.FireTweenDuration + Duration( "Shoot1Prep" ) / Prep;
 		weapon.FireTime = Duration( "Shoot1" ) / Fire;
-		weapon.EndTime = Duration( "Shoot1End" ) / End;
+		weapon.EndTime = Weapon.FireTweenDuration + Duration( "Shoot1End" ) / End;
 		weapon.Variation = Variation;
 		weapon.Drain = Drain;
 		weapon.PrimaryAmmoType = GameResource.Load<BaseAmmoResource>( $"{path}/{Ammo}" );

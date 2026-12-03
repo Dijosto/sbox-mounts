@@ -8,8 +8,6 @@ internal sealed record StreamClips( string Start, string Cut, string End, string
 
 internal sealed class StreamingWeaponGraph( string mesh, float idle, float draw, float prep, float cut, float end, float alternate, StreamClips clips ) : ResourceLoader<GameMount>
 {
-	public float LoopVariation { get; init; }
-
 	protected override object Load()
 	{
 		var model = $"mount://{Host.Ident}/{mesh}";
@@ -17,16 +15,13 @@ internal sealed class StreamingWeaponGraph( string mesh, float idle, float draw,
 		var deploy = graph.BoolParameter( "b_deploy" );
 		var attack = graph.BoolParameter( "b_attack" );
 		var endCut = graph.BoolParameter( "end_cut" );
-		var extra = LoopVariation > 0 ? graph.FloatParameter( "fire_speed_extra", 0, LoopVariation ) : default;
 		var swings = clips.Swings.Select( name => (name, trigger: graph.BoolParameter( name )) ).ToArray();
 		var machine = graph.StateMachine();
 		var fade = new GraphBuilder.TransitionSettings { Duration = 0.05f };
 		var rest = State( "Idle", idle, true );
 		var equip = State( "Load", draw );
 		var start = State( clips.Start, prep );
-		var cutClip = graph.Clip( Clip.Load( $"{model}/{clips.Cut}.anim" ), new() { Speed = cut, Looping = true, SampleRootMotion = false } );
-		if ( extra != default ) cutClip = graph.SpeedScale( cutClip, graph.Add( extra, 1f ) );
-		var loop = machine.AddState( cutClip );
+		var loop = State( clips.Cut, cut, true );
 		var stop = State( clips.End, end );
 		machine.AddTransition( rest, equip, deploy, fade );
 		machine.AddTransition( equip, rest, machine.Completed( equip ), fade );

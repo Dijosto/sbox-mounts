@@ -8,8 +8,7 @@ internal sealed partial class WeaponCatalog
 	{
 		float prep = Inherited( key, e => e.StreamPrep ).Value, end = Inherited( key, e => e.StreamEnd ).Value;
 		float fire = Inherited( key, e => e.PrimarySpeed ).Value, variation = Inherited( key, e => e.SpeedVariation ).GetValueOrDefault() / fire;
-		context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, fire, end, 1,
-			new( "Shoot1Prep", "Shoot1", "Shoot1End", [] ) ) { LoopVariation = variation } );
+		context.Add( ResourceType.AnimationGraph, graph, new FlamethrowerGraph( mesh, idleSpeed, drawSpeed, prep, fire, end, variation ) );
 		var projectile = Inherited( key, e => e.Projectile );
 		var round = classes[projectile];
 		var effect = assets.RegisterSpriteEffect( context, round.WakeClass );

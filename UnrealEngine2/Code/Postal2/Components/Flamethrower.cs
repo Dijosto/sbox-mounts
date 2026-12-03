@@ -45,7 +45,8 @@ public sealed class Flamethrower : Weapon
 		Streaming = true;
 		float extra = Game.Random.Float( 0, Variation );
 		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "fire_speed_extra", extra );
-		animationEnd = FireTime / (1 + extra);
+		WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "stream_shot" );
+		animationEnd = FireTweenDuration + FireTime / (1 + extra);
 	}
 
 	protected override void OnUpdate()
