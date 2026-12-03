@@ -257,10 +257,15 @@ internal static class VehicleModelBuilder
 
 		// Chunks without a LOD of their own beside ones with, such as a tyre's flat and torn variants, aren't drawn
 		var hasLods = description.Parts.Any( p => p.Lods != 0 );
+		var seen = new List<MeshConverter.Part>();
 		foreach ( var part in description.Parts )
 		{
 			if ( hasLods ? (part.Lods & 1) == 0 : part.Lods != 0 && (part.Lods & 1) == 0 ) continue;
 			if ( part.Chunk < 64 && (mesh.ChunkMask >> part.Chunk & 1) == 0 ) continue;
+
+			var alternative = seen.Any( earlier => IsAlternative( description, earlier, part ) );
+			seen.Add( part );
+			if ( alternative ) continue;
 
 			var vertices = new SkinnedVertex[part.Vertices.Length];
 			for ( var v = 0; v < vertices.Length; v++ )
@@ -283,6 +288,31 @@ internal static class VehicleModelBuilder
 
 		byte Map( byte meshBone ) => (byte)(meshBone < bones.Length ? bones[meshBone] : Root);
 	}
+
+	/// <summary>
+	/// Whether a chunk is another version of an earlier one: a bumper's lights and trims repeated for each of its
+	/// options, a wheel in two levels of detail, an interior with its low-detail stand-in (an "_lod" material), all at
+	/// the mesh's most detailed LOD. The game shows one at a time; drawn together they fight over the same pixels.
+	/// </summary>
+	static bool IsAlternative( MeshConverter.MeshDescription description, MeshConverter.Part earlier, MeshConverter.Part part )
+	{
+		var (a, b) = (earlier.Bounds, part.Bounds);
+		var mins = Vector3.Max( a.Mins, b.Mins );
+		var maxs = Vector3.Min( a.Maxs, b.Maxs );
+		if ( mins.x > maxs.x || mins.y > maxs.y || mins.z > maxs.z ) return false;
+
+		// Flat pieces have no volume, so the overlap is measured with each side at least a tenth of an inch
+		static float Volume( Vector3 size ) => Math.Max( size.x, 0.1f ) * Math.Max( size.y, 0.1f ) * Math.Max( size.z, 0.1f );
+		var shared = Volume( maxs - mins );
+		var overlap = shared / (Volume( a.Size ) + Volume( b.Size ) - shared);
+		var apart = (a.Center - b.Center).Length;
+		if ( overlap < 0.9f || apart > 0.05f * Math.Max( a.Size.Length, b.Size.Length ) ) return false;
+
+		return earlier.MaterialSlot == part.MaterialSlot || IsLodMaterial( description.Materials[part.MaterialSlot] );
+	}
+
+	static bool IsLodMaterial( MeshConverter.MaterialSlot slot ) =>
+		slot?.Name[(slot.Name.LastIndexOf( '/' ) + 1)..] is { } name && (name.StartsWith( "lod_", StringComparison.OrdinalIgnoreCase ) || name.Contains( "_lod", StringComparison.OrdinalIgnoreCase ));
 
 	/// <summary>
 	/// The body's vertices in slices along its length, each overlapping the next a little so they join up.
