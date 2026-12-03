@@ -17,7 +17,14 @@ public abstract partial class GameMount
 			if ( loaded ) return payload;
 			using var external = local is null ? host.files.OpenRead( path ) : null;
 			using var reader = new ExportReader( local ?? external, package, export );
-			var sample = package.ClassName( export ) == "AnimNotify_Sound" ? new AnimationSound() : null;
+			var type = package.ClassName( export );
+			if ( type is "AnimNotify_Effect" or "AnimNotify_DestroyEffect" )
+			{
+				payload = ReadEffect( reader, type, host.UnitsToInches );
+				loaded = true;
+				return payload;
+			}
+			var sample = type == "AnimNotify_Sound" ? new AnimationSound() : null;
 			while ( reader.ReadTag( out var tag ) )
 			{
 				switch ( tag.Name )
@@ -42,6 +49,43 @@ public abstract partial class GameMount
 			if ( sample?.Sample is not null ) payload = sample;
 			loaded = true;
 			return payload;
+		}
+
+		AnimationEvent ReadEffect( ExportReader reader, string type, float units )
+		{
+			if ( type == "AnimNotify_DestroyEffect" )
+			{
+				var stop = new AnimationDestroyEffect();
+				while ( reader.ReadTag( out var field ) )
+				{
+					if ( field.Name == "DestroyTag" ) stop.Tag = reader.ReadObjectName();
+					if ( field.Name == "bExpireParticles" ) stop.ExpireParticles = field.BoolValue;
+					reader.BaseStream.Position = field.End;
+				}
+				return stop;
+			}
+
+			var effect = new AnimationEffect();
+			while ( reader.ReadTag( out var field ) )
+			{
+				switch ( field.Name )
+				{
+					case "EffectClass":
+						int id = reader.ReadIndex();
+						if ( id != 0 ) effect.EffectClass = package.ObjectPath( id, Path.GetFileNameWithoutExtension( path ) );
+						break;
+					case "Bone": effect.Bone = reader.ReadObjectName(); break;
+					case "Attach": effect.Attach = field.BoolValue; break;
+					case "Tag": effect.Tag = reader.ReadObjectName(); break;
+					case "DrawScale": effect.Scale = reader.ReadSingle(); break;
+					case "OffsetLocation":
+						var v = reader.ReadVector();
+						effect.Offset = v.WithY( -v.y ) * units;
+						break;
+				}
+				reader.BaseStream.Position = field.End;
+			}
+			return effect.EffectClass is null ? null : effect;
 		}
 	}
 }

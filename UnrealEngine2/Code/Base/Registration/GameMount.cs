@@ -140,6 +140,8 @@ public abstract partial class GameMount : BaseGameMount
 					case "MeshAnimation":
 						animations.Add( package.ObjectPath( export.Object, name ), new( path, package, export ) );
 						break;
+					case "AnimNotify_Effect":
+					case "AnimNotify_DestroyEffect":
 					case "AnimNotify_Script":
 					case "AnimNotify_Trigger":
 					case "AnimNotify_Sound":
