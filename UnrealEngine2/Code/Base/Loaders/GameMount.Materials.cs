@@ -407,8 +407,7 @@ public abstract partial class GameMount
 			}
 			if ( shader.Detail != 0 )
 			{
-				if ( package.ClassName( color ) != "Texture" || package.ClassName( shader.Detail ) != "Texture"
-					|| source.ShaderName == SurfaceShader && source.GetFeature( "F_UE2_COMBINER" ) != 6 ) return null;
+				if ( package.ClassName( color ) != "Texture" || package.ClassName( shader.Detail ) != "Texture" ) return null;
 				var detail = Texture.Load( Host.BitmapUri( package, shader.Detail, owner ) );
 				if ( detail is not { IsError: false } ) return null;
 				SetDetail( material, detail, shader.DetailScale );
@@ -472,7 +471,7 @@ public abstract partial class GameMount
 			bool animated = source.GetFeature( "F_UE2_ANIMATED" ) != 0;
 			if ( !combined && input is not ("Texture" or "ConstantColor" or "WetTexture" or "TexOscillator" or "TexRotator" or "TexPanner" or "TexScaler")
 				|| source.GetFeature( "F_UE2_ADDRESS" ) != 0
-				|| source.ShaderName == SurfaceShader && !combined && !animated && source.GetFeature( "F_UE2_UV_MOTION" ) == 0
+				|| source.ShaderName == SurfaceShader && input != "Texture" && !combined && !animated && source.GetFeature( "F_UE2_UV_MOTION" ) == 0
 					&& source.GetFeature( "F_UE2_COMBINER" ) != 6 ) return null;
 			string specularType = package.ClassName( shader.Specular );
 			int mode = shader.SpecularityMask == 0 ? 1 : shader.SpecularityMask == shader.Diffuse ? 2 : 3;
