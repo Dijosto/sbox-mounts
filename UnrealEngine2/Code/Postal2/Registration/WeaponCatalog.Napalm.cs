@@ -37,10 +37,11 @@ internal sealed partial class WeaponCatalog
 		float fire = Inherited( key, e => e.PrimarySpeed ).Value;
 		float alt = Inherited( key, e => e.AlternateSpeed ).Value;
 		float reload = Inherited( key, e => e.ReloadSpeed ).Value;
+		float variation = (Inherited( key, e => e.SpeedVariation ) ?? 0) / fire;
 		context.Add( ResourceType.AnimationGraph, graph, new ShotCycleGraph( mesh, idle, draw, fire, alt, reload,
-			reloadClip: "Shoot1Unload", skipEmptyReload: true ) );
+			canister: true, maxSpeedExtra: variation, reloadClip: "Shoot1Unload", skipEmptyReload: true ) );
 		return new( mesh, path, ammo, Inherited( pickup, e => e.AmmoGiveCount ) ?? 0,
 			assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ), Inherited( key, e => e.FireOffset ).Value,
-			draw, fire, alt, reload );
+			draw, fire, alt, reload, variation );
 	}
 }

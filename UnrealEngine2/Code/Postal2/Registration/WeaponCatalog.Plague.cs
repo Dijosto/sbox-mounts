@@ -19,9 +19,10 @@ internal sealed partial class WeaponCatalog
 			classes[alternate].Rebound.Value, classes[alternate].SeekGravity.Value * unit, assets.RegisterSpriteEffect( context, "FX/SparkHitProjectile" ),
 			Inherited( alternate, e => e.BounceSound ) ) );
 		float fire = Inherited( key, e => e.PrimarySpeed ).Value, secondary = Inherited( key, e => e.AlternateSpeed ).Value, reload = Inherited( key, e => e.ReloadSpeed ).Value;
-		context.Add( ResourceType.AnimationGraph, graph, new ShotCycleGraph( mesh, idle, draw, fire, secondary, reload, reloadClip: "Shoot1Unload", skipEmptyReload: true, alternateReloadClip: "Shoot2Unload" ) );
+		float variation = (Inherited( key, e => e.SpeedVariation ) ?? 0) / fire;
+		context.Add( ResourceType.AnimationGraph, graph, new ShotCycleGraph( mesh, idle, draw, fire, secondary, reload, canister: true, maxSpeedExtra: variation, reloadClip: "Shoot1Unload", skipEmptyReload: true, alternateReloadClip: "Shoot2Unload" ) );
 		return new( mesh, main, ammo, Inherited( pickup, e => e.AmmoGiveCount ) ?? 0, assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ),
-			Inherited( key, e => e.FireOffset ).Value, draw, fire, secondary, reload, alt, assets.RegisterWeaponSound( context, Inherited( key, e => e.AltFireSound ) ) );
+			Inherited( key, e => e.FireOffset ).Value, draw, fire, secondary, reload, variation, alt, assets.RegisterWeaponSound( context, Inherited( key, e => e.AltFireSound ) ) );
 
 		Rocket.FlightSettings Flight( string projectile ) => new( Inherited( projectile, e => e.ProjectileSpeed ).Value * unit, 0, Inherited( projectile, e => e.BlastOffSpeed ).Value * unit,
 			Inherited( projectile, e => e.Thrust ).Value * unit, Inherited( projectile, e => e.ProjectileMaxSpeed ).Value * unit,

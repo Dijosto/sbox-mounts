@@ -9,6 +9,7 @@ public abstract class CanisterLauncher : Weapon
 	[Property] public SoundEvent AlternateSound { get; set; }
 	[Property] public Vector3 Offset { get; set; }
 	[Property] public Vector2 ReleaseTimes { get; set; }
+	[Property] public float SpeedVariation { get; set; }
 	[Property] public Vector2 ShotTimes { get; set; }
 	[Property] public Vector2 ReloadTimes { get; set; }
 	TimeUntil? release;
@@ -22,22 +23,25 @@ public abstract class CanisterLauncher : Weapon
 
 	void FireCanister( bool secondary )
 	{
-		SetNextFire( Cycle( secondary ) );
+		float extra = secondary ? 0 : Game.Random.Float( 0, SpeedVariation );
+		SetNextFire( Cycle( secondary, extra ) );
+		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "fire_speed_extra", extra );
 		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "last_round", Ammo1 == 1 );
 		WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( secondary ? "b_attack2" : "b_attack" );
-		QueueShot( AimRay.Forward, secondary );
+		QueueShot( AimRay.Forward, secondary, extra );
 	}
 
-	float Cycle( bool secondary ) => (secondary ? ShotTimes.y : ShotTimes.x) + (Ammo1 > 1 ? ReloadTimes[secondary ? 1 : 0] : 0);
+	float Cycle( bool secondary, float extra ) => FireTweenDuration + (secondary ? ShotTimes.y : ShotTimes.x / (1 + extra)) + (Ammo1 > 1 ? ReloadTimes[secondary ? 1 : 0] : 0);
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void QueueShot( Vector3 aim, bool secondary )
+	void QueueShot( Vector3 aim, bool secondary, float extra )
 	{
 		if ( !IsActive || release.HasValue || nextShot > 0 || !HasPrimaryAmmo() || !(aim.LengthSquared is > 0.99f and < 1.01f) ) return;
+		if ( !float.IsFinite( extra ) || extra < 0 || extra > (secondary ? 0 : SpeedVariation) ) return;
 		alternate = secondary;
 		direction = aim;
-		nextShot = Cycle( secondary );
-		release = secondary ? ReleaseTimes.y : ReleaseTimes.x;
+		nextShot = Cycle( secondary, extra );
+		release = FireTweenDuration + (secondary ? ReleaseTimes.y : ReleaseTimes.x / (1 + extra));
 		PlayShot( secondary );
 	}
 

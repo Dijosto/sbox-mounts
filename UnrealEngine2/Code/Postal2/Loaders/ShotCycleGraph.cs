@@ -3,7 +3,7 @@ using Sandbox.Mounting;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed class ShotCycleGraph( string mesh, float idle, float draw, float primary, float alternate, float reload, float prep = 0, float charge = 0, float maxSpeedExtra = 0, string reloadClip = "Load", bool skipEmptyReload = false, string alternateReloadClip = null ) : ResourceLoader<GameMount>
+internal sealed class ShotCycleGraph( string mesh, float idle, float draw, float primary, float alternate, float reload, float prep = 0, float charge = 0, float maxSpeedExtra = 0, string reloadClip = "Load", bool skipEmptyReload = false, string alternateReloadClip = null, bool canister = false ) : ResourceLoader<GameMount>
 {
 	protected override object Load()
 	{
@@ -14,16 +14,17 @@ internal sealed class ShotCycleGraph( string mesh, float idle, float draw, float
 		var altAttack = graph.BoolParameter( "b_attack2" );
 		var empty = skipEmptyReload ? graph.BoolParameter( "last_round" ) : default;
 		var begin = prep > 0 ? graph.BoolParameter( "prep_throw" ) : default;
-		var extra = maxSpeedExtra > 0 ? graph.FloatParameter( "throw_speed_extra", 0, maxSpeedExtra ) : default;
+		var extra = maxSpeedExtra > 0 ? graph.FloatParameter( canister ? "fire_speed_extra" : "throw_speed_extra", 0, maxSpeedExtra ) : default;
 		var machine = graph.StateMachine();
 		var fade = new GraphBuilder.TransitionSettings { Duration = 0.05f };
+		var toIdle = canister ? new GraphBuilder.TransitionSettings { Duration = 0 } : fade;
 		var rest = State( "Idle", idle, true );
 		var equip = State( "Load", draw );
 		var release = State( "Shoot1", primary, variableSpeed: true );
-		var drop = State( "Shoot2", alternate, variableSpeed: true );
+		var drop = State( "Shoot2", alternate, variableSpeed: !canister );
 		var next = State( reloadClip, reload );
-		machine.AddTransition( rest, equip, deploy, fade );
-		machine.AddTransition( equip, rest, machine.Completed( equip ), fade );
+		machine.AddTransition( rest, equip, deploy, toIdle );
+		machine.AddTransition( equip, rest, machine.Completed( equip ), toIdle );
 		if ( prep > 0 )
 		{
 			var pullPin = State( "Shoot1Prep", prep );
@@ -43,15 +44,16 @@ internal sealed class ShotCycleGraph( string mesh, float idle, float draw, float
 			machine.AddTransition( release, rest, graph.And( empty, machine.Completed( release ) ), fade );
 			machine.AddTransition( drop, rest, graph.And( empty, machine.Completed( drop ) ), fade );
 		}
-		machine.AddTransition( release, Entry( reloadClip, next ), machine.Completed( release ), fade );
+		var reloadEntry = Entry( reloadClip, next );
+		machine.AddTransition( release, reloadEntry, machine.Completed( release ), fade );
 		var altReload = alternateReloadClip is null ? next : State( alternateReloadClip, reload );
-		machine.AddTransition( drop, Entry( alternateReloadClip ?? reloadClip, altReload ), machine.Completed( drop ), fade );
-		if ( alternateReloadClip is not null ) machine.AddTransition( altReload, rest, machine.Completed( altReload ), fade );
-		machine.AddTransition( next, rest, machine.Completed( next ), fade );
+		machine.AddTransition( drop, alternateReloadClip is null ? reloadEntry : Entry( alternateReloadClip, altReload ), machine.Completed( drop ), fade );
+		if ( alternateReloadClip is not null ) machine.AddTransition( altReload, rest, machine.Completed( altReload ), toIdle );
+		machine.AddTransition( next, rest, machine.Completed( next ), toIdle );
 		return graph.Create( machine.Build(), Path );
 
 		GraphBuilder.StateMachineBuilder.State Entry( string name, GraphBuilder.StateMachineBuilder.State playing ) =>
-			alternateReloadClip is null ? playing : WeaponTween.Before( graph, machine, Clip.Load( $"{path}/{name}.anim" ), playing, Weapon.FireTweenDuration );
+			!canister ? playing : WeaponTween.Before( graph, machine, Clip.Load( $"{path}/{name}.anim" ), playing, Weapon.FireTweenDuration );
 
 		GraphBuilder.StateMachineBuilder.State State( string name, float speed, bool loop = false, bool variableSpeed = false )
 		{

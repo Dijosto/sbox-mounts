@@ -4,7 +4,7 @@ using Sandbox.Animation;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed record CanisterLauncherSetup( string Mesh, string Projectile, string Ammo, int Reserve, string Sound, Vector3 Offset,
-	float Draw, float Primary, float Alternate, float Reload, string AlternateProjectile = null, string AlternateSound = null ) : WeaponSetup
+	float Draw, float Primary, float Alternate, float Reload, float SpeedVariation, string AlternateProjectile = null, string AlternateSound = null ) : WeaponSetup
 {
 	public override Weapon Create( GameObject root, string mount )
 	{
@@ -26,15 +26,15 @@ internal sealed record CanisterLauncherSetup( string Mesh, string Projectile, st
 		weapon.DeployTime = Sequence( "Load" ).Duration / Draw;
 		var primary = Sequence( "Shoot1" );
 		var alternate = Sequence( "Shoot2" );
-		var tween = plague ? Weapon.FireTweenDuration : 0;
+		weapon.SpeedVariation = SpeedVariation;
 		var notify = plague ? "Notify_ShootPlague" : "Notify_ShootNapalm";
-		weapon.ReleaseTimes = new( tween + Base.AnimationNotify.TimeOf( primary, notify ) / Primary,
-			tween + Base.AnimationNotify.TimeOf( alternate, notify ) / Alternate );
-		weapon.ShotTimes = new( tween + primary.Duration / Primary, tween + alternate.Duration / Alternate );
+		weapon.ReleaseTimes = new( Base.AnimationNotify.TimeOf( primary, notify ) / Primary,
+			Base.AnimationNotify.TimeOf( alternate, notify ) / Alternate );
+		weapon.ShotTimes = new( primary.Duration / Primary, alternate.Duration / Alternate );
 		float reload = Sequence( "Shoot1Unload" ).Duration / Reload;
-		weapon.ReloadTimes = new( tween + reload, plague ? tween + Sequence( "Shoot2Unload" ).Duration / Reload : reload );
-		weapon.PrimaryDelay = weapon.ShotTimes.x + weapon.ReloadTimes.x;
-		weapon.SecondaryDelay = weapon.ShotTimes.y + weapon.ReloadTimes.y;
+		weapon.ReloadTimes = new( Weapon.FireTweenDuration + reload, Weapon.FireTweenDuration + (plague ? Sequence( "Shoot2Unload" ).Duration / Reload : reload) );
+		weapon.PrimaryDelay = Weapon.FireTweenDuration + weapon.ShotTimes.x + weapon.ReloadTimes.x;
+		weapon.SecondaryDelay = Weapon.FireTweenDuration + weapon.ShotTimes.y + weapon.ReloadTimes.y;
 		return weapon;
 	}
 }
