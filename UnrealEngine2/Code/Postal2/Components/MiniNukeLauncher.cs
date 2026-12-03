@@ -8,7 +8,6 @@ public sealed class MiniNukeLauncher : RocketLauncher
 	[Property] public GameObject Seeker { get; set; }
 	[Property] public SoundEvent SeekerSound { get; set; }
 	[Property] public float ReleaseDelay { get; set; }
-	[Property] public float TraceDistance { get; set; }
 	[Property] public int SeekerFuelMultiplier { get; set; }
 
 	TimeUntil nextShot;
@@ -45,13 +44,20 @@ public sealed class MiniNukeLauncher : RocketLauncher
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		if ( !Networking.IsHost || release is not { } delay || delay > 0 ) return;
+		if ( !Networking.IsHost || !IsActive ) return;
+		if ( release is not { } delay )
+		{
+			if ( nextShot <= 0 ) Track( AimRay.Forward );
+			return;
+		}
+		if ( delay > 0 ) return;
 		release = null;
-		if ( !IsActive || !HasPrimaryAmmo() ) return;
+		if ( !HasPrimaryAmmo() ) return;
 		var aim = AimRay;
-		var projected = seeking ? BulletTrace( aim, TraceDistance, 0 ).Run().EndPosition : default;
-		if ( LaunchRocket( seeking ? Seeker : Projectile, aim.Forward, null, projected, seeking ? 30 * SeekerFuelMultiplier : 30 ) )
+		if ( seeking ) Track( aim.Forward );
+		if ( LaunchRocket( seeking ? Seeker : Projectile, aim.Forward, seeking ? 30 * SeekerFuelMultiplier : 30 ) )
 			TakePrimaryAmmo();
+		ClearTarget();
 	}
 
 	protected override void OnHolstered()

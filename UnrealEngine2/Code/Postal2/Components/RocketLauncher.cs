@@ -6,7 +6,48 @@ public abstract class RocketLauncher : Weapon
 {
 	[Property] public Vector3 Offset { get; set; }
 
-	protected bool LaunchRocket( GameObject prefab, Vector3 direction, GameObject target, Vector3 projected, float charge )
+	[Property] public float TraceDistance { get; set; }
+	[Property] public Texture Reticle { get; set; }
+	[Property] public Color ReticleTint { get; set; }
+	[Property] public float ReticleScale { get; set; }
+	[Sync( SyncFlags.FromHost )] protected bool ShowLock { get; set; }
+
+	GameObject target;
+	Vector3 projected;
+	TimeSince lastLock;
+
+	protected void ClearTarget()
+	{
+		target = null;
+		ShowLock = false;
+	}
+
+	protected override void OnHolstered()
+	{
+		if ( Networking.IsHost ) ClearTarget();
+		base.OnHolstered();
+	}
+	protected void Track( Vector3 aim )
+	{
+		var hit = BulletTrace( new Ray( AimRay.Position, aim ), TraceDistance, 0 ).Run();
+		projected = hit.EndPosition;
+		if ( SeekingRocket.TargetFor( hit.GameObject, Attacker ) is { } pawn )
+		{
+			target = pawn;
+			lastLock = 0;
+		}
+		else if ( lastLock > 1 ) target = null;
+		ShowLock = target.IsValid();
+	}
+
+	public override void DrawCrosshair( Painter painter, Vector2 center )
+	{
+		if ( Reticle is not { IsError: false } ) return;
+		var size = new Vector2( Reticle.Width, Reticle.Height ) * ReticleScale;
+		painter.Texture( Reticle, new Rect( center - size * 0.5f, size ), ShowLock ? ReticleTint.WithAlpha( 1 ) : ReticleTint );
+	}
+
+	protected bool LaunchRocket( GameObject prefab, Vector3 direction, float charge )
 	{
 		var rotation = Rotation.LookAt( direction );
 		var position = AimRay.Position + rotation * Offset;

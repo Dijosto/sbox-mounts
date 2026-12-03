@@ -17,20 +17,12 @@ public sealed class LauncherWeapon : RocketLauncher
 	[Property] public GameObject Seeker { get; set; }
 	[Property] public SoundEvent SeekerSound { get; set; }
 	[Property] public int SeekerFuelMultiplier { get; set; }
-	[Property] public float TraceDistance { get; set; }
 	[Property] public GameObject TraditionalSeeker { get; set; }
 	[Property] public SoundEvent TraditionalSound { get; set; }
 	[Property] public SoundEvent ModernSound { get; set; }
 	[Sync( SyncFlags.FromHost )] bool seeking { get; set; }
-	[Property] public Texture Reticle { get; set; }
-	[Property] public Color ReticleTint { get; set; }
-	[Property] public float ReticleScale { get; set; }
-	[Sync( SyncFlags.FromHost )] bool locked { get; set; }
 	bool alternateCharge, traditional, secondaryDown;
 	int taps;
-	GameObject target;
-	TimeSince lastLock;
-	Vector3 projected;
 	string heldInput;
 	TimeSince started;
 	int spent, initial;
@@ -63,7 +55,7 @@ public sealed class LauncherWeapon : RocketLauncher
 		spent = initial;
 		alternateCharge = alternate;
 		seeking = false;
-		target = null;
+		ClearTarget();
 		charge = 0;
 		started = 0;
 		fueling = Ammo1 > 0;
@@ -136,7 +128,7 @@ public sealed class LauncherWeapon : RocketLauncher
 		fueling = false;
 		direction = aim;
 		if ( seeking ) Track( aim );
-		locked = false;
+		ShowLock = false;
 		nextCharge = PrimaryDelay;
 		release = ReleaseDelay;
 	}
@@ -156,31 +148,11 @@ public sealed class LauncherWeapon : RocketLauncher
 		}
 		if ( remaining > 0 ) return;
 		var prefab = seeking ? (traditional ? TraditionalSeeker : Seeker) : Projectile;
-		if ( !LaunchRocket( prefab, direction, target, projected, charge * ChargeModifier * (seeking ? SeekerFuelMultiplier : 1) ) )
+		if ( !LaunchRocket( prefab, direction, charge * ChargeModifier * (seeking ? SeekerFuelMultiplier : 1) ) )
 			Attacker.GetComponent<BaseInventoryComponent>()?.GiveAmmo( PrimaryAmmoType, spent );
 		release = null;
 		spent = 0;
 		seeking = false;
-	}
-
-	void Track( Vector3 aim )
-	{
-		var hit = BulletTrace( new Ray( AimRay.Position, aim ), TraceDistance, 0 ).Run();
-		projected = hit.EndPosition;
-		if ( SeekingRocket.TargetFor( hit.GameObject, Attacker ) is { } pawn )
-		{
-			target = pawn;
-			lastLock = 0;
-		}
-		else if ( lastLock > 1 ) target = null;
-		locked = target.IsValid();
-	}
-
-	public override void DrawCrosshair( Painter painter, Vector2 center )
-	{
-		if ( Reticle is not { IsError: false } ) return;
-		var size = new Vector2( Reticle.Width, Reticle.Height ) * ReticleScale;
-		painter.Texture( Reticle, new Rect( center - size * 0.5f, size ), locked ? ReticleTint.WithAlpha( 1 ) : ReticleTint );
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
@@ -194,7 +166,7 @@ public sealed class LauncherWeapon : RocketLauncher
 		heldInput = null;
 		release = null;
 		spent = 0;
-		if ( Networking.IsHost ) locked = seeking = fueling = false;
+		if ( Networking.IsHost ) seeking = fueling = false;
 		FuelingSound.Enabled = false;
 		base.OnHolstered();
 	}
