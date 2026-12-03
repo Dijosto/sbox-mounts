@@ -25,6 +25,7 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 	public (float WaitSpeed, float WaitVariation, float CatchSpeed)? ReturningBlade { get; init; }
 	public float FireTween { get; init; }
 	public float AlternateTween { get; init; }
+	public float ReloadTween { get; init; }
 	public float DeployBlend { get; init; } = 0.05f;
 
 	protected override object Load()
@@ -106,14 +107,15 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 		{
 			var shoot = Play( "Shoot1", attacks.ShootSpeed, restart: FireTween > 0 ? default : attack );
 			if ( attacks.ShootSpeedVariation > 0 ) shoot = builder.SpeedScale( shoot, builder.Add( extraSpeed, 1f ) );
-			AddShot( "Shoot1", shoot, attack, FireTween );
+			AddClipAction( "Shoot1", shoot, attack, FireTween );
 			if ( attacks.AlternateSpeed > 0 )
-				AddShot( "Shoot2", Play( "Shoot2", attacks.AlternateSpeed ), alternate, AlternateTween );
-			if ( attacks.ReloadSpeed > 0 && Host.HasSequence( model, "Reload" ) ) AddAction( machine.AddState( Play( "Reload", attacks.ReloadSpeed ) ), reloading );
+				AddClipAction( "Shoot2", Play( "Shoot2", attacks.AlternateSpeed ), alternate, AlternateTween );
+			if ( attacks.ReloadSpeed > 0 && Host.HasSequence( model, "Reload" ) )
+				AddClipAction( "Reload", Play( "Reload", attacks.ReloadSpeed ), reloading, ReloadTween );
 		}
 		return builder.Create( machine.Build(), Path );
 
-		void AddShot( string clip, GraphBuilder.Node pose, GraphBuilder.Node trigger, float duration )
+		void AddClipAction( string clip, GraphBuilder.Node pose, GraphBuilder.Node trigger, float duration )
 		{
 			var firing = machine.AddState( pose );
 			if ( duration <= 0 ) { AddAction( firing, trigger ); return; }

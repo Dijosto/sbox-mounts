@@ -228,12 +228,13 @@ internal sealed partial class WeaponCatalog
 				data.ShootSpeed = Inherited( key, e => e.PrimarySpeed ).Value;
 				data.ShootSpeedVariation = Inherited( key, e => e.SpeedVariation ) ?? 0;
 				data.ReloadSpeed = Inherited( key, e => e.ReloadSpeed ) ?? data.ReloadSpeed;
+				if ( key == "EDStuff/BetaShotgunWeapon" ) data.ReloadTween = Weapon.FireTweenDuration;
 				var actions = new AttackAnimations( data.ShootSpeed, data.ShootSpeedVariation, data.AlternatePellets > 0 ? data.AlternateSpeed : 0, data.ReloadSpeed );
 				bool pistol = key == "Inventory/PistolWeapon";
 				context.Add( ResourceType.AnimationGraph, $"animations/weapons/{firearm.Id}.ag", new WeaponViewGraph( data.ViewModel, data.IdleSpeed, data.DrawSpeed, actions )
 				{
 					ZoomSpeed = data.ZoomSpeed, FireTween = pistol ? Firearm.FireTweenDuration : 0, DeployBlend = pistol ? 0 : 0.05f,
-					AlternateTween = data.AlternatePellets > 0 ? Firearm.FireTweenDuration : 0
+					AlternateTween = data.AlternatePellets > 0 ? Firearm.FireTweenDuration : 0, ReloadTween = data.ReloadTween
 				} );
 				data.EquipSounds = EquipSounds( key );
 				data.MuzzleRotation = Inherited( key, e => e.ViewMuzzleRotation ) ?? Rotation.Identity;

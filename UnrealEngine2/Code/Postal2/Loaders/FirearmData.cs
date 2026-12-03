@@ -17,6 +17,7 @@ internal sealed class FirearmData
 	public int ShotCount = 1, ShotAmmoUse = 1;
 	public int AlternatePellets, AlternateAmmo;
 	public float AlternateSpeed = 1;
+	public float ReloadTween;
 	public string AlternateSound;
 	public Vector3 ViewOffset, FireOffset;
 	public string MuzzleBone;

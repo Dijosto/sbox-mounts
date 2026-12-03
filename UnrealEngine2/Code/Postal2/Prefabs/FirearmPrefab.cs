@@ -38,6 +38,7 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 				alt.DischargeTime = Weapon.FireTweenDuration + Base.AnimationNotify.TimeOf( clip, "Notify_AltFire" ) / data.AlternateSpeed;
 				alt.SecondaryDelay = Weapon.FireTweenDuration + clip.Duration / data.AlternateSpeed;
 				alt.AlternatePellets = data.AlternatePellets;
+				alt.CanCancelReload = false;
 				alt.ShellsPerBurst = data.AlternateAmmo;
 				alt.AlternateSound = GameResource.Load<SoundEvent>( $"{mount}/sounds/weapons/{id}_alternate.sound" );
 				weapon = alt;
@@ -77,7 +78,7 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 			if ( weapon.UsesClips )
 			{
 				weapon.ClipMaxSize = data.ClipSize;
-				weapon.ReloadTime = Clip.Load( $"{mount}/{data.ViewModel}/Reload.anim" ).Duration / data.ReloadSpeed;
+				weapon.ReloadTime = data.ReloadTween + Clip.Load( $"{mount}/{data.ViewModel}/Reload.anim" ).Duration / data.ReloadSpeed;
 			}
 			weapon.StartingAmmo = data.PickupAmmo;
 			float clipTime = Clip.Load( $"{mount}/{data.ViewModel}/Shoot1.anim" ).Duration / data.ShootSpeed;
