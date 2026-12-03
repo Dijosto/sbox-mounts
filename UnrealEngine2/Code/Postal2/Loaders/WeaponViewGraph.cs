@@ -24,6 +24,7 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 	public float ZoomSpeed { get; init; }
 	public (float WaitSpeed, float WaitVariation, float CatchSpeed)? ReturningBlade { get; init; }
 	public float FireTween { get; init; }
+	public float DeployBlend { get; init; } = 0.05f;
 
 	protected override object Load()
 	{
@@ -49,7 +50,7 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 		var idleState = machine.AddState( IdleVariations is null ? Play( idle, idleSpeed, true ) : VaryIdle() );
 		var drawState = machine.AddState( Play( draw, drawSpeed ) );
 		var fade = new GraphBuilder.TransitionSettings { Duration = 0.05f };
-		AddAction( drawState, deploy );
+		AddAction( drawState, deploy, new GraphBuilder.TransitionSettings { Duration = DeployBlend } );
 		if ( ReturningBlade is { } blade )
 		{
 			var clip = Clip.Load( $"{model}/Shoot2.anim" );
@@ -143,10 +144,11 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 			return cycle.Build();
 		}
 
-		void AddAction( GraphBuilder.StateMachineBuilder.State action, GraphBuilder.Node trigger )
+		void AddAction( GraphBuilder.StateMachineBuilder.State action, GraphBuilder.Node trigger, GraphBuilder.TransitionSettings blend = null )
 		{
-			machine.AddTransition( idleState, action, trigger, fade );
-			machine.AddTransition( action, idleState, builder.StateCompletedCondition( action, fade.Duration, default ), fade );
+			blend ??= fade;
+			machine.AddTransition( idleState, action, trigger, blend );
+			machine.AddTransition( action, idleState, builder.StateCompletedCondition( action, blend.Duration, default ), blend );
 		}
 	}
 }

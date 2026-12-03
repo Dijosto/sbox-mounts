@@ -216,7 +216,11 @@ internal sealed partial class WeaponCatalog
 				data.ShootSpeedVariation = Inherited( key, e => e.SpeedVariation ) ?? 0;
 				data.ReloadSpeed = Inherited( key, e => e.ReloadSpeed ) ?? data.ReloadSpeed;
 				var actions = new AttackAnimations( data.ShootSpeed, data.ShootSpeedVariation, data.AlternatePellets > 0 ? data.AlternateSpeed : 0, data.ReloadSpeed );
-				context.Add( ResourceType.AnimationGraph, $"animations/weapons/{firearm.Id}.ag", new WeaponViewGraph( data.ViewModel, data.IdleSpeed, data.DrawSpeed, actions ) { ZoomSpeed = data.ZoomSpeed, FireTween = key == "Inventory/PistolWeapon" ? 0.05f : 0 } );
+				bool pistol = key == "Inventory/PistolWeapon";
+				context.Add( ResourceType.AnimationGraph, $"animations/weapons/{firearm.Id}.ag", new WeaponViewGraph( data.ViewModel, data.IdleSpeed, data.DrawSpeed, actions )
+				{
+					ZoomSpeed = data.ZoomSpeed, FireTween = pistol ? 0.05f : 0, DeployBlend = pistol ? 0 : 0.05f
+				} );
 				data.EquipSounds = EquipSounds( key );
 				data.MuzzleRotation = Inherited( key, e => e.ViewMuzzleRotation ) ?? Rotation.Identity;
 				if ( (data.Flashes[0].Texture is null || data.Flashes[0].Size == Vector2.Zero) && Inherited( key, e => e.FlashClass ) is { Length: > 0 } emitter )
