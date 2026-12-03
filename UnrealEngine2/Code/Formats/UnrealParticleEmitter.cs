@@ -11,10 +11,10 @@ internal sealed record UnrealParticleEmitter
 	bool useSizeScale;
 	Vector2[] sizeScale;
 	public Vector2[] SizeScale => useSizeScale ? sizeScale : null;
-	public float Rate, FadeOutStart;
+	public float Rate, FadeInEnd, FadeOutStart;
 	public byte DirectionMode;
 	public Vector3 ProjectionNormal;
-	public bool FadeOut, UseColorScale;
+	public bool FadeIn, FadeOut, UseColorScale;
 	public bool RandomSubdivision, BlendSubdivisions;
 	public Vector2 Delay;
 	BBox locationRange;
@@ -45,6 +45,8 @@ internal sealed record UnrealParticleEmitter
 					var normal = reader.ReadVector();
 					emitter.ProjectionNormal = normal.WithY( -normal.y );
 					break;
+				case "FadeIn": emitter.FadeIn = tag.BoolValue; break;
+				case "FadeInEndTime": emitter.FadeInEnd = reader.ReadSingle(); break;
 				case "FadeOut": emitter.FadeOut = tag.BoolValue; break;
 				case "FadeOutStartTime": emitter.FadeOutStart = reader.ReadSingle(); break;
 				case "DrawStyle": emitter.DrawStyle = reader.ReadByte(); break;

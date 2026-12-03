@@ -5,8 +5,9 @@ namespace UnrealEngine2.Base;
 
 internal static class EmitterColor
 {
-	public static void Apply( ParticleEffect effect, UnrealParticleEmitter layer )
+	public static void Apply( ParticleEffect effect, UnrealParticleEmitter layer, float lifetime )
 	{
+		ApplyFade( effect, layer, lifetime );
 		if ( !layer.UseColorScale || layer.Colors is not { Length: > 0 } keys ) return;
 		var gradient = new Gradient();
 		foreach ( var key in keys )
@@ -18,5 +19,31 @@ internal static class EmitterColor
 		}
 		effect.ApplyColor = true;
 		effect.Gradient = new() { Type = ParticleGradient.ValueType.Gradient, GradientA = gradient };
+	}
+
+	static void ApplyFade( ParticleEffect effect, UnrealParticleEmitter layer, float lifetime )
+	{
+		if ( lifetime <= 0 ) return;
+		float rise = layer.FadeIn ? layer.FadeInEnd / lifetime : 0;
+		float fall = layer.FadeOut ? (layer.FadeOutStart / lifetime).Clamp( 0, 1 ) : 1;
+		if ( rise <= 0 && fall >= 1 ) return;
+
+		var curve = new Curve();
+		void Key( float time, float alpha ) => curve.AddPoint( new Curve.Frame( time, alpha ) { Mode = Curve.HandleMode.Linear } );
+		Key( 0, rise > 0 ? 0 : 1 );
+		if ( rise > fall )
+		{
+			// Where the rising and falling ramps intersect, both have the same opacity.
+			float peak = rise / (rise + 1 - fall);
+			if ( peak < 1 ) Key( peak, peak / rise );
+		}
+		else
+		{
+			if ( rise > 0 && rise < 1 ) Key( rise, 1 );
+			if ( fall > rise && fall < 1 ) Key( fall, 1 );
+		}
+		Key( 1, fall < 1 ? 0 : rise > 1 ? 1 / rise : 1 );
+		effect.ApplyAlpha = true;
+		effect.Alpha = new() { Type = ParticleFloat.ValueType.Curve, Evaluation = ParticleFloat.EvaluationType.Life, CurveA = curve };
 	}
 }

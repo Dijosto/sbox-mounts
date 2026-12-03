@@ -33,7 +33,7 @@ internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, floa
 		var (layer, sheet, stripMaterial, ringShape, forwardSpeed) = source;
 		var root = new GameObject( true, layer.Mesh ?? layer.Texture ) { NetworkMode = NetworkMode.Never, Parent = parent };
 		var effect = root.AddComponent<ParticleEffect>();
-		EmitterColor.Apply( effect, layer );
+		EmitterColor.Apply( effect, layer, layer.Life.y );
 		effect.MaxParticles = layer.Count;
 		effect.Lifetime = new( layer.Life.x, layer.Life.y );
 		effect.LocalSpace = layer.CoordinateSystem == 1 ? 1 : 0;
@@ -123,16 +123,6 @@ internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, floa
 					effect.InitialYaw = angles.yaw;
 				}
 			}
-		}
-		if ( layer.FadeOut )
-		{
-			effect.ApplyAlpha = true;
-			var curve = new Curve();
-			curve.AddPoint( new Curve.Frame( 0, 1 ) { Mode = Curve.HandleMode.Linear } );
-			if ( layer.FadeOutStart > 0 && layer.FadeOutStart < layer.Life.y )
-				curve.AddPoint( new Curve.Frame( layer.FadeOutStart / layer.Life.y, 1 ) { Mode = Curve.HandleMode.Linear } );
-			curve.AddPoint( new Curve.Frame( 1, 0 ) { Mode = Curve.HandleMode.Linear } );
-			effect.Alpha = new() { Type = ParticleFloat.ValueType.Curve, Evaluation = ParticleFloat.EvaluationType.Life, CurveA = curve };
 		}
 		return effect;
 	}
