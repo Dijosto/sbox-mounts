@@ -96,10 +96,12 @@ internal sealed class VehicleTemplate
 	public Transform? Bone( string name ) => Rig.IndexOf( name ) is >= 0 and var bone ? Rest[bone] : null;
 
 	/// <summary>
-	/// Meshes that are drawn: not the shadow proxies, which only cast the shadows the meshes themselves don't.
+	/// Meshes that are drawn up close: not the shadow proxies, which only cast the shadows the meshes themselves don't,
+	/// nor the appearance proxy, the whole car in one low-detail mesh the game swaps in for all of them far away.
 	/// </summary>
 	static bool IsDrawnMesh( RedObject component ) =>
 		component.Type.EndsWith( "MeshComponent", StringComparison.Ordinal )
+		&& component.String( "LODMode" ) != "AppearanceProxy"
 		&& component.Ref( "mesh" ) is { IsEmpty: false }
 		&& component.Bool( "isEnabled", true )
 		&& !(component.String( "name" )?.EndsWith( "_shadow", StringComparison.Ordinal ) ?? false);
