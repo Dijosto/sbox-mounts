@@ -239,9 +239,9 @@ internal static class Multilayer
 }
 
 /// <summary>
-/// The mask array of a multilayered material: the coverage of each layer drawn above the base, one slice per layer.
-/// Materials using the same mask and setup share it through the mount's <see cref="TextureCache"/>, under
-/// <see cref="Key"/>.
+/// The masks of a multilayered material: the coverage of each layer drawn above the base, one slice per layer, stacked
+/// top to bottom in one texture (the material system binds no texture arrays). Materials using the same mask and setup
+/// share it through the mount's <see cref="TextureCache"/>, under <see cref="Key"/>.
 /// </summary>
 internal sealed class MultilayerMaskTexture
 {
@@ -266,8 +266,11 @@ internal sealed class MultilayerMaskTexture
 
 	public string Name { get; }
 
+	/// <summary>How many masks the texture stacks.</summary>
+	public int Slices => _layers.Length;
+
 	/// <summary>
-	/// Thread-safe. The slices with their mips. The mask is read again if the array was freed since it was last made;
+	/// Thread-safe. The slices with their mips. The mask is read again if the texture was freed since it was last made;
 	/// one embedded in a mesh has to be open then (see <see cref="GameMount.RegisterEmbedded"/>).
 	/// </summary>
 	public DecodedTexture Decode( GameMount mount )
@@ -286,14 +289,16 @@ internal sealed class MultilayerMaskTexture
 	}
 
 	/// <summary>
-	/// The layers' images with box-filtered mips, in the engine's array layout: smallest mip first, each mip holding
-	/// every slice.
+	/// The layers' images with box-filtered mips, stacked top to bottom: smallest mip first, each mip holding every
+	/// slice's. That's the engine's array layout too, read as one tall image. Its mips stop before a slice's height stops
+	/// halving evenly, where the tall image's mips would run across slices.
 	/// </summary>
 	static DecodedTexture Pack( MultilayerMask.Images images, int[] layers )
 	{
 		var (width, height) = (images.Width, images.Height);
+		var slices = layers.Length;
 		var mipCount = 1;
-		while ( (width >> mipCount) > 0 || (height >> mipCount) > 0 ) mipCount++;
+		while ( (height >> mipCount) > 0 && (height * slices) >> mipCount == (height >> mipCount) * slices ) mipCount++;
 
 		var mipStart = new int[mipCount];
 		var total = 0;
@@ -318,7 +323,7 @@ internal sealed class MultilayerMaskTexture
 			}
 		}
 
-		return new DecodedTexture( "TEXTYPE_ARRAY", ImageFormat.I8, width, height, 1, layers.Length, mipCount, data );
+		return new DecodedTexture( "TEXTYPE_2D", ImageFormat.I8, width, height * slices, 1, 1, mipCount, data );
 	}
 
 	static int MipSize( int size, int mip ) => Math.Max( 1, size >> mip );

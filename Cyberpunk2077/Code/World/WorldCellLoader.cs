@@ -23,6 +23,7 @@ internal sealed class WorldCellLoader( WorldCell cell ) : SceneLoader<GameMount>
 
 		var sky = new GameObject( true, "Sky" ) { WorldRotation = Rotation.From( 50, 135, 0 ) };
 		sky.AddComponent<DirectionalLight>();
+		sky.AddComponent<DistantSunShadows>();
 		sky.AddComponent<AmbientLight>().Color = new Color( 0.5f, 0.5f, 0.55f );
 
 		for ( var c = 0; c < contents.Count; c++ )

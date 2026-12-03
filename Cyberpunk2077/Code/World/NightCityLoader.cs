@@ -65,6 +65,7 @@ internal sealed class NightCityLoader : SceneLoader<GameMount>
 		light.ContactShadows = true;
 		light.Temperature = 4000;
 		light.Intensity = 3.0f;
+		sun.AddComponent<DistantSunShadows>();
 
 		var haze = new GameObject( true, "Haze" ).AddComponent<VolumetricFogVolume>();
 		haze.Bounds = HazeBounds;

@@ -32,8 +32,8 @@ internal static class MaterialConverter
 
 	static readonly LayerParameters[] Layers = Enumerable.Range( 0, Multilayer.MaxLayers )
 		.Select( i => new LayerParameters( $"g_tLayerColor{i}", $"g_tLayerNormal{i}", $"g_tLayerRoughness{i}", $"g_tLayerMetalness{i}",
-			$"g_vLayerUv{i}", $"g_vLayerTint{i}", $"g_vLayerRoughness{i}", $"g_vLayerMetalness{i}", $"g_vLayerParams{i}",
-			$"g_tLayerMicroblend{i}", $"g_vLayerMicroblendUv{i}", $"g_vLayerMicroblend{i}" ) )
+			$"g_vLayerUv{i}", $"g_vLayerTint{i}", $"g_vLayerRoughnessLevels{i}", $"g_vLayerMetalnessLevels{i}", $"g_vLayerParams{i}",
+			$"g_tLayerMicroblend{i}", $"g_vLayerMicroblendUv{i}", $"g_vLayerMicroblendParams{i}" ) )
 		.ToArray();
 
 	/// <summary>
@@ -51,7 +51,6 @@ internal static class MaterialConverter
 
 	static readonly object BuildLock = new();
 	static Texture _flatNormal;
-	static Texture _emptyMasks;
 	static Material _fallback;
 
 	/// <summary>
@@ -114,7 +113,7 @@ internal static class MaterialConverter
 		material.Set( "g_flNormalStrength", description.NormalStrength );
 		material.Set( "g_vEmission", description.Emission );
 		material.Set( "g_vWindowRooms", description.WindowRooms );
-		material.Set( "g_flOpacity", description.Opacity );
+		material.Set( "g_flOpacityScale", description.Opacity );
 		material.Set( "g_flGradientMode", (float)description.GradientMode );
 		material.Set( "g_flBillboard", description.Billboard ? 1f : 0f );
 		material.Set( "g_flDepthPull", description.Overlay ? OverlayDepthPull : 0f );
@@ -149,8 +148,8 @@ internal static class MaterialConverter
 		material.Set( "g_vRoomSize", interior.RoomSize );
 		material.Set( "g_vRoomLayout", interior.Layout );
 		material.Set( "g_vRoomAtlas", new Vector4( interior.Pictures.x, interior.Pictures.y, interior.Perspective.x, interior.Perspective.y ) );
-		material.Set( "g_vFurniture", new Vector2( interior.FurnitureNearness, furniture is null ? 0 : 1 ) );
-		material.Set( "g_vCurtains", interior.Blinds );
+		material.Set( "g_vFurniturePlane", new Vector2( interior.FurnitureNearness, furniture is null ? 0 : 1 ) );
+		material.Set( "g_vCurtainsPlane", interior.Blinds );
 		material.Set( "g_vRoomSrgb", new Vector4( interior.RoomsSrgb ? 1 : 0, interior.FurnitureSrgb ? 1 : 0, interior.CurtainsSrgb ? 1 : 0, interior.GlassSrgb ? 1 : 0 ) );
 		material.Set( "g_flDistrictsSrgb", interior.DistrictsSrgb );
 		material.Set( "g_vRoomHas", new Vector3( curtains is null ? 0 : 1, glass is null ? 0 : 1, districts is null ? 0 : 1 ) );
@@ -173,14 +172,16 @@ internal static class MaterialConverter
 
 		material.Set( "g_flLayerCount", (float)multilayer.Layers.Count );
 		material.Set( "g_flAntiTile", description.Terrain ? 1f : 0f );
-		material.Set( "g_tMasks", (multilayer.Mask is { } mask ? textures?.Get( mask.Key ) : null) ?? EmptyMasks );
+		var masks = multilayer.Mask is { } mask ? textures?.Get( mask.Key ) : null;
+		material.Set( "g_tMasks", masks ?? Texture.Black );
+		material.Set( "g_flMaskSlices", masks is null ? 1f : (float)multilayer.Mask.Slices );
 		var globalNormal = Find( textures, multilayer.GlobalNormal );
 		material.Set( "g_tGlobalNormal", globalNormal ?? FlatNormal );
 
 		// Baked terrain colour holds sRGB colour though it carries no isGamma flag (see MaterialMapping.Describe)
 		var macroColor = Find( textures, multilayer.MacroColor );
 		material.Set( "g_tMacroColor", macroColor ?? Texture.White );
-		material.Set( "g_flMacroColor", macroColor is null ? 0f : 1f );
+		material.Set( "g_flMacroColorBound", macroColor is null ? 0f : 1f );
 		material.Set( "g_vMacroUv", CellInset( macroColor ) );
 		material.Set( "g_vGlobalNormalUv", CellInset( globalNormal ) );
 
@@ -233,7 +234,7 @@ internal static class MaterialConverter
 			return;
 		}
 
-		material.Set( "g_tMasks", EmptyMasks );
+		material.Set( "g_tMasks", Texture.Black );
 		material.Set( "g_tGlobalNormal", Texture.White );
 		material.Set( "g_tMacroColor", Texture.White );
 		foreach ( var names in Layers )
@@ -349,22 +350,6 @@ internal static class MaterialConverter
 			{
 				return _flatNormal ??= Texture.Create( 1, 1, ImageFormat.RGBA8888_LINEAR )
 					.WithData( new byte[] { 128, 128, 255, 255 } )
-					.Finish();
-			}
-		}
-	}
-
-	/// <summary>
-	/// A one-slice, zero mask array for multilayered materials that draw only their base layer.
-	/// </summary>
-	static Texture EmptyMasks
-	{
-		get
-		{
-			lock ( BuildLock )
-			{
-				return _emptyMasks ??= Texture.CreateArray( 1, 1, 1, ImageFormat.I8 )
-					.WithData( new byte[1] )
 					.Finish();
 			}
 		}

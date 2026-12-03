@@ -3,7 +3,7 @@ namespace Cyberpunk2077;
 /// <summary>
 /// The terrain around the camera seen from straight above, for the meshes that meet it to blend into it: its colour
 /// and depth, captured orthographically from only what's tagged <see cref="Tag"/>. Shaders read it through scene-wide
-/// attributes (cyberpunk2077_ground.hlsl), and blend where an object sets <see cref="BlendAttribute"/>.
+/// attributes (cyberpunk2077_common.slang), and blend where an object sets <see cref="BlendAttribute"/>.
 /// </summary>
 /// <remarks>
 /// The colour is the terrain's albedo, unlit: the capture renders in the albedo debug mode, which the city's shaders
