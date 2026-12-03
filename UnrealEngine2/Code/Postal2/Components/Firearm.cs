@@ -25,8 +25,9 @@ public class Firearm : Weapon
 
 	public override void PrimaryAttack()
 	{
+		if ( IsHeld && !TakePrimaryAmmo() ) return;
 		SetFireAnimationSpeed();
-		base.PrimaryAttack();
+		FireVolley( Ballistics.Pellets );
 	}
 
 	protected void FireVolley( int pellets, bool suppressEvents = false )
@@ -37,7 +38,7 @@ public class Firearm : Weapon
 		for ( int i = 0; i < hits.Length; i++ )
 		{
 			var hit = hits[i];
-			volley[i] = new( hit.EndPosition, hit.Hit, hit.Normal, hit.GameObject, hit.Surface, NoEvents: suppressEvents || i > 0 );
+			volley[i] = new( hit.EndPosition, hit.Hit, hit.Normal, hit.GameObject, hit.Surface, hit.StartPosition, NoEvents: suppressEvents || i > 0 );
 		}
 		TimeSinceShoot = 0;
 		ShootEffects( volley );
