@@ -79,7 +79,7 @@ public abstract class ThrownMeleeWeapon : Component
 
 	protected void AddBlood( SceneTraceResult hit )
 	{
-		if ( Networking.IsActive || !BloodMeleeWeapon.IsFlesh( hit.Surface ) ) return;
+		if ( Networking.IsActive || !Weapon.IsFlesh( hit.Surface ) ) return;
 		var weapon = pickup.GetComponent<BloodMeleeWeapon>();
 		if ( bloodStage >= weapon.BloodSkins.Length ) return;
 		bloodStage++;

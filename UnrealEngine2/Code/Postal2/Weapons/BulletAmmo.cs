@@ -9,12 +9,15 @@ public sealed class BulletAmmo : BaseAmmoResource
 	[Property] public GameObject Smoke { get; set; }
 	[Property] public GameObject Dirt { get; set; }
 	[Property] public GameObject WallSparks { get; set; }
+	[Property] public SoundFile[] FleshSounds { get; set; }
 	[Property] public SoundFile[] Ricochets { get; set; }
 	[Property] public SoundFile[] WallSounds { get; set; }
 	[Property] public Chances Probability { get; set; }
 	[Property] public DecalDefinition BulletHole { get; set; }
 	[Property] public float DecalLife { get; set; }
 	[Property] public float DecalDepth { get; set; }
+
+	internal void HitFlesh( Vector3 position ) => Play( FleshSounds, position );
 
 	internal void HitProp( Vector3 position, Vector3 normal )
 	{

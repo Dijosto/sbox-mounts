@@ -38,6 +38,12 @@ public class Firearm : Weapon
 		if ( shot.Hit && PrimaryAmmoType is BulletAmmo ammo && shot.HitObject.IsValid() )
 		{
 			var target = shot.HitObject;
+			if ( IsFlesh( shot.Surface ) )
+			{
+				ammo.HitFlesh( shot.HitPosition );
+				ImpactPrefab( target, shot.Surface, shot.HitPosition, shot.Normal, GetShotDirection( shot ) );
+				return;
+			}
 			var prop = target.GetComponentInParent<Prop>();
 			if ( prop is { IsStatic: false } )
 			{

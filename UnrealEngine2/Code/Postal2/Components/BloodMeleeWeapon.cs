@@ -9,9 +9,6 @@ public class BloodMeleeWeapon : MeleeWeapon
 	[Property] public int WorldBloodSlot { get; set; }
 	[Sync, Change( nameof( OnBloodChanged ) )] public int BloodStage { get; internal set; }
 
-	internal static bool IsFlesh( Surface surface ) => surface is not null &&
-		(surface.ResourcePath == "surfaces/flesh.surface" || surface.BaseSurface == "surfaces/flesh.surface" || surface.HasTag( "flesh" ));
-
 	protected override void Hit( SceneTraceResult hit )
 	{
 		if ( BloodStage < BloodSkins.Length && AdvancesBloodStage( hit ) ) BloodStage++;

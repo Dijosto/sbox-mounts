@@ -9,6 +9,9 @@ public abstract class Weapon : BaseCombatWeapon
 	[Property] public SoundFile HolsterSound { get; set; }
 	[Property] public ModelRenderer PickupRenderer { get; set; }
 
+	internal static bool IsFlesh( Surface surface ) => surface is not null &&
+		(surface.ResourcePath == "surfaces/flesh.surface" || surface.BaseSurface == "surfaces/flesh.surface" || surface.HasTag( "flesh" ));
+
 	protected virtual float ViewFov( float aspect ) => aspect <= 1.8f ? 23 * aspect + 36.333333f : 139.666666f - 99.555555f / aspect;
 
 	protected override void PlaceViewModel( CameraComponent camera, in CameraView view )

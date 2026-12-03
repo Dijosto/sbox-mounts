@@ -6,7 +6,7 @@ namespace UnrealEngine2.Postal2;
 
 internal sealed class Ammo( string title, int capacity, Ammo.Hits hits = null ) : ResourceLoader<GameMount>
 {
-	internal sealed record Hits( string PropSparks, string Smoke, string Dirt, string WallSparks, string[] WallSounds, string[] Ricochets,
+	internal sealed record Hits( string PropSparks, string Smoke, string Dirt, string WallSparks, string[] WallSounds, string[] Ricochets, string[] FleshSounds,
 		BulletAmmo.Chances Chances, string Decal, float Lifetime, float Depth );
 
 	protected override object Load()
@@ -14,7 +14,7 @@ internal sealed class Ammo( string title, int capacity, Ammo.Hits hits = null ) 
 		BaseAmmoResource ammo = hits is null ? new BaseAmmoResource() : new BulletAmmo
 		{
 			PropSparks = Effect( hits.PropSparks ), Smoke = Effect( hits.Smoke ), Dirt = Effect( hits.Dirt ), WallSparks = Effect( hits.WallSparks ),
-			Ricochets = Sounds( hits.Ricochets ), WallSounds = Sounds( hits.WallSounds ), Probability = hits.Chances,
+			Ricochets = Sounds( hits.Ricochets ), WallSounds = Sounds( hits.WallSounds ), FleshSounds = Sounds( hits.FleshSounds ), Probability = hits.Chances,
 			BulletHole = GameResource.Load<DecalDefinition>( $"mount://{Host.Ident}/{hits.Decal}" ), DecalLife = hits.Lifetime, DecalDepth = hits.Depth
 		};
 		ammo.Title = title;

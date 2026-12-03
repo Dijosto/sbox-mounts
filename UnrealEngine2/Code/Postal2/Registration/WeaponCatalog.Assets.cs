@@ -16,7 +16,7 @@ internal sealed partial class WeaponCatalog
 		readonly HashSet<string> sprites = new( StringComparer.OrdinalIgnoreCase );
 		readonly Dictionary<string, UnrealParticleEmitter[]> emitters = new( StringComparer.OrdinalIgnoreCase );
 
-		public Ammo.Hits RegisterBulletHits( MountContext context, string pack )
+		public Ammo.Hits RegisterBulletHits( MountContext context, string pack, string ammo )
 		{
 
 			var splat = catalog.Inherited( pack, e => e.SplatClass );
@@ -25,7 +25,7 @@ internal sealed partial class WeaponCatalog
 				catalog.Inherited( splat, e => e.Scale ).Value * Units.InchesPerUnit ) );
 			return new( RegisterSpriteEffect( context, catalog.classes["FX/BulletSparkPack"].SparkClass ), RegisterSpriteEffect( context, catalog.Inherited( pack, e => e.SmokeClass ) ),
 				RegisterSpriteEffect( context, catalog.Inherited( pack, e => e.DirtClass ) ), RegisterSpriteEffect( context, catalog.Inherited( pack, e => e.SparkClass ) ),
-				catalog.Inherited( pack, e => e.WallSounds ), catalog.Inherited( pack, e => e.Ricochets ),
+				catalog.Inherited( pack, e => e.WallSounds ), catalog.Inherited( pack, e => e.Ricochets ), catalog.Inherited( ammo, e => e.BodySounds ),
 				new( catalog.Inherited( pack, e => e.DirtChance ).Value, catalog.Inherited( pack, e => e.SparkChance ).Value,
 					catalog.Inherited( pack, e => e.WallSoundChance ).Value, catalog.Inherited( pack, e => e.RicochetChance ).Value ),
 				decal, 2 + 4 * catalog.Inherited( splat, e => e.SplatLifetime ).Value, catalog.Inherited( splat, e => e.ProjectorDepth ).Value * Units.InchesPerUnit );
