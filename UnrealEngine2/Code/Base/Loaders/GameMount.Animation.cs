@@ -88,7 +88,10 @@ public abstract partial class GameMount
 				if ( notify.Object != 0 && host.notifies.TryGetValue( package.ObjectPath( notify.Object, owner ), out var source ) )
 					payload = source.Load( host, notify.Object > 0 ? stream : null );
 				if ( payload is null && notify.Function != "None" ) payload = new AnimationNotify { Name = notify.Function };
-				if ( payload is not null ) builder.AddEvent( notify.Time, payload );
+				if ( payload is null ) continue;
+				// UE2 divides event frame numbers by the frame count. Clip time ends at the last frame.
+				float time = sequence.Frames > 1 ? notify.Time * sequence.Frames / (sequence.Frames - 1) : notify.Time;
+				builder.AddEvent( Math.Min( time, 1f ), payload );
 			}
 			return builder.Create( clipPath );
 		}
