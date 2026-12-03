@@ -62,9 +62,23 @@ public partial class Firearm
 
 	private void OnCatChanged( int previous, int current )
 	{
-		if ( (previous > 0) == (current > 0) || !ViewModel.IsValid() ) return;
+		if ( (previous > 0) == (current > 0) ) return;
+		UpdateWorldCat();
+		if ( !ViewModel.IsValid() ) return;
 		DestroyViewModel();
 		CreateViewModel();
+	}
+
+	protected override void CreateWorldModel()
+	{
+		base.CreateWorldModel();
+		UpdateWorldCat();
+	}
+
+	void UpdateWorldCat()
+	{
+		if ( WorldModel.IsValid() && WorldModel.GetComponent<FirearmWorld>()?.Cat is { } cat && cat.IsValid() )
+			cat.GameObject.Enabled = CatAttached;
 	}
 
 	protected override void CreateViewModel()

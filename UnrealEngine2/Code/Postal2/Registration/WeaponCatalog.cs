@@ -90,7 +90,8 @@ internal sealed partial class WeaponCatalog
 		public string WallHit, BodyHit, HitEffect;
 		public string WorldFlash;
 		public float? AttachmentDelay, AttachmentSpeed;
-		public Vector3? WorldMuzzleOffset;
+		public Vector3? WorldMuzzleOffset, WorldCatOffset;
+		public string CatIdle, CatFire, CatSkin;
 		public Rotation? WorldMuzzleRotation, ViewMuzzleRotation;
 		public Vector2? FlashSize, FlashScale, FlashLife;
 		public Vector3? MuzzleOffset;
@@ -309,7 +310,7 @@ internal sealed partial class WeaponCatalog
 				data.Momentum = Inherited( ammo, e => e.Momentum ).Value;
 				data.Icon = WeaponIcon( key, ammo );
 				data.UseBulletTracer = data.ScopeCorner is null && data.BeanBag is null;
-				RegisterWorldModel( context, key, firearm.Id, data.UseBulletTracer );
+				RegisterWorldModel( context, key, firearm.Id, data.UseBulletTracer, data.CatModel is not null );
 				continue;
 			}
 			if ( !DerivesFrom( key, "Postal2Game/P2Weapon" ) ) continue;
@@ -817,7 +818,7 @@ internal sealed partial class WeaponCatalog
 		_ => group switch { 1 => 0, 2 => 1, 4 => 2, 3 or 8 => 3, 6 or 7 or 9 or 10 => 4, _ => 5 }
 	};
 
-	string RegisterWorldModel( MountContext context, string weapon, string id, bool useBulletTracer )
+	string RegisterWorldModel( MountContext context, string weapon, string id, bool useBulletTracer, bool catable = false )
 	{
 		string attachment = Inherited( weapon, e => e.Attachment );
 		// InventoryAttachment defaults to DT_Mesh. Static attachments explicitly select DT_StaticMesh.
@@ -846,8 +847,18 @@ internal sealed partial class WeaponCatalog
 		{
 			var position = Inherited( attachment, e => e.WorldMuzzleOffset ) ?? Vector3.Zero;
 			var muzzle = new Transform( position.WithY( -position.y ) * Units.InchesPerUnit, Inherited( attachment, e => e.WorldMuzzleRotation ) ?? Rotation.Identity );
-			prefab = new FirearmWorldPrefab( $"models/{mesh}.vmdl", skins, transform, drawType == 2, flashMesh, muzzle,
+			var world = new FirearmWorldPrefab( $"models/{mesh}.vmdl", skins, transform, drawType == 2, flashMesh, muzzle,
 				Inherited( flash, e => e.Scale ) ?? 1, Inherited( flash, e => e.Scale3D ) ?? Vector3.One, useBulletTracer );
+			if ( catable )
+			{
+				var catOffset = Inherited( attachment, e => e.WorldCatOffset ) ?? position;
+				world.CatPlacement = muzzle.WithPosition( catOffset.WithY( -catOffset.y ) * Units.InchesPerUnit );
+				world.CatModel = $"models/{Inherited( "Postal2Game/xCatSilencer", e => e.Mesh )}.vmdl";
+				world.CatSkin = Inherited( weapon, e => e.CatSkin );
+				world.CatGraph = $"animations/weapons/{id}_cat_world.ag";
+				context.Add( ResourceType.AnimationGraph, world.CatGraph, new CatSilencerGraph( world.CatModel, Inherited( weapon, e => e.CatIdle ), Inherited( weapon, e => e.CatFire ) ) );
+			}
+			prefab = world;
 		}
 		else if ( attachment == "EDStuff/ShearsAttachment" )
 		{
