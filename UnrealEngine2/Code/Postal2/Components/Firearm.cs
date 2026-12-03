@@ -4,7 +4,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public class Firearm : Weapon
 {
-	internal const float PistolFireTween = 0.05f;
+	internal const float FireTweenDuration = 0.05f;
 
 	[Property] public Vector3 FireOffset { get; set; }
 
@@ -63,7 +63,7 @@ public class Firearm : Weapon
 	{
 		if ( IsHeld && !TakePrimaryAmmo() ) return;
 		float speed = SetFireAnimationSpeed();
-		if ( HeldFireClipTime > 0 ) nextHeldShot = PistolFireTween + HeldFireClipTime / speed;
+		if ( HeldFireClipTime > 0 ) nextHeldShot = FireTweenDuration + HeldFireClipTime / speed;
 		FireVolley( Ballistics.Pellets );
 	}
 
