@@ -12,6 +12,7 @@ internal sealed record UnrealParticleEmitter
 	public Vector2 SpinRate => new( RotationRate.Mins.x, RotationRate.Maxs.x );
 	bool useSizeScale;
 	Vector2[] sizeScale;
+	public float SizeScaleRepeats;
 	public Vector2[] SizeScale => useSizeScale ? sizeScale : null;
 	public float Rate, FadeInEnd, FadeOutStart;
 	public byte DirectionMode;
@@ -96,6 +97,7 @@ internal sealed record UnrealParticleEmitter
 				case "SpinCCWorCW": emitter.ReverseSpinChance = reader.ReadVector(); break;
 				case "SpinsPerSecondRange": emitter.RotationRate = VectorRange( tag, false ); break;
 				case "UseSizeScale": emitter.useSizeScale = tag.BoolValue; break;
+				case "SizeScaleRepeats": emitter.SizeScaleRepeats = reader.ReadSingle(); break;
 				case "SizeScale": emitter.sizeScale = reader.ReadArray( tag, ScaleKey ); break;
 			}
 			reader.BaseStream.Position = tag.End;

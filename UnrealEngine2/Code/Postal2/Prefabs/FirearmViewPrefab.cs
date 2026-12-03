@@ -31,7 +31,7 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 			effect.Lifetime = new( flash.Life.x, flash.Life.y );
 			effect.ApplyShape = true;
 			effect.InitialScale = new( flash.Size.x * Units.InchesPerUnit, flash.Size.y * Units.InchesPerUnit );
-			effect.Scale = Base.ParticleEmitterPrefab.SizeCurve( flash.Source?.SizeScale, flash.Scale );
+			effect.Scale = Base.ParticleEmitterPrefab.SizeCurve( flash.Source, flash.Scale );
 			var layer = flash.Source;
 			if ( layer?.SpinParticles ?? flash.SpinRate.y != 0 )
 			{
