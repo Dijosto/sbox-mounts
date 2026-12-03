@@ -4,7 +4,7 @@ using Sandbox.Animation;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed record SelectFireSetup( string Mesh, ModeClips Semi, ModeClips Auto, bool StartsAutomatic, float SwitchSpeed, float ReloadSpeed, float DrawSpeed,
-	string Ammo, int Magazine, int Reserve, float Damage, float TraceDistance, Vector3 FireOffset, string Hold, string ShotSound, AutoFireCycle Cycle )
+	string Ammo, int Magazine, int Reserve, float Damage, float Momentum, float TraceDistance, Vector3 FireOffset, string Hold, string ShotSound, AutoFireCycle Cycle )
  : WeaponSetup
 {
 	public override SelectFire Create( GameObject root, string mount )
@@ -32,7 +32,7 @@ internal sealed record SelectFireSetup( string Mesh, ModeClips Semi, ModeClips A
 		weapon.StartingAmmo = Reserve;
 		weapon.AttackSound = GameResource.Load<SoundEvent>( $"mount://{mount}/{ShotSound}" );
 		weapon.HoldType = Hold;
-		weapon.Ballistics = new() { Damage = Damage, Range = TraceDistance * Units.InchesPerUnit, Radius = 0 };
+		weapon.Ballistics = new() { Damage = Damage, Force = Momentum * Units.InchesPerUnit, Range = TraceDistance * Units.InchesPerUnit, Radius = 0 };
 		weapon.SpreadAngles = new( FirearmPrefab.SpreadAngle( Semi.Accuracy, TraceDistance ), FirearmPrefab.SpreadAngle( Auto.Accuracy, TraceDistance ) );
 		weapon.ApplyMode();
 		return weapon;

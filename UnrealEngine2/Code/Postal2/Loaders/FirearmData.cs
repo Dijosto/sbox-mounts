@@ -11,7 +11,7 @@ internal sealed class FirearmData
 	public string[] Skins, PickupSkins;
 	public string Ammo;
 	public int PickupAmmo, ClipSize;
-	public float Damage, Accuracy, DrawSpeed, ReloadSpeed = 1, FireRate;
+	public float Damage, Momentum, Accuracy, DrawSpeed, ReloadSpeed = 1, FireRate;
 	public float? SinglePlayerAccuracy;
 	public float ShootSpeed = 1, ShootSpeedVariation, IdleSpeed = 0.5f;
 	public int ShotCount = 1, ShotAmmoUse = 1;

@@ -264,6 +264,7 @@ internal sealed partial class WeaponCatalog
 				}
 				data.Ammo = RegisterAmmo( context, ammo, $"{data.Title} rounds" );
 				data.Damage = Inherited( ammo, e => key == "AWPStuff/SawnOffWeapon" ? e.AltDamage : e.Damage ).Value;
+				data.Momentum = Inherited( ammo, e => e.Momentum ).Value;
 				data.Icon = WeaponIcon( key, ammo );
 				data.UseBulletTracer = data.ScopeCorner is null && data.BeanBag is null;
 				RegisterWorldModel( context, key, firearm.Id, data.UseBulletTracer );
@@ -440,7 +441,8 @@ internal sealed partial class WeaponCatalog
 					context.Add( ResourceType.GameResource, sound, new WeaponSound( $"sounds/{shot}.vsnd", smg ? 0.5f : 1 ) );
 					setup = new SelectFireSetup( viewMesh, semi, auto, mode == 2, switchSpeed, reloadSpeed, drawSpeed, ammoPath, Inherited( key, e => e.ReloadCount ) ?? 0,
 						Inherited( visuals, e => e.ReloadablePickup ) == true ? 0 : Inherited( visuals, e => e.AmmoGiveCount ) ?? 0,
-						Inherited( ammo, e => smg ? e.AltDamage : e.Damage ).Value, Inherited( key, e => e.TraceDistance ).Value, Inherited( key, e => e.FireOffset ) ?? Vector3.Zero, smg ? WeaponHolds.Rifle : WeaponHolds.Pistol, sound, cycle );
+						Inherited( ammo, e => smg ? e.AltDamage : e.Damage ).Value, Inherited( ammo, e => e.Momentum ).Value,
+						Inherited( key, e => e.TraceDistance ).Value, Inherited( key, e => e.FireOffset ) ?? Vector3.Zero, smg ? WeaponHolds.Rifle : WeaponHolds.Pistol, sound, cycle );
 				}
 				else if ( key is "Inventory/ClipboardWeapon" or "PLInventory/CanWeapon" or "PLInventory/PhotoWeapon" )
 				{
