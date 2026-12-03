@@ -46,6 +46,7 @@ internal sealed class RocketPrefab( string mesh, float radius, Rocket.FlightSett
 
 		SoundPointComponent Sound( string path )
 		{
+			if ( path is null ) return null;
 			var point = root.AddComponent<SoundPointComponent>();
 			point.Enabled = false;
 			point.SoundEvent = GameResource.Load<SoundEvent>( $"mount://{Host.Ident}/{path}" );

@@ -29,7 +29,7 @@ public class Rocket : Component, Component.ICollisionListener
 		if ( Application.IsDedicatedServer || displayedPhase == phase ) return;
 		displayedPhase = phase;
 		EjectSound.Enabled = phase == Phase.Ejected;
-		MotorSound.Enabled = phase == Phase.Flying;
+		if ( MotorSound is not null ) MotorSound.Enabled = phase == Phase.Flying;
 		Smoke.Enabled = phase is Phase.Flying or Phase.Tumbling;
 		Fire.Enabled = phase == Phase.Flying;
 		if ( phase == Phase.Ejected ) EjectPuff.Clone( WorldPosition );

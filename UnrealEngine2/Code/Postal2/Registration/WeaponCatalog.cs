@@ -531,11 +531,19 @@ internal sealed partial class WeaponCatalog
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ) );
 					context.Add( ResourceType.AnimationGraph, graph, new EnsmallenGraph( mesh, idleSpeed, drawSpeed, speed ) );
 				}
-				else if ( key is "Inventory/LauncherWeapon" or "EDStuff/GrenadeLauncherWeapon" or "AWPStuff/AWPGrenadeLauncherWeapon" or "Inventory/BoxLauncherWeapon" or "Inventory/NapalmWeapon" )
+				else if ( key is "Inventory/LauncherWeapon" or "AWPStuff/NukeWeapon" or "EDStuff/GrenadeLauncherWeapon" or "AWPStuff/AWPGrenadeLauncherWeapon" or "Inventory/BoxLauncherWeapon" or "Inventory/NapalmWeapon" )
 				{
 					var ammo = Inherited( key, e => e.Ammo );
 					var ammoPath = RegisterAmmo( context, ammo, title );
-					if ( key == "Inventory/NapalmWeapon" )
+					if ( key == "AWPStuff/NukeWeapon" )
+					{
+						float fire = Inherited( key, e => e.PrimarySpeed ).Value;
+						setup = new MiniNukeSetup( mesh, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ) ?? 0, drawSpeed, fire,
+							Inherited( key, e => e.FireOffset ).Value, Inherited( key, e => e.TraceDistance ).Value, Inherited( key, e => e.SeekerFuelMultiplier ).Value,
+							assets.RegisterWeaponSound( context, Inherited( key, e => e.SeekerSound ) ), assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ) );
+						context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed, new( fire, 0, 0 ) ) { FireTween = Weapon.FireTweenDuration } );
+					}
+					else if ( key == "Inventory/NapalmWeapon" )
 						setup = RegisterNapalmLauncher( context, assets, files, mesh, graph, ammoPath, visuals, idleSpeed, drawSpeed );
 					else if ( key == "Inventory/BoxLauncherWeapon" )
 					{
@@ -597,7 +605,7 @@ internal sealed partial class WeaponCatalog
 				}
 				var skins = Inherited( key, e => e.Skins );
 				Base.WeaponViewPrefab viewPrefab;
-				if ( setup is SelectFireSetup or GrenadeLauncherSetup or LauncherSetup )
+				if ( setup is SelectFireSetup or GrenadeLauncherSetup or LauncherSetup or MiniNukeSetup )
 				{
 					var data = new FirearmData { ViewModel = mesh, Skins = skins, MuzzleBone = Inherited( key, e => e.Muzzle ), MuzzleRotation = Inherited( key, e => e.ViewMuzzleRotation ) ?? Rotation.Identity, MuzzleOffset = Inherited( key, e => e.MuzzleOffset ) ?? Vector3.Zero };
 					data.UseBulletTracer = setup is SelectFireSetup;

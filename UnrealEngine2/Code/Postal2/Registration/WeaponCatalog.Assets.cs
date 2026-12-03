@@ -36,18 +36,19 @@ internal sealed partial class WeaponCatalog
 				context.Add( ResourceType.GameResource, path, new Base.TextureSprite( texture ) );
 		}
 
-		public string RegisterExplosion( MountContext context, string effect, int? common, int ground, Entry hud = null )
+		public string RegisterExplosion( MountContext context, string effect, int? common, int ground, Entry hud = null, int? pawnLayers = null )
 		{
 			var layers = catalog.ReadEmitters( effect, files );
 			var paths = new string[layers.Length];
 			for ( int i = 0; i < paths.Length; i++ ) paths[i] = RegisterLayer( context, $"{effect}/{i}", layers[i], false );
 			int groundStart = common ?? paths.Length;
 			int groundEnd = groundStart + ground;
+			int pawnEnd = pawnLayers.HasValue ? groundEnd + pawnLayers.Value : paths.Length;
 			string path = $"effects/{effect}.prefab";
 			context.Add( ResourceType.PrefabFile, path, new ExplosionPrefab(
 				catalog.Inherited( effect, e => e.BlastDelay ).Value, catalog.Inherited( effect, e => e.BlastDamage ).Value,
 				catalog.Inherited( effect, e => e.BlastRadius ).Value * Units.InchesPerUnit, catalog.Inherited( effect, e => e.BlastForce ).Value * Units.InchesPerUnit,
-				common.HasValue ? paths[..groundStart] : paths, paths[groundStart..groundEnd], paths[groundEnd..],
+				[.. paths[..groundStart], .. paths[pawnEnd..]], paths[groundStart..groundEnd], paths[groundEnd..pawnEnd],
 				catalog.Inherited( effect, e => e.BlastAirSound ), catalog.Inherited( effect, e => e.BlastGroundSound ) )
 			{ FlashFill = hud?.FlashFill, FlashOverlay = hud?.FlashOverlay, FlashRing = hud?.FlashRing } );
 			return path;

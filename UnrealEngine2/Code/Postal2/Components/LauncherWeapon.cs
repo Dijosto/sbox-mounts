@@ -3,12 +3,12 @@ using System;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed class LauncherWeapon : Weapon
+public sealed class LauncherWeapon : RocketLauncher
 {
 	[Property] public GameObject Projectile { get; set; }
 	[Property] public SoundPointComponent FuelingSound { get; set; }
 	[Sync( SyncFlags.FromHost )] bool fueling { get; set; }
-	[Property] public Vector3 Offset { get; set; }
+
 	[Property] public int InitialCost { get; set; }
 	[Property] public float FuelRate { get; set; }
 	[Property] public float ChargeModifier { get; set; }
@@ -155,22 +155,9 @@ public sealed class LauncherWeapon : Weapon
 			return;
 		}
 		if ( remaining > 0 ) return;
-		var rotation = Rotation.LookAt( direction );
-		var position = AimRay.Position + rotation * Offset;
-		var center = Holder is PlayerController player ? player.WorldTransform.PointToWorld( Vector3.Up * player.CurrentHeight * 0.5f ) : Attacker.WorldPosition;
-		var hit = Scene.Trace.Ray( center, position ).IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger" ).Run();
-		if ( (hit.Hit || hit.StartedSolid) && (hit.Body is null || hit.Body.BodyType == PhysicsBodyType.Static) )
+		var prefab = seeking ? (traditional ? TraditionalSeeker : Seeker) : Projectile;
+		if ( !LaunchRocket( prefab, direction, target, projected, charge * ChargeModifier * (seeking ? SeekerFuelMultiplier : 1) ) )
 			Attacker.GetComponent<BaseInventoryComponent>()?.GiveAmmo( PrimaryAmmoType, spent );
-		else
-		{
-			var prefab = seeking ? (traditional ? TraditionalSeeker : Seeker) : Projectile;
-			var rocket = prefab.Clone( position, rotation );
-			var flight = rocket.GetComponent<Rocket>();
-			flight.Attacker = Attacker;
-			if ( flight is SeekingRocket seeker ) seeker.Acquire( target, projected );
-			flight.Launch( Holder is PlayerController owner ? owner.Velocity : Vector3.Zero, charge * ChargeModifier * (seeking ? SeekerFuelMultiplier : 1) );
-			rocket.NetworkSpawn();
-		}
 		release = null;
 		spent = 0;
 		seeking = false;

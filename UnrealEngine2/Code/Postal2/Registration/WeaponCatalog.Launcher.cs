@@ -37,15 +37,25 @@ internal sealed partial class WeaponCatalog
 		var bounceSmoke = RocketPuff( context, "bounce", 1 );
 		var sparks = assets.RegisterSpriteEffect( context, "FX/SparkHitProjectile" );
 		var bounceSound = assets.RegisterWeaponSound( context, rocket.BounceSound );
-		RegisterSeeker( context, seekerClass, seekerPath );
-		RegisterSeeker( context, seekerClass + "Trad", traditionalPath );
+		RegisterSeeker( context, seekerClass, seekerPath, blast, smoke );
+		RegisterSeeker( context, seekerClass + "Trad", traditionalPath, blast, smoke );
 
-		void RegisterSeeker( MountContext mount, string key, string path )
+		if ( classes.TryGetValue( "AWPStuff/NukeProjectile", out var nuke ) )
+		{
+			var nukeBlast = assets.RegisterExplosion( context, "AWPStuff/MiniNukeExplosion", 2, 0, pawnLayers: 1 );
+			var trail = assets.RegisterSpriteEffect( context, "AWPStuff/NukeTrail", true );
+			var launchSound = assets.RegisterWeaponSound( context, nuke.StartSound );
+			context.Add( ResourceType.PrefabFile, "entities/projectiles/AWPStuff/NukeProjectile.prefab", new RocketPrefab(
+				rocket.Model, rocket.ProjectileRadius.Value * unit, flight, nukeBlast, launchSound, null, trail, fire, eject, burnout, nuke.Skins ) );
+			RegisterSeeker( context, seekerClass, "entities/projectiles/AWPStuff/NukeSeekingProjectile.prefab", nukeBlast, trail, classes["AWPStuff/NukeSeekingProjectile"].Skins );
+		}
+
+		void RegisterSeeker( MountContext mount, string key, string path, string explosion, string trail, string[] skins = null )
 		{
 			var seeker = classes[key];
 			mount.Add( ResourceType.PrefabFile, path, new RocketPrefab( rocket.Model, Inherited( key, e => e.ProjectileRadius ).Value * unit,
 				flight with { Boost = Inherited( key, e => e.BlastOffSpeed ).Value * unit, Thrust = Inherited( key, e => e.Thrust ).Value * unit, MaxSpeed = seeker.ProjectileMaxSpeed.Value * unit },
-				blast, ejectSound, motorSound, smoke, fire, eject, burnout, Inherited( key, e => e.Skins ),
+				explosion, ejectSound, motorSound, trail, fire, eject, burnout, skins ?? Inherited( key, e => e.Skins ),
 				new( seeker.SeekRadius.Value * unit, seeker.SeekInterval.Value, seeker.SeekTurn.Value, seeker.SeekThrust.Value * unit, seeker.SeekGravity.Value * unit ),
 				new( seeker.BounceLimit.Value, seeker.Rebound.Value, seeker.MinimumBounceSpeed.Value * unit, seeker.BounceInterval.Value,
 					seeker.RecoveryDamping ?? 0, (seeker.JumpSpeed ?? 0) * unit ), bounceSmoke, sparks, bounceSound ) );

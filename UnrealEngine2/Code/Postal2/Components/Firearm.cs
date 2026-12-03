@@ -4,7 +4,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public class Firearm : Weapon
 {
-	internal const float FireTweenDuration = 0.05f;
+
 
 	[Property] public Vector3 FireOffset { get; set; }
 
