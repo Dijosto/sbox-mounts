@@ -6,7 +6,7 @@ namespace UnrealEngine2.Base;
 
 internal sealed class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, float units, bool loop ) : ResourceLoader<GameMount>
 {
-	internal record struct Layer( UnrealParticleEmitter Emitter, string Sheet, string StripMaterial = null, bool Ring = false );
+	internal record struct Layer( UnrealParticleEmitter Emitter, string Sheet, string StripMaterial = null, bool Ring = false, float ForwardSpeed = 0 );
 
 	public ParticleEmitterPrefab( UnrealParticleEmitter layer, string sheet, float units, bool loop = false, string stripMaterial = null )
 		: this( [new( layer, sheet, stripMaterial )], units, loop ) { }
@@ -26,7 +26,7 @@ internal sealed class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layer
 
 	void AddLayer( GameObject parent, Layer source )
 	{
-		var (layer, sheet, stripMaterial, ringShape) = source;
+		var (layer, sheet, stripMaterial, ringShape, forwardSpeed) = source;
 		var root = new GameObject( true, layer.Mesh ?? layer.Texture ) { NetworkMode = NetworkMode.Never, Parent = parent };
 		var effect = root.AddComponent<ParticleEffect>();
 		EmitterColor.Apply( effect, layer );
@@ -39,9 +39,7 @@ internal sealed class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layer
 		effect.InitialRoll = new( layer.Spin.x * 360, layer.Spin.y * 360 );
 		effect.ApplyRotation = layer.SpinRate != Vector2.Zero || layer.Spin != Vector2.Zero;
 		effect.AngularVelocity = new() { Z = new( layer.SpinRate.x * 360, layer.SpinRate.y * 360 ) };
-		var min = layer.Velocity.Mins * units;
-		var max = layer.Velocity.Maxs * units;
-		effect.InitialVelocity = new() { X = new( min.x, max.x ), Y = new( min.y, max.y ), Z = new( min.z, max.z ) };
+		EmitterVelocity.Apply( effect, layer, units, forwardSpeed );
 		effect.Force = layer.Acceleration != Vector3.Zero;
 		effect.ForceDirection = layer.Acceleration * units;
 		effect.ForceSpace = layer.CoordinateSystem == 1 ? ParticleEffect.SimulationSpace.Local : ParticleEffect.SimulationSpace.World;
@@ -144,6 +142,7 @@ internal sealed class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layer
 		}
 		var point = origin.AddComponent<ParticleSphereEmitter>();
 		point.Radius = 0;
+		point.Velocity = 0;
 		return point;
 	}
 

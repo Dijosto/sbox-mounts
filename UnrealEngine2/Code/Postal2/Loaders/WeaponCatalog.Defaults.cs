@@ -16,7 +16,6 @@ internal sealed partial class WeaponCatalog
 			if ( pair.Key is "FX/RocketExplosion" or "FX/DynamicFireStarterRing" or "FX/FirePillar" or "FX/NapalmExplosion" or "FX/FireNapalmPuddle" or "FX/MolotovExplosion" or "Inventory/MolotovProjectile" or "Inventory/MolotovAltProjectile" ) return true;
 			if ( pair.Key is "AWInventory/GaryHeadProjectile" or "AWInventory/GaryHeadHomingProjectile" or "AWInventory/GaryHeadBurnProjectile" or "BasePeople/VomitProjectile" ) return true;
 			if ( pair.Key is "BaseFX/Anth" or "FX/AnthBall" or "FX/AnthCloud" or "FX/AnthPuff" ) return true;
-			if ( pair.Key.Equals( "FX/SparkHitScissors", StringComparison.OrdinalIgnoreCase ) ) return true;
 			if ( pair.Key is "BaseFX/FireEmitter" or "FX/FireMatch" or "EDStuff/DynamiteExplosion" or "EDStuff/DynamiteProjectile" or "EDStuff/DynamiteAltProjectile" ) return true;
 			if ( pair.Key is "FX/FireNapalmStreak" or "FX/FireStreak" or "FX/NapalmPourFeeder" or "FX/NapalmStarterFollow" or "FX/NapalmTrail" or "FX/GasTrail" or "FX/FluidPosFeeder" or "FX/FluidFeeder" or "FX/GasPourFeeder" or "FX/FluidPourFeeder" or "Inventory/NapalmProjectile" or "Inventory/BoxLauncherProjectile" or "EDStuff/GrenadeLauncherProjectile" or "Inventory/LauncherSeekingProjectile" or "Inventory/LauncherSeekingProjectileTrad" or "PLInventory/EnsmallenHelper" ) return true;
 			if ( pair.Key is "PLGame/PLHud" or "Inventory/MrDKNadeExplosion" or "PLInventory/FGrenadeExplosion" or "FX/GrenadeExplosion" or "BaseFX/Explosion" or "Postal2Game/P2Explosion" ) return true;
@@ -26,7 +25,7 @@ internal sealed partial class WeaponCatalog
 			var entry = pair.Value;
 			do
 			{
-				if ( WeaponRoots.Contains( entry.Parent ) ) return true;
+				if ( WeaponRoots.Contains( entry.Parent ) || entry.Parent.Equals( "FX/SparkHit", StringComparison.OrdinalIgnoreCase ) ) return true;
 			} while ( classes.TryGetValue( entry.Parent, out entry ) );
 			return false;
 		}
@@ -131,6 +130,7 @@ internal sealed partial class WeaponCatalog
 				case "DefCollHeight": entry.FireHeight = reader.ReadSingle(); break;
 				case "StarterClass" when tag.Type == 5: entry.TrailStarter = Reference(); break;
 				case "velmag" when tag.Type == 4: entry.VelocityMagnitude = reader.ReadSingle(); break;
+				case "VelMax" when tag.Type == 4: entry.ImpactSpeed = reader.ReadSingle(); break;
 				case "TrailClass" when tag.Type == 5: entry.FluidTrail = Reference(); break;
 				case "UseColRadius": entry.FluidRadius = reader.ReadSingle(); break;
 				case "ArcMax" when tag.Type == 2: entry.ArcSamples = reader.ReadInt32(); break;

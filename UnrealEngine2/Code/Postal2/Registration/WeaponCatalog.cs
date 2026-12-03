@@ -46,6 +46,7 @@ internal sealed partial class WeaponCatalog
 		public string FluidTrail, TrailStarter, TrailFire;
 		public float? FireRadius, FireHeight, ParticleSpacing;
 		public float? VelocityMagnitude;
+		public float? ImpactSpeed;
 		public float? FluidRadius;
 		public int? ArcSamples;
 		public Rotation? PourRotation;

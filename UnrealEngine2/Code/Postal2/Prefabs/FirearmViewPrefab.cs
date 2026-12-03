@@ -43,11 +43,7 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 			effect.LocalSpace = layer is null || layer.CoordinateSystem == 1 ? 1 : 0;
 			if ( layer is not null )
 			{
-				var min = layer.Velocity.Mins * Units.InchesPerUnit;
-				var max = layer.Velocity.Maxs * Units.InchesPerUnit;
-				effect.InitialVelocity = new() { X = new( min.x, max.x ), Y = new( min.y, max.y ), Z = new( min.z, max.z ) };
-				if ( layer.CoordinateSystem == 0 && layer.RotationSource == 1 && layer.Velocity != default )
-					emitter.AddComponent<Base.EmitterVelocity>();
+				Base.EmitterVelocity.Apply( effect, layer, Units.InchesPerUnit );
 				Base.EmitterColor.Apply( effect, layer );
 			}
 			if ( layer is not null ) Base.ParticleEmitterPrefab.ApplySheet( effect, layer );
