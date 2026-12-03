@@ -29,22 +29,29 @@ public abstract partial class GameMount : BaseGameMount
 		IsInstalled = files is not null;
 	}
 
-	IEnumerable<string> FindContent( string folder, string pattern, string contentRoot )
+	IEnumerable<(string Path, string Overlay)> FindContent( string folder, string pattern, string contentRoot )
 	{
-		var directory = contentRoot is null ? folder : $"{contentRoot}/{folder}";
-		foreach ( var file in files.FindFile( directory, pattern ) )
+		string overlayFolder = $"{contentRoot}/{folder}";
+		var overlays = contentRoot is null ? null : new HashSet<string>( files.FindFile( overlayFolder, pattern ), StringComparer.OrdinalIgnoreCase );
+		foreach ( var file in files.FindFile( folder, pattern ) )
 		{
-			if ( contentRoot is not null && files.FileExists( $"{folder}/{file}" ) ) continue;
-			yield return $"{directory}/{file}";
+			string overlay = null;
+			if ( overlays is not null && overlays.TryGetValue( file, out var match ) )
+			{
+				overlay = $"{overlayFolder}/{match}";
+				overlays.Remove( match );
+			}
+			yield return ($"{folder}/{file}", overlay);
 		}
+		if ( overlays is not null )
+			foreach ( var file in overlays ) yield return ($"{overlayFolder}/{file}", null);
 	}
 
 	protected void AddPackages( MountContext context, string folder, string pattern, string contentRoot = null )
 	{
-		foreach ( var path in FindContent( folder, pattern, null ) )
+		foreach ( var (path, overlay) in FindContent( folder, pattern, contentRoot ) )
 		{
-			var overlay = contentRoot is null ? null : $"{contentRoot}/{path}";
-			if ( overlay is not null && pattern != "*.u" && files.FileExists( overlay ) )
+			if ( overlay is not null && pattern != "*.u" )
 			{
 				var names = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 				Register( context, path, names );
@@ -52,8 +59,6 @@ public abstract partial class GameMount : BaseGameMount
 			}
 			else Register( context, path, null );
 		}
-		if ( contentRoot is not null )
-			foreach ( var path in FindContent( folder, pattern, contentRoot ) ) Register( context, path, null );
 
 		void Register( MountContext context, string path, HashSet<string> names )
 		{
@@ -146,7 +151,7 @@ public abstract partial class GameMount : BaseGameMount
 
 	protected void AddMusic( MountContext context, string folder, string contentRoot = null )
 	{
-		foreach ( var track in FindContent( folder, "*.ogg", contentRoot ) )
+		foreach ( var (track, _) in FindContent( folder, "*.ogg", contentRoot ) )
 			context.Add( ResourceType.Sound, $"music/{System.IO.Path.GetFileNameWithoutExtension( track )}", new Music( track ) );
 	}
 }

@@ -19,8 +19,7 @@ public sealed class GameMount : Base.GameMount
 		bool paradiseLost = GameFiles.DirectoryExists( "Paradise Lost" );
 		foreach ( var (folder, pattern) in new[] { ("Textures", "*.utx"), ("Sounds", "*.uax"), ("Animations", "*.ukx"), ("StaticMeshes", "*.usx"), ("System", "*.u") } )
 			AddPackages( context, folder, pattern, paradiseLost ? "Paradise Lost" : null );
-		AddMusic( context, "Music" );
-		if ( paradiseLost ) AddMusic( context, "Music", "Paradise Lost" );
+		AddMusic( context, "Music", paradiseLost ? "Paradise Lost" : null );
 		catalog.Register( context, GameFiles );
 		catalog = null;
 		IsMounted = true;
