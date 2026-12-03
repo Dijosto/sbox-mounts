@@ -61,7 +61,7 @@ internal sealed partial class WeaponCatalog
 		public int? ArcSamples;
 		public Rotation? PourRotation;
 		public float? DripInterval, PourSpeed, PourLift, PourVariance;
-		public float? ProjectileHeight, Mass, Rebound;
+		public float? ProjectileHeight, Mass, Rebound, FlameGrowth;
 		public float? BlastOffSpeed, Thrust, DefaultFuel, FallTime;
 		public float? ThrowMod, InitialFuel, SafeBounceSpeed, BallHeight, UseRadius, GrowTime, CheckTime, PuddleTime;
 		public string BreakEffect, PillarEffect, FireballEffect, PuddleEffect;
@@ -466,7 +466,7 @@ internal sealed partial class WeaponCatalog
 					var effect = assets.RegisterSpriteEffect( context, round.WakeClass );
 					var ground = RegisterGroundFire( context, assets, "effects/flame_ground_fire.prefab", round.ExplosionClass, Inherited( round.ExplosionClass, e => e.PuddleEffect ) );
 					var path = $"entities/projectiles/{projectile}.prefab";
-					context.Add( ResourceType.PrefabFile, path, new FlameProjectilePrefab( effect, ground, round.ProjectileSpeed.Value, round.ProjectileRadius.Value,
+					context.Add( ResourceType.PrefabFile, path, new FlameProjectilePrefab( effect, ground, round.FlameGrowth.Value, round.ProjectileSpeed.Value, round.ProjectileRadius.Value,
 						round.ProjectileDamage.Value, round.MultiplayerDamage.Value, Inherited( projectile, e => e.MomentumTransfer ) ?? 0 ) );
 					setup = new FlameSetup( mesh, path, Inherited( key, e => e.FireOffset ).Value, RegisterAmmo( context, Inherited( key, e => e.Ammo ), title ), Inherited( visuals, e => e.AmmoGiveCount ).Value,
 						drawSpeed, prep, fire, end, variation, Inherited( key, e => e.FuelRate ).Value,

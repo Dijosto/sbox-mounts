@@ -6,6 +6,7 @@ public sealed class FlameProjectile : Component
 {
 	[Property] public GameObject Fire { get; set; }
 	[Property] public GameObject GroundFire { get; set; }
+	[Property] public float Growth { get; set; }
 	[Property] public float Speed { get; set; }
 	[Property] public float Radius { get; set; }
 	[Property] public float Damage { get; set; }
@@ -15,7 +16,9 @@ public sealed class FlameProjectile : Component
 
 	GameObject attacker;
 	Vector3 velocity;
-	TimeUntil expires;
+	[Sync( SyncFlags.FromHost )] TimeUntil expires { get; set; }
+	ParticleEffect particles;
+	Vector2 sizes;
 
 	internal void Launch( GameObject owner, Vector3 ownerVelocity )
 	{
@@ -27,7 +30,22 @@ public sealed class FlameProjectile : Component
 
 	protected override void OnStart()
 	{
-		if ( !Application.IsDedicatedServer ) Fire.Clone( global::Transform.Zero, GameObject );
+		if ( Application.IsDedicatedServer ) return;
+		particles = Fire.Clone( global::Transform.Zero, GameObject ).GetComponentInChildren<ParticleEffect>();
+		sizes = new( particles.Scale.Evaluate( 0, 0 ), particles.Scale.Evaluate( 1, 0 ) );
+		UpdateSize();
+	}
+
+	protected override void OnUpdate()
+	{
+		if ( particles.IsValid() ) UpdateSize();
+	}
+
+	void UpdateSize()
+	{
+		// Only the end of the particle's size curve grows as the projectile travels.
+		float age = (Lifetime - expires).Clamp( 0, Lifetime );
+		particles.Scale = new ParticleFloat( sizes.x, sizes.y + Growth * age ) { Evaluation = ParticleFloat.EvaluationType.Life };
 	}
 
 	protected override void OnFixedUpdate()

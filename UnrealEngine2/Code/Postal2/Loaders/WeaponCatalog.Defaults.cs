@@ -75,6 +75,7 @@ internal sealed partial class WeaponCatalog
 				case "WritingSound": entry.WritingSound = Reference(); break;
 				case "AskRadius": entry.AskRadius = reader.ReadSingle(); break;
 				case "TraceDist": entry.TraceDistance = reader.ReadSingle(); break;
+				case "FireEffectSizeMod": entry.FlameGrowth = reader.ReadSingle(); break;
 				case "FireEffectsClass" when tag.Type == 5:
 				case "WakeEffectClass" when tag.Type == 5: entry.WakeClass = Reference(); break;
 				case "MolotovFuse":

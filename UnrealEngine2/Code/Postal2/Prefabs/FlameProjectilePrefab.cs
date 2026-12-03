@@ -3,7 +3,7 @@ using Sandbox.Mounting;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed class FlameProjectilePrefab( string effect, string ground, float speed, float radius, float damage, float multiplayerDamage, float momentum ) : ResourceLoader<GameMount>
+internal sealed class FlameProjectilePrefab( string effect, string ground, float growth, float speed, float radius, float damage, float multiplayerDamage, float momentum ) : ResourceLoader<GameMount>
 {
 	protected override object Load()
 	{
@@ -18,6 +18,7 @@ internal sealed class FlameProjectilePrefab( string effect, string ground, float
 			var emitter = projectile.Fire.GetComponentInChildren<ParticleEmitter>( true );
 			var particles = projectile.Fire.GetComponentInChildren<ParticleEffect>( true );
 			projectile.Lifetime = emitter.Duration.ConstantValue + particles.Lifetime.Constants.y;
+			projectile.Growth = growth;
 			projectile.Speed = speed * Units.InchesPerUnit;
 			projectile.Radius = radius * Units.InchesPerUnit;
 			projectile.Damage = damage;
