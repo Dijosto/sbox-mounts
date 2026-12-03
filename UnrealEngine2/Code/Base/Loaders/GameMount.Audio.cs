@@ -17,7 +17,11 @@ public abstract partial class GameMount
 		protected override object Load()
 		{
 			using var stream = Host.files.OpenRead( file );
-			return SoundFile.FromWav( Path, UnrealSound.Read( stream, package, export ), new SoundFile.LoadOptions { Loop = loop } );
+			var wave = UnrealSound.Read( stream, package, export );
+			if ( UnrealSound.TryGetPcm( wave, out var pcm ) )
+				return SoundFile.FromPcm( Path, wave.Slice( pcm.Offset, pcm.Length ), new SoundFile.PcmOptions { Channels = pcm.Channels, Rate = pcm.Rate, Bits = pcm.Bits, Loop = loop } );
+
+			return SoundFile.FromWav( Path, wave, new SoundFile.LoadOptions { Loop = loop } );
 		}
 	}
 
