@@ -719,15 +719,17 @@ internal sealed partial class WeaponCatalog
 				else if ( setup is ShockerSetup )
 					viewPrefab = new ShockerViewPrefab( mesh, graph, skins, assets.RegisterLineEffect( context, "FX/ShockerLightning", "BeamEmitter", true ), Inherited( key, e => e.MuzzleOffset ).Value );
 				else viewPrefab = new Base.WeaponViewPrefab( mesh, graph, skins );
-				if ( key is "Inventory/MolotovWeapon" or "EDStuff/DynamiteWeapon" )
+				string[] flameEffects = key switch
 				{
-					const string match = "FX/FireMatchFPS";
-					string wick = key == "Inventory/MolotovWeapon" ? "FX/MolotovWickFireFPS" : "FX2/DynamiteSparklerFPS";
-					viewPrefab.NotifyEffects = new()
-					{
-						[match] = assets.RegisterViewEffect( context, match, loop: true ),
-						[wick] = assets.RegisterViewEffect( context, wick, loop: true )
-					};
+					"Inventory/MolotovWeapon" => ["FX/FireMatchFPS", "FX/MolotovWickFireFPS"],
+					"EDStuff/DynamiteWeapon" => ["FX/FireMatchFPS", "FX2/DynamiteSparklerFPS"],
+					"AWPStuff/FlameWeapon" => ["FX/FireMatchFPS"],
+					_ => []
+				};
+				foreach ( var effect in flameEffects )
+				{
+					viewPrefab.NotifyEffects ??= new();
+					viewPrefab.NotifyEffects.Add( effect, assets.RegisterViewEffect( context, effect, loop: true ) );
 				}
 				ApplyNotifySounds( key, key, viewPrefab.NotifySounds );
 				// These weapons attach the first-person mesh in script.
