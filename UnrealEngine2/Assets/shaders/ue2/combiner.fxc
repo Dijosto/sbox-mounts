@@ -33,7 +33,7 @@ float4 StageSample( Texture2D image, float2 uv, float4 transform, float2 scroll 
 	DECLARE_STAGE(8)
 #endif
 
-#if S_UE2_ILLUMINATION == 1 && ( S_UE2_COMBINER == 1 || S_UE2_COMBINER == 2 || S_UE2_COMBINER == 5 )
+#if S_UE2_COMBINER == 1 || S_UE2_COMBINER == 2 || S_UE2_COMBINER == 5
 	float g_flSpecularLayer < Default( 0 ); >;
 #endif
 
@@ -77,7 +77,7 @@ float4 CombineLayers( float2 uv, float2 secondUV, float4 vertexColor )
 		APPLY_STAGE(7)
 		APPLY_STAGE(8)
 	#endif
-	#if S_UE2_ILLUMINATION == 1 && ( S_UE2_COMBINER == 1 || S_UE2_COMBINER == 2 || S_UE2_COMBINER == 5 )
+	#if S_UE2_COMBINER == 1 || S_UE2_COMBINER == 2 || S_UE2_COMBINER == 5
 		if ( g_flSpecularLayer > 0 ) result.rgb = saturate( result.rgb + (g_flSpecularLayer == 1 ? a.rgb : b.rgb) );
 	#endif
 	#if S_UE2_COMBINER == 7

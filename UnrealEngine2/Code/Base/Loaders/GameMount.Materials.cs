@@ -427,12 +427,8 @@ public abstract partial class GameMount
 		{
 			if ( shader.SelfIllumination == 0 ) return true;
 			int mode = shader.SelfIlluminationMask == 0 ? 1 : shader.SelfIlluminationMask == color ? 2 : 3;
-			if ( material.ShaderName == EnvironmentShader )
-			{
-				if ( shader.Specular == 0 ) return false;
-				material.Set( "g_flIlluminationMode", (float)mode );
-			}
-			else material.SetFeature( "F_UE2_ILLUMINATION", mode );
+			if ( material.ShaderName == EnvironmentShader && shader.Specular == 0 ) return false;
+			material.Set( "g_flIlluminationMode", (float)mode );
 
 			if ( mode == 3 )
 			{
@@ -534,7 +530,7 @@ public abstract partial class GameMount
 			if ( mask is not null )
 			{
 				material.Set( "g_tSpecularityMask", mask );
-				material.Set( "g_bIndependentMaskUV", input is "TexRotator" or "TexOscillator" or "TexPanner" or "TexScaler" );
+				material.Set( "g_bUseDiffuseMaskUV", input is not ("TexRotator" or "TexOscillator" or "TexPanner" or "TexScaler") );
 			}
 			return material;
 		}

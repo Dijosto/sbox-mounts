@@ -1,3 +1,4 @@
+float g_flIlluminationMode < Default( 0 ); >;
 CreateInputTexture2D( IlluminationColor, Srgb, 8, "", "_emissive", "Self-illumination", Default4( 0, 0, 0, 1 ) );
 Texture2D g_tIlluminationColor < Channel( RGB, Box( IlluminationColor ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
 bool g_bIlluminationTexture < Default( 0 ); >;
@@ -8,4 +9,17 @@ float3 IlluminationColorAt( float2 uv, float3 diffuse )
 {
 	if ( !g_bIlluminationTexture ) return diffuse;
 	return Tex2DS( g_tIlluminationColor, g_sAniso, uv * g_vIlluminationUV.xy + g_vIlluminationUV.zw + g_flTime * g_vIlluminationScroll ).rgb;
+}
+
+CreateInputTexture2D( IlluminationMask, Linear, 8, "", "_illumination", "Self-illumination", Default4( 1, 1, 1, 1 ) );
+Texture2D g_tIlluminationMask < Channel( RGBA, Box( IlluminationMask ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+
+void ApplyIllumination( inout FinalCombinerInput_t surface, float4 diffuse, float2 lightUV, float2 maskUV )
+{
+	if ( g_flIlluminationMode == 0 ) return;
+	float glow = g_flIlluminationMode == 2 ? diffuse.a : 1;
+	if ( g_flIlluminationMode == 3 ) glow = Tex2DS( g_tIlluminationMask, g_sAniso, maskUV ).a;
+	surface.vEmissive += IlluminationColorAt( lightUV, diffuse.rgb ) * glow;
+	surface.vDiffuseColor *= 1 - glow;
+	surface.vSpecularColor *= 1 - glow;
 }
