@@ -34,6 +34,7 @@ public sealed partial class PetitionClipboard : RequestGesture
 	Stage stage;
 	BaseNpc listener;
 	TimeUntil next;
+	TimeUntil nextRequest;
 
 	public override bool CanPrimaryAttack() => Signatures < Capacity && base.CanPrimaryAttack();
 	public override void PrimaryAttack()
@@ -45,7 +46,7 @@ public sealed partial class PetitionClipboard : RequestGesture
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void Request( Vector3 forward )
 	{
-		if ( !IsActive || !IsHeld || next > 0 || stage != Stage.Idle || Signatures >= Capacity || !(forward.LengthSquared is > 0.99f and < 1.01f) ) return;
+		if ( !IsActive || !IsHeld || nextRequest > 0 || next > 0 || stage != Stage.Idle || Signatures >= Capacity || !(forward.LengthSquared is > 0.99f and < 1.01f) ) return;
 		var ray = new Ray( AimRay.Position + Rotation.LookAt( forward ) * FireOffset, forward );
 		var hit = BulletTrace( ray, Reach, 0 ).Run();
 		listener = hit.GameObject?.GetComponentInParent<BaseNpc>();
@@ -73,6 +74,8 @@ public sealed partial class PetitionClipboard : RequestGesture
 		int line = Math.Clamp( attempts, 0, 2 ) * 2 + Game.Random.Int( 0, 1 );
 		float speed = 1 + Game.Random.Float( SpeedVariation );
 		ShowRequest( line, speed );
+		// Losing the listener ends the conversation while the speaker finishes the line.
+		nextRequest = Lines[line].Duration + 1;
 		next = MathF.Max( GestureDuration / speed, Lines[line].Duration + (listener.IsValid() ? 0.3f : 1) );
 		if ( listener.IsValid() ) stage = Stage.Asked;
 	}
