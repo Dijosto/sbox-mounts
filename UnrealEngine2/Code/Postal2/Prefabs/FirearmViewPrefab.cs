@@ -32,10 +32,13 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 			effect.ApplyShape = true;
 			effect.InitialScale = new( flash.Size.x * Units.InchesPerUnit, flash.Size.y * Units.InchesPerUnit );
 			effect.Scale = Base.ParticleEmitterPrefab.SizeCurve( flash.Source?.SizeScale, flash.Scale );
-			effect.InitialRoll = new( flash.Spin.x * 360, flash.Spin.y * 360 );
-			effect.ApplyRotation = flash.SpinRate != Vector2.Zero;
-			effect.AngularVelocity = new() { Z = new( flash.SpinRate.x * 360, flash.SpinRate.y * 360 ) };
 			var layer = flash.Source;
+			if ( layer?.SpinParticles ?? flash.SpinRate.y != 0 )
+			{
+				effect.ApplyRotation = true;
+				effect.InitialRoll = new( flash.Spin.x * 360, flash.Spin.y * 360 );
+				effect.AngularVelocity = new() { Z = Base.ParticleEmitterPrefab.SpinSpeed( flash.SpinRate.x, flash.SpinRate.y, layer?.ReverseSpinChance.x ?? 0.5f ) };
+			}
 			effect.LocalSpace = layer is null || layer.CoordinateSystem == 1 ? 1 : 0;
 			if ( layer is not null )
 			{

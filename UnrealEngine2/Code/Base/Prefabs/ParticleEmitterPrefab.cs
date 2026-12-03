@@ -40,9 +40,6 @@ internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, floa
 		effect.ApplyShape = true;
 		float sizeUnits = layer.Mesh is null ? units : 1;
 		effect.InitialScale = new( layer.Size.x * sizeUnits, layer.Size.y * sizeUnits );
-		effect.InitialRoll = new( layer.Spin.x * 360, layer.Spin.y * 360 );
-		effect.ApplyRotation = layer.SpinRate != Vector2.Zero || layer.Spin != Vector2.Zero;
-		effect.AngularVelocity = new() { Z = new( layer.SpinRate.x * 360, layer.SpinRate.y * 360 ) };
 		EmitterVelocity.Apply( effect, layer, units, forwardSpeed );
 		effect.Force = layer.Acceleration != Vector3.Zero;
 		effect.ForceDirection = layer.Acceleration * units;
@@ -74,12 +71,22 @@ internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, floa
 		{
 			var renderer = root.AddComponent<ParticleModelRenderer>();
 			renderer.Choices = [Model.Load( $"mount://{Host.Ident}/models/{layer.Mesh}.vmdl" )];
-			var start = layer.StartRotation;
-			var spin = layer.RotationRate;
-			effect.InitialPitch = new( start.Mins.y * 360, start.Maxs.y * 360 );
-			effect.InitialYaw = new( start.Mins.z * 360, start.Maxs.z * 360 );
-			effect.ApplyRotation = start != default || spin != default;
-			effect.AngularVelocity = new() { X = new( spin.Mins.x * 360, spin.Maxs.x * 360 ), Y = new( spin.Mins.y * 360, spin.Maxs.y * 360 ), Z = new( spin.Mins.z * 360, spin.Maxs.z * 360 ) };
+			if ( layer.SpinParticles )
+			{
+				var start = layer.StartRotation;
+				var spin = layer.RotationRate;
+				// UE2 mesh emitters use Y for pitch, X for yaw and Z for roll.
+				effect.InitialPitch = new( -start.Maxs.y * 360, -start.Mins.y * 360 );
+				effect.InitialYaw = new( -start.Maxs.x * 360, -start.Mins.x * 360 );
+				effect.InitialRoll = new( start.Mins.z * 360, start.Maxs.z * 360 );
+				effect.ApplyRotation = true;
+				effect.AngularVelocity = new()
+				{
+					X = SpinSpeed( -spin.Maxs.y, -spin.Mins.y, layer.ReverseSpinChance.y ),
+					Y = SpinSpeed( -spin.Maxs.x, -spin.Mins.x, layer.ReverseSpinChance.x ),
+					Z = SpinSpeed( spin.Mins.z, spin.Maxs.z, layer.ReverseSpinChance.z )
+				};
+			}
 		}
 		else if ( stripMaterial is not null && layer.BeamEndMode == 1 )
 		{
@@ -102,6 +109,12 @@ internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, floa
 		}
 		else
 		{
+			if ( layer.SpinParticles )
+			{
+				effect.ApplyRotation = true;
+				effect.InitialRoll = new( layer.Spin.x * 360, layer.Spin.y * 360 );
+				effect.AngularVelocity = new() { Z = SpinSpeed( layer.SpinRate.x, layer.SpinRate.y, layer.ReverseSpinChance.x ) };
+			}
 			var renderer = root.AddComponent<ParticleSpriteRenderer>();
 			renderer.Sprite = GameResource.Load<Sprite>( $"mount://{Host.Ident}/{sheet}" );
 			renderer.Additive = layer.DrawStyle != 1;
@@ -141,6 +154,28 @@ internal class ParticleEmitterPrefab( ParticleEmitterPrefab.Layer[] layers, floa
 		}
 		sphere.Velocity = 0;
 		return sphere;
+	}
+
+	internal static ParticleFloat SpinSpeed( float min, float max, float reverseChance )
+	{
+		min *= 360;
+		max *= 360;
+		if ( min == 0 && max == 0 ) return 0;
+		if ( reverseChance <= 0 ) return new( min, max );
+		if ( reverseChance >= 1 ) return new( -min, -max );
+		if ( reverseChance == 0.5f && (min == 0 || max == 0) )
+		{
+			float limit = System.MathF.Max( -min, max );
+			return new( -limit, limit );
+		}
+
+		// Split the particle's seed between the two directions, retaining the full speed range on each side.
+		static Curve.Frame Key( float seed, float speed ) => new( seed, speed ) { Mode = Curve.HandleMode.Linear };
+		return new()
+		{
+			Type = ParticleFloat.ValueType.Curve, Evaluation = ParticleFloat.EvaluationType.Seed,
+			CurveA = new Curve( Key( 0, -max ), Key( reverseChance, -min ), Key( reverseChance, min ), Key( 1, max ) )
+		};
 	}
 
 	internal static ParticleFloat SizeCurve( Vector2[] keys, Vector2? firstTwoSizes = null )

@@ -6,6 +6,8 @@ internal sealed record UnrealParticleEmitter
 	public int Columns = 1, Rows = 1, Count = 1;
 	public Vector2 Size, Life;
 	public BBox StartRotation, RotationRate;
+	public Vector3 ReverseSpinChance;
+	public bool SpinParticles;
 	public Vector2 Spin => new( StartRotation.Mins.x, StartRotation.Maxs.x );
 	public Vector2 SpinRate => new( RotationRate.Mins.x, RotationRate.Maxs.x );
 	bool useSizeScale;
@@ -90,6 +92,8 @@ internal sealed record UnrealParticleEmitter
 				case "LifetimeRange": emitter.Life = reader.ReadRange( tag ); break;
 				case "StartSizeRange": emitter.Size = XRange( tag ); break;
 				case "StartSpinRange": emitter.StartRotation = VectorRange( tag, false ); break;
+				case "SpinParticles": emitter.SpinParticles = tag.BoolValue; break;
+				case "SpinCCWorCW": emitter.ReverseSpinChance = reader.ReadVector(); break;
 				case "SpinsPerSecondRange": emitter.RotationRate = VectorRange( tag, false ); break;
 				case "UseSizeScale": emitter.useSizeScale = tag.BoolValue; break;
 				case "SizeScale": emitter.sizeScale = reader.ReadArray( tag, ScaleKey ); break;
