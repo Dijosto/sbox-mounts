@@ -47,7 +47,10 @@ internal readonly record struct UnrealSound( long Offset, int Length, int Channe
 				bits = ReadUInt16LittleEndian( header[14..] );
 			}
 			else if ( header[..4].SequenceEqual( "data"u8 ) ) (offset, length) = (data, bytes);
-			stream.Position = Math.Min( limit, data + bytes + (bytes & 1) );
+			// Leave the stream at the sample payload when data is the final chunk.
+			long next = data + bytes + (bytes & 1);
+			if ( limit - next < 8 ) break;
+			stream.Position = next;
 		}
 		if ( channels is not (1 or 2) || bits is not (8 or 16) || rate == 0 || length == 0 || length % (channels * (bits / 8)) != 0 ) return container;
 		return new( offset, length, channels, rate, bits );
