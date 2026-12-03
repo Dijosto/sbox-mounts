@@ -59,7 +59,10 @@ internal static class WorldProbes
 		var probe = go.AddComponent<EnvmapProbe>();
 		probe.Mode = EnvmapProbe.EnvmapProbeMode.Realtime;
 		probe.UpdateStrategy = EnvmapProbe.CubemapDynamicUpdate.OnEnabled;
-		probe.MultiBounce = false;
+		// Captured once, a probe sees only what lights shine on directly: the game's probes carry its GI, and without
+		// it rooms lit by a few lamps come out nearly black, darkening everything they light. A few more captures in
+		// the frames after the first let each see its own and its neighbours' light bounce around the room.
+		probe.MultiBounce = true;
 		probe.Resolution = Resolution;
 		probe.Projection = SceneCubemap.ProjectionMode.Box;
 		probe.Bounds = new BBox( -extents - capture, extents - capture );
