@@ -47,6 +47,8 @@ internal static class MaterialConverter
 	/// </summary>
 	static readonly Dictionary<(string Shader, bool Translucent, bool AlphaTest, bool TwoSided, bool ClearCoat), Material> Templates = [];
 
+	static int _copies;
+
 	static readonly object BuildLock = new();
 	static Texture _flatNormal;
 	static Texture _emptyMasks;
@@ -286,7 +288,10 @@ internal static class MaterialConverter
 			}
 		}
 
-		return template.CreateCopy() ?? throw new InvalidOperationException( $"Couldn't copy a material with {shader}." );
+		// Each copy is named: unnamed copies of one template get mixed up in the translucent pass, which draws one with
+		// another's parameters depending on the order they're sorted in. Glass would turn white as the camera moved.
+		var copy = $"{System.IO.Path.ChangeExtension( template.Name, null )}_{System.Threading.Interlocked.Increment( ref _copies )}.vmat";
+		return template.CreateCopy( copy ) ?? throw new InvalidOperationException( $"Couldn't copy a material with {shader}." );
 	}
 
 	/// <summary>
