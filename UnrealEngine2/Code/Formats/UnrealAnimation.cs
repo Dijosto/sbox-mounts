@@ -19,7 +19,7 @@ internal sealed record UnrealAnimation( UnrealAnimation.Bone[] Bones, UnrealAnim
 		reader.ReadInt32(); // Animation data version.
 		var bones = reader.ReadArray( 9, () => new Bone( reader.ReadObjectName(), reader.ReadUInt32(), reader.ReadInt32() ) );
 		var motions = reader.ReadArray( 30, IndexMotion );
-		var sequences = reader.ReadArray( 19, ReadSequence );
+		var sequences = reader.ReadArray( 19, () => ReadSequence( reader ) );
 		if ( motions.Length != sequences.Length || stream.Position != reader.End ) throw new InvalidDataException( "Invalid animation directory." );
 		return new( bones, motions, sequences );
 
@@ -40,17 +40,18 @@ internal sealed record UnrealAnimation( UnrealAnimation.Bone[] Bones, UnrealAnim
 			return new( start, checked((int)stream.Position - start) );
 		}
 
-		Sequence ReadSequence()
-		{
-			reader.ReadSingle();
-			string name = reader.ReadObjectName();
-			var groups = reader.ReadArray( 1, reader.ReadObjectName );
-			int first = reader.ReadInt32(), count = reader.ReadInt32();
-			var notifies = reader.ReadArray( 6, () => new Notify( reader.ReadSingle(), reader.ReadObjectName(), reader.ReadIndex() ) );
-			float rate = reader.ReadSingle();
-			if ( count <= 0 || !float.IsFinite( rate ) || rate <= 0 ) throw new InvalidDataException( "Invalid animation playback rate or frame count." );
-			return new( name, groups, first, count, rate, notifies );
-		}
+	}
+
+	internal static Sequence ReadSequence( ExportReader reader )
+	{
+		reader.ReadSingle();
+		string name = reader.ReadObjectName();
+		var groups = reader.ReadArray( 1, reader.ReadObjectName );
+		int first = reader.ReadInt32(), count = reader.ReadInt32();
+		var notifies = reader.ReadArray( 6, () => new Notify( reader.ReadSingle(), reader.ReadObjectName(), reader.ReadIndex() ) );
+		float rate = reader.ReadSingle();
+		if ( count <= 0 || !float.IsFinite( rate ) || rate <= 0 ) throw new InvalidDataException( "Invalid animation playback rate or frame count." );
+		return new( name, groups, first, count, rate, notifies );
 	}
 
 	public Motion ReadMotion( Stream stream, UnrealPackage package, int sequence )
