@@ -10,7 +10,7 @@ internal sealed class RequestGestureGraph( RequestGestureSetup gesture, string i
 		string path = $"mount://{Host.Ident}/{gesture.Mesh}";
 		var graph = new GraphBuilder().WithSkeleton( Skeleton.Load( $"{path}/skeleton.skel" ) );
 		var machine = graph.StateMachine();
-		var fade = new GraphBuilder.TransitionSettings { Duration = 0.05f };
+		var fade = new GraphBuilder.TransitionSettings { Duration = Weapon.FireTweenDuration };
 		var extra = gesture.Variation > 0 ? graph.FloatParameter( "gesture_speed", 1, 1 + gesture.Variation / gesture.Speed ) : default;
 		var deploy = graph.BoolParameter( "b_deploy" );
 		var attack = graph.BoolParameter( "b_attack" );
@@ -31,8 +31,9 @@ internal sealed class RequestGestureGraph( RequestGestureSetup gesture, string i
 		if ( gesture.Petition is not null )
 		{
 			var sign = State( "GetSignature", gesture.Speed );
-			machine.AddTransition( rest, sign, accepted, fade );
-			machine.AddTransition( begin, sign, accepted, fade );
+			var first = WeaponTween.Before( graph, machine, Clip.Load( $"{path}/GetSignature.anim" ), sign, Weapon.FireTweenDuration );
+			machine.AddTransition( rest, first, accepted, fade );
+			machine.AddTransition( begin, first, accepted, fade );
 			machine.AddTransition( sign, rest, machine.Completed( sign ), fade );
 		}
 		return graph.Create( machine.Build(), Path );

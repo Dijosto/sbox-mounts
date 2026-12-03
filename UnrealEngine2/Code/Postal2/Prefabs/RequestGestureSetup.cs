@@ -26,8 +26,8 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 		{
 			var board = root.AddComponent<PetitionClipboard>();
 			var clip = Clip.Load( $"mount://{mount}/{Mesh}/GetSignature.anim" );
-			board.SignTime = clip.Duration / Speed;
-			board.WriteTime = Base.AnimationNotify.TimeOf( clip, "Notify_PetitionSigned" ) / Speed;
+			board.SignTime = Weapon.FireTweenDuration + clip.Duration / Speed;
+			board.WriteTime = Weapon.FireTweenDuration + Base.AnimationNotify.TimeOf( clip, "Notify_PetitionSigned" ) / Speed;
 			board.FireOffset = data.Offset.WithY( -data.Offset.y ) * Units.InchesPerUnit;
 			board.Reach = data.Reach * Units.InchesPerUnit;
 			board.AskRadius = data.Radius * Units.InchesPerUnit;
