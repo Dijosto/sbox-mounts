@@ -196,6 +196,10 @@ internal sealed partial class WeaponCatalog
 		var registeredAmmo = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 		if ( classes.ContainsKey( "PLInventory/PLHandsWeapon" ) ) weapons.Add( "PLInventory/PLHandsWeapon" );
 		var assets = new WeaponAssets( this, files );
+		var tracer = ReadEmitters( "Postal2Game/BulletTracer", files ).Single();
+		const string tracerMaterial = "materials/particles/Postal2Game/BulletTracer.vmat";
+		context.Add( ResourceType.Material, tracerMaterial, new Base.StripMaterial( tracer.Texture, tracer.DrawStyle ) );
+		context.Add( ResourceType.PrefabFile, BulletTracerPrefab.AssetPath, new BulletTracerPrefab( tracer, tracerMaterial ) );
 		foreach ( string key in weapons )
 		{
 			if ( firearms.TryGetValue( key, out var firearm ) )
@@ -244,7 +248,8 @@ internal sealed partial class WeaponCatalog
 				data.Icon = WeaponIcon( key, ammo );
 				if ( registeredAmmo.Add( ammo ) )
 					context.Add( ResourceType.GameResource, data.Ammo, new Ammo( Inherited( ammo, e => e.Title ) ?? $"{data.Title} rounds", Inherited( ammo, e => e.MaxAmmo ).Value ) );
-				RegisterWorldModel( context, key, firearm.Id );
+				data.UseBulletTracer = data.ScopeCorner is null && data.BeanBag is null;
+				RegisterWorldModel( context, key, firearm.Id, data.UseBulletTracer );
 				continue;
 			}
 			if ( !DerivesFrom( key, "Postal2Game/P2Weapon" ) ) continue;
@@ -597,6 +602,7 @@ internal sealed partial class WeaponCatalog
 				if ( setup is SelectFireSetup or GrenadeLauncherSetup )
 				{
 					var data = new FirearmData { ViewModel = mesh, Skins = skins, MuzzleBone = Inherited( key, e => e.Muzzle ), MuzzleRotation = Inherited( key, e => e.ViewMuzzleRotation ) ?? Rotation.Identity, MuzzleOffset = Inherited( key, e => e.MuzzleOffset ) ?? Vector3.Zero };
+					data.UseBulletTracer = setup is SelectFireSetup;
 					assets.RegisterFlash( context, data, key, Inherited( key, e => e.FlashClass ) );
 					viewPrefab = new FirearmViewPrefab( data, graph );
 				}
@@ -626,7 +632,7 @@ internal sealed partial class WeaponCatalog
 				}
 				context.Add( ResourceType.PrefabFile, view, viewPrefab );
 			}
-			string world = kick ? null : RegisterWorldModel( context, key, key );
+			string world = kick ? null : RegisterWorldModel( context, key, key, setup is SelectFireSetup );
 			var prefab = new InventoryPrefab( title, model, Inherited( visuals, e => e.Skins ), view, ViewOffset( key ), world )
 			{
 				Icon = WeaponIcon( key, Inherited( key, e => e.Ammo ) ),
@@ -702,7 +708,7 @@ internal sealed partial class WeaponCatalog
 		_ => group switch { 1 => 0, 2 => 1, 4 => 2, 3 or 8 => 3, 6 or 7 or 9 or 10 => 4, _ => 5 }
 	};
 
-	string RegisterWorldModel( MountContext context, string weapon, string id )
+	string RegisterWorldModel( MountContext context, string weapon, string id, bool useBulletTracer )
 	{
 		string attachment = Inherited( weapon, e => e.Attachment );
 		// InventoryAttachment defaults to DT_Mesh. Static attachments explicitly select DT_StaticMesh.
@@ -732,7 +738,7 @@ internal sealed partial class WeaponCatalog
 			var position = Inherited( attachment, e => e.WorldMuzzleOffset ) ?? Vector3.Zero;
 			var muzzle = new Transform( position.WithY( -position.y ) * Units.InchesPerUnit, Inherited( attachment, e => e.WorldMuzzleRotation ) ?? Rotation.Identity );
 			prefab = new FirearmWorldPrefab( $"models/{mesh}.vmdl", skins, transform, drawType == 2, flashMesh, muzzle,
-				Inherited( flash, e => e.Scale ) ?? 1, Inherited( flash, e => e.Scale3D ) ?? Vector3.One );
+				Inherited( flash, e => e.Scale ) ?? 1, Inherited( flash, e => e.Scale3D ) ?? Vector3.One, useBulletTracer );
 		}
 		else if ( attachment == "EDStuff/ShearsAttachment" )
 		{

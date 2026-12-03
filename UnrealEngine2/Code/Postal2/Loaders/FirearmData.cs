@@ -28,6 +28,7 @@ internal sealed class FirearmData
 	public readonly Flash[] Flashes = [new(), new()];
 
 	public BeanBagSetup BeanBag;
+	public bool UseBulletTracer;
 	public Flash[] AdditionalFlashes = [];
 
 	internal sealed class Flash

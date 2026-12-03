@@ -10,6 +10,7 @@ internal sealed class FirearmViewPrefab( FirearmData data, string graph, string 
 		var root = model.GameObject;
 		if ( data.BeanBag is not null ) model.CreateBoneObjects = true;
 		var view = data.BeanBag is null ? root.AddComponent<FirearmView>() : root.AddComponent<BeanBagView>();
+		view.TracerEffect = data.UseBulletTracer ? GameObject.GetPrefab( $"mount://{Host.Ident}/{BulletTracerPrefab.AssetPath}" ) : null;
 		view.ActionNotify = data.ActionNotify;
 		if ( actionSound is not null ) view.ActionSound = GameResource.Load<SoundEvent>( $"mount://{Host.Ident}/{actionSound}" );
 		view.Bone = data.MuzzleBone;
