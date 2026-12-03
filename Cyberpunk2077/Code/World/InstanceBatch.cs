@@ -81,6 +81,6 @@ internal sealed class InstanceBatch : SceneCustomObject
 
 	public override void RenderSceneObject()
 	{
-		Graphics.DrawModelInstanced( _model, _transforms, _lod );
+		Graphics.DrawModelInstanced( _model, _transforms, _lod, Attributes );
 	}
 }

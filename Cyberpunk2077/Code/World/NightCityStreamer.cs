@@ -162,6 +162,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 	readonly List<StreamedSector> _leaving = [];
 
 	readonly WorldWater _water = new();
+	GroundCapture _ground;
 
 	/// <summary>
 	/// Time since this frame's update began, and since the last one did: the length of a frame.
@@ -260,6 +261,8 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 		Build();
 		Mark( Phase.Building );
 		UpdateVisibility();
+		_ground ??= new GroundCapture( GameObject );
+		_ground.Update( _camera );
 		Mark( Phase.Visibility );
 		UpdateLights();
 		Mark( Phase.Lights );
@@ -463,7 +466,7 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 			var placement = content.Meshes[sector.NextPlacement];
 			if ( data.Models[placement.Mesh.Hash] is { Model.IsError: false } asset )
-				Place( sector, asset, placement.Transform, placement.HideWithin, FarHide( sector.Sector, placement ), placement.StreamingDistance );
+				Place( sector, asset, placement.Transform, placement.HideWithin, FarHide( sector.Sector, placement ), placement.StreamingDistance, ground: placement.IsGround );
 		}
 
 		for ( ; sector.NextBended < data.Bended.Length; sector.NextBended++ )
@@ -564,6 +567,8 @@ public sealed partial class NightCityStreamer : Component, Component.ExecuteInEd
 
 		ReleaseLeaving( all: true );
 		_water.Update( GameObject );
+		_ground?.Dispose();
+		_ground = null;
 		_wantedCollision.Clear();
 
 		_queue.Clear();

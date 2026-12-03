@@ -9,10 +9,11 @@ namespace Cyberpunk2077;
 /// far away where coarser proxies do. Everything else is visible out to its node's <paramref name="StreamingDistance"/>,
 /// which is where the game hands it over to a proxy (detailed terrain to terrain proxies, for one). 0 for no limit.
 /// <paramref name="IsTerrain"/> marks terrain proxies, whose levels cover the whole map between them: beyond one's far
-/// distance there's always a coarser one.
+/// distance there's always a coarser one. <paramref name="IsGround"/> marks terrain of any detail, which other meshes
+/// blend into where they meet it (<see cref="GroundCapture"/>).
 /// </summary>
 internal readonly record struct MeshPlacement( RedResourceRef Mesh, Transform Transform, float HideWithin = 0, float HideBeyond = 0, float StreamingDistance = 0,
-	bool IsTerrain = false );
+	bool IsTerrain = false, bool IsGround = false );
 
 internal readonly record struct LightPlacement( RedObject Light, Transform Transform );
 
@@ -239,7 +240,7 @@ internal sealed class SectorReader
 						_content.Water.Add( new WaterPlacement( record.Transform ) );
 					break;
 				case "worldTerrainMeshNode":
-					AddMesh( node.Ref( "meshRef" ), record.Transform );
+					AddMesh( node.Ref( "meshRef" ), record.Transform, ground: true );
 					break;
 				case "worldInstancedDestructibleMeshNode":
 					PlaceDestructibleInstances( node, record );
@@ -275,7 +276,7 @@ internal sealed class SectorReader
 						if ( isTerrain )
 							transform.Position -= Vector3.Up * near * TerrainProxySink * RedSpace.MetersToInches;
 
-						AddMesh( node.Ref( "mesh" ), transform, near, node.Float( "forceAutoHideDistance" ), isTerrain );
+						AddMesh( node.Ref( "mesh" ), transform, near, node.Float( "forceAutoHideDistance" ), isTerrain, isTerrain );
 					}
 					break;
 			}
@@ -287,12 +288,12 @@ internal sealed class SectorReader
 		}
 	}
 
-	void AddMesh( RedResourceRef mesh, in Transform transform, float hideWithin = 0, float hideBeyond = 0, bool isTerrain = false )
+	void AddMesh( RedResourceRef mesh, in Transform transform, float hideWithin = 0, float hideBeyond = 0, bool isTerrain = false, bool ground = false )
 	{
 		// Destruction nodes can reference a .physicalscene instead of a mesh
 		if ( mesh is null || mesh.IsEmpty || mesh.Path?.EndsWith( ".mesh", StringComparison.Ordinal ) == false ) return;
 
-		_content.Meshes.Add( new MeshPlacement( mesh, transform, hideWithin, hideBeyond, _streamingDistance, isTerrain ) );
+		_content.Meshes.Add( new MeshPlacement( mesh, transform, hideWithin, hideBeyond, _streamingDistance, isTerrain, ground ) );
 	}
 
 	/// <summary>

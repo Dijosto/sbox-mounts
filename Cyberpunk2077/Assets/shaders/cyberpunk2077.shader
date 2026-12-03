@@ -81,6 +81,7 @@ PS
 	#define MATERIAL_ALPHA_TEXTURE g_tColor
 	#include "common/pixel.hlsl"
 	#include "cyberpunk2077_sun.hlsl"
+	#include "cyberpunk2077_ground.hlsl"
 
 	SamplerState g_sWrap < Filter( ANISOTROPIC ); AddressU( WRAP ); AddressV( WRAP ); MaxAniso( 16 ); >;
 	SamplerState g_sClamp < Filter( BILINEAR ); AddressU( CLAMP ); AddressV( CLAMP ); >;
@@ -229,6 +230,10 @@ PS
 		m.AmbientOcclusion = 1.0;
 		m.Transmission = 0.0;
 		m.TextureCoords = colorUv;
+
+		#if ( !S_TRANSLUCENT )
+			Cp2077Ground::Blend( i.vPositionWithOffsetWs.xyz + g_vHighPrecisionLightingOffsetWs.xyz, i.vNormalWs.xyz, m );
+		#endif
 
 		return ShadeWithDistantSun( i, m );
 	}

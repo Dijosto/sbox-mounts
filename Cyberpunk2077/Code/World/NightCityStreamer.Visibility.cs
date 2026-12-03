@@ -81,9 +81,10 @@ public sealed partial class NightCityStreamer
 	/// Place a built model, drawn between <paramref name="hideWithin"/> and <paramref name="hideBeyond"/> meters from
 	/// the camera when the game gives those, otherwise out to its <paramref name="streamingDistance"/> or its size's
 	/// draw distance, whichever is nearer. Opaque copies of a model join their area's batch unless they're proxies,
-	/// which are drawn by distances of their own.
+	/// which are drawn by distances of their own. The <paramref name="ground"/> is captured for everything else to
+	/// blend into where it meets it.
 	/// </summary>
-	void Place( StreamedSector sector, ModelAsset asset, Transform transform, float hideWithin = 0, float hideBeyond = 0, float streamingDistance = 0, bool batched = true )
+	void Place( StreamedSector sector, ModelAsset asset, Transform transform, float hideWithin = 0, float hideBeyond = 0, float streamingDistance = 0, bool batched = true, bool ground = false )
 	{
 		var bounds = asset.Model.Bounds.Transform( transform );
 		var radius = bounds.Size.Length * 0.5f;
@@ -101,6 +102,7 @@ public sealed partial class NightCityStreamer
 			{
 				batch = new InstanceBatch( Scene.SceneWorld, asset.Model, asset.Draw.LodDistances, castShadows );
 				batch.Tags.Add( WorldTag );
+				MarkGround( batch, ground );
 				sector.BatchKeys[key] = batch;
 				sector.Batches.Add( batch );
 			}
@@ -112,8 +114,18 @@ public sealed partial class NightCityStreamer
 		var scene = new SceneObject( Scene.SceneWorld, asset.Model, transform ) { RenderingEnabled = false };
 		scene.Flags.CastShadows = castShadows;
 		scene.Tags.Add( WorldTag );
+		MarkGround( scene, ground );
 		var replacements = near > 0 ? Replacements( sector.Sector, RedSpace.ToGame( bounds.Center ) ) : null;
 		sector.Objects.Add( new StreamedObject( scene, bounds.Center, near, far, replacements ) );
+	}
+
+	/// <summary>
+	/// Ground goes into the ground capture; everything else blends into it where they meet.
+	/// </summary>
+	static void MarkGround( SceneObject sceneObject, bool ground )
+	{
+		if ( ground ) sceneObject.Tags.Add( GroundCapture.Tag );
+		else sceneObject.Attributes.Set( GroundCapture.BlendAttribute, 1f );
 	}
 
 	/// <summary>

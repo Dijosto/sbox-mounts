@@ -138,6 +138,7 @@ PS
 
 	#include "common/pixel.hlsl"
 	#include "cyberpunk2077_sun.hlsl"
+	#include "cyberpunk2077_ground.hlsl"
 
 	SamplerState g_sWrap < Filter( ANISOTROPIC ); AddressU( WRAP ); AddressV( WRAP ); MaxAniso( 16 ); >;
 	SamplerState g_sMask < Filter( BILINEAR ); AddressU( WRAP ); AddressV( WRAP ); >;
@@ -478,6 +479,7 @@ PS
 		m.AmbientOcclusion = 1.0;
 		m.Transmission = 0.0;
 		m.Opacity = 1.0;
+		Cp2077Ground::Blend( i.vPositionWithOffsetWs.xyz + g_vHighPrecisionLightingOffsetWs.xyz, i.vNormalWs.xyz, m );
 
 		#if ( S_CLEAR_COAT )
 			if ( s.Coat > 0.001 && !DepthNormals::WantsDepthNormals() )
