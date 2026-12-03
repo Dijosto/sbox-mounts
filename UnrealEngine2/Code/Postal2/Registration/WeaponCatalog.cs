@@ -725,6 +725,7 @@ internal sealed partial class WeaponCatalog
 					"EDStuff/DynamiteWeapon" => assets.RegisterNotifyEffects( context, true, "FX/FireMatchFPS", "FX2/DynamiteSparklerFPS" ),
 					"AWPStuff/FlameWeapon" => assets.RegisterNotifyEffects( context, true, "FX/FireMatchFPS" ),
 					"AWPStuff/ChainsawWeapon" => assets.RegisterNotifyEffects( context, false, "AWPStuffToo/EDPistolPuff", "FX2/MuzzleSmoke01" ),
+					"EDStuff/GrenadeLauncherWeapon" => assets.RegisterNotifyEffects( context, false, "AWPStuffToo/EDPistolPuff" ),
 					_ => null
 				};
 				ApplyNotifySounds( key, key, viewPrefab.NotifySounds );
