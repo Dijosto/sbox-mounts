@@ -6,7 +6,7 @@ Feature( F_UE2_BLEND, 0..6, "Blending" );
 
 #include "sbox/shared.slangh"
 #define F_UE2_WRITE_DEPTH 0
-#include "blendstate.fxc"
+#include "blendstate.slangh"
 RenderState( CullMode, NONE );
 
 struct VertexInput

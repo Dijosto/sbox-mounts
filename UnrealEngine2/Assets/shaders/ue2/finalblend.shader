@@ -3,7 +3,7 @@
 Mode( Forward );
 Mode( Depth, S_MODE_DEPTH );
 
-#include "vr_common_features.fxc"
+#include "sbox/features.slangh"
 Feature( F_UE2_BLEND, 0..7( 0="Overwrite", 1="Modulate", 2="Alpha", 3="Alpha Modulate", 4="Translucent", 5="Darken", 6="Brighten", 7="Invisible" ), "Blending" );
 Feature( F_TRANSLUCENT, 0..1, "Blending" );
 Feature( F_UE2_COMBINER, 0..7( 0="Off", 1="Two layers", 2="Separate mask", 3="Texture stages", 4="Single layer", 5="Moving layer", 6="Detail", 7="Masked overlay" ), "Material Inputs" );
@@ -21,16 +21,16 @@ StaticCombo( S_UE2_OPACITY, F_UE2_OPACITY, Sys( ALL ) );
 StaticCombo( S_TRANSLUCENT, F_TRANSLUCENT, Sys( ALL ) );
 #define S_ALPHA_TEST 0
 #define S_UV2_DEFAULT_FOR_AO 0
-#include "system.fxc"
-#include "vr_common.fxc"
+#include "sbox/system.slangh"
+#include "sbox/shading.slangh"
 
 struct VS_INPUT {
-	#include "vr_shared_standard_vs_input.fxc"
+	#include "sbox/standard_vertex_input.slangh"
 	float4 vMeshColor : COLOR0 < Semantic( Color ); >;
 };
 struct PS_INPUT {
 	float2 vIlluminationUV : TEXCOORD19;
-	#include "vr_shared_standard_ps_input.fxc"
+	#include "sbox/standard_pixel_input.slangh"
 	float4 vCombinerColor : TEXCOORD14;
 	float2 vSecondLayerUV : TEXCOORD16;
 	#if S_UE2_OPACITY
@@ -39,11 +39,11 @@ struct PS_INPUT {
 };
 
 #if ( PROGRAM == VFX_PROGRAM_VS )
-#include "vr_shared_standard_vs_code.fxc"
+#include "sbox/standard_vertex_processing.slangh"
 
-#include "opacity.fxc"
+#include "opacity.slangh"
 
-#include "uv_motion.fxc"
+#include "uv_motion.slangh"
 
 #if S_UE2_UV_MOTION
 	bool g_bMoveSecondLayer < Default( 0 ); >;
@@ -99,12 +99,12 @@ float2 g_vOuterPivot < Default2( 0, 0 ); >;
 
 #if ( PROGRAM == VFX_PROGRAM_PS )
 StaticCombo( S_UE2_COMBINER, F_UE2_COMBINER, Sys( ALL ) );
-#include "blendstate.fxc"
+#include "blendstate.slangh"
 
 #define COLOR_SAMPLER_DEFINED
 Texture2D g_tColor < Channel( RGBA, Box( TextureColor ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
 StaticCombo( S_UE2_ADDRESS, F_UE2_ADDRESS, Sys( ALL ) );
-#include "common_samplers.fxc"
+#include "sbox/samplers.slangh"
 #if S_UE2_ADDRESS
 	#if S_UE2_ADDRESS == 1
 		SamplerState g_sBitmap < Filter( ANISOTROPIC ); MaxAniso( 8 ); AddressU( CLAMP ); AddressV( WRAP ); >;
@@ -114,26 +114,26 @@ StaticCombo( S_UE2_ADDRESS, F_UE2_ADDRESS, Sys( ALL ) );
 		SamplerState g_sBitmap < Filter( ANISOTROPIC ); MaxAniso( 8 ); AddressU( CLAMP ); AddressV( CLAMP ); >;
 	#endif
 #endif
-#include "vr_shared_standard_ps_code.fxc"
+#include "sbox/standard_pixel_processing.slangh"
 
-#include "illumination.fxc"
+#include "illumination.slangh"
 #if S_UE2_COMBINER == 2 || S_UE2_COMBINER == 7
-	#include "layer_mask.fxc"
+	#include "layer_mask.slangh"
 #endif
 StaticCombo( S_UE2_ANIMATED, F_UE2_ANIMATED, Sys( ALL ) );
 #if S_UE2_ANIMATED
-	#include "frames.fxc"
+	#include "frames.slangh"
 	#if !S_UE2_ADDRESS
 		#define g_sBitmap g_sAniso
 	#endif
 #endif
 #if S_UE2_COMBINER == 6
-	#include "detail.fxc"
+	#include "detail.slangh"
 #elif S_UE2_COMBINER
-	#include "combine_stage.fxc"
-	#include "combiner.fxc"
+	#include "combine_stage.slangh"
+	#include "combiner.slangh"
 #endif
-#include "opacity.fxc"
+#include "opacity.slangh"
 bool g_bVertexOpacity < Default( 0 ); >;
 float g_flAlphaRef < Default( -1.0 ); >;
 

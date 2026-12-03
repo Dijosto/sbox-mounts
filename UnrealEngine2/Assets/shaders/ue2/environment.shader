@@ -3,7 +3,7 @@
 Mode( Forward );
 Mode( Depth, S_MODE_DEPTH );
 
-#include "vr_common_features.fxc"
+#include "sbox/features.slangh"
 Feature( F_TRANSLUCENT, 0..1, "Blending" );
 Feature( F_UE2_BLEND, 0..7( 0="Overwrite", 1="Modulate", 2="Alpha", 3="Alpha Modulate", 4="Translucent", 5="Darken", 6="Brighten", 7="Invisible" ), "Blending" );
 Feature( F_UE2_WRITE_DEPTH, 0..1, "Depth" );
@@ -20,18 +20,18 @@ StaticCombo( S_UE2_DIFFUSE_INPUT, F_UE2_DIFFUSE_INPUT, Sys( ALL ) );
 #define MATERIAL_CONTROLLED_BACKFACES 1
 #define S_ALPHA_TEST 0
 #define S_UV2_DEFAULT_FOR_AO 0
-#include "system.fxc"
-#include "vr_common.fxc"
+#include "sbox/system.slangh"
+#include "sbox/shading.slangh"
 
 struct VS_INPUT {
-	#include "vr_shared_standard_vs_input.fxc"
+	#include "sbox/standard_vertex_input.slangh"
 	#if S_UE2_DIFFUSE_INPUT >= 2
 		float4 vMeshColor : COLOR0 < Semantic( Color ); >;
 	#endif
 };
 struct PS_INPUT {
 	float2 vIlluminationUV : TEXCOORD19;
-	#include "vr_shared_standard_ps_input.fxc"
+	#include "sbox/standard_pixel_input.slangh"
 	#if S_UE2_OPACITY
 		float2 vOpacityUV : TEXCOORD16;
 	#endif
@@ -46,9 +46,9 @@ struct PS_INPUT {
 };
 
 #if ( PROGRAM == VFX_PROGRAM_VS )
-#include "vr_shared_standard_vs_code.fxc"
-#include "opacity.fxc"
-#include "uv_motion.fxc"
+#include "sbox/standard_vertex_processing.slangh"
+#include "opacity.slangh"
+#include "uv_motion.slangh"
 bool g_bBitmapCoordinates < Default( 0 ); >;
 float4 g_vSpecularUV < Default4( 1, 1, 0, 0 ); >;
 float2 g_vSpecularScroll < Default2( 0, 0 ); >;
@@ -108,18 +108,18 @@ bool g_bCameraSpace < Default( 1 ); >;
 
 #if ( PROGRAM == VFX_PROGRAM_PS )
 StaticCombo( S_UE2_ENV_MODE, F_UE2_ENV_MODE, Sys( ALL ) );
-#include "blendstate.fxc"
+#include "blendstate.slangh"
 #define COLOR_SAMPLER_DEFINED
 Texture2D g_tColor < Channel( RGBA, Box( TextureColor ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
-#include "vr_shared_standard_ps_code.fxc"
+#include "sbox/standard_pixel_processing.slangh"
 #if S_UE2_DIFFUSE_INPUT == 1
-	#include "frames.fxc"
+	#include "frames.slangh"
 #endif
 StaticCombo( S_UE2_DETAIL, F_UE2_DETAIL, Sys( ALL ) );
 #if S_UE2_DETAIL
-	#include "detail.fxc"
+	#include "detail.slangh"
 #endif
-#include "opacity.fxc"
+#include "opacity.slangh"
 StaticCombo( S_UE2_CUBE, F_UE2_CUBE, Sys( ALL ) );
 #if S_UE2_CUBE
 	CreateInputTextureCube( EnvironmentCube, Srgb, 8, "", "_cube", "Environment Map", Default4( 1, 1, 1, 1 ) );
@@ -130,11 +130,11 @@ StaticCombo( S_UE2_CUBE, F_UE2_CUBE, Sys( ALL ) );
 	Texture2D g_tEnvironment < Channel( RGBA, Box( Environment ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
 #endif
 #if S_UE2_ENV_MODE >= 5 || S_UE2_DIFFUSE_INPUT == 3
-	#include "layer_mask.fxc"
+	#include "layer_mask.slangh"
 #endif
-#include "combine_stage.fxc"
+#include "combine_stage.slangh"
 #if S_UE2_ENV_MODE >= 1 && S_UE2_ENV_MODE <= 3
-	#include "illumination.fxc"
+	#include "illumination.slangh"
 	float3 g_vEnvironmentTint < Default3( 1, 1, 1 ); >;
 	bool g_bVertexSpecular < Default( 0 ); >;
 #endif
@@ -144,7 +144,7 @@ StaticCombo( S_UE2_CUBE, F_UE2_CUBE, Sys( ALL ) );
 	#else
 		#define S_UE2_COMBINER 1
 	#endif
-	#include "combiner.fxc"
+	#include "combiner.slangh"
 #elif S_UE2_ENV_MODE >= 4
 	bool g_bReflectSecond < Default( 0 ); >;
 	float g_flColorOperation < Default( 0 ); >;
