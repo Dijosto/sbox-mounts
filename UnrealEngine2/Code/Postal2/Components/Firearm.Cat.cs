@@ -37,14 +37,14 @@ public partial class Firearm
 	protected virtual int AlternateCatShotCost => 1;
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	protected void FireCatShot( bool outOfAmmo, bool alternate = false )
+	protected void FireCatShot( bool alternate = false )
 	{
 		if ( !IsActive ) return;
 		// A client can fire again before the final shot's detach has reached it.
 		int cost = alternate && CatShotsLeft >= AlternateCatShotCost ? AlternateCatShotCost : 1;
 		PlayCatShot( CatAttached ? CatCapacity - CatShotsLeft + cost : 0, alternate );
 		if ( !CatAttached ) return;
-		CatShotsLeft = outOfAmmo ? 0 : CatShotsLeft - cost;
+		CatShotsLeft = HasPrimaryAmmo() || (UsesClips && Ammo1 > 0) ? CatShotsLeft - cost : 0;
 		if ( CatAttached ) return;
 
 		var aim = AimRay;

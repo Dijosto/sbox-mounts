@@ -27,7 +27,7 @@ public sealed class Rifle : Firearm
 		var direction = ray.Forward + (axes.Right * Game.Random.Float( -0.5f, 0.5f ) + axes.Up * Game.Random.Float( -0.5f, 0.5f )) * spread;
 		Launch( direction.Normal );
 		TimeSinceShoot = 0;
-		if ( CatAttached ) FireCatShot( !HasPrimaryAmmo() );
+		if ( CatAttached ) FireCatShot();
 		else ShootEffects();
 	}
 

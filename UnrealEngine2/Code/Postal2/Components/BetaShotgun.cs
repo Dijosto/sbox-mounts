@@ -37,7 +37,7 @@ public sealed class BetaShotgun : Firearm
 		if ( !IsHeld || !TakePrimaryAmmo( ShellsPerBurst ) ) return;
 
 		FireVolley( AlternatePellets, true );
-		if ( CatAttached ) FireCatShot( !HasPrimaryAmmo(), alternate: true );
+		if ( CatAttached ) FireCatShot( alternate: true );
 		else PlayDischarge();
 	}
 

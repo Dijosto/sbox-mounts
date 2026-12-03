@@ -67,7 +67,7 @@ public partial class Firearm : Weapon
 		if ( HeldFireClipTime > 0 ) nextHeldShot = FireTweenDuration + HeldFireClipTime / speed;
 		bool cat = CatAttached;
 		FireVolley( Ballistics.Pellets, cat );
-		if ( cat ) FireCatShot( !HasPrimaryAmmo() );
+		if ( cat ) FireCatShot();
 	}
 
 	protected override SceneTrace BulletTrace( Ray ray, float distance, float radius )
