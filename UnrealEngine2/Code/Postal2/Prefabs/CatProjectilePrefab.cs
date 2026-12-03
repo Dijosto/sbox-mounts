@@ -5,9 +5,11 @@ using System.Linq;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed class CatProjectilePrefab( string model, string graph, string[] skins, float radius, float height, float speed, float mass, Vector3 acceleration,
-	float lifetime, string launchSound, string bounceSound, string impactEffect, string[] marks, Vector2 scale, float netScale, float markLife, float markDepth )
+	float lifetime, float fuse, string launchSound, string bounceSound, string impactEffect, string[] marks, Vector2 scale, float netScale, float markLife, float markDepth )
 	: Base.WorldModelPrefab( model, null, skinned: true )
 {
+	internal const string SilencerPath = "entities/projectiles/Inventory/CatRocket.prefab";
+
 	protected override void Configure( GameObject root, ModelRenderer renderer )
 	{
 		root.NetworkMode = NetworkMode.Object;
@@ -37,9 +39,10 @@ internal sealed class CatProjectilePrefab( string model, string graph, string[] 
 		cat.SplatDepth = markDepth * Units.InchesPerUnit;
 		cat.ImpactEffect = GameObject.GetPrefab( $"mount://{Host.Ident}/{impactEffect}" );
 		cat.Lifetime = lifetime;
+		cat.Fuse = fuse;
 		cat.Speed = speed * Units.InchesPerUnit;
 		cat.Acceleration = acceleration * Units.InchesPerUnit;
-		cat.Skins = skins.Select( path => Material.Load( $"mount://{Host.Ident}/{path}" ) ).ToArray();
-		cat.GrenadeExplosion = GameObject.GetPrefab( $"mount://{Host.Ident}/effects/FX/GrenadeExplosion.prefab" );
+		cat.Skins = skins?.Select( path => Material.Load( $"mount://{Host.Ident}/{path}" ) ).ToArray();
+		if ( fuse > 0 ) cat.GrenadeExplosion = GameObject.GetPrefab( $"mount://{Host.Ident}/effects/FX/GrenadeExplosion.prefab" );
 	}
 }

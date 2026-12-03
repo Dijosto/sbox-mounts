@@ -224,6 +224,34 @@ internal sealed partial class WeaponCatalog
 		const string tracerMaterial = "materials/particles/Postal2Game/BulletTracer.vmat";
 		context.Add( ResourceType.Material, tracerMaterial, new Base.StripMaterial( tracer.Texture, tracer.DrawStyle ) );
 		context.Add( ResourceType.PrefabFile, BulletTracerPrefab.AssetPath, new BulletTracerPrefab( tracer, tracerMaterial ) );
+		const string cat = "Inventory/CatRocket";
+		const string variant = "AWPStuff/CatRocket2";
+		string catMesh = $"models/{Inherited( cat, e => e.Mesh )}.vmdl";
+		const string flightGraph = "animations/projectiles/cat.ag";
+		const string catPath = "entities/projectiles/AWPStuff/CatRocket2.prefab";
+		context.Add( ResourceType.AnimationGraph, flightGraph, new Base.LoopingClipGraph( catMesh, "fall" ) );
+		var catStart = assets.RegisterWeaponSound( context, Inherited( cat, e => e.StartSound ) );
+		var catBounce = assets.RegisterWeaponSound( context, Inherited( cat, e => e.BounceSound ) );
+		var catExplosion = assets.RegisterImpactEffect( context, "FX/CatExplosion" );
+		const string splat = "Postal2Game/BloodMachineGunSplat";
+		var mark = classes[splat];
+		var marks = new string[mark.BloodSprites.Length];
+		for ( int i = 0; i < marks.Length; i++ )
+		{
+			marks[i] = $"decals/{splat}/{i}.decal";
+			context.Add( ResourceType.GameResource, marks[i], new BulletHole( mark.BloodSprites[i], Units.InchesPerUnit ) );
+		}
+		context.Add( ResourceType.PrefabFile, CatProjectilePrefab.SilencerPath, Projectile( cat ) );
+		if ( classes.ContainsKey( variant ) )
+			context.Add( ResourceType.PrefabFile, catPath, Projectile( variant ) );
+
+		CatProjectilePrefab Projectile( string type ) => new( catMesh, flightGraph,
+			Inherited( type, e => e.CatSkins ), Inherited( cat, e => e.ProjectileRadius ).Value, Inherited( cat, e => e.ProjectileHeight ).Value,
+			Inherited( cat, e => e.ProjectileSpeed ).Value, Inherited( cat, e => e.Mass ).Value, Inherited( cat, e => e.Acceleration ).Value,
+			Inherited( type, e => e.LifeSpan ).Value, Inherited( type, e => e.Lifetime ).GetValueOrDefault(), catStart,
+			catBounce, catExplosion, marks, new Vector2( mark.SplatSizeStart, mark.SplatSizeStart + mark.SplatSizeRange ),
+			mark.Scale.Value, mark.Lifetime.Value, Inherited( splat, e => e.ProjectorDepth ).Value );
+
 		foreach ( string key in weapons )
 		{
 			if ( firearms.TryGetValue( key, out var firearm ) )
@@ -568,27 +596,6 @@ internal sealed partial class WeaponCatalog
 				else if ( key == "AWPStuff/CatLauncherWeapon" )
 				{
 					float fire = Inherited( key, e => e.PrimarySpeed ).Value;
-					const string cat = "Inventory/CatRocket";
-					const string variant = "AWPStuff/CatRocket2";
-					string catMesh = $"models/{Inherited( cat, e => e.Mesh )}.vmdl";
-					const string flightGraph = "animations/projectiles/cat.ag";
-					const string catPath = "entities/projectiles/AWPStuff/CatRocket2.prefab";
-					context.Add( ResourceType.AnimationGraph, flightGraph, new Base.LoopingClipGraph( catMesh, "fall" ) );
-					var catExplosion = assets.RegisterImpactEffect( context, "FX/CatExplosion" );
-					const string splat = "Postal2Game/BloodMachineGunSplat";
-					var mark = classes[splat];
-					var marks = new string[mark.BloodSprites.Length];
-					for ( int i = 0; i < marks.Length; i++ )
-					{
-						marks[i] = $"decals/{splat}/{i}.decal";
-						context.Add( ResourceType.GameResource, marks[i], new BulletHole( mark.BloodSprites[i], Units.InchesPerUnit ) );
-					}
-					context.Add( ResourceType.PrefabFile, catPath, new CatProjectilePrefab( catMesh, flightGraph,
-						Inherited( variant, e => e.CatSkins ), Inherited( cat, e => e.ProjectileRadius ).Value, Inherited( cat, e => e.ProjectileHeight ).Value,
-						Inherited( cat, e => e.ProjectileSpeed ).Value, Inherited( cat, e => e.Mass ).Value, Inherited( cat, e => e.Acceleration ).Value,
-						Inherited( variant, e => e.Lifetime ).Value, assets.RegisterWeaponSound( context, Inherited( cat, e => e.StartSound ) ),
-						assets.RegisterWeaponSound( context, Inherited( cat, e => e.BounceSound ) ), catExplosion, marks, new Vector2( mark.SplatSizeStart, mark.SplatSizeStart + mark.SplatSizeRange ),
-						mark.Scale.Value, mark.Lifetime.Value, Inherited( splat, e => e.ProjectorDepth ).Value ) );
 					const string pawn = "AWPStuff/CatRocketPawn";
 					const string nado = "entities/projectiles/AWPStuff/CatRocketPawn.prefab";
 					string spinModel = $"models/{Inherited( pawn, e => e.DervishMesh )}.vmdl";

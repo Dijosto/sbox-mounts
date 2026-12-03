@@ -16,6 +16,7 @@ public sealed class CatProjectile : Component, Component.ICollisionListener
 	[Property] public GameObject GrenadeExplosion { get; set; }
 	[RequireComponent] public Rigidbody Body { get; set; }
 	[Sync( SyncFlags.FromHost )] int Skin { get; set; }
+	[Property] public float Fuse { get; set; }
 	[Property] public float Lifetime { get; set; }
 	[Property] public SoundEvent BounceSound { get; set; }
 	TimeUntil expiry;
@@ -27,23 +28,26 @@ public sealed class CatProjectile : Component, Component.ICollisionListener
 	internal void Launch( GameObject attacker, Vector3 ownerVelocity, CatLauncher.FireMode mode )
 	{
 		owner = attacker;
-		expiry = Lifetime;
-		Skin = Game.Random.Int( 0, Skins.Length - 1 );
+		if ( Skins is { Length: > 0 } ) Skin = Game.Random.Int( 0, Skins.Length - 1 );
 		explosive = mode is CatLauncher.FireMode.Grenade or CatLauncher.FireMode.BouncyGrenade;
+		expiry = explosive ? Fuse : Lifetime;
 		bounces = mode is CatLauncher.FireMode.BouncyCat or CatLauncher.FireMode.BouncyGrenade ? 20 : 0;
 		var forward = WorldRotation.Forward;
 		Body.Velocity = velocity = forward * (Speed + Vector3.Dot( forward, ownerVelocity ));
 	}
 
-	protected override void OnStart() => GetComponent<SkinnedModelRenderer>().Materials.SetOverride( 0, Skins[Skin] );
+	protected override void OnStart()
+	{
+		if ( Skins is { Length: > 0 } ) GetComponent<SkinnedModelRenderer>().Materials.SetOverride( 0, Skins[Skin] );
+	}
 
 	protected override void OnFixedUpdate()
 	{
 		if ( !Networking.IsHost || finished ) return;
-		if ( explosive && expiry <= 0 )
+		if ( expiry <= 0 )
 		{
 			finished = true;
-			Explode( false, false );
+			if ( explosive ) Explode( false, false );
 			GameObject.Destroy();
 			return;
 		}

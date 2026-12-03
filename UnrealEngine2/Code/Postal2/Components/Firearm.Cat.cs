@@ -4,6 +4,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public partial class Firearm
 {
+	[Property] public GameObject CatProjectilePrefab { get; set; }
 	[Property] public GameObject CatViewPrefab { get; set; }
 	[Property] public SoundFile CatFireSound { get; set; }
 	[Property] public int CatCapacity { get; set; }
@@ -33,7 +34,16 @@ public partial class Firearm
 		if ( !IsActive ) return;
 		// A client can fire again before the final shot's detach has reached it.
 		PlayCatShot( CatAttached ? CatCapacity - CatShotsLeft + 1 : 0 );
-		if ( CatAttached ) CatShotsLeft = outOfAmmo ? 0 : CatShotsLeft - 1;
+		if ( !CatAttached ) return;
+		CatShotsLeft = outOfAmmo ? 0 : CatShotsLeft - 1;
+		if ( CatAttached ) return;
+
+		var aim = AimRay;
+		var player = Holder as PlayerController;
+		float radius = player?.BodyRadius ?? 0;
+		var projectile = CatProjectilePrefab.Clone( aim.Project( 1.5f * radius ) + Vector3.Up * radius, Rotation.LookAt( aim.Forward ) );
+		projectile.GetComponent<CatProjectile>().Launch( Attacker, player?.Velocity ?? Vector3.Zero, CatLauncher.FireMode.Cat );
+		projectile.NetworkSpawn();
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
