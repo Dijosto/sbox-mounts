@@ -13,9 +13,9 @@ internal sealed partial class WeaponCatalog
 		bool NeedsDefaults( KeyValuePair<string, Entry> pair )
 		{
 			if ( pair.Value.Export.Size == 0 ) return false;
-			if ( pair.Key is "BaseFX/BulletHitPack" or "BaseFX/Splat" or "FX/PistolBulletSplat" or "FX/MachineGunBulletSplat" or "FX/ShotGunBulletSplat"
+			if ( pair.Key is "Postal2Game/BloodMachineGunSplat" or "BaseFX/BulletHitPack" or "BaseFX/Splat" or "FX/PistolBulletSplat" or "FX/MachineGunBulletSplat" or "FX/ShotGunBulletSplat"
 				or "FX/BulletSparkPack" or "FX/PistolBulletHitPack" or "FX/MachinegunBulletHitPack" or "FX/ShotgunBulletHitPack" or "FX/SmokeHitPuff" ) return true;
-			if ( pair.Key is "AWPStuff/NukeProjectile" or "AWPStuff/NukeSeekingProjectile" or "AWPStuff/MiniNukeExplosion" or "FX/RocketExplosion" or "FX/DynamicFireStarterRing" or "FX/FirePillar" or "FX/NapalmExplosion" or "FX/FireNapalmPuddle" or "FX/MolotovExplosion" or "Inventory/MolotovProjectile" or "Inventory/MolotovAltProjectile" ) return true;
+			if ( pair.Key is "Postal2Game/AnimalPawn" or "People/AWCatController" or "People/CatPawn" or "AWPStuff/CatRocketPawn" or "Inventory/CatRocket" or "AWPStuff/CatRocket2" or "AWPStuff/NukeProjectile" or "AWPStuff/NukeSeekingProjectile" or "AWPStuff/MiniNukeExplosion" or "FX/RocketExplosion" or "FX/DynamicFireStarterRing" or "FX/FirePillar" or "FX/NapalmExplosion" or "FX/FireNapalmPuddle" or "FX/MolotovExplosion" or "Inventory/MolotovProjectile" or "Inventory/MolotovAltProjectile" ) return true;
 			if ( pair.Key is "AWInventory/GaryHeadProjectile" or "AWInventory/GaryHeadHomingProjectile" or "AWInventory/GaryHeadBurnProjectile" or "BasePeople/VomitProjectile" ) return true;
 			if ( pair.Key is "BaseFX/Anth" or "FX/AnthBall" or "FX/AnthCloud" or "FX/AnthPuff" ) return true;
 			if ( pair.Key is "BaseFX/FireEmitter" or "FX/FireMatch" or "EDStuff/DynamiteExplosion" or "EDStuff/DynamiteProjectile" or "EDStuff/DynamiteAltProjectile" ) return true;
@@ -90,6 +90,7 @@ internal sealed partial class WeaponCatalog
 				case "AmmoUseRate": entry.FuelRate = reader.ReadSingle(); break;
 				case "BurningSound": entry.LoopSound = Reference(); break;
 				case "FuelingSound":
+				case "CatStartFlying":
 				case "RocketLaunch": entry.StartSound = Reference(); break;
 				case "RocketFlying": entry.FlightSound = Reference(); break;
 				case "SeekingChargeMultiplier": entry.SeekerFuelMultiplier = reader.ReadInt32(); break;
@@ -145,11 +146,16 @@ internal sealed partial class WeaponCatalog
 				case "RandSmokeSound": entry.WallSoundChance = reader.ReadSingle(); break;
 				case "RandSparkSound": entry.RicochetChance = reader.ReadSingle(); break;
 				case "WallHit" when tag.Type == 5 && name == "BaseFX": (entry.WallSounds ??= new string[2])[tag.ArrayIndex] = Reference(); break;
-				case "Lifetime" when tag.Type == 4: entry.SplatLifetime = reader.ReadSingle(); break;
+				case "Lifetime" when tag.Type == 4: entry.Lifetime = reader.ReadSingle(); break;
 				case "MaxTraceDistance" when tag.Type == 2: entry.ProjectorDepth = reader.ReadInt32(); break;
+				case "sizerange": entry.SplatSizeRange = reader.ReadSingle(); break;
+				case "sizestart": entry.SplatSizeStart = reader.ReadSingle(); break;
+				case "BloodSprites" when tag.Type == 5:
 				case "ProjTexture" when tag.Type == 5:
 					int material = reader.ReadIndex();
-					entry.ProjectedMaterial = Base.GameMount.MaterialPath( package.ClassName( material ), package.ObjectPath( material, name ) ) + ".vmat";
+					string path = Base.GameMount.MaterialPath( package.ClassName( material ), package.ObjectPath( material, name ) ) + ".vmat";
+					if ( tag.Name == "BloodSprites" ) (entry.BloodSprites ??= new string[5])[tag.ArrayIndex] = path;
+					else entry.ProjectedMaterial = path;
 					break;
 				case "RicHit" when tag.Type == 5: (entry.Ricochets ??= new string[2])[tag.ArrayIndex] = Reference(); break;
 				case "TrailClass" when tag.Type == 5: entry.FluidTrail = Reference(); break;
@@ -178,6 +184,7 @@ internal sealed partial class WeaponCatalog
 				case "FlashbangFill": entry.FlashFill = Reference(); break;
 				case "FlashbangOverlay": entry.FlashOverlay = Reference(); break;
 				case "FlashbangRing": entry.FlashRing = Reference(); break;
+				case "ExplodeSound" when tag.Type == 5:
 				case "FlashExplodeSound":
 				case "ExplodingSound":
 				case "GrenadeExplodeAir": entry.BlastAirSound = Reference(); break;
@@ -198,6 +205,7 @@ internal sealed partial class WeaponCatalog
 				case "BumpReadjustFreq": entry.BounceInterval = reader.ReadSingle(); break;
 				case "VelDampenThink": entry.RecoveryDamping = reader.ReadSingle(); break;
 				case "JumpstartMag": entry.JumpSpeed = reader.ReadSingle(); break;
+				case "BouncingSound":
 				case "RocketBounce": entry.BounceSound = Reference(); break;
 				case "BounceMax" when tag.Type == 1: entry.BounceLimit = reader.ReadByte(); break;
 				case "Acc" when tag.Type == 10:
@@ -345,9 +353,23 @@ internal sealed partial class WeaponCatalog
 				case "BloodSkins2" when tag.Type == 9: entry.ChainSkins = Base.SkinLoader.Read( reader, tag, package, name ); break;
 				case "BloodSkinIndex": entry.BloodSlot = reader.ReadInt32(); break;
 				case "ThirdPersonBloodSkinIndex": entry.WorldBloodSlot = reader.ReadInt32(); break;
+				case "DervishDamageAmt": entry.DervishDamage = reader.ReadSingle(); break;
+				case "TotalAttachTime": entry.DervishAttachTime = reader.ReadSingle(); break;
+				case "DervishAccel": entry.DervishAccel = reader.ReadSingle(); break;
+				case "DervishGroundSpeed": entry.DervishGroundSpeed = reader.ReadSingle(); break;
+				case "DervishEndRadius": entry.DervishEndRadius = reader.ReadSingle(); break;
+				case "DustClass": entry.DustClass = Reference(); break;
+				case "BloodMistClass": entry.BloodMistClass = Reference(); break;
+				case "DervishEndSound": entry.DervishEndSound = Reference(); break;
+				case "DervishMoveSound": entry.DervishMoveSound = Reference(); break;
+				case "DervishAttackSound": entry.DervishAttackSound = Reference(); break;
+				case "DervishRadius": entry.DervishSoundRadius = reader.ReadSingle(); break;
+				case "DervishMesh": entry.DervishMesh = Reference(); break;
+				case "DervishTimeMax": entry.DervishTimeMax = reader.ReadSingle(); break;
+				case "CatSkins": entry.CatSkins = Base.SkinLoader.Read( reader, tag, package, name ); break;
 				case "Skins": entry.Skins = Base.SkinLoader.Read( reader, tag, package, name ); break;
 				case "StaticMesh": entry.Model = Reference(); break;
-				case "SwitchSound" when tag.Type == 5: entry.BoxSwitchSound = Reference(); break;
+				case "SwitchSound" when tag.Type == 5: entry.ModeSwitchSound = Reference(); break;
 				case "CurrentColor" when tag.Type == 5: entry.BoxColor = Reference(); break;
 				case "UseSkin" when tag.Type == 5: entry.ContactSkin = Reference(); break;
 				case "AttachmentClass": entry.Attachment = Reference(); break;

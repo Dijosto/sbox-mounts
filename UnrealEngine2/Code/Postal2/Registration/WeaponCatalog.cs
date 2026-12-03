@@ -22,7 +22,12 @@ internal sealed partial class WeaponCatalog
 		public float? FreezeFrame, ShrinkScale, ShrinkDuration;
 		public string[] Skins, BloodSkins, ChainSkins;
 		public int? BloodSlot, WorldBloodSlot;
-		public string Mesh, Ammo, Icon, Texture, BoxColor, ContactSkin, BoxSwitchSound;
+		public string[] CatSkins;
+		public string[] BloodSprites;
+		public float SplatSizeStart, SplatSizeRange;
+		public string DervishMesh, DustClass, BloodMistClass, DervishMoveSound, DervishAttackSound, DervishEndSound;
+		public float? DervishTimeMax, DervishAccel, DervishGroundSpeed, DervishEndRadius, DervishDamage, DervishAttachTime, DervishSoundRadius;
+		public string Mesh, Ammo, Icon, Texture, BoxColor, ContactSkin, ModeSwitchSound;
 		public byte? Group;
 		public byte? FireMode;
 		public string[] IdleAnims, SelectAnims;
@@ -50,7 +55,7 @@ internal sealed partial class WeaponCatalog
 		public float? PuffTimeMax, PuffTimeDivisor, PuffMinLifeRatio;
 		public string SparkClass, SmokeClass, DirtClass, SplatClass, ProjectedMaterial;
 		public string[] Ricochets, WallSounds;
-		public float? SparkChance, DirtChance, WallSoundChance, RicochetChance, SplatLifetime;
+		public float? SparkChance, DirtChance, WallSoundChance, RicochetChance, Lifetime;
 		public int? ProjectorDepth;
 		public float? FluidRadius;
 		public int? ArcSamples;
@@ -531,6 +536,48 @@ internal sealed partial class WeaponCatalog
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ) );
 					context.Add( ResourceType.AnimationGraph, graph, new EnsmallenGraph( mesh, idleSpeed, drawSpeed, speed ) );
 				}
+				else if ( key == "AWPStuff/CatLauncherWeapon" )
+				{
+					float fire = Inherited( key, e => e.PrimarySpeed ).Value;
+					const string cat = "Inventory/CatRocket";
+					const string variant = "AWPStuff/CatRocket2";
+					string catMesh = $"models/{Inherited( cat, e => e.Mesh )}.vmdl";
+					const string flightGraph = "animations/projectiles/cat.ag";
+					const string catPath = "entities/projectiles/AWPStuff/CatRocket2.prefab";
+					context.Add( ResourceType.AnimationGraph, flightGraph, new Base.LoopingClipGraph( catMesh, "fall" ) );
+					var catExplosion = assets.RegisterImpactEffect( context, "FX/CatExplosion" );
+					const string splat = "Postal2Game/BloodMachineGunSplat";
+					var mark = classes[splat];
+					var marks = new string[mark.BloodSprites.Length];
+					for ( int i = 0; i < marks.Length; i++ )
+					{
+						marks[i] = $"decals/{splat}/{i}.decal";
+						context.Add( ResourceType.GameResource, marks[i], new BulletHole( mark.BloodSprites[i], Units.InchesPerUnit ) );
+					}
+					context.Add( ResourceType.PrefabFile, catPath, new CatProjectilePrefab( catMesh, flightGraph,
+						Inherited( variant, e => e.CatSkins ), Inherited( cat, e => e.ProjectileRadius ).Value, Inherited( cat, e => e.ProjectileHeight ).Value,
+						Inherited( cat, e => e.ProjectileSpeed ).Value, Inherited( cat, e => e.Mass ).Value, Inherited( cat, e => e.Acceleration ).Value,
+						Inherited( variant, e => e.Lifetime ).Value, assets.RegisterWeaponSound( context, Inherited( cat, e => e.StartSound ) ),
+						assets.RegisterWeaponSound( context, Inherited( cat, e => e.BounceSound ) ), catExplosion, marks, new Vector2( mark.SplatSizeStart, mark.SplatSizeStart + mark.SplatSizeRange ),
+						mark.Scale.Value, mark.Lifetime.Value, Inherited( splat, e => e.ProjectorDepth ).Value ) );
+					const string pawn = "AWPStuff/CatRocketPawn";
+					const string nado = "entities/projectiles/AWPStuff/CatRocketPawn.prefab";
+					string spinModel = $"models/{Inherited( pawn, e => e.DervishMesh )}.vmdl";
+					const string spinGraph = "animations/projectiles/dervish.ag";
+					context.Add( ResourceType.AnimationGraph, spinGraph, new Base.LoopingClipGraph( spinModel, "spin" ) );
+					context.Add( ResourceType.PrefabFile, nado, new CatNadoPrefab( catMesh, flightGraph, spinModel, spinGraph,
+						Inherited( pawn, e => e.CatSkins ), Inherited( pawn, e => e.ProjectileRadius ).Value, Inherited( pawn, e => e.ProjectileHeight ).Value,
+						Inherited( key, e => e.ProjectileSpeed ).Value, Inherited( pawn, e => e.DervishTimeMax ).Value,
+						Inherited( pawn, e => e.DervishAccel ).Value, Inherited( pawn, e => e.DervishGroundSpeed ).Value, Inherited( "AWPStuff/CatRocketController", e => e.DervishEndRadius ).Value,
+						Inherited( "AWPStuff/CatRocketController", e => e.DervishDamage ).Value, Inherited( "AWPStuff/CatRocketController", e => e.DervishAttachTime ).Value,
+						assets.RegisterSpriteEffect( context, Inherited( pawn, e => e.DustClass ), true ), assets.RegisterSpriteEffect( context, Inherited( pawn, e => e.BloodMistClass ), true ),
+						assets.RegisterWeaponSound( context, Inherited( pawn, e => e.DervishMoveSound ), true ), assets.RegisterWeaponSound( context, Inherited( pawn, e => e.DervishAttackSound ), true ),
+						Inherited( pawn, e => e.DervishSoundRadius ).Value, catExplosion, assets.RegisterWeaponSound( context, Inherited( pawn, e => e.BlastAirSound ) ),
+						assets.RegisterWeaponSound( context, Inherited( pawn, e => e.DervishEndSound ) ) ) );
+					setup = new CatLauncherSetup( mesh, drawSpeed, fire, Inherited( key, e => e.ModeSwitchSound ), catPath, nado,
+						Inherited( key, e => e.FireOffset ).Value, assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ) );
+					context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed, new( fire, 0, 0 ) ) { FireTween = Weapon.FireTweenDuration } );
+				}
 				else if ( key is "Inventory/LauncherWeapon" or "AWPStuff/NukeWeapon" or "EDStuff/GrenadeLauncherWeapon" or "AWPStuff/AWPGrenadeLauncherWeapon" or "Inventory/BoxLauncherWeapon" or "Inventory/NapalmWeapon" )
 				{
 					var ammo = Inherited( key, e => e.Ammo );
@@ -555,7 +602,7 @@ internal sealed partial class WeaponCatalog
 							box.LifeSpan.Value, box.ProjectileDamage.Value, Inherited( projectile, e => e.ProjectileDamageRadius ).Value,
 							Inherited( projectile, e => e.MultiplayerDamage ) ?? 0, box.MomentumTransfer.Value, box.BounceSound, classes[key].BoxColor, box.ContactSkin ) );
 						var fire = Inherited( key, e => e.PrimarySpeed ).Value;
-						setup = new BoxLauncherSetup( mesh, path, assets.RegisterWeaponSound( context, classes[key].BoxSwitchSound ), ammoPath, Inherited( visuals, e => e.AmmoGiveCount ).Value,
+						setup = new BoxLauncherSetup( mesh, path, assets.RegisterWeaponSound( context, classes[key].ModeSwitchSound ), ammoPath, Inherited( visuals, e => e.AmmoGiveCount ).Value,
 							assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ), Inherited( key, e => e.FireOffset ).Value, drawSpeed, fire );
 						context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed, new( fire, 0, 0 ) ) );
 					}

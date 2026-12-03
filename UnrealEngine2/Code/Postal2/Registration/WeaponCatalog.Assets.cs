@@ -28,7 +28,7 @@ internal sealed partial class WeaponCatalog
 				catalog.Inherited( pack, e => e.WallSounds ), catalog.Inherited( pack, e => e.Ricochets ), catalog.Inherited( ammo, e => e.BodySounds ),
 				new( catalog.Inherited( pack, e => e.DirtChance ).Value, catalog.Inherited( pack, e => e.SparkChance ).Value,
 					catalog.Inherited( pack, e => e.WallSoundChance ).Value, catalog.Inherited( pack, e => e.RicochetChance ).Value ),
-				decal, 2 + 4 * catalog.Inherited( splat, e => e.SplatLifetime ).Value, catalog.Inherited( splat, e => e.ProjectorDepth ).Value * Units.InchesPerUnit );
+				decal, 2 + 4 * catalog.Inherited( splat, e => e.Lifetime ).Value, catalog.Inherited( splat, e => e.ProjectorDepth ).Value * Units.InchesPerUnit );
 		}
 		public void RegisterSprite( MountContext context, string texture, string path )
 		{
@@ -99,6 +99,20 @@ internal sealed partial class WeaponCatalog
 				flash.Spin = source.Spin;
 				flash.SpinRate = source.SpinRate;
 			}
+		}
+
+		public string RegisterImpactEffect( MountContext context, string effect )
+		{
+			var emitters = catalog.ReadEmitters( effect, files, "ParticleEmitter" );
+			var layers = new Base.ParticleEmitterPrefab.Layer[emitters.Length];
+			for ( int i = 0; i < layers.Length; i++ )
+			{
+				var layer = emitters[i];
+				layers[i] = layer.Mesh is null ? SpriteLayer( context, layer ) : new( layer, null );
+			}
+			string path = $"effects/{effect}.prefab";
+			context.Add( ResourceType.PrefabFile, path, new Base.ParticleEmitterPrefab( layers, Units.InchesPerUnit, false ) );
+			return path;
 		}
 
 		public string RegisterSpriteEffect( MountContext context, string effect, bool loop = false )

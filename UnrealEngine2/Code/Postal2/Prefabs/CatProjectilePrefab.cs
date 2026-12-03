@@ -1,0 +1,45 @@
+using Sandbox;
+using Sandbox.Animation;
+using System.Linq;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+internal sealed class CatProjectilePrefab( string model, string graph, string[] skins, float radius, float height, float speed, float mass, Vector3 acceleration,
+	float lifetime, string launchSound, string bounceSound, string impactEffect, string[] marks, Vector2 scale, float netScale, float markLife, float markDepth )
+	: Base.WorldModelPrefab( model, null, skinned: true )
+{
+	protected override void Configure( GameObject root, ModelRenderer renderer )
+	{
+		root.NetworkMode = NetworkMode.Object;
+		var visual = (SkinnedModelRenderer)renderer;
+		visual.UseAnimGraph = true;
+		visual.Animation.Graph = Graph.Load( $"mount://{Host.Ident}/{graph}" );
+		var collider = root.AddComponent<BoxCollider>();
+		collider.Scale = new Vector3( radius, radius, height ) * (2 * Units.InchesPerUnit);
+		var body = root.AddComponent<Rigidbody>();
+		body.MassOverride = mass;
+		body.Gravity = false;
+		body.LinearDamping = 0;
+		body.EnhancedCcd = true;
+		body.EnableImpactDamage = false;
+		var cat = root.AddComponent<CatProjectile>();
+		var launch = root.AddComponent<SoundPointComponent>();
+		launch.SoundEvent = GameResource.Load<SoundEvent>( $"mount://{Host.Ident}/{launchSound}" );
+		launch.SoundOverride = true;
+		launch.DistanceAttenuationOverride = true;
+		launch.DistanceAttenuation = true;
+		launch.Distance = 100 * Units.InchesPerUnit;
+		cat.BounceSound = GameResource.Load<SoundEvent>( $"mount://{Host.Ident}/{bounceSound}" );
+		cat.Splats = marks.Select( path => GameResource.Load<DecalDefinition>( $"mount://{Host.Ident}/{path}" ) ).ToArray();
+		cat.SplatScale = scale;
+		cat.NetworkSplatScale = netScale;
+		cat.SplatLife = markLife;
+		cat.SplatDepth = markDepth * Units.InchesPerUnit;
+		cat.ImpactEffect = GameObject.GetPrefab( $"mount://{Host.Ident}/{impactEffect}" );
+		cat.Lifetime = lifetime;
+		cat.Speed = speed * Units.InchesPerUnit;
+		cat.Acceleration = acceleration * Units.InchesPerUnit;
+		cat.Skins = skins.Select( path => Material.Load( $"mount://{Host.Ident}/{path}" ) ).ToArray();
+		cat.GrenadeExplosion = GameObject.GetPrefab( $"mount://{Host.Ident}/effects/FX/GrenadeExplosion.prefab" );
+	}
+}
