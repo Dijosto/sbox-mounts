@@ -90,7 +90,7 @@ public sealed class GrenadeWeapon : Weapon
 		{
 			if ( !TakePrimaryAmmo() ) return;
 			redraw = ReloadTime;
-			var blast = mode.Projectile.GetComponent<Grenade>().ExplosionPrefab.Clone( Attacker.WorldPosition );
+			var blast = mode.Projectile.GetComponent<Grenade>().ExplosionPrefab.Clone( HolderCenter );
 			blast.GetComponent<Explosion>().Ignite( Attacker, false, false );
 			blast.NetworkSpawn();
 			return;
