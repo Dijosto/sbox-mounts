@@ -3,7 +3,7 @@ using Sandbox.Mounting;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed class GroundFirePrefab( string ring, string puddle, float radius, float growth, float checkTime, float lifetime, float fade, float wait, string sound, float damage ) : ResourceLoader<GameMount>
+internal sealed class GroundFirePrefab( string ring, string puddle, float radius, float growth, float checkTime, float lifetime, float fade, float wait, string sound, float damage, string ignition = null, int fireDetail = 10 ) : ResourceLoader<GameMount>
 {
 	protected override object Load()
 	{
@@ -13,7 +13,9 @@ internal sealed class GroundFirePrefab( string ring, string puddle, float radius
 			Game.ActiveScene.Enabled = false;
 			var root = new GameObject( true, "Ground fire" ) { NetworkMode = NetworkMode.Object };
 			var fire = root.AddComponent<GroundFire>();
+			fire.FireDetail = fireDetail;
 			fire.Ring = GameObject.GetPrefab( $"mount://{Host.Ident}/{ring}" );
+			if ( ignition is not null ) fire.Ignition = GameObject.GetPrefab( $"mount://{Host.Ident}/{ignition}" );
 			fire.Puddle = GameObject.GetPrefab( $"mount://{Host.Ident}/{puddle}" );
 			fire.SpreadRadius = radius;
 			fire.GrowthTime = growth;

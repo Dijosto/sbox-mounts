@@ -628,7 +628,7 @@ internal sealed partial class WeaponCatalog
 						drawSpeed, prep, fire, end, Inherited( key, e => e.FuelRate ).Value, Inherited( key, e => e.RechargeRate ).Value,
 						Inherited( key, e => e.FireOffset ).Value.z, Inherited( feeder, e => e.PourSpeed ).Value, Inherited( feeder, e => e.PourLift ).Value,
 						Inherited( feeder, e => e.PourVariance ) ?? 0, assets.RegisterLineEffect( context, feeder, "StripEmitter", true ),
-						assets.RegisterSpriteEffect( context, Inherited( feeder, e => e.SplashClass ), true ), steamPath, RegisterPuddle( context, assets, feeder ),
+						assets.RegisterSpriteEffect( context, Inherited( feeder, e => e.SplashClass ), true ), steamPath, RegisterPuddle( context, assets, files, feeder ),
 						Inherited( feeder, e => e.FluidQuantity ).Value, Inherited( feeder, e => e.ArcSamples ).Value, Inherited( feeder, e => e.DripInterval ).Value,
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ), assets.RegisterWeaponSound( context, Inherited( key, e => e.LoopSound ), true ),
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.EndSound ) ) );
@@ -645,7 +645,7 @@ internal sealed partial class WeaponCatalog
 					setup = new GasCanSetup( match, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ).Value, prep, end, Inherited( key, e => e.FuelRate ).Value,
 						classes[key].PourRotation.Value, Inherited( feeder, e => e.PourSpeed ).Value, Inherited( feeder, e => e.PourLift ).Value,
 						assets.RegisterLineEffect( context, feeder, "StripEmitter", true ), assets.RegisterSpriteEffect( context, Inherited( feeder, e => e.SplashClass ), true ),
-						Inherited( feeder, e => e.ArcSamples ).Value, Inherited( feeder, e => e.DripInterval ).Value, RegisterFuelTrail( context, assets, files, feeder ), RegisterPuddle( context, assets, feeder ),
+						Inherited( feeder, e => e.ArcSamples ).Value, Inherited( feeder, e => e.DripInterval ).Value, RegisterFuelTrail( context, assets, files, feeder ), RegisterPuddle( context, assets, files, feeder ),
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ),
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.LoopSound ), true ), assets.RegisterWeaponSound( context, Inherited( key, e => e.EndSound ) ) );
 					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, Inherited( key, e => e.PrimarySpeed ).Value,
@@ -972,7 +972,7 @@ internal sealed partial class WeaponCatalog
 		return path;
 	}
 
-	PuddleSetup RegisterPuddle( MountContext context, WeaponAssets assets, string feeder )
+	PuddleSetup RegisterPuddle( MountContext context, WeaponAssets assets, BaseFileSystem files, string feeder )
 	{
 		var puddle = Inherited( feeder, e => e.PuddleClass );
 		var puddlePath = $"entities/fluids/{puddle}.prefab";
@@ -984,7 +984,8 @@ internal sealed partial class WeaponCatalog
 			context.Add( ResourceType.PrefabFile, fire, new GroundFirePrefab( assets.RegisterGroundLayer( context, "FX/FireStarterRing", false ),
 				assets.RegisterGroundLayer( context, flame, true ), 0, 0, 0, Inherited( flame, e => e.LifeSpan ).Value,
 				Inherited( flame, e => e.FadeTime ).Value, Inherited( flame, e => e.WaitAfterFadeTime ).Value,
-				assets.RegisterWeaponSound( context, Inherited( flame, e => e.LoopSound ), true ), Inherited( flame, e => e.ProjectileDamage ).Value ) );
+				assets.RegisterWeaponSound( context, Inherited( flame, e => e.LoopSound ), true ), Inherited( flame, e => e.ProjectileDamage ).Value,
+				assets.RegisterSpriteEffect( context, "FX/FireWoof" ), ReadFireDetail( files ) ) );
 		}
 		context.Add( ResourceType.PrefabFile, puddlePath, new FluidPuddlePrefab( assets.RegisterSpriteEffect( context, puddle, true ),
 			Inherited( feeder, e => e.AllowPuddleRipples ) == true ? assets.RegisterSpriteEffect( context, Inherited( puddle, e => e.RippleClass ), true ) : null,

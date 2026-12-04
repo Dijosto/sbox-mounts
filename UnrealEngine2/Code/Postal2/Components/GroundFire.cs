@@ -5,6 +5,8 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public sealed class GroundFire : Component
 {
+	[Property] public int FireDetail { get; set; }
+	[Property] public GameObject Ignition { get; set; }
 	[Property] public GameObject Ring { get; set; }
 	[Property] public GameObject Puddle { get; set; }
 	[Property] public float SpreadRadius { get; set; }
@@ -79,9 +81,25 @@ public sealed class GroundFire : Component
 	protected override void OnStart()
 	{
 		if ( Application.IsDedicatedServer || age >= GrowthTime ) return;
+		if ( Ignition is not null && age < 0.25f ) PlayIgnition();
 		ringEmitter = Ring.Clone( WorldPosition ).GetComponentInChildren<ParticleRingEmitter>();
 		ringEmitter.Duration = GrowthTime - age;
 		ringEmitter.Radius = radius * ((float)age / GrowthTime).Clamp( 0, 1 );
+	}
+
+	void PlayIgnition()
+	{
+		var flare = Ignition.Clone( global::Transform.Zero, GameObject );
+		var particles = flare.GetComponentInChildren<ParticleEffect>();
+		var box = flare.GetComponentInChildren<ParticleBoxEmitter>();
+		int fullCount = (int)(0.45f * radius / Units.InchesPerUnit);
+		particles.MaxParticles = System.Math.Max( 1, fullCount / System.Math.Max( 1, 10 - FireDetail ) );
+		box.Rate = 4 * particles.MaxParticles;
+		box.Duration = 0.25f - age;
+		// Only the upper face rises as the pool grows.
+		float rise = radius / 8;
+		box.Size = new Vector3( 1.4f * radius, 1.4f * radius, box.Size.z + rise );
+		box.LocalPosition += Vector3.Up * (rise * 0.5f);
 	}
 
 	protected override void OnFixedUpdate()
