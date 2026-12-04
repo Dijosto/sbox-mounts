@@ -8,6 +8,7 @@ public struct Hero : ISurface
 	Texture2D Masks1;
 	Texture2D Masks2;
 	Texture2D FresnelWarp;
+	[ParameterKey( "DiffuseWarp" )] Texture2D DiffuseWarpMap;
 	[Srgb] TextureCube CubeMap;
 	Texture2D CubeMapSeparateMask;
 	[Srgb] Texture2D Detail;
@@ -19,6 +20,10 @@ public struct Hero : ISurface
 	[Feature, ParameterKey( "SpecularCubeMap" )] bool HasCubeMap;
 	[Feature] bool MaskCubeMapByMetalness;
 	[Feature] bool MaskCubeMapBySeparateMask;
+	[Feature] bool DiffuseWarp;
+	[ParameterKey( "DiffuseWarpApplyShadowsAfterWarp" )] bool ShadowsAfterWarp;
+	[ParameterKey( "DiffuseWarpMaskSelectsWarpTopOrBottom" )] bool MaskSelectsWarpRow;
+	float DiffuseWarpBlendToFull;
 	[Feature] bool SeparateNormalTransform;
 	[Feature] bool SeparateAlphaTransform;
 	[Feature, ParameterKey( "AlphaTest" ), AlphaTest] bool Cutout;
@@ -89,6 +94,14 @@ public struct Hero : ISurface
 		o.SpecularScale = SpecularScale * max( masks2.r, SpecularBlendToFull ) * warp.b;
 		o.SpecularTint = lerp( color.rgb, SpecularColor, max( masks2.b, ReflectionsTintByBaseBlendToNone ) );
 		o.Metalness = max( masks1.b, MetalnessBlendToFull );
+		if ( DiffuseWarp )
+		{
+			float mask = saturate( max( masks1.g, DiffuseWarpBlendToFull ) );
+			o.DiffuseRamp = DiffuseWarpMap;
+			o.DiffuseRampRow = MaskSelectsWarpRow ? mask : warp.g;
+			o.DiffuseRampBlend = MaskSelectsWarpRow ? 1.0 : mask;
+			o.DiffuseRampShadowsAfter = ShadowsAfterWarp;
+		}
 		float glow = max( masks1.a, SelfIllumBlendToFull );
 		o.Albedo = albedo;
 		o.DiffuseScale = 1.0 - glow;
