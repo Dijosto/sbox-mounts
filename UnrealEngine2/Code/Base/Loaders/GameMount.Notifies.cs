@@ -39,7 +39,7 @@ public abstract partial class GameMount
 						break;
 					case "Sound" when sample is not null:
 						int id = reader.ReadIndex();
-						if ( id != 0 ) sample.Sample = $"mount://{host.Ident}/sounds/{package.ObjectPath( id, Path.GetFileNameWithoutExtension( path ) )}.vsnd";
+						if ( id != 0 ) sample.Sample = host.AssetUri( package, "sounds", package.ObjectPath( id, Path.GetFileNameWithoutExtension( path ) ), "vsnd" );
 						break;
 					case "Volume" when sample is not null: sample.Volume = reader.ReadSingle(); break;
 					case "Radius" when sample is not null: sample.Radius = reader.ReadInt32() * host.UnitsToInches; break;

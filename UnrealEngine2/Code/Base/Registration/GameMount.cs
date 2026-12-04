@@ -18,6 +18,10 @@ public abstract partial class GameMount : BaseGameMount
 
 	readonly Dictionary<string, (string File, UnrealPackage Package, UnrealPackage.Export Export)> palettes = new( StringComparer.OrdinalIgnoreCase );
 
+	bool TryResolve<T>( Dictionary<string, T> assets, UnrealPackage package, string name, out T asset ) =>
+		(packageRoots.TryGetValue( package, out var root ) && assets.TryGetValue( $"{root}/{name}", out asset ))
+		|| assets.TryGetValue( name, out asset );
+
 	protected override void Shutdown()
 	{
 		packageRoots.Clear();
@@ -137,20 +141,17 @@ public abstract partial class GameMount : BaseGameMount
 						context.Add( ResourceType.Model, package.ObjectPath( export.Object, models ??= $"models/{name}" ), new VertexModel( path, package, export ) );
 						break;
 					case "SkeletalMesh":
-						if ( duplicate ) break;
-						context.Add( ResourceType.Model, package.ObjectPath( export.Object, models ??= $"models/{name}" ), new SkeletalModel( path, package, export ) );
+						context.Add( ResourceType.Model, package.ObjectPath( export.Object, duplicate ? $"models/{owner}" : (models ??= $"models/{name}") ), new SkeletalModel( path, package, export ) );
 						break;
 					case "MeshAnimation":
-						if ( duplicate ) break;
-						animations.Add( package.ObjectPath( export.Object, name ), new( path, package, export ) );
+						animations.Add( package.ObjectPath( export.Object, owner ), new( path, package, export ) );
 						break;
 					case "AnimNotify_Effect":
 					case "AnimNotify_DestroyEffect":
 					case "AnimNotify_Script":
 					case "AnimNotify_Trigger":
 					case "AnimNotify_Sound":
-						if ( duplicate ) break;
-						notifies.Add( package.ObjectPath( export.Object, name ), new( path, package, export ) );
+						notifies.Add( package.ObjectPath( export.Object, owner ), new( path, package, export ) );
 						break;
 					default:
 						ignoredClasses.Add( type );

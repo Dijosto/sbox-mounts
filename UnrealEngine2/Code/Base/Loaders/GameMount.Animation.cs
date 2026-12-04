@@ -85,7 +85,7 @@ public abstract partial class GameMount
 			foreach ( var notify in sequence.Notifies )
 			{
 				AnimationEvent payload = null;
-				if ( notify.Object != 0 && host.notifies.TryGetValue( package.ObjectPath( notify.Object, owner ), out var source ) )
+				if ( notify.Object != 0 && host.TryResolve( host.notifies, package, package.ObjectPath( notify.Object, owner ), out var source ) )
 					payload = source.Load( host, notify.Object > 0 ? stream : null );
 				if ( payload is null && notify.Function != "None" ) payload = new AnimationNotify { Name = notify.Function };
 				if ( payload is null ) continue;

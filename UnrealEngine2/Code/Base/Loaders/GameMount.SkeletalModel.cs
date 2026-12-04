@@ -51,7 +51,7 @@ public abstract partial class GameMount
 			}
 
 			string owner = System.IO.Path.GetFileNameWithoutExtension( file );
-			if ( source.Animation != 0 ) Host.animations.TryGetValue( package.ObjectPath( source.Animation, owner ), out animation );
+			if ( source.Animation != 0 ) Host.TryResolve( Host.animations, package, package.ObjectPath( source.Animation, owner ), out animation );
 			var materials = new Material[source.Textures.Length];
 			for ( int i = 0; i < source.Levels.Length; i++ )
 			{

@@ -21,8 +21,7 @@ public abstract partial class GameMount
 	void ReadImportedPalette( UnrealPackage package, int index, System.Span<byte> colors )
 	{
 		string name = package.ObjectPath( index, null );
-		if ( !(packageRoots.TryGetValue( package, out var root ) && palettes.TryGetValue( $"{root}/{name}", out var palette ))
-			&& !palettes.TryGetValue( name, out palette ) ) throw new InvalidDataException( $"Missing imported palette {name}." );
+		if ( !TryResolve( palettes, package, name, out var palette ) ) throw new InvalidDataException( $"Missing imported palette {name}." );
 		using var stream = files.OpenRead( palette.File );
 		using var reader = new BinaryReader( stream );
 		UnrealTexture.ReadPalette( reader, palette.Package, palette.Export, colors );
