@@ -20,17 +20,36 @@ float4 StageSample( Texture2D image, float2 uv, float4 transform, float2 scroll 
 
 #if S_UE2_COMBINER == 3
 	float g_flLastStage < Default( 2 ); >;
-	#define DECLARE_STAGE(N) \
-		CreateInputTexture2D( Stage##N, Srgb, 8, "", "_stage", "Combiner", Default4( 1, 1, 1, 1 ) ); \
-		Texture2D g_tStage##N < Channel( RGBA, Box( Stage##N ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >; \
-		float4 g_vStageUV##N < Default4( 1, 1, 0, 0 ); >; \
-		float4 g_vStageParams##N < Default4( 0, 0, 0, 0 ); >;
-	DECLARE_STAGE(3)
-	DECLARE_STAGE(4)
-	DECLARE_STAGE(5)
-	DECLARE_STAGE(6)
-	DECLARE_STAGE(7)
-	DECLARE_STAGE(8)
+	// Borealis binds these resources by their declared names in GPU-driven draws.
+	CreateInputTexture2D( Stage3, Srgb, 8, "", "_stage", "Combiner", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tStage3 < Channel( RGBA, Box( Stage3 ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
+	float4 g_vStageUV3 < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vStageParams3 < Default4( 0, 0, 0, 0 ); >;
+
+	CreateInputTexture2D( Stage4, Srgb, 8, "", "_stage", "Combiner", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tStage4 < Channel( RGBA, Box( Stage4 ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
+	float4 g_vStageUV4 < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vStageParams4 < Default4( 0, 0, 0, 0 ); >;
+
+	CreateInputTexture2D( Stage5, Srgb, 8, "", "_stage", "Combiner", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tStage5 < Channel( RGBA, Box( Stage5 ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
+	float4 g_vStageUV5 < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vStageParams5 < Default4( 0, 0, 0, 0 ); >;
+
+	CreateInputTexture2D( Stage6, Srgb, 8, "", "_stage", "Combiner", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tStage6 < Channel( RGBA, Box( Stage6 ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
+	float4 g_vStageUV6 < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vStageParams6 < Default4( 0, 0, 0, 0 ); >;
+
+	CreateInputTexture2D( Stage7, Srgb, 8, "", "_stage", "Combiner", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tStage7 < Channel( RGBA, Box( Stage7 ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
+	float4 g_vStageUV7 < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vStageParams7 < Default4( 0, 0, 0, 0 ); >;
+
+	CreateInputTexture2D( Stage8, Srgb, 8, "", "_stage", "Combiner", Default4( 1, 1, 1, 1 ) );
+	Texture2D g_tStage8 < Channel( RGBA, Box( Stage8 ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
+	float4 g_vStageUV8 < Default4( 1, 1, 0, 0 ); >;
+	float4 g_vStageParams8 < Default4( 0, 0, 0, 0 ); >;
 #endif
 
 #if S_UE2_COMBINER == 1 || S_UE2_COMBINER == 2 || S_UE2_COMBINER == 5
