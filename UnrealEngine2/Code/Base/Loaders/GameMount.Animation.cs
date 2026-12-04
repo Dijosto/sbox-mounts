@@ -25,8 +25,13 @@ public abstract partial class GameMount
 	{
 		UnrealAnimation directory;
 
-		public int FindSequence( string name ) => Array.FindIndex( directory.Sequences,
-			s => s.Name.Equals( name, StringComparison.OrdinalIgnoreCase ) );
+		int FindSequence( string name )
+		{
+			var sequences = directory.Sequences;
+			for ( int i = 0; i < sequences.Length; i++ )
+				if ( sequences[i].Name.Equals( name, StringComparison.OrdinalIgnoreCase ) ) return i;
+			return -1;
+		}
 
 		public bool Contains( BaseFileSystem files, string name )
 		{
