@@ -15,6 +15,14 @@ public sealed class Urethra : Weapon
 	[Property] public float Lift { get; set; }
 	[Property] public float Variance { get; set; }
 	[Property] public GameObject StreamPrefab { get; set; }
+	[Property] public GameObject SplashPrefab { get; set; }
+	[Property] public int ArcSamples { get; set; }
+	[Property] public float DripInterval { get; set; }
+	FluidArc arc;
+	GameObject splashObject;
+	ParticleEffect splash;
+	ParticleEmitter splashEmitter;
+
 	[Property] public SoundEvent StartSound { get; set; }
 	[Property] public SoundEvent EndSound { get; set; }
 	[Property] public SoundPointComponent Loop { get; set; }
@@ -89,7 +97,26 @@ public sealed class Urethra : Weapon
 		Loop.Enabled = intro is not { IsPlaying: true };
 		stream.WorldPosition = position;
 		var motion = Holder is PlayerController player ? player.Velocity : Vector3.Zero;
-		FluidPour.SetVelocity( layers, FluidPour.Velocity( aim.Forward, motion, Speed, Lift ), Variance );
+		var velocity = FluidPour.Velocity( aim.Forward, motion, Speed, Lift );
+		FluidPour.SetVelocity( layers, velocity, Variance );
+		var start = Holder.GameObject.WorldPosition;
+		arc ??= new FluidArc( ArcSamples, start );
+		var trace = Scene.Trace.IgnoreGameObjectHierarchy( Holder.GameObject ).WithoutTags( "trigger" );
+		var hit = arc.Trace( trace, start, velocity, layers[0].ForceDirection, DripInterval, Time.Delta );
+		if ( hit.Hit )
+		{
+			if ( !splash.IsValid() )
+			{
+				splashObject = SplashPrefab.Clone( hit.HitPosition );
+				splash = splashObject.GetComponentInChildren<ParticleEffect>();
+				splashEmitter = splashObject.GetComponentInChildren<ParticleEmitter>();
+			}
+			splashObject.WorldPosition = hit.HitPosition;
+			const float speed = 40 * Units.InchesPerUnit;
+			var normal = hit.Normal * speed;
+			splash.InitialVelocity = new() { X = new( normal.x - speed, normal.x + speed ), Y = new( normal.y - speed, normal.y + speed ), Z = new( normal.z - speed, normal.z + speed ) };
+		}
+		if ( splashEmitter.IsValid() ) splashEmitter.Enabled = hit.Hit;
 	}
 
 	void StopStream()
@@ -97,6 +124,15 @@ public sealed class Urethra : Weapon
 		if ( !stream.IsValid() ) return;
 		foreach ( var emitter in stream.GetComponentsInChildren<ParticleEmitter>() ) emitter.Enabled = false;
 		stream.AddComponent<TemporaryEffect>();
+		arc = null;
+		if ( splashEmitter.IsValid() )
+		{
+			splashEmitter.Enabled = false;
+			splashObject.AddComponent<TemporaryEffect>();
+			splashObject = null;
+			splash = null;
+			splashEmitter = null;
+		}
 		stream = null;
 		layers = null;
 		Loop.Enabled = false;

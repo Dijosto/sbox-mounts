@@ -17,9 +17,7 @@ public sealed partial class NapalmCanister
 	FuelTrail trail;
 	ParticleEffect[] stream;
 	PlayerController shooter;
-	(Vector3 Position, Vector3 Velocity)[] arc;
-	int newest;
-	float dripTime;
+	FluidArc arc;
 
 	Vector3 StreamVelocity()
 	{
@@ -30,50 +28,28 @@ public sealed partial class NapalmCanister
 
 	void TraceStream( float dt )
 	{
-		if ( arc is null )
+		arc ??= new FluidArc( ArcSamples, WorldPosition );
+		var trace = Scene.Trace.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" );
+		if ( owner.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( owner );
+		var hit = arc.Trace( trace, WorldPosition, StreamVelocity(), StreamAcceleration, DripInterval, dt );
+		if ( hit.Hit && hit.Body?.BodyType == PhysicsBodyType.Static )
 		{
-			arc = new (Vector3, Vector3)[ArcSamples];
-			for ( int i = 0; i < arc.Length; i++ ) arc[i].Position = WorldPosition;
-		}
-		dripTime += dt;
-		while ( dripTime > DripInterval )
-		{
-			newest = (newest + arc.Length - 1) % arc.Length;
-			arc[newest] = (WorldPosition, StreamVelocity());
-			dripTime -= DripInterval;
-		}
-		var start = WorldPosition;
-		bool obstructed = false;
-		for ( int i = 0; i < arc.Length; i++ )
-		{
-			ref var sample = ref arc[(newest + i) % arc.Length];
-			sample.Velocity += StreamAcceleration * dt;
-			sample.Position += sample.Velocity * dt;
-			if ( obstructed || start == sample.Position ) continue;
-			var trace = Scene.Trace.Ray( start, sample.Position ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" );
-			if ( owner.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( owner );
-			var hit = trace.Run();
-			obstructed = hit.Hit;
-			start = sample.Position;
-			if ( hit.Hit && hit.Body?.BodyType == PhysicsBodyType.Static )
+			if ( !trail.IsValid() || !trail.Extend( hit.HitPosition, hit.Normal ) )
 			{
-				if ( !trail.IsValid() || !trail.Extend( hit.HitPosition, hit.Normal ) )
-				{
-					if ( trail.IsValid() ) trail.Ignite( trail.WorldPosition );
-					var patch = TrailPrefab.Clone( hit.HitPosition, Rotation.FromToRotation( Vector3.Up, hit.Normal ) );
-					trail = patch.GetComponent<FuelTrail>();
-					trail.Begin( owner );
-					patch.NetworkSpawn();
-				}
-				continue;
+				if ( trail.IsValid() ) trail.Ignite( trail.WorldPosition );
+				var patch = TrailPrefab.Clone( hit.HitPosition, Rotation.FromToRotation( Vector3.Up, hit.Normal ) );
+				trail = patch.GetComponent<FuelTrail>();
+				trail.Begin( owner );
+				patch.NetworkSpawn();
 			}
-			if ( !hit.GameObject.IsValid() ) continue;
-			var pawn = hit.GameObject.GetComponentInParent<BaseNpc>()?.GameObject ?? hit.GameObject.GetComponentInParent<PlayerController>()?.GameObject;
-			if ( pawn?.GetComponent<IDamageable>() is not { } target ) continue;
-			var damage = new DamageInfo( 10, owner, GameObject ) { Origin = WorldPosition, Position = hit.HitPosition };
-			damage.Tags.Add( "burn" );
-			target.OnDamage( damage );
+			return;
 		}
+		if ( !hit.GameObject.IsValid() ) return;
+		var pawn = hit.GameObject.GetComponentInParent<BaseNpc>()?.GameObject ?? hit.GameObject.GetComponentInParent<PlayerController>()?.GameObject;
+		if ( pawn?.GetComponent<IDamageable>() is not { } target ) return;
+		var damage = new DamageInfo( 10, owner, GameObject ) { Origin = WorldPosition, Position = hit.HitPosition };
+		damage.Tags.Add( "burn" );
+		target.OnDamage( damage );
 	}
 
 	protected override void OnUpdate()

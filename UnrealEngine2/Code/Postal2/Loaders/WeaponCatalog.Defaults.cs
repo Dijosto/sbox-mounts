@@ -172,6 +172,7 @@ internal sealed partial class WeaponCatalog
 				case "TrailClass" when tag.Type == 5: entry.FluidTrail = Reference(); break;
 				case "UseColRadius": entry.FluidRadius = reader.ReadSingle(); break;
 				case "ArcMax" when tag.Type == 2: entry.ArcSamples = reader.ReadInt32(); break;
+				case "SplashClass" when tag.Type == 5: entry.SplashClass = Reference(); break;
 				case "SpawnDripTime": entry.DripInterval = reader.ReadSingle(); break;
 				case "InitialPourSpeed": entry.PourSpeed = reader.ReadSingle(); break;
 				case "InitialSpeedZPlus": entry.PourLift = reader.ReadSingle(); break;

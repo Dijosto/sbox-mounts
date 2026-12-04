@@ -64,6 +64,7 @@ internal sealed partial class WeaponCatalog
 		public float? FluidRadius;
 		public int? ArcSamples;
 		public Rotation? PourRotation;
+		public string SplashClass;
 		public float? DripInterval, PourSpeed, PourLift, PourVariance;
 		public float? ProjectileHeight, Mass, Rebound, FlameGrowth;
 		public float? BlastOffSpeed, Thrust, DefaultFuel, FallTime;
@@ -619,6 +620,7 @@ internal sealed partial class WeaponCatalog
 						drawSpeed, prep, fire, end, Inherited( key, e => e.FuelRate ).Value, Inherited( key, e => e.RechargeRate ).Value,
 						Inherited( key, e => e.FireOffset ).Value.z, Inherited( feeder, e => e.PourSpeed ).Value, Inherited( feeder, e => e.PourLift ).Value,
 						Inherited( feeder, e => e.PourVariance ) ?? 0, assets.RegisterLineEffect( context, feeder, "StripEmitter", true ),
+						assets.RegisterSpriteEffect( context, Inherited( feeder, e => e.SplashClass ), true ), Inherited( feeder, e => e.ArcSamples ).Value, Inherited( feeder, e => e.DripInterval ).Value,
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ), assets.RegisterWeaponSound( context, Inherited( key, e => e.LoopSound ), true ),
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.EndSound ) ) );
 					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, fire, end, 0, new( "Shoot1Prep", "Shoot1", "Shoot1End", [] ) ) );

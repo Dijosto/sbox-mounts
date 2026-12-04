@@ -4,7 +4,7 @@ using Sandbox.Animation;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed record UrethraSetup( string Mesh, string Ammo, int Reserve, float Draw, float Prep, float Fire, float End,
-	float Drain, float Recharge, float Height, float Speed, float Lift, float Variance, string Effect, string Start, string Loop, string Stop ) : WeaponSetup
+	float Drain, float Recharge, float Height, float Speed, float Lift, float Variance, string Effect, string Splash, int Samples, float Interval, string Start, string Loop, string Stop ) : WeaponSetup
 {
 	public override Weapon Create( GameObject root, string mount )
 	{
@@ -25,6 +25,9 @@ internal sealed record UrethraSetup( string Mesh, string Ammo, int Reserve, floa
 		weapon.Lift = Lift * Units.InchesPerUnit;
 		weapon.Variance = Variance * Units.InchesPerUnit;
 		weapon.StreamPrefab = GameObject.GetPrefab( $"mount://{mount}/{Effect}" );
+		weapon.SplashPrefab = GameObject.GetPrefab( $"mount://{mount}/{Splash}" );
+		weapon.ArcSamples = Samples;
+		weapon.DripInterval = Interval;
 		weapon.StartSound = Sound( Start );
 		weapon.EndSound = Sound( Stop );
 		weapon.Loop = root.AddComponent<SoundPointComponent>();
