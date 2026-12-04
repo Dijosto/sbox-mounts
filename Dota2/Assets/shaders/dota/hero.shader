@@ -197,7 +197,7 @@ public struct Hero : ISurface
 		if ( HasAlphaAnglePower && AlphaAnglePower > 0 )
 			alpha *= pow( saturate( abs( dot( g_vCameraDirWs, o.Normal ) ) ), AlphaAnglePower );
 		alpha *= lerp( 1.0, warp.b, FresnelModulatesAlpha );
-		o.Opacity = i.VertexTint.a * ( Cutout || Translucent || EnableCloak ? alpha : 1.0 ) * OpacityScale;
+		o.Opacity = i.VertexTint.a * ( Cutout || Translucent || Additive || EnableCloak ? alpha : 1.0 ) * OpacityScale;
 		o.AlphaTestReference = AlphaTestReference;
 		o.Coverage = Cutout && alpha < AlphaTestReference ? 0.0 : 1.0;
 		dissolveEdge = 0;
