@@ -5,7 +5,7 @@ using System.Linq;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed record SelectFireSetup( string Mesh, ModeClips Semi, ModeClips Burst, ModeClips Auto, bool StartsAutomatic, float SwitchSpeed, float ReloadSpeed, float DrawSpeed,
-	string Ammo, int Magazine, int Reserve, float Damage, float Momentum, float TraceDistance, Vector3 FireOffset, string Hold, string ShotSound, AutoFireCycle Cycle, float RefireWait )
+	string Ammo, int Magazine, int Reserve, float Damage, float Momentum, float TraceDistance, Vector3 FireOffset, string Hold, string ShotSound, AutoFireCycle Cycle, float RefireWait, bool DualWield )
  : WeaponSetup
 {
 
@@ -30,6 +30,7 @@ internal sealed record SelectFireSetup( string Mesh, ModeClips Semi, ModeClips B
 			weapon = pistol;
 		}
 		else weapon = root.AddComponent<SelectFire>();
+		weapon.DualWield = DualWield;
 		weapon.FireOffset = FireOffset.WithY( -FireOffset.y ) * Units.InchesPerUnit;
 		weapon.Mode = StartsAutomatic ? SelectFire.FireMode.Auto : SelectFire.FireMode.Semi;
 		weapon.SwitchTimes = new Vector3( Duration( Semi.Switch ), Burst is null ? 0 : Duration( Burst.Switch ), Duration( Auto.Switch ) ) / SwitchSpeed;
