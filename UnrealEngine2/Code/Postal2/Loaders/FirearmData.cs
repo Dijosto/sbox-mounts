@@ -10,7 +10,7 @@ internal sealed class FirearmData
 	public EquipSounds EquipSounds;
 	public string[] Skins, PickupSkins;
 	public string Ammo;
-	public bool CanDrop = true;
+	public bool CanDrop = true, CanDropMultiplayer = true;
 	public bool DualWield;
 	public bool UsesDualFireClip;
 	public bool KeepMuzzleFlash;

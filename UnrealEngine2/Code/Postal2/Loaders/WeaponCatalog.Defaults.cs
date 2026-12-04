@@ -383,6 +383,7 @@ internal sealed partial class WeaponCatalog
 				case "MuzzleFlashClass": entry.WorldFlash = Reference(); break;
 				case "MuzzleOffset" when tag.Type == 10 || tag.Type == 11: entry.WorldMuzzleOffset = reader.ReadVector(); break;
 				case "bCanThrow": entry.CanDrop = tag.BoolValue; break;
+				case "bCanThrowMP": entry.CanDropMultiplayer = tag.BoolValue; break;
 				case "bDisableDualWielding": entry.DisableDualWielding = tag.BoolValue; break;
 				case "bThreeStageFire": entry.ThreeStageFire = tag.BoolValue; break;
 				case "LeftWeaponOverrideClass": entry.LeftWeaponClass = Reference(); break;

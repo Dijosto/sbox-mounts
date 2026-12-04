@@ -88,6 +88,7 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 			}
 			else weapon = root.AddComponent<Firearm>();
 			weapon.CanDrop = data.CanDrop;
+			weapon.CanDropMultiplayer = data.CanDropMultiplayer;
 			weapon.PickupRenderer = renderer;
 			data.EquipSounds.Apply( weapon, Host.Ident );
 			weapon.FireOffset = data.FireOffset.WithY( -data.FireOffset.y ) * Units.InchesPerUnit;

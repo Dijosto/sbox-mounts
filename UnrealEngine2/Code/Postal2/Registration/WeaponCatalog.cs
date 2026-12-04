@@ -109,7 +109,7 @@ internal sealed partial class WeaponCatalog
 		public Vector3? CatOffset;
 		public Rotation? CatRotation;
 		public float? CatScale;
-		public bool? AttachCat, CanDrop;
+		public bool? AttachCat, CanDrop, CanDropMultiplayer;
 		public int? CatShots;
 		public string CatBone, CatFireSound;
 		public string CatIdle, CatFire, CatSkin, CatAttachSound;
@@ -335,6 +335,7 @@ internal sealed partial class WeaponCatalog
 					&& Inherited( key, e => e.DisableDualWielding ) != true
 					&& string.IsNullOrEmpty( Inherited( key, e => e.LeftWeaponClass ) );
 				data.CanDrop = Inherited( key, e => e.CanDrop ) ?? true;
+				data.CanDropMultiplayer = Inherited( key, e => e.CanDropMultiplayer ) ?? true;
 				data.ViewOffset = ViewOffset( key );
 				data.FireOffset = Inherited( key, e => e.FireOffset ) ?? Vector3.Zero;
 				data.TraceDistance = Inherited( key, e => e.TraceDistance ).Value;
@@ -903,6 +904,7 @@ internal sealed partial class WeaponCatalog
 				Icon = WeaponIcon( key, Inherited( key, e => e.Ammo ) ),
 				EquipSounds = kick ? default : EquipSounds( key ),
 				CanDrop = Inherited( key, e => e.CanDrop ) ?? true,
+				CanDropMultiplayer = Inherited( key, e => e.CanDropMultiplayer ) ?? true,
 				Setup = setup,
 				MultiplayerPickupAmmo = Inherited( visuals, e => e.MultiplayerAmmoGiveCount ),
 				MagazineOnlyPickup = Inherited( visuals, e => e.ReloadablePickup ) == true,

@@ -11,6 +11,7 @@ public abstract class Weapon : BaseCombatWeapon
 	}
 	internal const float FireTweenDuration = 0.05f;
 	[Property] public bool CanDrop { get; set; } = true;
+	[Property] public bool CanDropMultiplayer { get; set; } = true;
 	[Property] public Vector3 ViewOffset { get; set; }
 	[Property] public string SelectSoundPath { get; set; }
 	[Property] public string HolsterSoundPath { get; set; }
@@ -148,7 +149,7 @@ public abstract class Weapon : BaseCombatWeapon
 	{
 		var inventory = Inventory;
 		var player = Holder as PlayerController;
-		if ( !CanDrop || !base.OnDrop() ) return false;
+		if ( !CanDrop || (Networking.IsActive && !CanDropMultiplayer) || !base.OnDrop() ) return false;
 		if ( !player.IsValid() ) return true;
 
 		// Release from the pawn's upper body and throw along the view direction, including pitch.
