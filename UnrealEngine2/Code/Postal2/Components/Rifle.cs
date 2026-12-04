@@ -2,7 +2,7 @@ using Sandbox;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed class Rifle : Firearm
+public sealed class Rifle : Firearm, PlayerController.IEvents
 {
 	[Property] public Texture Corner { get; set; }
 	[Property] public Texture Reticle { get; set; }
@@ -16,6 +16,12 @@ public sealed class Rifle : Firearm
 	bool entering;
 	float zoom;
 	TimeSince scopeEntered;
+
+	void PlayerController.IEvents.OnEyeAngles( ref Angles input )
+	{
+		if ( IsActive && zoom > 0 ) input *= zoom / 90;
+	}
+
 	public override bool CanPrimaryAttack() => !entering && (zoom == 0 || Fade <= 100f / 255) && base.CanPrimaryAttack();
 	public override void PrimaryAttack()
 	{
