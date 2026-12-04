@@ -21,7 +21,9 @@ public struct Simple : ISurface
 	bool UseSecondaryUvForTintMask = true;
 	float Metalness;
 	float AlphaTestReference = 0.5;
+	float AntiAliasedEdgeStrength = 1;
 	float OpacityScale = 1;
+	float FadeExponent = 1;
 	float ModelTintAmount = 1;
 	float2 TexCoordScale = 1;
 	float2 TexCoordOffset;
@@ -60,7 +62,11 @@ public struct Simple : ISurface
 			if ( MetalnessTexture )
 				o.AmbientOcclusion = ForceSecondary || ( SecondaryUv && UseSecondaryUvForAmbientOcclusion ) ? i.Sample( AmbientOcclusion, i.Uv2 ).r : primary.Sample( AmbientOcclusion, uv ).r;
 		}
-		o.Opacity = Translucent ? color.a * OpacityScale : ( AlphaTest ? color.a : 1.0 );
+		float fade = pow( i.VertexTint.a, FadeExponent );
+		o.Opacity = fade * ( AlphaTest || Translucent ? color.a : 1.0 );
+		if ( Translucent ) o.Opacity *= OpacityScale;
 		o.AlphaTestReference = AlphaTestReference;
+		o.AntiAliasedEdgeStrength = AntiAliasedEdgeStrength;
+		o.OpacityUvScale = TexCoordScale;
 	}
 }
