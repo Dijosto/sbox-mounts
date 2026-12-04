@@ -609,7 +609,7 @@ internal sealed partial class WeaponCatalog
 					context.Add( ResourceType.Material, material, new Base.StripMaterial( strip.Texture, strip.DrawStyle ) );
 					context.Add( ResourceType.PrefabFile, smoke, new Base.ParticleEmitterPrefab( strip, null, Units.InchesPerUnit, stripMaterial: material ) );
 					const string projectile = "entities/projectiles/FX/FireMatch.prefab";
-					context.Add( ResourceType.PrefabFile, projectile, new MatchPrefab( flame, smoke, match.Acceleration.Value, match.ProjectileRadius.Value, match.LifeSpan.Value,
+					context.Add( ResourceType.PrefabFile, projectile, new MatchPrefab( flame, smoke, match.Acceleration.Value, match.ProjectileRadius.Value, match.FluidRadius.Value, match.LifeSpan.Value,
 						Inherited( "FX/FireMatch", e => e.FadeTime ).Value, Inherited( "FX/FireMatch", e => e.WaitAfterFadeTime ).Value, match.Light ) );
 					var speed = Inherited( key, e => e.PrimarySpeed ).Value;
 					setup = new MatchboxSetup( mesh, projectile, Inherited( key, e => e.FireOffset ).Value, drawSpeed, speed );
@@ -651,7 +651,8 @@ internal sealed partial class WeaponCatalog
 					setup = new GasCanSetup( match, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ).Value, prep, end, Inherited( key, e => e.FuelRate ).Value,
 						classes[key].PourRotation.Value, Inherited( feeder, e => e.PourSpeed ).Value, Inherited( feeder, e => e.PourLift ).Value,
 						assets.RegisterLineEffect( context, feeder, "StripEmitter", true ), assets.RegisterSpriteEffect( context, Inherited( feeder, e => e.SplashClass ), true ),
-						Inherited( feeder, e => e.ArcSamples ).Value, Inherited( feeder, e => e.DripInterval ).Value, assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ),
+						Inherited( feeder, e => e.ArcSamples ).Value, Inherited( feeder, e => e.DripInterval ).Value, RegisterFuelTrail( context, assets, files, feeder ),
+						assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ),
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.LoopSound ), true ), assets.RegisterWeaponSound( context, Inherited( key, e => e.EndSound ) ) );
 					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, Inherited( key, e => e.PrimarySpeed ).Value,
 						end, alt, new( "Shoot1Prep", "Shoot1", "Shoot1End", ["Shoot2"] ) ) );

@@ -36,6 +36,12 @@ public sealed partial class FuelTrail
 		var direction = fromEnd ? -extent.Normal : extent.Normal;
 		float length = System.MathF.Min( extent.Length, elapsed * FlameSpeed );
 		var end = start + direction * length;
+		if ( length >= extent.Length )
+		{
+			if ( previous.IsValid() ) previous.Ignite( end );
+			if ( nextTrail.IsValid() ) nextTrail.Ignite( end );
+			previous = nextTrail = null;
+		}
 		var margin = new Vector3( BurnRadius, BurnRadius, BurnHeight );
 		var area = new BBox( start - margin, start + margin ).AddPoint( end - margin ).AddPoint( end + margin );
 		foreach ( var obj in Scene.FindInPhysics( area ) )

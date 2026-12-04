@@ -20,7 +20,8 @@ public sealed class ThrownMatch : Component
 	[Property] public float LightBrightness { get; set; }
 	[Property] public Vector2 FlameSize { get; set; }
 	float FullLifetime => Lifetime + FadeTime + WaitAfterFade;
-	bool settled, smoked;
+	[Property] public float ContactRadius { get; set; }
+	bool settled, smoked, litFuel;
 	[Property] public GameObject Smoke { get; set; }
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
@@ -59,6 +60,23 @@ public sealed class ThrownMatch : Component
 		{
 			smoked = true;
 			Extinguish( WorldPosition );
+		}
+		if ( burning && !litFuel && expires > FadeTime + WaitAfterFade )
+		{
+			FuelTrail nearest = null;
+			float closest = float.MaxValue;
+			foreach ( var trail in Scene.GetAllComponents<FuelTrail>() )
+			{
+				float distance = WorldPosition.DistanceSquared( trail.WorldPosition );
+				if ( distance >= closest || !trail.CanLight( WorldPosition, ContactRadius ) ) continue;
+				closest = distance;
+				nearest = trail;
+			}
+			if ( nearest.IsValid() )
+			{
+				nearest.Ignite( WorldPosition );
+				litFuel = true;
+			}
 		}
 		if ( settled ) return;
 		if ( !burning || expires > FadeTime + WaitAfterFade ) velocity += Acceleration * Time.Delta;

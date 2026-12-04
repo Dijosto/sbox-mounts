@@ -4,7 +4,7 @@ using UnrealEngine2.Formats;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed class MatchPrefab( string flame, string smoke, Vector3 acceleration, float radius, float lifetime, float fade, float wait, UnrealLight light ) : ResourceLoader<GameMount>
+internal sealed class MatchPrefab( string flame, string smoke, Vector3 acceleration, float radius, float contactRadius, float lifetime, float fade, float wait, UnrealLight light ) : ResourceLoader<GameMount>
 {
 	protected override object Load()
 	{
@@ -16,6 +16,7 @@ internal sealed class MatchPrefab( string flame, string smoke, Vector3 accelerat
 			var match = root.AddComponent<ThrownMatch>();
 			match.Acceleration = acceleration * Units.InchesPerUnit;
 			match.Radius = radius * Units.InchesPerUnit;
+			match.ContactRadius = contactRadius * Units.InchesPerUnit;
 			match.Lifetime = lifetime;
 			match.Smoke = GameObject.GetPrefab( $"mount://{Host.Ident}/{smoke}" );
 			match.Light = root.AddComponent<PointLight>();

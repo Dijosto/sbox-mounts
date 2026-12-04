@@ -5,6 +5,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 public sealed partial class FuelTrail : Component
 {
 	[Property] public GameObject MarkPrefab { get; set; }
+	[Property] public float ContactRadius { get; set; }
 	[Property] public float Spacing { get; set; }
 	[Property] public float MaximumLength { get; set; }
 	[Property] public GameObject StarterPrefab { get; set; }
@@ -17,6 +18,7 @@ public sealed partial class FuelTrail : Component
 	[Property] public float FireHealth { get; set; }
 	[Sync( SyncFlags.FromHost )] float extinguishedAt { get; set; } = -1;
 	float cooling;
+	FuelTrail previous, nextTrail;
 
 	float BurnElapsed => extinguishedAt >= 0 ? BurnLifetime + age - extinguishedAt : age - ignitionAge;
 	GameObject flame;
@@ -28,9 +30,14 @@ public sealed partial class FuelTrail : Component
 		if ( flame.IsValid() ) flame.Destroy();
 	}
 
-	internal void Begin( GameObject owner )
+	internal void Begin( GameObject owner, FuelTrail preceding = null )
 	{
 		attacker = owner;
+		if ( preceding.IsValid() && preceding.ignitionAge < 0 && WorldPosition.Distance( preceding.WorldPosition + preceding.extent ) <= 200 * Units.InchesPerUnit )
+		{
+			previous = preceding;
+			preceding.nextTrail = this;
+		}
 		age = 0;
 	}
 
@@ -41,8 +48,19 @@ public sealed partial class FuelTrail : Component
 		ignitionAge = age;
 	}
 
+	internal bool CanLight( Vector3 point, float radius )
+	{
+		if ( ignitionAge >= 0 ) return false;
+		var direction = extent.Normal;
+		var offset = point - WorldPosition;
+		offset -= direction * offset.Dot( direction ).Clamp( 0, extent.Length );
+		float reach = ContactRadius + radius;
+		return System.MathF.Abs( offset.z ) <= reach && offset.WithZ( 0 ).LengthSquared <= reach * reach;
+	}
+
 	internal bool Extend( Vector3 position, Vector3 normal )
 	{
+		if ( ignitionAge >= 0 ) return false;
 		var next = position - WorldPosition;
 		if ( (next - extent).Length > 200 * Units.InchesPerUnit || next.Length >= MaximumLength ) return false;
 		if ( WorldRotation.Up.Dot( normal ) < 0.75f + 3 * extent.Length / (4 * 1600 * Units.InchesPerUnit) ) return false;

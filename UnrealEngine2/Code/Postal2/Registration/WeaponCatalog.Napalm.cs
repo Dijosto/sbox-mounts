@@ -13,19 +13,7 @@ internal sealed partial class WeaponCatalog
 		const string projectile = "Inventory/NapalmProjectile";
 		const string path = "entities/projectiles/" + projectile + ".prefab";
 		var round = classes[projectile];
-		var trail = Inherited( feeder, e => e.FluidTrail );
-		var layer = ReadEmitters( trail, files ).Single();
-		var starter = Inherited( trail, e => e.TrailStarter );
-		var streak = Inherited( trail, e => e.TrailFire );
-		var burn = new FuelTrailPrefab.Burn( assets.RegisterSpriteEffect( context, streak, true ), assets.RegisterSpriteEffect( context, "FX/SmokeStreak", true ),
-			Inherited( streak, e => e.ParticleSpacing ).Value, Inherited( streak, e => e.FadeTime ).Value, Inherited( streak, e => e.WaitAfterFadeTime ).Value,
-			Inherited( streak, e => e.ProjectileDamage ).Value, Inherited( streak, e => e.FireRadius ).Value,
-			Inherited( streak, e => e.FireHeight ).Value, Inherited( streak, e => e.LifeSpan ).Value, Inherited( streak, e => e.FireHealth ).Value );
-		var marks = assets.RegisterLayer( context, trail, layer, true );
-		var trailPath = $"entities/fluids/{trail}.prefab";
-		context.Add( ResourceType.PrefabFile, trailPath, new FuelTrailPrefab( marks, assets.RegisterSpriteEffect( context, starter, true ),
-			Inherited( starter, e => e.VelocityMagnitude ).Value, layer.Size.x,
-			classes[trail].ProjectileRadius.Value - Inherited( trail, e => e.FluidRadius ).Value, classes[trail].LifeSpan.Value, burn ) );
+		var trailPath = RegisterFuelTrail( context, assets, files, feeder );
 		context.Add( ResourceType.PrefabFile, path, new NapalmCanisterPrefab( round.Model, round.ProjectileSpeed.Value,
 			Inherited( projectile, e => e.TossZ ) ?? 0, round.Acceleration.Value, round.LifeSpan.Value, round.ProjectileRadius.Value,
 			round.MinimumBounceSpeed.Value, round.Rebound.Value, round.Spin.Value, round.BounceSpin.Value, round.SpinDamping.Value,
@@ -43,5 +31,23 @@ internal sealed partial class WeaponCatalog
 		return new( mesh, path, ammo, Inherited( pickup, e => e.AmmoGiveCount ) ?? 0,
 			assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ), Inherited( key, e => e.FireOffset ).Value,
 			draw, fire, alt, reload, variation );
+	}
+
+	string RegisterFuelTrail( MountContext context, WeaponAssets assets, Sandbox.BaseFileSystem files, string feeder )
+	{
+		var trail = Inherited( feeder, e => e.FluidTrail );
+		var layer = ReadEmitters( trail, files ).Single();
+		var starter = Inherited( trail, e => e.TrailStarter );
+		var streak = Inherited( trail, e => e.TrailFire );
+		var burn = new FuelTrailPrefab.Burn( assets.RegisterSpriteEffect( context, streak, true ), assets.RegisterSpriteEffect( context, "FX/SmokeStreak", true ),
+			Inherited( streak, e => e.ParticleSpacing ).Value, Inherited( streak, e => e.FadeTime ).Value, Inherited( streak, e => e.WaitAfterFadeTime ).Value,
+			Inherited( streak, e => e.ProjectileDamage ).Value, Inherited( streak, e => e.FireRadius ).Value,
+			Inherited( streak, e => e.FireHeight ).Value, Inherited( streak, e => e.LifeSpan ).Value, Inherited( streak, e => e.FireHealth ).Value );
+		var marks = assets.RegisterLayer( context, trail, layer, true );
+		var trailPath = $"entities/fluids/{trail}.prefab";
+		context.Add( ResourceType.PrefabFile, trailPath, new FuelTrailPrefab( marks, assets.RegisterSpriteEffect( context, starter, true ),
+			Inherited( starter, e => e.VelocityMagnitude ).Value, layer.Size.x, Inherited( trail, e => e.FluidRadius ).Value,
+			classes[trail].ProjectileRadius.Value - Inherited( trail, e => e.FluidRadius ).Value, classes[trail].LifeSpan.Value, burn ) );
+		return trailPath;
 	}
 }

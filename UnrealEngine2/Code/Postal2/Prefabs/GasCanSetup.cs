@@ -4,7 +4,7 @@ using Sandbox.Animation;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed record GasCanSetup( MatchboxSetup Match, string Ammo, int Reserve, float Prep, float End, float Drain,
-	Rotation Rotation, float Speed, float Lift, string Effect, string Splash, int Samples, float Interval, string StartSound, string LoopSound, string EndSound ) : WeaponSetup
+	Rotation Rotation, float Speed, float Lift, string Effect, string Splash, int Samples, float Interval, string Trail, string StartSound, string LoopSound, string EndSound ) : WeaponSetup
 {
 	public override Weapon Create( GameObject root, string mount )
 	{
@@ -23,6 +23,7 @@ internal sealed record GasCanSetup( MatchboxSetup Match, string Ammo, int Reserv
 		can.Lift = Lift * Units.InchesPerUnit;
 		can.StreamPrefab = GameObject.GetPrefab( $"mount://{mount}/{Effect}" );
 		can.SplashPrefab = GameObject.GetPrefab( $"mount://{mount}/{Splash}" );
+		can.TrailPrefab = GameObject.GetPrefab( $"mount://{mount}/{Trail}" );
 		can.ArcSamples = Samples;
 		can.DripInterval = Interval;
 		can.Acceleration = can.StreamPrefab.GetComponentInChildren<Base.StripRenderer>( true ).Effect.ForceDirection;

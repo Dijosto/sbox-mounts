@@ -27,6 +27,8 @@ public sealed class GasCan : MatchWeapon
 	[Property] public Vector3 Acceleration { get; set; }
 	readonly FluidSplash splash = new();
 	FluidArc arc;
+	[Property] public GameObject TrailPrefab { get; set; }
+	FuelTrail trail;
 	GameObject stream;
 	ParticleEffect[] layers;
 
@@ -56,44 +58,60 @@ public sealed class GasCan : MatchWeapon
 	{
 		base.OnUpdate();
 		var active = IsActive ? phase : Phase.Idle;
-		if ( !Application.IsDedicatedServer )
+		if ( active != presented )
 		{
-			if ( active != presented )
+			if ( !Application.IsDedicatedServer )
 			{
 				if ( active == Phase.Raising ) GameObject.PlaySound( StartSound );
 				if ( active == Phase.Idle && IsActive ) GameObject.PlaySound( EndSound );
 				Loop.Enabled = active == Phase.Pouring;
-				if ( active != Phase.Pouring ) StopStream();
-				presented = active;
 			}
-			if ( active == Phase.Pouring )
-			{
-				var aim = AimRay;
-				var rotation = Rotation.From( Rotation.LookAt( aim.Forward ).Angles() + Nozzle.Angles() );
-				var position = aim.Position + rotation * Offset;
-				if ( !stream.IsValid() )
-				{
-					stream = StreamPrefab.Clone( position );
-					layers = stream.GetComponentsInChildren<ParticleEffect>().ToArray();
-				}
-				stream.WorldPosition = position;
-				var motion = Holder is PlayerController player ? player.Velocity : Vector3.Zero;
-				var velocity = FluidPour.Velocity( rotation.Forward, motion, Speed, Lift );
-				FluidPour.SetVelocity( layers, velocity, 0 );
-				arc ??= new FluidArc( ArcSamples, position );
-				var trace = Scene.Trace.IgnoreGameObjectHierarchy( Holder.GameObject ).WithoutTags( "trigger" );
-				var hit = arc.Trace( trace, position, velocity, Acceleration, DripInterval, Time.Delta );
-				splash.Update( SplashPrefab, hit, 100 * Units.InchesPerUnit );
-			}
+			if ( active != Phase.Pouring ) StopStream();
+			presented = active;
 		}
+		if ( active == Phase.Pouring ) Pour();
 		if ( !Networking.IsHost || active != Phase.Pouring ) return;
 		fuel -= DrainRate * Time.Delta;
 		if ( fuel < 0 && TakePrimaryAmmo() ) fuel++;
 	}
 
+	void Pour()
+	{
+		var aim = AimRay;
+		var rotation = Rotation.From( Rotation.LookAt( aim.Forward ).Angles() + Nozzle.Angles() );
+		var position = aim.Position + rotation * Offset;
+		var motion = Holder is PlayerController player ? player.Velocity : Vector3.Zero;
+		var velocity = FluidPour.Velocity( rotation.Forward, motion, Speed, Lift );
+		arc ??= new FluidArc( ArcSamples, position );
+		var trace = Scene.Trace.IgnoreGameObjectHierarchy( Holder.GameObject ).WithoutTags( "trigger" );
+		var hit = arc.Trace( trace, position, velocity, Acceleration, DripInterval, Time.Delta );
+		if ( Networking.IsHost )
+		{
+			if ( !hit.Hit || hit.Body?.BodyType != PhysicsBodyType.Static ) trail = null;
+			else if ( !trail.IsValid() || !trail.Extend( hit.HitPosition, hit.Normal ) )
+			{
+				var patch = TrailPrefab.Clone( hit.HitPosition, Rotation.FromToRotation( Vector3.Up, hit.Normal ) );
+				var segment = patch.GetComponent<FuelTrail>();
+				segment.Begin( Attacker, trail );
+				trail = segment;
+				patch.NetworkSpawn();
+			}
+		}
+		if ( Application.IsDedicatedServer ) return;
+		if ( !stream.IsValid() )
+		{
+			stream = StreamPrefab.Clone( position );
+			layers = stream.GetComponentsInChildren<ParticleEffect>().ToArray();
+		}
+		stream.WorldPosition = position;
+		FluidPour.SetVelocity( layers, velocity, 0 );
+		splash.Update( SplashPrefab, hit, 100 * Units.InchesPerUnit );
+	}
+
 	void StopStream()
 	{
 		arc = null;
+		trail = null;
 		splash.Stop();
 		if ( !stream.IsValid() ) return;
 		foreach ( var emitter in stream.GetComponentsInChildren<ParticleEmitter>() ) emitter.Enabled = false;
