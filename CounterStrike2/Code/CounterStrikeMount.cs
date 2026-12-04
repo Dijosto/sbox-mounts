@@ -14,6 +14,7 @@ public sealed class CounterStrikeMount : Source2BaseMount
 	{
 		"csgo_black_unlit.vfx" or "csgo_unlitgeneric.vfx" => "shaders/unlit.shader",
 		"csgo_glass.vfx" => "shaders/glass.shader",
+		"csgo_simple_2way_blend.vfx" => "shaders/cs2/simple_2way_blend.shader",
 		_ => "shaders/standard.shader"
 	};
 }
