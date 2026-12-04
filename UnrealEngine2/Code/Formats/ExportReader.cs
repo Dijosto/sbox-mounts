@@ -176,6 +176,7 @@ internal sealed class ExportReader : BinaryReader
 		int count = this.ReadIndex();
 		if ( count < 0 || (long)count * minimumStride > End - BaseStream.Position )
 			throw new InvalidDataException( "Array exceeds its export." );
+		if ( count == 0 ) return [];
 		var values = new T[count];
 		for ( int i = 0; i < count; i++ ) values[i] = read();
 		if ( BaseStream.Position > End ) throw new InvalidDataException( "Array exceeds its bounds." );
