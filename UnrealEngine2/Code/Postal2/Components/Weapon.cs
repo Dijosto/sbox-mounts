@@ -111,6 +111,26 @@ public abstract class Weapon : BaseCombatWeapon
 		ViewModel.WorldPosition += view.Rotation * (offset * scale);
 	}
 
+	protected BaseWeaponModel LeftView { get; private set; }
+
+	protected void UpdateLeftView( bool active )
+	{
+		if ( !ViewModel.IsValid() ) return;
+		if ( !active )
+		{
+			if ( LeftView.IsValid() ) LeftView.GameObject.Destroy();
+			return;
+		}
+		if ( LeftView.IsValid() ) return;
+		var left = ViewModelPrefab.Clone( new CloneConfig { Parent = ViewModel, StartEnabled = false } );
+		left.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+		left.Tags.Add( "firstperson", "viewmodel" );
+		left.LocalTransform = new Transform( Vector3.Zero.WithY( -2 * ViewOffset.y ), Rotation.Identity, new Vector3( 1, -1, 1 ) );
+		left.Enabled = true;
+		LeftView = left.GetComponent<BaseWeaponModel>();
+		LeftView?.OnDeploy();
+	}
+
 	protected override bool OnDrop()
 	{
 		var inventory = Inventory;

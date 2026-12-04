@@ -9,7 +9,6 @@ public class DualFirearm : Firearm
 	protected override float CurrentFireTime => DualFireTime > 0 && Powered ? DualFireTime : base.CurrentFireTime;
 	bool firingLeft;
 	TimeUntil nextHeldLeftShot;
-	protected FirearmView LeftView { get; private set; }
 	protected virtual int LeftShotCost => 1;
 	protected virtual bool CanUseSingleWeaponAlternate => false;
 
@@ -50,19 +49,6 @@ public class DualFirearm : Firearm
 	protected override void PlaceViewModel( CameraComponent camera, in CameraView view )
 	{
 		base.PlaceViewModel( camera, view );
-		if ( !ViewModel.IsValid() ) return;
-		if ( !Powered )
-		{
-			if ( LeftView.IsValid() ) LeftView.GameObject.Destroy();
-			return;
-		}
-		if ( LeftView.IsValid() ) return;
-		var left = ViewModelPrefab.Clone( new CloneConfig { Parent = ViewModel, StartEnabled = false } );
-		left.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
-		left.Tags.Add( "firstperson", "viewmodel" );
-		left.LocalTransform = new Transform( Vector3.Zero.WithY( -2 * ViewOffset.y ), Rotation.Identity, new Vector3( 1, -1, 1 ) );
-		left.Enabled = true;
-		LeftView = left.GetComponent<FirearmView>();
-		LeftView?.OnDeploy();
+		UpdateLeftView( Powered );
 	}
 }

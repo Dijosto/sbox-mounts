@@ -12,24 +12,31 @@ public abstract class ThrowableWeapon : Weapon
 	[Property] public SoundPointComponent IdleLoop { get; set; }
 	[Property] public bool HolsterWhenEmpty { get; set; }
 	[Sync( SyncFlags.FromHost )] TimeUntil redraw { get; set; }
-	TimeUntil? release;
+	readonly record struct PendingThrow( TimeUntil Release, bool Alternate, float Scale );
+	PendingThrow? rightThrow, leftThrow;
 	TimeUntil? holster;
-	bool alternateThrow;
-	float speedScale;
 
 	public override bool CanSecondaryAttack() => HasPrimaryAmmo() && base.CanSecondaryAttack();
 	public override void PrimaryAttack() => StartThrow( false );
 	public override void SecondaryAttack() => StartThrow( true );
 
-	void StartThrow( bool alternate )
+	protected void StartThrow( bool alternate, bool? leftHand = null )
 	{
-		alternateThrow = alternate;
 		var mode = alternate ? AlternateThrow : PrimaryThrow;
-		speedScale = SpeedScale( mode, alternate );
-		SetNextFire( mode.Duration / speedScale + RedrawDuration );
-		PlayThrow( alternate, speedScale );
-		if ( ReleaseImmediately ) Launch( AimRay.Forward, alternate, speedScale );
-		else release = mode.Release / speedScale;
+		float scale = SpeedScale( mode, alternate );
+		float delay = mode.Duration / scale + RedrawDuration;
+		if ( !leftHand.HasValue ) SetNextFire( delay );
+		else if ( leftHand.Value ) SetNextPrimaryFire( delay );
+		else SetNextSecondaryFire( delay );
+		bool left = leftHand == true;
+		PlayThrow( alternate, scale, left );
+		if ( ReleaseImmediately ) Launch( AimRay.Forward, alternate, scale, left );
+		else
+		{
+			var pending = new PendingThrow( mode.Release / scale, alternate, scale );
+			if ( left ) leftThrow = pending;
+			else rightThrow = pending;
+		}
 	}
 
 	protected virtual float SpeedScale( ThrowMode mode, bool alternate ) => Networking.IsActive ? mode.MultiplayerSpeedScale : 1;
@@ -38,7 +45,7 @@ public abstract class ThrowableWeapon : Weapon
 	protected abstract void LaunchProjectile( GameObject projectile, Vector3 direction, bool alternate );
 
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
-	void PlayThrow( bool alternate, float scale )
+	void PlayThrow( bool alternate, float scale, bool left )
 	{
 		PostWeaponEvent( WeaponEvents.Attack );
 		if ( Application.IsDedicatedServer ) return;
@@ -48,7 +55,7 @@ public abstract class ThrowableWeapon : Weapon
 			IdleLoop.Enabled = false;
 			if ( IsProxy ) SetNextFire( mode.Duration / scale + RedrawDuration );
 		}
-		var renderer = WeaponModel?.Renderer;
+		var renderer = (left ? LeftView : WeaponModel)?.Renderer;
 		if ( renderer.IsValid() )
 		{
 			renderer.Animation.Parameters.TrySet( "throw_speed_extra", scale - 1 );
@@ -67,18 +74,24 @@ public abstract class ThrowableWeapon : Weapon
 		}
 		if ( IdleLoop.IsValid() ) IdleLoop.Enabled = !Application.IsDedicatedServer && IsActive && NextPrimaryFire <= 0 && redraw <= 0;
 		if ( WorldModel.IsValid() ) WorldModel.Enabled = redraw <= 0;
-		if ( release is not { } remaining || remaining > 0 ) return;
-		release = null;
-		if ( IsActive ) Launch( AimRay.Forward, alternateThrow, speedScale );
+		Release( ref rightThrow, false );
+		Release( ref leftThrow, true );
+	}
+
+	void Release( ref PendingThrow? pending, bool left )
+	{
+		if ( pending is not { } shot || shot.Release > 0 ) return;
+		pending = null;
+		if ( IsActive ) Launch( AimRay.Forward, shot.Alternate, shot.Scale, left );
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Launch( Vector3 direction, bool alternate, float scale )
+	void Launch( Vector3 direction, bool alternate, float scale, bool left )
 	{
 		if ( !IsActive || !(direction.LengthSquared is > 0.99f and < 1.01f) || !(scale is > 0 and < 16) ) return;
 		var mode = alternate ? AlternateThrow : PrimaryThrow;
 		redraw = (mode.Duration - (ReleaseImmediately ? 0 : mode.Release)) / scale + RedrawDuration;
-		var position = AimRay.Position + Rotation.LookAt( direction ) * Offset;
+		var position = AimRay.Position + Rotation.LookAt( direction ) * (left ? Offset.WithY( -Offset.y ) : Offset);
 		if ( !CanReleaseAt( position ) || !TakePrimaryAmmo() ) return;
 		var projectile = mode.Projectile.Clone( position );
 		LaunchProjectile( projectile, direction, alternate );
@@ -95,7 +108,8 @@ public abstract class ThrowableWeapon : Weapon
 
 	protected override void OnHolstered()
 	{
-		release = holster = null;
+		rightThrow = leftThrow = null;
+		holster = null;
 		if ( Networking.IsHost ) redraw = 0;
 		if ( IdleLoop.IsValid() ) IdleLoop.Enabled = false;
 		base.OnHolstered();
