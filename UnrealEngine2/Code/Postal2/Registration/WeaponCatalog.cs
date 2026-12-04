@@ -713,7 +713,7 @@ internal sealed partial class WeaponCatalog
 				{
 					context.Add( ResourceType.AnimationGraph, graph, new ShotCycleGraph( mesh, idleSpeed, drawSpeed,
 						Inherited( key, e => e.PrimarySpeed ).Value, Inherited( key, e => e.AlternateSpeed ).Value, Inherited( key, e => e.ReloadSpeed ).Value,
-						grenade?.Prep ?? 0, grenade?.Charge ?? 0, throwable?.MaximumSpeedExtra ?? 0 ) );
+						grenade?.Prep ?? 0, grenade?.Charge ?? 0, throwable?.MaximumSpeedExtra ?? 0, cookFuse: grenade?.CookFuse == true ) );
 				}
 				else if ( sledge || scythe )
 				{

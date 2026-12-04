@@ -9,7 +9,7 @@ public sealed class GrenadeWeapon : Weapon
 	[Property] public ThrowMode DropMode { get; set; }
 	[Property] public float Preparation { get; set; }
 	[Property] public SoundPointComponent ChargeSound { get; set; }
-	[Property] public bool CookFuse { get; set; }
+	[Property] public float FuseTime { get; set; }
 	[Property] public float ChargeDuration { get; set; }
 	[Property] public float ChargeModifier { get; set; }
 	[Sync( SyncFlags.FromHost )] TimeUntil redraw { get; set; }
@@ -35,6 +35,15 @@ public sealed class GrenadeWeapon : Weapon
 		if ( windup is not { } remaining || remaining > 0 ) return;
 		bool holding = Holder is PlayerController && Input.Down( "attack1" );
 		chargingSound = ChargeSound.IsValid() && holding && -(float)remaining < ChargeLimit;
+		if ( FuseTime > 0 && -(float)remaining > FuseTime )
+		{
+			windup = null;
+			chargingSound = false;
+			SetNextFire( ReloadTime );
+			WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "b_reload" );
+			Launch( AimRay.Forward, false, -(float)remaining );
+			return;
+		}
 		if ( holding ) return;
 		chargeTime = -(float)remaining;
 		windup = null;
@@ -76,6 +85,15 @@ public sealed class GrenadeWeapon : Weapon
 	{
 		if ( !IsActive || drop && Networking.IsActive || !(direction.LengthSquared is > 0.99f and < 1.01f) || !float.IsFinite( heldTime ) || heldTime < 0 ) return;
 		var mode = drop ? DropMode : Throw;
+		if ( !drop && FuseTime > 0 && heldTime > FuseTime )
+		{
+			if ( !TakePrimaryAmmo() ) return;
+			redraw = ReloadTime;
+			var blast = mode.Projectile.GetComponent<Grenade>().ExplosionPrefab.Clone( Attacker.WorldPosition );
+			blast.GetComponent<Explosion>().Ignite( Attacker, false, false );
+			blast.NetworkSpawn();
+			return;
+		}
 		redraw = mode.Duration - mode.Release;
 		var position = AimRay.Position + Rotation.LookAt( direction ) * mode.Offset;
 		var hit = Scene.Trace.Ray( Attacker.WorldPosition, position ).IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger" ).Run();
@@ -83,7 +101,7 @@ public sealed class GrenadeWeapon : Weapon
 		var projectile = mode.Projectile.Clone( position, Rotation.LookAt( direction ) );
 		var grenade = projectile.GetComponent<Grenade>();
 		grenade.Launch( direction, Holder is PlayerController player ? player.Velocity : Vector3.Zero,
-			drop ? 0 : System.MathF.Min( heldTime, ChargeLimit ) * ChargeModifier, Attacker, CookFuse && !drop ? heldTime : 0 );
+			drop ? 0 : System.MathF.Min( heldTime, ChargeLimit ) * ChargeModifier, Attacker, FuseTime > 0 && !drop ? heldTime : 0 );
 		projectile.NetworkSpawn();
 	}
 

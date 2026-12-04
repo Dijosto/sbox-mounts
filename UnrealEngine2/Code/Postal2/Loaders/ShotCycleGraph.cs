@@ -3,7 +3,7 @@ using Sandbox.Mounting;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed class ShotCycleGraph( string mesh, float idle, float draw, float primary, float alternate, float reload, float prep = 0, float charge = 0, float maxSpeedExtra = 0, string reloadClip = "Load", bool skipEmptyReload = false, string alternateReloadClip = null, bool canister = false ) : ResourceLoader<GameMount>
+internal sealed class ShotCycleGraph( string mesh, float idle, float draw, float primary, float alternate, float reload, float prep = 0, float charge = 0, float maxSpeedExtra = 0, string reloadClip = "Load", bool skipEmptyReload = false, string alternateReloadClip = null, bool canister = false, bool cookFuse = false ) : ResourceLoader<GameMount>
 {
 	protected override object Load()
 	{
@@ -13,6 +13,7 @@ internal sealed class ShotCycleGraph( string mesh, float idle, float draw, float
 		var attack = graph.BoolParameter( "b_attack" );
 		var altAttack = graph.BoolParameter( "b_attack2" );
 		var empty = skipEmptyReload ? graph.BoolParameter( "last_round" ) : default;
+		var expired = cookFuse ? graph.BoolParameter( "b_reload" ) : default;
 		var begin = prep > 0 ? graph.BoolParameter( "prep_throw" ) : default;
 		var extra = maxSpeedExtra > 0 ? graph.FloatParameter( canister ? "fire_speed_extra" : "throw_speed_extra", 0, maxSpeedExtra ) : default;
 		var machine = graph.StateMachine();
@@ -36,6 +37,11 @@ internal sealed class ShotCycleGraph( string mesh, float idle, float draw, float
 			machine.AddTransition( windup, release, attack, fade );
 			machine.AddTransition( windup, held, machine.Completed( windup ), fade );
 			machine.AddTransition( held, release, attack, fade );
+			if ( cookFuse )
+			{
+				machine.AddTransition( windup, next, expired, fade );
+				machine.AddTransition( held, next, expired, fade );
+			}
 		}
 		else machine.AddTransition( rest, Entry( "Shoot1", release ), attack, fade );
 		machine.AddTransition( rest, Entry( "Shoot2", drop ), altAttack, fade );

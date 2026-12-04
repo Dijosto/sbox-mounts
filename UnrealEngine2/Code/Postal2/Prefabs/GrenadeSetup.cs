@@ -22,7 +22,7 @@ internal sealed record GrenadeSetup( string Mesh, string ProjectilePrefix, strin
 		weapon.Preparation = Weapon.FireTweenDuration + Load( "Shoot1Prep" ).Duration / Prep;
 		weapon.ChargeDuration = Weapon.FireTweenDuration + Load( "ShootDistance" ).Duration / Charge;
 		weapon.ChargeModifier = Modifier;
-		weapon.CookFuse = CookFuse;
+		weapon.ReloadTime = Weapon.FireTweenDuration + load / Reload;
 		if ( ChargeSound is not null )
 		{
 			weapon.ChargeSound = root.AddComponent<SoundPointComponent>();
@@ -32,6 +32,7 @@ internal sealed record GrenadeSetup( string Mesh, string ProjectilePrefix, strin
 		}
 		weapon.Throw = Mode( "Projectile", "Shoot1", Primary, FireOffset );
 		weapon.DropMode = Mode( "AltProjectile", "Shoot2", Alternate, AltOffset );
+		if ( CookFuse ) weapon.FuseTime = weapon.Throw.Projectile.GetComponent<Grenade>().Fuse;
 		return weapon;
 
 		GrenadeWeapon.ThrowMode Mode( string projectile, string animation, float speed, Vector3 offset )
