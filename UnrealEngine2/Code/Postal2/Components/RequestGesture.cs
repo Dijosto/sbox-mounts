@@ -34,6 +34,12 @@ public class RequestGesture : Weapon
 			if ( SpeedVariation > 0 ) renderer.Animation.Parameters.TrySet( "gesture_speed", speed.Clamp( 1, 1 + SpeedVariation ) );
 			renderer.Animation.Parameters.TryTrigger( "b_attack" );
 		}
-		if ( Sound.PlayFile( Lines[line].Sound ) is { } voice && voice.IsValid() ) voice.Position = AimRay.Position;
+		PlayAt( Lines[line].Sound, AimRay.Position );
+	}
+
+	protected static void PlayAt( SoundFile file, Vector3 position )
+	{
+		if ( !Application.IsDedicatedServer && file.IsValid() && Sound.PlayFile( file ) is { } handle && handle.IsValid() )
+			handle.Position = position;
 	}
 }

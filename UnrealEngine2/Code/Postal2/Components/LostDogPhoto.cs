@@ -86,7 +86,7 @@ public sealed class LostDogPhoto : BystanderRequest
 		if ( !IsProxy ) SetNextFire( PrimaryDelay - AskTime );
 		if ( Application.IsDedicatedServer ) return;
 		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "photo_wait", false );
-		if ( Sound.PlayFile( Reactions[reaction] ) is { } voice && voice.IsValid() ) voice.Position = AimRay.Position;
+		PlayAt( Reactions[reaction], AimRay.Position );
 	}
 
 	protected override void OnHolstered()

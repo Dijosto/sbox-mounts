@@ -129,11 +129,6 @@ public sealed partial class PetitionClipboard : BystanderRequest
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	void PlayCue( bool thanks ) => PlayAt( thanks ? Thanks.Sound : Writing, AimRay.Position );
 
-	static void PlayAt( SoundFile file, Vector3 position )
-	{
-		if ( !Application.IsDedicatedServer && Sound.PlayFile( file ) is { } handle && handle.IsValid() ) handle.Position = position;
-	}
-
 	void ResetConversation()
 	{
 		if ( respondent.IsValid() && respondent.Speaker == this ) respondent.Speaker = null;
