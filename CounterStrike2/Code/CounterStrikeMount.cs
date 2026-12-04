@@ -1,4 +1,5 @@
 using Sandbox.Mounting;
+using System.Collections.Generic;
 
 namespace CounterStrike2;
 
@@ -9,6 +10,7 @@ public sealed class CounterStrikeMount : Source2BaseMount
 	public override long? SteamAppId => 730;
 	protected override string MapDirectory => "game/csgo/maps";
 	protected override string PackagePath => "game/csgo/pak01_dir.vpk";
+	protected override IReadOnlyList<string> FallbackPackagePaths => ["game/core/pak01_dir.vpk"];
 
 	protected override string ResolveShader( string shader ) => shader switch
 	{
