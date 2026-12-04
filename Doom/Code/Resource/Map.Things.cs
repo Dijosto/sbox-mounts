@@ -25,9 +25,11 @@ partial class MapLoader
 		// temp, these are all useless atm
 		if ( type.Category
 			is ThingCategory.Powerup
-			or ThingCategory.Weapon
-			or ThingCategory.Ammo )
+			or ThingCategory.Weapon )
 			return false;
+
+		// Cells have no ammo to give.
+		if ( type.Id is 2047 or 17 ) return false;
 
 		if ( (thing.Flags & ThingFlags.MultiplayerOnly) != 0 ) return false;
 		return (thing.Flags & Skill) != 0;

@@ -3,8 +3,9 @@ using System;
 namespace Doom;
 
 /// <summary>
-/// A health or armour pickup (P_TouchSpecialThing). Restores whatever damageable the player has,
-/// with Doom's 100 mapped to its max health or armour.
+/// A health, armour or ammo pickup (P_TouchSpecialThing). Restores whatever damageable the player has,
+/// with Doom's 100 mapped to its max health or armour, and tops up the inventory's reserve ammo, with
+/// Doom's ammo scaled to each type's max.
 /// </summary>
 [Title( "Doom Pickup" )]
 [Category( "Doom" )]
@@ -29,11 +30,37 @@ public sealed class DoomPickup : Component, Component.ITriggerListener
 	/// <summary>Bonuses and spheres are taken even when they give nothing.</summary>
 	[Property] public bool Always { get; set; }
 
+	/// <summary>Ammo given, in Doom rounds: bullets, shells and rockets. Cells have no counterpart.</summary>
+	[Property, Group( "Ammo" )] public int Bullets { get; set; }
+	[Property, Group( "Ammo" )] public int Shells { get; set; }
+	[Property, Group( "Ammo" )] public int Rockets { get; set; }
+
 	[Property] public SoundEvent PickupSound { get; set; }
 
-	/// <summary>Sets up a pickup for a thing type. False for types that aren't health or armour.</summary>
+	/// <summary>The game's ammo type for each of Doom's, and Doom's max for it.</summary>
+	[SkipHotload]
+	private static readonly (string Resource, int DoomMax)[] AmmoTypes =
+	[
+		("ammo/9mm.ammo", 200),
+		("ammo/shotgun.ammo", 50),
+		("ammo/rocket.ammo", 50),
+	];
+
+	/// <summary>Sets up a pickup for a thing type. False for types that aren't health, armour or ammo.</summary>
 	public bool Configure( int thingType )
 	{
+		(Bullets, Shells, Rockets) = thingType switch
+		{
+			2007 => (10, 0, 0), // clip
+			2048 => (50, 0, 0), // box of bullets
+			2008 => (0, 4, 0), // shells
+			2049 => (0, 20, 0), // box of shells
+			2010 => (0, 0, 1), // rocket
+			2046 => (0, 0, 5), // box of rockets
+			8 => (10, 4, 1), // backpack
+			_ => (0, 0, 0)
+		};
+
 		(Health, HealthLimit, Armour, ArmourLimit, ArmourSuit, Always) = thingType switch
 		{
 			2011 => (10, 100, 0, 0, false, false), // stimpack
@@ -44,10 +71,11 @@ public sealed class DoomPickup : Component, Component.ITriggerListener
 			2015 => (0, 0, 1, 200, false, true), // armour bonus
 			2018 => (0, 0, 100, 100, true, false), // green armour
 			2019 => (0, 0, 200, 200, true, false), // blue armour
+			8 => (0, 0, 0, 0, false, true), // backpack
 			_ => (0, 0, 0, 0, false, false)
 		};
 
-		return Health > 0 || Armour > 0;
+		return Health > 0 || Armour > 0 || Bullets > 0 || Shells > 0 || Rockets > 0;
 	}
 
 	void ITriggerListener.OnTriggerEnter( Collider other )
@@ -56,7 +84,14 @@ public sealed class DoomPickup : Component, Component.ITriggerListener
 		if ( !other.IsValid() || other.GetComponentInParent<PlayerController>( true ) is not { } player ) return;
 
 		var target = player.GetComponents<IDamageable>().FirstOrDefault( d => d.MaxHealth > 0 );
-		if ( target is null || target.Health <= 0 || !Give( target ) ) return;
+		if ( target is not null && target.Health <= 0 ) return;
+
+		var inventory = player.GetComponentInChildren<BaseInventoryComponent>( true );
+
+		bool taken = Always;
+		if ( target is not null ) taken |= Give( target );
+		if ( inventory.IsValid() ) taken |= GiveAmmo( inventory );
+		if ( !taken ) return;
 
 		if ( PickupSound is not null )
 			Sound.Play( PickupSound, WorldPosition );
@@ -64,9 +99,28 @@ public sealed class DoomPickup : Component, Component.ITriggerListener
 		GameObject.Destroy();
 	}
 
+	private bool GiveAmmo( BaseInventoryComponent inventory )
+	{
+		bool taken = false;
+		int[] amounts = [Bullets, Shells, Rockets];
+
+		for ( int i = 0; i < amounts.Length; i++ )
+		{
+			if ( amounts[i] <= 0 ) continue;
+
+			var (path, doomMax) = AmmoTypes[i];
+			if ( ResourceLibrary.Get<BaseAmmoResource>( path ) is not { } type ) continue;
+
+			int amount = Math.Max( 1, (int)MathF.Round( amounts[i] * (float)type.MaxReserve / doomMax ) );
+			taken |= inventory.GiveAmmo( type, amount ) > 0;
+		}
+
+		return taken;
+	}
+
 	private bool Give( IDamageable target )
 	{
-		bool taken = Always;
+		bool taken = false;
 
 		float healthScale = target.MaxHealth / 100f;
 		float healthLimit = HealthLimit * healthScale;

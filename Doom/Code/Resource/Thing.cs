@@ -62,7 +62,7 @@ public sealed class ThingPrefabLoader( WadStack stack, ThingType type, SpriteFra
 					go.AddComponent<DoomTeleportDestination>();
 					break;
 
-				case ThingCategory.Health or ThingCategory.Armor:
+				case ThingCategory.Health or ThingCategory.Armor or ThingCategory.Ammo:
 					{
 						var pickup = go.AddComponent<DoomPickup>();
 						if ( !pickup.Configure( type.Id ) )
