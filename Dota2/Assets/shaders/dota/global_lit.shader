@@ -39,6 +39,7 @@ public struct GlobalLit : ISurface
 	float2 ScrollUvDirection = float2( 0, 1 );
 	float ScrollUvSpeed = 1;
 	float3 ColorTint = float3( 1, 1, 1 );
+	float3 ColorTint2 = float3( 1, 1, 1 );
 	float BumpStrength = 1;
 	float SpecularIntensity = 1;
 	float AlphaTestReference = 0.7;
@@ -59,8 +60,9 @@ public struct GlobalLit : ISurface
 			if ( ScrollUv == 2 ) uv = colorUv;
 		}
 		float4 color = SolidColor ? float4( 1, 1, 1, 1 ) : Mod2x ? i.Sample( ColorLinear, colorUv ) : i.Sample( Color, colorUv );
-		float tint = TintMode == 0 ? 1 : i.Sample( TintMask, uv ).g;
-		o.Albedo = color.rgb * ColorTint * lerp( 1.0, i.VertexTint.rgb, tint );
+		float3 tint = ColorTint * i.VertexTint.rgb;
+		if ( TintMode != 0 ) tint = lerp( ColorTint2, tint, i.Sample( TintMask, uv ).g );
+		o.Albedo = color.rgb * tint;
 		if ( NormalMap )
 		{
 			float3 normal = ComputeNormalFromRGTexture( i.Sample( Normal, uv ).ag );
