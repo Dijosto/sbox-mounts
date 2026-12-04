@@ -32,6 +32,20 @@ public abstract partial class GameMount
 	static Material WhiteSurface => Material.Load( "materials/dev/primary_white.vmat" );
 	static Material CreateLitBitmap( string path ) => WhiteSurface.CreateCopy( path );
 
+	static Material WithVertexLighting( Material source )
+	{
+		if ( source.ShaderName != SurfaceShader && source.ShaderName != WhiteSurface.ShaderName ) return source;
+		var material = source.CreateCopy();
+		if ( source.ShaderName != SurfaceShader )
+		{
+			material.Shader = Shader.Load( SurfaceShader );
+			var blend = source.GetFeature( "F_TRANSLUCENT" ) == 0 ? FrameBufferBlending.Overwrite : FrameBufferBlending.AlphaBlend;
+			SetSurfaceFlags( material, blend, false, source.GetFeature( "F_RENDER_BACKFACES" ) != 0 );
+		}
+		material.Set( "g_bVertexLighting", true );
+		return material;
+	}
+
 	static void CopyFrameSequence( Material source, Material material )
 	{
 		material.Set( "g_tFrames", source.GetTexture( "g_tFrames" ) );

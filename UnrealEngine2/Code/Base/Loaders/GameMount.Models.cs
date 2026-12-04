@@ -49,8 +49,17 @@ public abstract partial class GameMount
 				var indices = new int[section.PrimitiveCount * 3];
 				for ( int j = 0; j < indices.Length; j++ ) indices[j] = source.Indices[section.FirstIndex + j] - section.MinVertex;
 				var material = Host.LoadMaterial( package, source.Materials[i], owner );
-				var mesh = new Mesh( material );
 				var range = vertices.AsSpan( section.MinVertex, section.MaxVertex - section.MinVertex + 1 );
+				if ( source.UseVertexColor && material is { IsError: false } )
+				{
+					foreach ( var vertex in range )
+					{
+						if ( vertex.Color.r == 255 && vertex.Color.g == 255 && vertex.Color.b == 255 ) continue;
+						material = WithVertexLighting( material );
+						break;
+					}
+				}
+				var mesh = new Mesh( material );
 				mesh.CreateVertexBuffer<Vertex>( range.Length, range );
 				mesh.CreateIndexBuffer( indices.Length, indices );
 				var bounds = BBox.FromPositionAndSize( range[0].Position, 0 );

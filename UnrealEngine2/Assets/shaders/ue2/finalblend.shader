@@ -58,6 +58,7 @@ struct PS_INPUT {
 
 float4 g_vOuterRotation < Default4( 0, 0, 0, 0 ); >;
 float2 g_vOuterPivot < Default2( 0, 0 ); >;
+bool g_bVertexLighting < Default( 0 ); >;
 
 [shader( "vertex" )] PS_INPUT MainVs( VS_INPUT i )
 {
@@ -83,6 +84,7 @@ float2 g_vOuterPivot < Default2( 0, 0 ); >;
 		if ( g_bMoveIllumination ) i.vTexCoord = uv;
 	#endif
 	PS_INPUT o = VS_SharedStandardProcessing( i );
+	if ( g_bVertexLighting ) o.vVertexColor.rgb *= SrgbGammaToLinear( i.vMeshColor.rgb );
 	o.vIlluminationUV = o.vTextureCoords.xy;
 	#if S_UE2_UV_MOTION
 		if ( g_bMoveIllumination ) o.vIlluminationUV = lightUV;
