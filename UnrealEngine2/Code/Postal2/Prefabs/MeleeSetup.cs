@@ -110,6 +110,7 @@ internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float 
 		// The direct trace spans the diameter of the original melee search sphere.
 		weapon.PlayerRange = PlayerReach * 2 * Units.InchesPerUnit;
 		weapon.NpcRange = NpcReach * 2 * Units.InchesPerUnit;
+		weapon.Npc = weapon.Npc with { MaxRange = weapon.NpcRange };
 		weapon.TraceDeviation = 500 * TraceAccuracy * Units.InchesPerUnit;
 		weapon.Damage = Damage;
 		weapon.MultiplayerDamage = MultiplayerDamage;
