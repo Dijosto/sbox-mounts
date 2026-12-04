@@ -21,8 +21,8 @@ public sealed class SuperGrenadeLauncher : Weapon
 	[Sync( SyncFlags.FromHost )] bool feeding { get; set; }
 	bool holding;
 	TimeSince? loading;
-	TimeUntil? shot;
-	TimeUntil nextShot;
+	LauncherShot right, left;
+	bool Powered => Inventory?.GetComponent<CaffeinergyEffect>() is { Active: true };
 	int loaded;
 
 	public override bool CanPrimaryAttack() => !holding && base.CanPrimaryAttack();
@@ -33,7 +33,7 @@ public sealed class SuperGrenadeLauncher : Weapon
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void Toggle()
 	{
-		if ( !IsActive || loading.HasValue || shot.HasValue || nextShot > 0 ) return;
+		if ( !IsActive || loading.HasValue || !right.Ready ) return;
 		unarmed = !unarmed;
 		PlaySwitch();
 	}
@@ -44,10 +44,19 @@ public sealed class SuperGrenadeLauncher : Weapon
 		if ( !Application.IsDedicatedServer ) GameObject.PlaySound( SwitchSound );
 	}
 
-	public override void PrimaryAttack() => Fire( StartTimedShot( SpeedVariation ), false );
+	protected override bool WantsSecondaryAttack() => Powered ? Input.Down( "attack2" ) : base.WantsSecondaryAttack();
+	public override void PrimaryAttack() => FireSingle( Powered );
+	void FireSingle( bool offhand ) => Fire( StartTimedShot( SpeedVariation, Powered ? offhand : null ), false, offhand );
+
+	protected override void PlaceViewModel( CameraComponent camera, in CameraView view )
+	{
+		base.PlaceViewModel( camera, view );
+		UpdateLeftView( Powered );
+	}
 
 	public override void SecondaryAttack()
 	{
+		if ( Powered ) { FireSingle( false ); return; }
 		holding = true;
 		var animation = WeaponModel?.Renderer?.Animation.Parameters;
 		animation?.TrySet( "charge_playback", Ammo1 > 1 ? 1f : 0f );
@@ -58,7 +67,7 @@ public sealed class SuperGrenadeLauncher : Weapon
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void BeginLoading()
 	{
-		if ( !IsActive || loading.HasValue || shot.HasValue || nextShot > 0 || !TakePrimaryAmmo() ) return;
+		if ( !IsActive || Powered || loading.HasValue || !right.Ready || !TakePrimaryAmmo() ) return;
 		loaded = 1;
 		loading = 0;
 		feeding = Ammo1 > 0;
@@ -84,18 +93,18 @@ public sealed class SuperGrenadeLauncher : Weapon
 		if ( !holding || (Holder is PlayerController && Input.Down( "attack2" )) ) return;
 		holding = false;
 		WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "release_charge" );
-		Fire( StartTimedShot( SpeedVariation ), true );
+		Fire( StartTimedShot( SpeedVariation ), true, false );
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Fire( float extra, bool burst )
+	void Fire( float extra, bool burst, bool offhand )
 	{
-		if ( !IsActive || nextShot > 0 || shot.HasValue || loading.HasValue != burst || !float.IsFinite( extra ) || extra < 0 || extra > SpeedVariation ) return;
+		if ( !IsActive || loading.HasValue != burst || (offhand && (!Powered || burst)) ) return;
+		ref var shot = ref (offhand ? ref left : ref right);
+		if ( !shot.Start( extra, SpeedVariation, ReleaseDelay, PrimaryDelay ) || !burst ) return;
 		LoadRounds();
 		feeding = false;
 		loading = null;
-		shot = FireTweenDuration + ReleaseDelay / (1 + extra);
-		nextShot = FireTweenDuration + PrimaryDelay / (1 + extra);
 	}
 
 	protected override void OnUpdate()
@@ -105,22 +114,27 @@ public sealed class SuperGrenadeLauncher : Weapon
 		if ( holding && Ammo1 == 0 ) WeaponModel?.Renderer?.Animation.Parameters.TrySet( "charge_playback", 0f );
 		if ( !Networking.IsHost || !IsActive ) return;
 		LoadRounds();
-		if ( shot is not { } delay || delay > 0 ) return;
-		shot = null;
+		if ( left.Take() ) Launch( true );
+		if ( right.Take() ) Launch( false );
+	}
+
+	void Launch( bool offhand )
+	{
 		var aim = AimRay;
 		var eye = aim.Position;
 		var direction = aim.Forward;
 		var rotation = Rotation.LookAt( direction );
-		var muzzle = eye + rotation * Offset;
+		var muzzle = eye + rotation * (offhand ? Offset.WithY( -Offset.y ) : Offset);
 		var player = Holder as PlayerController;
 		if ( !HasProjectileClearance( muzzle ) )
 		{
-			Refund();
+			if ( !offhand ) Refund();
 			return;
 		}
-		if ( loaded == 0 && !TakePrimaryAmmo() ) return;
-		int count = Math.Max( 1, loaded );
-		loaded = 0;
+		int count = offhand ? 0 : loaded;
+		if ( count == 0 && !TakePrimaryAmmo() ) return;
+		count = Math.Max( 1, count );
+		if ( !offhand ) loaded = 0;
 		var hit = BulletTrace( new Ray( eye, direction ), TraceDistance, 0 ).Run();
 		// The original range trace returns a zero hit position on a miss.
 		var target = hit.Hit ? hit.EndPosition : Vector3.Zero;
@@ -130,7 +144,7 @@ public sealed class SuperGrenadeLauncher : Weapon
 		for ( int i = 0; i < count; ++i )
 		{
 			var offset = count == 1 ? (direction + Vector3.Up * 0.5f) * radius : Vector3.Random.Normal * (45 * Units.InchesPerUnit);
-			var round = (unarmed ? UnarmedRound : ArmedRound).Clone( muzzle + offset, rotation );
+			var round = (!offhand && unarmed ? UnarmedRound : ArmedRound).Clone( muzzle + offset, rotation );
 			round.GetComponent<Grenade>().Launch( direction, velocity, charge, Attacker, 0 );
 			round.GetComponent<Rigidbody>().Velocity += direction * Vector3.Dot( velocity, direction );
 			round.NetworkSpawn();
@@ -147,7 +161,8 @@ public sealed class SuperGrenadeLauncher : Weapon
 		LoadSound.Enabled = false;
 		holding = false;
 		loading = null;
-		shot = null;
+		right.Cancel();
+		left.Cancel();
 		base.OnHolstered();
 	}
 }
