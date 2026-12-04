@@ -13,6 +13,13 @@ public struct LightmappedGeneric : ISurface
 	Texture2D Layer2NormalRoughness;
 	Texture2D Layer2AmbientOcclusion;
 	Texture2D BlendModulation;
+	Texture2D Layer1Detail;
+	Texture2D Layer2Detail;
+	[Feature, ParameterKey( "Detailtexture" ), Range( 0, 2 )] int DetailMode;
+	float2 Layer1DetailScale = 4;
+	float2 Layer2DetailScale = 4;
+	float4 Layer1DetailTintAndBlend = 1;
+	float4 Layer2DetailTintAndBlend = 1;
 	[Feature] bool Layers;
 	[Feature, Range( 0, 3 )] int FancyBlending;
 	[Feature, AlphaTest] bool AlphaTest;
@@ -37,10 +44,11 @@ public struct LightmappedGeneric : ISurface
 		color.rgb *= Layer1Tint;
 		float3 normalRoughness = i.Sample( Layer1NormalRoughness, uv ).rgb;
 		float ao = i.Sample( Layer1AmbientOcclusion, uv ).r;
+		float weight = 0;
 		if ( Layers )
 		{
 			float paint = i.Varyings.Weights.r;
-			float weight = paint;
+			weight = paint;
 			if ( FancyBlending > 0 )
 			{
 				float4 modulation = i.Sample( BlendModulation, uv );
@@ -57,6 +65,19 @@ public struct LightmappedGeneric : ISurface
 			color = lerp( color, second, weight );
 			normalRoughness = lerp( normalRoughness, i.Sample( Layer2NormalRoughness, uv ).rgb, weight );
 			ao = lerp( ao, i.Sample( Layer2AmbientOcclusion, uv ).r, weight );
+		}
+
+		if ( DetailMode > 0 )
+		{
+			float3 detail = i.Sample( Layer1Detail, uv * Layer1DetailScale ).rgb * Layer1DetailTintAndBlend.rgb;
+			float strength = Layer1DetailTintAndBlend.a;
+			if ( DetailMode == 2 && Layers )
+			{
+				float3 second = i.Sample( Layer2Detail, uv * Layer2DetailScale ).rgb * Layer2DetailTintAndBlend.rgb;
+				detail = lerp( detail, second, weight );
+				strength = lerp( strength, Layer2DetailTintAndBlend.a, weight );
+			}
+			color.rgb *= lerp( 1.0, 2.0 * detail, strength );
 		}
 
 		o.Albedo = color.rgb * ColorTint * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount );
