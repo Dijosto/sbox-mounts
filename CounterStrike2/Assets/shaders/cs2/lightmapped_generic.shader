@@ -36,6 +36,9 @@ public struct LightmappedGeneric : ISurface
 	float LayerBorderOffset;
 	float LayerBorderSoftness = 0.5;
 	float LayerBorderStrength;
+	float BevelBlendWidth = 4;
+	float BevelBlendSharpness = 2;
+	float BevelBlendStrength;
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
@@ -45,6 +48,7 @@ public struct LightmappedGeneric : ISurface
 		float3 normalRoughness = i.Sample( Layer1NormalRoughness, uv ).rgb;
 		float ao = i.Sample( Layer1AmbientOcclusion, uv ).r;
 		float weight = 0;
+		float3 bevelContribution = 0;
 		if ( Layers )
 		{
 			float paint = i.Varyings.Weights.r;
@@ -58,6 +62,12 @@ public struct LightmappedGeneric : ISurface
 				{
 					float edge = LayerWeight( saturate( paint + LayerBorderOffset ), mask, LayerBorderSoftness );
 					color.rgb *= lerp( 1.0, LayerBorderTint, ( 1.0 - abs( 2.0 * edge - 1.0 ) ) * LayerBorderStrength );
+					float profile = LayerWeight( paint, mask, BlendSoftness * BevelBlendWidth );
+					float3 displaced = i.PositionFromOrigin + i.Normal * ( profile * BevelBlendStrength );
+					float3 face = cross( ddx_fine( displaced ), ddy_fine( displaced ) );
+					float orientation = dot( face, i.Normal ) < 0.0 ? -1.0 : 1.0;
+					float amount = saturate( ( 1.0 - abs( 2.0 * profile - 1.0 ) ) * BevelBlendSharpness );
+					bevelContribution = face * ( orientation * amount * rsqrt( max( dot( face, face ), 1e-20 ) ) );
 				}
 			}
 			float4 second = i.Sample( Layer2Color, uv );
@@ -82,6 +92,7 @@ public struct LightmappedGeneric : ISurface
 
 		o.Albedo = color.rgb * ColorTint * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount );
 		o.Normal = i.NormalFromHemiOctahedron( normalRoughness.rg );
+		if ( Layers && FancyBlending > 1 ) o.Normal = normalize( o.Normal + bevelContribution );
 		o.Roughness = normalRoughness.b;
 		o.Metalness = Metalness;
 		o.AmbientOcclusion = ao;
