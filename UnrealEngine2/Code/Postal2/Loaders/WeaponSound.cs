@@ -9,9 +9,14 @@ internal sealed class WeaponSound( string samplePath, float volume = 1, RangedFl
 
 	protected override object Load()
 	{
-		var sample = SoundFile.Load( $"mount://{Host.Ident}/{samplePath}" );
-		if ( sample is null ) return null;
-		var sound = new SoundEvent { Sounds = [sample], Pitch = pitch ?? Host.FirearmPitch, Volume = volume };
+		var sound = new SoundEvent { Pitch = pitch ?? Host.FirearmPitch, Volume = volume };
+		// The server needs the event reference so clients can resolve its local sample.
+		if ( !Application.IsHeadless )
+		{
+			var sample = SoundFile.Load( $"mount://{Host.Ident}/{samplePath}" );
+			if ( sample is null ) return null;
+			sound.Sounds = [sample];
+		}
 		if ( Distance is { } distance ) sound.Distance = distance;
 		return sound;
 	}

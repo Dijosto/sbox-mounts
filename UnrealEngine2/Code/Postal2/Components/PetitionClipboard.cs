@@ -13,7 +13,7 @@ public sealed class PetitionClipboard : BystanderRequest
 	[Property] public float SignTime { get; set; }
 	[Property] public float WriteTime { get; set; }
 	[Property] public int Capacity { get; set; }
-	[Property] public string WritingSoundPath { get; set; }
+	[Property] public SoundEvent Writing { get; set; }
 	[Property] public SpeechLine Thanks { get; set; }
 	[Sync( SyncFlags.FromHost )] public int Signatures { get; private set; }
 
@@ -120,7 +120,7 @@ public sealed class PetitionClipboard : BystanderRequest
 	void PlayCue( bool thanks )
 	{
 		if ( thanks ) PlayAt( Thanks.LoadSound(), AimRay.Position );
-		else if ( !Application.IsDedicatedServer ) Sound.Play( GameResource.Load<SoundEvent>( WritingSoundPath ), Holder?.GameObject.WorldPosition ?? WorldPosition );
+		else if ( !Application.IsDedicatedServer ) Sound.Play( Writing, Holder?.GameObject.WorldPosition ?? WorldPosition );
 	}
 
 	void ResetConversation()
