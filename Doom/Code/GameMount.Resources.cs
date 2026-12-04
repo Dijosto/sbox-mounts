@@ -127,6 +127,12 @@ partial class GameMount
 	{
 		context.Add( ResourceType.PrefabFile, ThingPrefabPath( type ), loader );
 		_thingPrefabs.Add( type.Name );
+
+		// Pickups, for the sandbox spawn menu's entities tab. Cells give nothing yet.
+		if ( type.Category is ThingCategory.Key or ThingCategory.Health or ThingCategory.Armor
+			|| type.Category == ThingCategory.Ammo && type.Id is not (2047 or 17) )
+			loader.Tags.Add( "item" );
+
 		return loader;
 	}
 
