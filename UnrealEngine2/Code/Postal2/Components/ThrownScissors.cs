@@ -107,7 +107,8 @@ public sealed class ThrownScissors : Component, Component.IDamageable
 		if ( impact == Impact.Stick ) SmokeEffect?.Clone( position, rotation );
 		var sound = impact switch { Impact.Body => BodySound, Impact.Bounce or Impact.Deflect => BounceSound, _ => WallSound };
 		if ( sound is null ) return;
-		var handle = Sound.PlayFile( sound );
+		var pitch = impact is Impact.Bounce or Impact.Stick or Impact.Deflect ? Game.Random.Float( 0.96f, 1.04f ) : 1;
+		var handle = Sound.PlayFile( sound, pitch: pitch );
 		if ( handle.IsValid() ) handle.Position = position;
 	}
 }
