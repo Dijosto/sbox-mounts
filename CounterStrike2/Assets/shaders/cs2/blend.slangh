@@ -5,7 +5,8 @@ public struct BlendPaint
 
 float LayerWeight( float paint, float mask, float softness )
 {
-	softness = max( softness, 0.0001 );
-	float center = lerp( -softness, 1.0 + softness, paint );
-	return saturate( ( center + softness - mask ) / ( 2.0 * softness ) );
+	float start = saturate( mask - softness );
+	float end = saturate( mask + softness );
+	if ( start >= end ) return step( mask, paint );
+	return smoothstep( start, end, paint );
 }
