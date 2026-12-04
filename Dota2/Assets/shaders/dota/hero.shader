@@ -86,6 +86,8 @@ public struct Hero : ISurface
 	float FresnelModulatesAlpha;
 	float AlphaAnglePower = 1;
 	float AmbientScale = 1;
+	float IlluminationScale = 1;
+	float WorldIlluminationScale = 1;
 	float OverbrightFactor = 1;
 	float3 GlowColor = float3( 1, 1, 1 );
 	float GlowAmount;
@@ -188,7 +190,7 @@ public struct Hero : ISurface
 			float3 weight = specularTint * o.SpecularScale;
 			if ( MaskCubeMapByMetalness ) weight = o.Metalness;
 			if ( MaskCubeMapBySeparateMask ) weight = baseInput.Sample( CubeMapSeparateMask, baseInput.Uv ).g;
-			o.Emission += i.Sample( CubeMap, reflected ).rgb * CubeMapScalar * weight;
+			o.Emission += i.Sample( CubeMap, reflected ).rgb * ( CubeMapScalar * IlluminationScale * WorldIlluminationScale ) * weight;
 		}
 		o.Emission = lerp( o.Emission, TintSelfIllum ? litAlbedo : albedo, glow );
 		float alpha = color.a;
@@ -289,9 +291,10 @@ public struct Hero : ISurface
 			if ( SpecularWarp ) lit.Specular = warpedSpecular * tint * o.SpecularScale;
 		}
 		lit.IndirectDiffuse *= AmbientScale;
-		lit.DiffuseColor *= o.DiffuseScale;
-		lit.Specular *= o.DiffuseScale;
-		lit.IndirectSpecular *= o.DiffuseScale;
+		float lightScale = o.DiffuseScale * IlluminationScale * WorldIlluminationScale;
+		lit.DiffuseColor *= lightScale;
+		lit.Specular *= lightScale;
+		lit.IndirectSpecular *= lightScale;
 		float3 color = lit.Color( o ) * OverbrightFactor;
 		if ( EnableCloak ) color = ApplyMaterialCloak( i, o.Normal, color );
 		if ( ColorTintAffectsLighting ) color *= i.VertexTint.rgb;
