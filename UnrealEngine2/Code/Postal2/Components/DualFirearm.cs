@@ -2,14 +2,15 @@ using Sandbox;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed class DualFirearm : Firearm
+public class DualFirearm : Firearm
 {
-	internal bool Powered => Inventory?.GetComponent<CaffeinergyEffect>() is { Active: true };
+	internal virtual bool Powered => Inventory?.GetComponent<CaffeinergyEffect>() is { Active: true };
 	[Property] public float DualFireTime { get; set; }
 	protected override float CurrentFireTime => DualFireTime > 0 && Powered ? DualFireTime : base.CurrentFireTime;
 	bool firingLeft;
 	TimeUntil nextHeldLeftShot;
-	FirearmView leftView;
+	protected FirearmView LeftView { get; private set; }
+	protected virtual int LeftShotCost => 1;
 
 	protected override string PrimaryTrigger => Powered ? "attack2" : base.PrimaryTrigger;
 	protected override bool WantsSecondaryAttack() => Powered && Input.Down( "attack1" )
@@ -23,7 +24,7 @@ public sealed class DualFirearm : Firearm
 
 	public override void SecondaryAttack()
 	{
-		if ( !Powered || !TakePrimaryAmmo() ) return;
+		if ( !Powered || !TakePrimaryAmmo( LeftShotCost ) ) return;
 		float extra = Game.Random.Float( 0, ShootSpeedVariation );
 		if ( HeldFireClipTime > 0 ) nextHeldLeftShot = FireTweenDuration + HeldFireClipTime / (1 + extra);
 		var clipTime = CurrentFireTime;
@@ -39,9 +40,9 @@ public sealed class DualFirearm : Firearm
 	{
 		PostWeaponEvent( WeaponEvents.Attack );
 		PlayAttackSound();
-		if ( !leftView.IsValid() ) return;
-		leftView.Renderer.Animation.Parameters.TrySet( "fire_speed_extra", extra );
-		leftView.OnAttack();
+		if ( !LeftView.IsValid() ) return;
+		LeftView.Renderer.Animation.Parameters.TrySet( "fire_speed_extra", extra );
+		LeftView.OnAttack();
 	}
 
 	protected override void PlaceViewModel( CameraComponent camera, in CameraView view )
@@ -50,16 +51,16 @@ public sealed class DualFirearm : Firearm
 		if ( !ViewModel.IsValid() ) return;
 		if ( !Powered )
 		{
-			if ( leftView.IsValid() ) leftView.GameObject.Destroy();
+			if ( LeftView.IsValid() ) LeftView.GameObject.Destroy();
 			return;
 		}
-		if ( leftView.IsValid() ) return;
+		if ( LeftView.IsValid() ) return;
 		var left = ViewModelPrefab.Clone( new CloneConfig { Parent = ViewModel, StartEnabled = false } );
 		left.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
 		left.Tags.Add( "firstperson", "viewmodel" );
 		left.LocalTransform = new Transform( Vector3.Zero.WithY( -2 * ViewOffset.y ), Rotation.Identity, new Vector3( 1, -1, 1 ) );
 		left.Enabled = true;
-		leftView = left.GetComponent<FirearmView>();
-		leftView?.OnDeploy();
+		LeftView = left.GetComponent<FirearmView>();
+		LeftView?.OnDeploy();
 	}
 }

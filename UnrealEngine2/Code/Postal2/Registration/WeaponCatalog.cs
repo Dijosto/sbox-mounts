@@ -348,6 +348,7 @@ internal sealed partial class WeaponCatalog
 				WeaponViewGraph ViewGraph( string modelPath ) => new( modelPath, data.IdleSpeed, data.DrawSpeed, actions )
 				{
 					DualFire = data.UsesDualFireClip,
+					DualReload = data.DualWield && data.ShotAmmoUse > 1,
 					ZoomSpeed = data.ZoomSpeed, FireTween = usesFireTween ? Firearm.FireTweenDuration : 0, DeployBlend = usesFireTween ? 0 : 0.05f,
 					AlternateTween = data.AlternatePellets > 0 ? Firearm.FireTweenDuration : 0, ReloadTween = data.ReloadTween
 				};

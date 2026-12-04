@@ -49,6 +49,8 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 				shotgun.ShellsPerShot = data.ShotAmmoUse;
 				shotgun.SilencedSpread = Firearm.SpreadAngle( 0.8f, data.TraceDistance );
 				shotgun.ReloadTime = Clip.Load( $"{mount}/{data.ViewModel}/Reload.anim" ).Duration / data.ReloadSpeed;
+				if ( data.DualWield && Host.HasSequence( $"{mount}/{data.ViewModel}", "DualReload" ) )
+					shotgun.DualReloadTime = Weapon.FireTweenDuration + Clip.Load( $"{mount}/{data.ViewModel}/DualReload.anim" ).Duration / data.ReloadSpeed;
 				weapon = shotgun;
 			}
 			else if ( data.ScopeCorner is not null )

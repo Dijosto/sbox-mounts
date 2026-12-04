@@ -25,6 +25,7 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 	public (float WaitSpeed, float WaitVariation, float CatchSpeed)? ReturningBlade { get; init; }
 	public float FireTween { get; init; }
 	public bool DualFire { get; init; }
+	public bool DualReload { get; init; }
 	public float AlternateTween { get; init; }
 	public float ReloadTween { get; init; }
 	public float DeployBlend { get; init; } = 0.05f;
@@ -48,6 +49,7 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 		var gestureSpeed = Gestures?.Variation > 0 ? builder.FloatParameter( "gesture_speed", 1, 1 + Gestures.Variation / System.Math.Min( Gestures.PrimarySpeed, Gestures.SecondarySpeed ) ) : default;
 		var refireElapsed = FireTween > 0 ? builder.FloatParameter( "refire_elapsed", 0, FireTween ) : default;
 		var dual = DualFire && Host.HasSequence( model, "DualFire" ) ? builder.BoolParameter( "dual_wield" ) : default;
+		var dualReload = DualReload && Host.HasSequence( model, "DualReload" ) ? builder.BoolParameter( "dual_reload" ) : default;
 		var machine = builder.StateMachine();
 		GraphBuilder.Node Play( string name, float speed, bool loop = false, GraphBuilder.Node restart = default ) =>
 			builder.Clip( Clip.Load( $"{model}/{name}.anim" ), new() { Speed = speed, Looping = loop, ResetTime = restart, SampleRootMotion = false } );
@@ -121,6 +123,8 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 				AddClipAction( "Shoot2", Play( "Shoot2", attacks.AlternateSpeed, restart: AlternateTween > 0 ? default : alternate ), alternate, AlternateTween );
 			if ( attacks.ReloadSpeed > 0 && Host.HasSequence( model, "Reload" ) )
 				AddClipAction( "Reload", Play( "Reload", attacks.ReloadSpeed ), reloading, ReloadTween );
+			if ( dualReload is not null )
+				AddClipAction( "DualReload", Play( "DualReload", attacks.ReloadSpeed ), dualReload, Weapon.FireTweenDuration );
 		}
 		return builder.Create( machine.Build(), Path );
 
