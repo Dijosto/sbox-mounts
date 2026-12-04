@@ -12,6 +12,7 @@ public abstract partial class GameMount : BaseGameMount
 {
 	BaseFileSystem files;
 	private protected BaseFileSystem GameFiles => files;
+	readonly Dictionary<UnrealPackage, string> packageRoots = new();
 	readonly Dictionary<string, AnimationSet> animations = new( StringComparer.OrdinalIgnoreCase );
 	readonly Dictionary<string, NotifySource> notifies = new( StringComparer.OrdinalIgnoreCase );
 
@@ -19,6 +20,7 @@ public abstract partial class GameMount : BaseGameMount
 
 	protected override void Shutdown()
 	{
+		packageRoots.Clear();
 		animations.Clear();
 		notifies.Clear();
 		palettes.Clear();
@@ -55,7 +57,9 @@ public abstract partial class GameMount : BaseGameMount
 		{
 			using var stream = files.OpenRead( path );
 			var package = new UnrealPackage( stream );
+			if ( root.Length != 0 ) packageRoots.Add( package, root );
 			string name = System.IO.Path.GetFileNameWithoutExtension( path );
+			string editionOwner = root.Length == 0 ? name : $"{root}/{name}";
 			string sounds = null, editionSounds = null, models = null, textures = null;
 			if ( first && pattern == "*.u" ) RegisterScriptPackage( context, name, path, stream, package );
 			foreach ( var export in package.Exports )
@@ -65,20 +69,20 @@ public abstract partial class GameMount : BaseGameMount
 				// Script metadata can outnumber the assets in overlapping packages.
 				if ( names is not null && ignoredClasses.Contains( type ) ) continue;
 				bool duplicate = names is not null && !names.Add( package.ObjectPath( export.Object, type ) );
-				if ( duplicate && (type != "Sound" || first) ) continue;
+				if ( duplicate && (first || type is not ("Sound" or "Palette" or "Texture" or "MovieTexture" or "ConstantColor" or "Cubemap")) ) continue;
 				switch ( type )
 				{
 					case "Sound":
-						string prefix = duplicate ? (editionSounds ??= $"sounds/{root}/{name}") : (sounds ??= $"sounds/{name}");
+						string prefix = duplicate ? (editionSounds ??= $"sounds/{editionOwner}") : (sounds ??= $"sounds/{name}");
 						context.Add( ResourceType.Sound, package.ObjectPath( export.Object, prefix ), new Sample( path, package, export ) );
 						break;
 					case "Palette":
-						palettes.Add( package.ObjectPath( export.Object, name ), (path, package, export) );
+						palettes.Add( package.ObjectPath( export.Object, duplicate ? editionOwner : name ), (path, package, export) );
 						break;
 					case "Texture":
 					case "MovieTexture": // The package stores a still image alongside the external movie reference.
 					case "ConstantColor":
-						var bitmap = package.ObjectPath( export.Object, name );
+						var bitmap = package.ObjectPath( export.Object, duplicate ? editionOwner : name );
 						context.Add( ResourceType.Texture, $"textures/{bitmap}", type == "ConstantColor"
 							? new ConstantColorTexture( path, package, export ) : new BitmapTexture( path, package, export ) );
 						context.Add( ResourceType.Material, MaterialPath( type, bitmap ), new BitmapMaterial( path, package, export, bitmap ) );
@@ -121,7 +125,7 @@ public abstract partial class GameMount : BaseGameMount
 						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new ShaderMaterial( path, package, export ) );
 						break;
 					case "Cubemap":
-						context.Add( ResourceType.Texture, package.ObjectPath( export.Object, textures ??= $"textures/{name}" ), new BitmapTexture( path, package, export, cube: true ) );
+						context.Add( ResourceType.Texture, package.ObjectPath( export.Object, duplicate ? $"textures/{editionOwner}" : (textures ??= $"textures/{name}") ), new BitmapTexture( path, package, export, cube: true ) );
 						break;
 					case "StaticMesh":
 						context.Add( ResourceType.Model, package.ObjectPath( export.Object, models ??= $"models/{name}" ), new StaticModel( path, package, export ) );

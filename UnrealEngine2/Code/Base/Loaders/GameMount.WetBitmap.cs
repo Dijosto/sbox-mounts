@@ -13,8 +13,8 @@ public abstract partial class GameMount
 {
 	string BitmapUri( UnrealPackage package, int reference, string owner )
 	{
-		string prefix = package.ClassName( reference ) == "WetTexture" ? "WetTexture/" : "";
-		return $"mount://{Ident}/textures/{prefix}{package.ObjectPath( reference, owner )}.vtex";
+		string folder = package.ClassName( reference ) == "WetTexture" ? "textures/WetTexture" : "textures";
+		return AssetUri( package, folder, package.ObjectPath( reference, owner ), "vtex" );
 	}
 
 	sealed class WetMaterial( WetBitmap bitmap ) : ResourceLoader<GameMount>

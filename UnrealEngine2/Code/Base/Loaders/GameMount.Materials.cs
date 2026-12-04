@@ -9,13 +9,27 @@ namespace UnrealEngine2.Base;
 public abstract partial class GameMount
 {
 	// Unreal identifies materials by class as well as package and object name.
-	internal static string MaterialPath( string type, string path ) => type == "Texture" ? $"materials/{path}" : $"materials/{type}/{path}";
+	static string MaterialFolder( string type ) => type == "Texture" ? "materials" : $"materials/{type}";
+	internal static string MaterialPath( string type, string path ) => $"{MaterialFolder( type )}/{path}";
 
-	string MaterialUri( UnrealPackage package, int reference, string owner ) =>
-		$"mount://{Ident}/{MaterialPath( package.ClassName( reference ), package.ObjectPath( reference, owner ) )}.vmat";
+	string AssetUri( UnrealPackage package, string folder, string name, string extension )
+	{
+		if ( packageRoots.TryGetValue( package, out var root ) )
+		{
+			var alternate = $"mount://{Ident}/{folder}/{root}/{name}.{extension}";
+			if ( GetByPath( alternate ) is not null ) return alternate;
+		}
+		return $"mount://{Ident}/{folder}/{name}.{extension}";
+	}
+
+	string MaterialUri( UnrealPackage package, int reference, string owner )
+	{
+		var type = package.ClassName( reference );
+		return AssetUri( package, MaterialFolder( type ), package.ObjectPath( reference, owner ), "vmat" );
+	}
 
 	Material LoadMaterial( UnrealPackage package, int slot, string owner ) => Material.Load( slot == 0
-		? $"mount://{Ident}/materials/Engine/DefaultTexture.vmat"
+		? AssetUri( package, "materials", "Engine/DefaultTexture", "vmat" )
 		: MaterialUri( package, slot, owner ) );
 
 	const string EnvironmentShader = "shaders/ue2/environment.shader";
@@ -106,7 +120,7 @@ public abstract partial class GameMount
 			var color = Texture.Load( $"mount://{Host.Ident}/textures/{bitmap}.vtex" );
 			if ( color is not { IsError: false } ) return null;
 			var detailTexture = detail != 0 && package.ClassName( detail ) == "Texture"
-				? Texture.Load( Host.BitmapUri( package, detail, bitmap[..bitmap.IndexOf( '/' )] ) ) : null;
+				? Texture.Load( Host.BitmapUri( package, detail, System.IO.Path.GetFileNameWithoutExtension( file ) ) ) : null;
 			var material = !masked && !animated && address == 0 && detailTexture is not { IsError: false } ? CreateLitBitmap( Path ) : Material.Create( Path, SurfaceShader );
 			if ( detailTexture is { IsError: false } ) SetDetail( material, detailTexture, detailScale );
 			if ( address != 0 ) material.SetFeature( "F_UE2_ADDRESS", address );
@@ -236,7 +250,7 @@ public abstract partial class GameMount
 			string type = package.ClassName( input );
 			if ( type is not ("Cubemap" or "Texture") ) return null;
 			string owner = System.IO.Path.GetFileNameWithoutExtension( file );
-			var texture = Texture.Load( $"mount://{Host.Ident}/textures/{package.ObjectPath( input, owner )}.vtex" );
+			var texture = Texture.Load( Host.BitmapUri( package, input, owner ) );
 			if ( texture is not { IsError: false } ) return null;
 			var material = Material.Create( path, shader );
 			if ( shader == EnvironmentShader ) material.SetFeature( "F_UE2_WRITE_DEPTH", 1 );
@@ -569,7 +583,7 @@ public abstract partial class GameMount
 		Texture ReadMask( int reference, string owner )
 		{
 			if ( package.ClassName( reference ) is not ("Texture" or "ConstantColor") ) return null;
-			return Texture.Load( $"mount://{Host.Ident}/textures/{package.ObjectPath( reference, owner )}.vtex" );
+			return Texture.Load( Host.BitmapUri( package, reference, owner ) );
 		}
 	}
 
