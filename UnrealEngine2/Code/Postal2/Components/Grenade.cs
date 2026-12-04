@@ -3,7 +3,7 @@ using Sandbox.Npcs;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed class Grenade : Component, Component.ICollisionListener
+public class Grenade : Component, Component.ICollisionListener
 {
 	public record struct FlightSettings( bool Armed, float Speed, float MaxSpeed, float MinimumCharge, float UpRatio, float Spin );
 	[Property] public FlightSettings Flight { get; set; }
@@ -20,7 +20,8 @@ public sealed class Grenade : Component, Component.ICollisionListener
 	[Property] public GameObject ImpactPuff { get; set; }
 	bool bounced;
 	TimeUntil? detonation;
-	GameObject thrower;
+	protected GameObject Thrower { get; set; }
+	protected bool Settled { get; set; }
 
 	internal void Launch( Vector3 direction, Vector3 ownerVelocity, float charge, GameObject owner, float cookedSeconds )
 	{
@@ -40,7 +41,7 @@ public sealed class Grenade : Component, Component.ICollisionListener
 
 	void StartFuse( GameObject owner, float cookedSeconds )
 	{
-		thrower = owner;
+		Thrower = owner;
 		// Stock keeps the projectile's default timer if the cooked fuse has already elapsed.
 		if ( Fuse > 0 ) detonation = cookedSeconds < Fuse ? Fuse - cookedSeconds : Fuse;
 	}
@@ -89,15 +90,15 @@ public sealed class Grenade : Component, Component.ICollisionListener
 					return;
 				}
 				bounced = true;
-				bool settling = collision.Contact.Speed.Length < MinimumBounceSpeed
+				Settled = collision.Contact.Speed.Length < MinimumBounceSpeed
 					&& Scene.Trace.Ray( WorldPosition, WorldPosition + Vector3.Down * (100 * Units.InchesPerUnit) )
 						.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).Run().Hit;
-				Bounce( collision.Contact.Point, !settling, Game.Random.Float( 0.96f, 1.04f ) );
+				Bounce( collision.Contact.Point, !Settled, Game.Random.Float( 0.96f, 1.04f ) );
 			}
 			return;
 		}
 		if ( npc is { Health: <= 0 } || !BaseNpc.IsLiveTarget( pawn ) ) return;
-		if ( pawn == thrower )
+		if ( pawn == Thrower )
 		{
 			if ( !matchLit && bounced && PickupAmmo is not null && !Networking.IsActive && pawn.GetComponent<BaseInventoryComponent>()?.GiveAmmo( PickupAmmo, 1 ) == 1 )
 				GameObject.Destroy();
@@ -114,7 +115,7 @@ public sealed class Grenade : Component, Component.ICollisionListener
 		if ( playSound && Sound.PlayFile( BounceSound, 1, pitch ) is { } sound && sound.IsValid() ) sound.Position = position;
 	}
 
-	void Explode( Vector3 position, bool hitPawn = false, Vector3? normal = null )
+	protected void Explode( Vector3 position, bool hitPawn = false, Vector3? normal = null )
 	{
 		if ( GameObject.IsDestroyed ) return;
 		detonation = null;
@@ -122,8 +123,8 @@ public sealed class Grenade : Component, Component.ICollisionListener
 		// GrenadeExplosion checks one stock Actor collision radius below its origin.
 		bool ground = !hitPawn && Scene.Trace.Ray( position, position + Vector3.Down * (22 * Units.InchesPerUnit) )
 			.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).Run().Hit;
-		if ( !hitPawn && normal is { z: > 0.8f } && blast.GetComponent<MolotovFireColumn>() is { } fire ) fire.IgniteGround( thrower );
-		blast.GetComponent<Explosion>().Ignite( thrower, hitPawn, ground );
+		if ( !hitPawn && normal is { z: > 0.8f } && blast.GetComponent<MolotovFireColumn>() is { } fire ) fire.IgniteGround( Thrower );
+		blast.GetComponent<Explosion>().Ignite( Thrower, hitPawn, ground );
 		blast.NetworkSpawn();
 		GameObject.Destroy();
 	}

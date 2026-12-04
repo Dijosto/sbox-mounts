@@ -524,7 +524,7 @@ internal sealed partial class WeaponCatalog
 					string puff = assets.RegisterSpriteEffect( context, "FX/SmokeHitPuffMelee" );
 					var wick = molotov ? assets.RegisterSpriteEffect( context, "FX/MolotovWickFire", true ) : dynamite ? assets.RegisterSpriteEffect( context, "EDStuff/DynamiteSparkler", true ) : null;
 					RegisterGrenade( context, thrown, effect, puff, null, flightEffect: wick );
-					RegisterGrenade( context, dropped, effect, puff, flashbang || molotov ? null : ammoPath, explodeOnTouch: !dynamite && !molotov, flightEffect: wick,
+					RegisterGrenade( context, dropped, effect, puff, flashbang || molotov || key == "AWInventory/AWGrenadeWeapon" ? null : ammoPath, explodeOnTouch: !dynamite && !molotov, flightEffect: wick,
 						matchFuse: dynamite ? Inherited( projectile + "Projectile", e => e.Fuse ).Value : 0 );
 					setup = grenade = new( mesh, thrown, dropped, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ) ?? 0, drawSpeed,
 						Inherited( key, e => e.ChargeIntroSpeed ).Value, Inherited( key, e => e.ChargeSpeed ).Value, Inherited( key, e => e.ChargeModifier ).Value,
@@ -933,7 +933,11 @@ internal sealed partial class WeaponCatalog
 		context.Add( ResourceType.PrefabFile, $"entities/projectiles/{key}.prefab", new GrenadePrefab( Inherited( key, e => e.Model ), Inherited( key, e => e.Scale ) ?? 1,
 			Inherited( key, e => e.ProjectileRadius ).Value * Units.InchesPerUnit, flight, Inherited( key, e => e.Fuse ).Value, effect, pickupAmmo,
 			Inherited( key, e => e.BounceSound ), puff, Inherited( key, e => e.MinimumBounceSpeed ).Value * Units.InchesPerUnit, explodeOnTouch, flightEffect, sound, matchFuse )
-		{ BreakSpeed = safe.HasValue ? armed ? 0 : safe.Value * Units.InchesPerUnit : null } );
+		{
+			BreakSpeed = safe.HasValue ? armed ? 0 : safe.Value * Units.InchesPerUnit : null,
+			Frag = key is "Inventory/GrenadeProjectile" or "Inventory/GrenadeAltProjectile" or "AWInventory/AWGrenadeProjectile" or "AWInventory/AWGrenadeAltProjectile"
+				? (Inherited( key, e => e.ProjectileHealth ).Value, Inherited( key, e => e.Mass ).Value) : null
+		} );
 	}
 
 	// Translate POSTAL 2's selector groups to the six Sandbox inventory buckets.

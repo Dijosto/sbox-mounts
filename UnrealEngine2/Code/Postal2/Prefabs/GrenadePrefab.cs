@@ -5,6 +5,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 internal sealed class GrenadePrefab( string mesh, float scale, float radius, Grenade.FlightSettings flight, float fuse, string effect, string pickupAmmo,
 	string bounceSound, string puff, float minimumBounceSpeed, bool explodeOnTouch, string flightEffect, string flightSound, float matchFuse ) : Base.WorldModelPrefab( $"models/{mesh}.vmdl", null, new Transform( Vector3.Zero, Rotation.Identity, scale ) )
 {
+	public (int Health, float Mass)? Frag { get; init; }
 	public float? BreakSpeed { get; init; }
 
 	protected override void Configure( GameObject root, ModelRenderer renderer )
@@ -14,7 +15,15 @@ internal sealed class GrenadePrefab( string mesh, float scale, float radius, Gre
 		var body = root.AddComponent<Rigidbody>();
 		body.EnhancedCcd = true;
 		body.EnableImpactDamage = false;
-		var grenade = root.AddComponent<Grenade>();
+		Grenade grenade;
+		if ( Frag is { } frag )
+		{
+			var projectile = root.AddComponent<FragGrenade>();
+			projectile.Health = frag.Health;
+			body.MassOverride = frag.Mass;
+			grenade = projectile;
+		}
+		else grenade = root.AddComponent<Grenade>();
 		if ( flightEffect is not null )
 		{
 			var wick = GameObject.GetPrefab( $"mount://{Host.Ident}/{flightEffect}" ).Clone( Transform.Zero, root );
