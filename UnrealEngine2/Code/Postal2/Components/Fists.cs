@@ -2,14 +2,24 @@ using Sandbox;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed class Fists : MeleeWeapon
+public sealed class Fists : BloodMeleeWeapon
 {
 	public record struct Punch( string Clip, float Duration, float Contact, float Variation, int Damage );
 
 	[Property] public Punch[] Punches { get; set; }
 	[Property] public SoundFile[] PunchSounds { get; set; }
 	[Property] public float PlayerDamageScale { get; set; }
+	[Property] public int HandSlot { get; set; }
+	[Property] public Material[] HandSkins { get; set; }
 	bool right;
+
+	protected override int BloodStages => System.Math.Max( BloodSkins.Length, HandSkins.Length );
+
+	protected override void ApplyBloodStage( int stage )
+	{
+		if ( BloodSkins.Length > 0 ) base.ApplyBloodStage( System.Math.Min( stage, BloodSkins.Length ) );
+		if ( HandSkins.Length > 0 ) ApplySkin( ViewModel, HandSlot, HandSkins[System.Math.Min( stage, HandSkins.Length ) - 1] );
+	}
 
 	public override void PrimaryAttack()
 	{

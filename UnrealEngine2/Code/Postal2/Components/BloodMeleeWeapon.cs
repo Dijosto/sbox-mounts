@@ -9,9 +9,11 @@ public class BloodMeleeWeapon : MeleeWeapon
 	[Property] public int WorldBloodSlot { get; set; }
 	[Sync, Change( nameof( OnBloodChanged ) )] public int BloodStage { get; internal set; }
 
+	protected virtual int BloodStages => BloodSkins.Length;
+
 	protected override void Hit( SceneTraceResult hit )
 	{
-		if ( BloodStage < BloodSkins.Length && AdvancesBloodStage( hit ) ) BloodStage++;
+		if ( BloodStage < BloodStages && AdvancesBloodStage( hit ) ) BloodStage++;
 		base.Hit( hit );
 	}
 
@@ -19,7 +21,7 @@ public class BloodMeleeWeapon : MeleeWeapon
 
 	void OnBloodChanged( int previous, int stage )
 	{
-		if ( stage <= 0 || stage > BloodSkins.Length ) return;
+		if ( stage <= 0 || stage > BloodStages ) return;
 		ApplyBloodStage( stage );
 	}
 

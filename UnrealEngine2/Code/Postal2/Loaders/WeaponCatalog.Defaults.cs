@@ -452,6 +452,8 @@ internal sealed partial class WeaponCatalog
 				case "BloodTextures": entry.BloodSkins = Base.SkinLoader.Read( reader, tag, package, name ); break;
 				case "BloodSkins2" when tag.Type == 9: entry.ChainSkins = Base.SkinLoader.Read( reader, tag, package, name ); break;
 				case "BloodSkinIndex": entry.BloodSlot = reader.ReadInt32(); break;
+				case "FistsBloodTextures": entry.HandBloodSkins = Base.SkinLoader.Read( reader, tag, package, name ); break;
+				case "FistBloodSkinIndex": entry.HandBloodSlot = reader.ReadInt32(); break;
 				case "ThirdPersonBloodSkinIndex": entry.WorldBloodSlot = reader.ReadInt32(); break;
 				case "DervishDamageAmt": entry.DervishDamage = reader.ReadSingle(); break;
 				case "TotalAttachTime": entry.DervishAttachTime = reader.ReadSingle(); break;

@@ -4,13 +4,16 @@ using System.Linq;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed record FistSetup( int Jab, int Uppercut, int Downward, float PlayerScale, string[] Sounds )
+internal sealed record FistSetup( BloodSkinSetup Blood, int HandSlot, string[] HandSkins, int Jab, int Uppercut, int Downward, float PlayerScale, string[] Sounds )
 {
 	internal static readonly SwingClip[] Swings = [new( "left_jab" ), new( "left_uppercut" ), new( "right_jab", true ), new( "right_uppercut", true ), new( "left_downwards" )];
 
 	public Fists Create( GameObject root, string mount, string mesh, AttackAnimations attacks )
 	{
 		var weapon = root.AddComponent<Fists>();
+		Blood.Apply( weapon, mount );
+		weapon.HandSlot = HandSlot;
+		weapon.HandSkins = HandSkins.Select( path => Material.Load( $"mount://{mount}/{path}" ) ).ToArray();
 		weapon.PlayerDamageScale = PlayerScale;
 		weapon.PunchSounds = Sounds.Select( s => SoundFile.Load( $"mount://{mount}/sounds/{s}.vsnd" ) ).ToArray();
 		weapon.Punches = Swings.Select( swing =>

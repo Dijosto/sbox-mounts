@@ -26,8 +26,8 @@ internal sealed partial class WeaponCatalog
 		public float GrabReach, PropHoldDistance, PropThrowVelocity, PropThrowDuration;
 		public float RagdollDistance, RagdollSpring, RagdollVelocity, RagdollDuration;
 		public float? FreezeFrame, ShrinkScale, ShrinkDuration;
-		public string[] Skins, BloodSkins, ChainSkins;
-		public int? BloodSlot, WorldBloodSlot;
+		public string[] Skins, BloodSkins, ChainSkins, HandBloodSkins;
+		public int? BloodSlot, WorldBloodSlot, HandBloodSlot;
 		public string[] CatSkins;
 		public string CatRocketClass, CatGrenadeClass, ThrownSound;
 		public float? GroundSpeed, AccelRate;
@@ -427,7 +427,18 @@ internal sealed partial class WeaponCatalog
 				if ( fists )
 				{
 					attacks = attacks with { Swings = FistSetup.Swings, RightPunchVariation = (Inherited( key, e => e.RightSpeedVariation ) ?? 0) / attacks.AlternateSpeed };
-					punches = new( Inherited( ammo, e => e.Jab ).Value, Inherited( ammo, e => e.Uppercut ).Value,
+					int handSlot = Inherited( key, e => e.HandBloodSlot ).Value;
+					var hand = Inherited( key, e => e.Skins )[handSlot];
+					var overlays = Inherited( key, e => e.HandBloodSkins );
+					var stages = new string[overlays.Length];
+					for ( int i = 0; i < stages.Length; i++ )
+					{
+						string path = $"materials/weapons/{key}/hands_{i + 1}";
+						context.Add( ResourceType.Material, path, new Base.MultipliedBitmap( hand, overlays[i] ) );
+						stages[i] = path + ".vmat";
+					}
+					punches = new( new( Inherited( key, e => e.BloodSkins ), Inherited( key, e => e.BloodSlot ).Value, Inherited( key, e => e.WorldBloodSlot ).Value ),
+						handSlot, stages, Inherited( ammo, e => e.Jab ).Value, Inherited( ammo, e => e.Uppercut ).Value,
 						Inherited( ammo, e => e.Downward ).Value, Inherited( ammo, e => e.PlayerPunchScale ).Value, Inherited( ammo, e => e.PunchSounds ) );
 				}
 				melee = new( viewMesh, attacks, Inherited( key, e => e.DrawSpeed ).Value, Inherited( key, e => e.PlayerReach ).Value, Inherited( key, e => e.NpcReach ).Value,
