@@ -20,7 +20,7 @@ public sealed class GrenadeLauncher : CatWeapon
 		base.OnUpdate();
 		if ( reloadGesture is not { } due || due > 0 ) return;
 		reloadGesture = null;
-		if ( IsActive && HasPrimaryAmmo() ) PlayReloadGesture();
+		if ( IsActive ) FinishShot( HasPrimaryAmmo() );
 	}
 
 	protected override void OnHolstered()
@@ -30,7 +30,16 @@ public sealed class GrenadeLauncher : CatWeapon
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void PlayReloadGesture() => PostWeaponEvent( WeaponEvents.Reload );
+	void FinishShot( bool reload )
+	{
+		if ( !IsActive ) return;
+		if ( reload ) PostWeaponEvent( WeaponEvents.Reload );
+		else
+		{
+			WeaponModel?.Renderer?.Animation.Parameters.TrySet( "last_round", true );
+			SetNextFire( 0 );
+		}
+	}
 
 	public override bool CanSecondaryAttack() => HasPrimaryAmmo() && base.CanSecondaryAttack();
 	public override void PrimaryAttack() => FireRound( true );
@@ -38,8 +47,8 @@ public sealed class GrenadeLauncher : CatWeapon
 
 	void FireRound( bool impact )
 	{
-		SetNextFire( Ammo1 == 1 ? EmptyCycle : PrimaryDelay );
-		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "last_round", Ammo1 == 1 );
+		SetNextFire( PrimaryDelay );
+		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "last_round", false );
 		ShootEffects();
 		Launch( AimRay.Forward, impact );
 	}
@@ -50,6 +59,7 @@ public sealed class GrenadeLauncher : CatWeapon
 		if ( !IsActive || nextLaunch > 0 || !(aim.LengthSquared is > 0.99f and < 1.01f) ) return;
 		// Shoot1's skip-reload notify cues the holder when another shell is available.
 		reloadGesture = EmptyCycle;
+		nextLaunch = PrimaryDelay;
 		var rotation = Rotation.LookAt( aim );
 		var origin = AimRay.Position + rotation * Offset;
 		var center = Holder is PlayerController player ? player.WorldTransform.PointToWorld( Vector3.Up * player.CurrentHeight * 0.5f ) : Attacker.WorldPosition;
@@ -58,7 +68,7 @@ public sealed class GrenadeLauncher : CatWeapon
 		if ( cat ) CatShotsLeft = 0;
 		if ( (hit.Hit || hit.StartedSolid) && (hit.Body is null || hit.Body.BodyType == PhysicsBodyType.Static) ) return;
 		if ( !TakePrimaryAmmo() ) return;
-		nextLaunch = Ammo1 == 0 ? EmptyCycle : PrimaryDelay;
+		if ( Ammo1 == 0 ) nextLaunch = EmptyCycle;
 		if ( cat )
 		{
 			var projectile = (impact ? CatRound : BouncingCatRound).Clone( origin, rotation );
