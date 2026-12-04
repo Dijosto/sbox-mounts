@@ -1,4 +1,5 @@
 using Sandbox;
+using Sandbox.Npcs;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
@@ -14,6 +15,9 @@ public sealed class Fists : BloodMeleeWeapon
 	bool right;
 
 	protected override int BloodStages => System.Math.Max( BloodSkins.Length, HandSkins.Length );
+
+	protected override bool AdvancesBloodStage( SceneTraceResult hit ) => IsFlesh( hit.Surface )
+		&& (hit.GameObject.GetComponentInParent<BaseNpc>().IsValid() || hit.GameObject.GetComponentInParent<PlayerController>().IsValid());
 
 	protected override void ApplyBloodStage( int stage )
 	{
