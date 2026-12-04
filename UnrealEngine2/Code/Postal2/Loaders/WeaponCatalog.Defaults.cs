@@ -24,7 +24,7 @@ internal sealed partial class WeaponCatalog
 			if ( pair.Key is "BaseFX/FireEmitter" or "FX/FireMatch" or "EDStuff/DynamiteExplosion" or "EDStuff/DynamiteProjectile" or "EDStuff/DynamiteAltProjectile" ) return true;
 			if ( pair.Key is "FX/FireNapalmStreak" or "FX/FireStreak" or "FX/NapalmPourFeeder" or "FX/FluidTrail" or "FX/FireStarterFollow" or "FX/NapalmStarterFollow" or "FX/NapalmTrail" or "FX/GasTrail" or "FX/FluidPosFeeder" or "FX/FluidFeeder" or "FX/GasPourFeeder" or "FX/UrinePourFeeder" or "FX/GasPuddle" or "FX/FluidPuddle" or "FX/UrinePuddle" or "FX/SteamEmitter" or "FX/FluidPourFeeder" or "Inventory/NapalmProjectile" or "Inventory/BoxLauncherProjectile" or "EDStuff/GrenadeLauncherProjectile" or "Inventory/LauncherSeekingProjectile" or "Inventory/LauncherSeekingProjectileTrad" or "PLInventory/EnsmallenHelper" ) return true;
 			if ( pair.Key is "PLGame/PLHud" or "Inventory/MrDKNadeExplosion" or "PLInventory/FGrenadeExplosion" or "FX/GrenadeExplosion" or "BaseFX/Explosion" or "Postal2Game/P2Explosion" ) return true;
-			if ( pair.Key is "AWInventory/MacheteProjectile" or "Inventory/GrenadeProjectile" or "Inventory/GrenadeAltProjectile" or "Inventory/MrDKNadeProjectile" or "Inventory/MrDKNadeAltProjectile" or "PLInventory/FGrenadeProjectile" or "PLInventory/FGrenadeAltProjectile" ) return true;
+			if ( pair.Key is "AWInventory/MacheteProjectile" or "Inventory/GrenadeProjectile" or "AWInventory/AWGrenadeProjectile" or "AWInventory/AWGrenadeAltProjectile" or "Inventory/GrenadeAltProjectile" or "Inventory/MrDKNadeProjectile" or "Inventory/MrDKNadeAltProjectile" or "PLInventory/FGrenadeProjectile" or "PLInventory/FGrenadeAltProjectile" ) return true;
 			if ( pair.Key is "Inventory/CowHeadProjectile" or "Inventory/ScissorsProjectile" or "Inventory/ScissorsAltProjectile" or "Engine/Projectile" or "Engine/InventoryAttachment" or "Engine/KActor" or "Postal2Game/P2Pawn" or "Engine/Actor" ) return true;
 			if ( pair.Key is "Engine/Weapon" or "Postal2Game/P2Weapon" or "AWInventory/ScytheProjectile" or "AWInventory/SledgeProjectile" or "Inventory/RifleProjectile" or "PLInventory/BeanBagGunProjectile" or "Inventory/LauncherProjectile" or "Postal2Game/P2Projectile" ) return true;
 			var entry = pair.Value;
@@ -56,6 +56,7 @@ internal sealed partial class WeaponCatalog
 				case "Icon" when tag.Type == 5 && entry.Parent == "Postal2Game/P2PowerupInv": entry.Icon = Reference(); break;
 				case "InventoryGroup": entry.Group = reader.ReadByte(); break;
 				case "AmmoName": entry.Ammo = Reference(); break;
+				case "DropClass" when tag.Type == 5:
 				case "AltFireProjClass" when tag.Type == 5: entry.AlternateProjectile = Reference(); break;
 				case "FireExplosionClass" when tag.Type == 5:
 				case "explclass" when tag.Type == 5: entry.ExplosionClass = Reference(); break;
@@ -66,6 +67,7 @@ internal sealed partial class WeaponCatalog
 				case "SeekRandFreq": entry.SeekRandomChance = reader.ReadSingle(); break;
 				case "SeekRandMag": entry.SeekRandomMagnitude = reader.ReadSingle(); break;
 				case "StartSound" when tag.Type == 5: entry.StartSound = Reference(); break;
+				case "throwclass" when tag.Type == 5:
 				case "ProjClass" when tag.Type == 5:
 				case "FireProjClass" when tag.Type == 5:
 				case "ProjectileClass" when tag.Type == 5: entry.Projectile = Reference(); break;

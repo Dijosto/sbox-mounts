@@ -3,7 +3,7 @@ using Sandbox.Animation;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed record GrenadeSetup( string Mesh, string ProjectilePrefix, string Ammo, int Reserve, float Draw, float Prep, float Charge, float Modifier,
+internal sealed record GrenadeSetup( string Mesh, string ThrownProjectile, string DroppedProjectile, string Ammo, int Reserve, float Draw, float Prep, float Charge, float Modifier,
 	float Primary, float Alternate, float Reload, Vector3 FireOffset, Vector3 AltOffset, string ThrowSound, string ReleaseNotify, bool CookFuse, string ChargeSound )
  : WeaponSetup
 {
@@ -30,15 +30,15 @@ internal sealed record GrenadeSetup( string Mesh, string ProjectilePrefix, strin
 			weapon.ChargeSound.SoundEvent = GameResource.Load<SoundEvent>( $"{path}/{ChargeSound}" );
 			weapon.ChargeSound.SoundOverride = true;
 		}
-		weapon.Throw = Mode( "Projectile", "Shoot1", Primary, FireOffset );
-		weapon.DropMode = Mode( "AltProjectile", "Shoot2", Alternate, AltOffset );
+		weapon.Throw = Mode( ThrownProjectile, "Shoot1", Primary, FireOffset );
+		weapon.DropMode = Mode( DroppedProjectile, "Shoot2", Alternate, AltOffset );
 		if ( CookFuse ) weapon.FuseTime = weapon.Throw.Projectile.GetComponent<Grenade>().Fuse;
 		return weapon;
 
 		GrenadeWeapon.ThrowMode Mode( string projectile, string animation, float speed, Vector3 offset )
 		{
 			var clip = Load( animation );
-			return new( GameObject.GetPrefab( $"{path}/entities/projectiles/{ProjectilePrefix}{projectile}.prefab" ), offset.WithY( -offset.y ) * Units.InchesPerUnit,
+			return new( GameObject.GetPrefab( $"{path}/entities/projectiles/{projectile}.prefab" ), offset.WithY( -offset.y ) * Units.InchesPerUnit,
 				Base.AnimationNotify.TimeOf( clip, ReleaseNotify ) / speed, clip.Duration / speed + load / Reload );
 		}
 	}

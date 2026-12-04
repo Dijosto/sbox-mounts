@@ -247,6 +247,7 @@ internal sealed partial class WeaponCatalog
 		weapons.UnionWith( ["Inventory/HandsWeapon", "Inventory/FistsWeapon", "Inventory/FootWeapon", "AWPStuff/MightyFootWeapon",
 			"Inventory/MatchesWeapon", "Inventory/UrethraWeapon", "Inventory/HandCuffsWeapon", "AWInventory/GaryHeadWeapon"] );
 		if ( classes.ContainsKey( "Postal2Extras/P2EHandsWeapon" ) ) weapons.Add( "Postal2Extras/P2EHandsWeapon" );
+		if ( classes.ContainsKey( "AWInventory/AWGrenadeWeapon" ) ) weapons.Add( "AWInventory/AWGrenadeWeapon" );
 		var registeredAmmo = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 		if ( classes.ContainsKey( "PLInventory/PLHandsWeapon" ) ) weapons.Add( "PLInventory/PLHandsWeapon" );
 		var assets = new WeaponAssets( this, files );
@@ -374,6 +375,7 @@ internal sealed partial class WeaponCatalog
 			string title = Inherited( key, e => e.Title );
 			if ( key == "Postal2Extras/P2EHandsWeapon" ) title = "Enhanced Hands";
 			if ( title is null ) continue;
+			if ( key == "AWInventory/AWGrenadeWeapon" ) title += " (Apocalypse Weekend)";
 			if ( key == "AWPStuff/MightyFootWeapon" ) title = "Mighty Foot";
 			if ( key.EndsWith( "Reloadable", StringComparison.OrdinalIgnoreCase ) ) title += " (Reloadable)";
 			string visuals = Inherited( key, e => e.Pickup );
@@ -503,13 +505,15 @@ internal sealed partial class WeaponCatalog
 				view = $"entities/parts/{key}_view.prefab";
 				float drawSpeed = Inherited( key, e => e.DrawSpeed ).Value, idleSpeed = Inherited( key, e => e.IdleSpeed ).Value;
 				bool smg = key == "EDStuff/MP5Weapon" || DerivesFrom( key, "EDStuff/MP5Weapon" );
-				if ( key is "Inventory/MolotovWeapon" or "Inventory/GrenadeWeapon" or "Inventory/MrDKNadeWeapon" or "PLInventory/FGrenadeWeapon" or "EDStuff/DynamiteWeapon" )
+				if ( key is "Inventory/MolotovWeapon" or "Inventory/GrenadeWeapon" or "AWInventory/AWGrenadeWeapon" or "Inventory/MrDKNadeWeapon" or "PLInventory/FGrenadeWeapon" or "EDStuff/DynamiteWeapon" )
 				{
 					bool molotov = key == "Inventory/MolotovWeapon";
 					bool dynamite = key == "EDStuff/DynamiteWeapon";
 					bool flashbang = key == "PLInventory/FGrenadeWeapon";
 					string projectile = key[..^"Weapon".Length];
-					string effect = molotov ? "FX/MolotovExplosion" : key == "Inventory/GrenadeWeapon" ? "FX/GrenadeExplosion" : projectile + "Explosion";
+					string thrown = Inherited( key, e => e.Projectile ) ?? projectile + "Projectile";
+					string dropped = Inherited( key, e => e.AlternateProjectile ) ?? projectile + "AltProjectile";
+					string effect = molotov ? "FX/MolotovExplosion" : key is "Inventory/GrenadeWeapon" or "AWInventory/AWGrenadeWeapon" ? "FX/GrenadeExplosion" : projectile + "Explosion";
 					if ( molotov )
 					{
 						RegisterFireExplosions( context, assets, files );
@@ -519,10 +523,10 @@ internal sealed partial class WeaponCatalog
 					var ammoPath = RegisterAmmo( context, ammo, title );
 					string puff = assets.RegisterSpriteEffect( context, "FX/SmokeHitPuffMelee" );
 					var wick = molotov ? assets.RegisterSpriteEffect( context, "FX/MolotovWickFire", true ) : dynamite ? assets.RegisterSpriteEffect( context, "EDStuff/DynamiteSparkler", true ) : null;
-					RegisterGrenade( context, projectile + "Projectile", effect, puff, null, flightEffect: wick );
-					RegisterGrenade( context, projectile + "AltProjectile", effect, puff, flashbang || molotov ? null : ammoPath, explodeOnTouch: !dynamite && !molotov, flightEffect: wick,
+					RegisterGrenade( context, thrown, effect, puff, null, flightEffect: wick );
+					RegisterGrenade( context, dropped, effect, puff, flashbang || molotov ? null : ammoPath, explodeOnTouch: !dynamite && !molotov, flightEffect: wick,
 						matchFuse: dynamite ? Inherited( projectile + "Projectile", e => e.Fuse ).Value : 0 );
-					setup = grenade = new( mesh, projectile, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ) ?? 0, drawSpeed,
+					setup = grenade = new( mesh, thrown, dropped, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ) ?? 0, drawSpeed,
 						Inherited( key, e => e.ChargeIntroSpeed ).Value, Inherited( key, e => e.ChargeSpeed ).Value, Inherited( key, e => e.ChargeModifier ).Value,
 						Inherited( key, e => e.PrimarySpeed ).Value, Inherited( key, e => e.AlternateSpeed ).Value, Inherited( key, e => e.ReloadSpeed ).Value,
 						Inherited( key, e => e.FireOffset ).Value, Inherited( key, e => e.AltFireOffset ).Value, assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ),

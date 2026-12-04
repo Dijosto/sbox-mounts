@@ -39,15 +39,18 @@ internal sealed partial class WeaponCatalog
 				context.Add( ResourceType.GameResource, path, new Base.TextureSprite( texture ) );
 		}
 
+		readonly HashSet<string> explosions = new();
+
 		public string RegisterExplosion( MountContext context, string effect, int? common, int ground, Entry hud = null, int? pawnLayers = null )
 		{
+			string path = $"effects/{effect}.prefab";
+			if ( !explosions.Add( path ) ) return path;
 			var layers = catalog.ReadEmitters( effect, files );
 			var paths = new string[layers.Length];
 			for ( int i = 0; i < paths.Length; i++ ) paths[i] = RegisterLayer( context, $"{effect}/{i}", layers[i], false );
 			int groundStart = common ?? paths.Length;
 			int groundEnd = groundStart + ground;
 			int pawnEnd = pawnLayers.HasValue ? groundEnd + pawnLayers.Value : paths.Length;
-			string path = $"effects/{effect}.prefab";
 			context.Add( ResourceType.PrefabFile, path, new ExplosionPrefab(
 				catalog.Inherited( effect, e => e.BlastDelay ).Value, catalog.Inherited( effect, e => e.BlastDamage ).Value,
 				catalog.Inherited( effect, e => e.BlastRadius ).Value * Units.InchesPerUnit, catalog.Inherited( effect, e => e.BlastForce ).Value * Units.InchesPerUnit,
