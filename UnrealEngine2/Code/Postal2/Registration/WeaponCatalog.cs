@@ -606,7 +606,7 @@ internal sealed partial class WeaponCatalog
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.EndSound ) ), assets.RegisterWeaponSound( context, Inherited( key, e => e.AltFireSound ) ),
 						new( Inherited( key, e => e.BloodSkins ), 0, 0 ), classes[key].ChainSkins, Inherited( key, e => e.ImpactSound ), Inherited( key, e => e.BodySounds ),
 						assets.RegisterSpriteEffect( context, "FX/SmokeHitPuffMelee" ), assets.RegisterSpriteEffect( context, "FX/DirtClodsMachineGun" ), assets.RegisterSpriteEffect( context, "FX/SparkHitMachineGun" ) )
-					{ SpinUp = Inherited( key, e => e.SpinUp ) ?? 0, SpinDown = Inherited( key, e => e.SpinDown ) ?? 0 };
+					{ SpinUp = Inherited( key, e => e.SpinUp ) ?? 0, SpinDown = Inherited( key, e => e.SpinDown ) ?? 0, CutSpeedVariation = Inherited( key, e => e.SpeedVariation ) ?? 0 };
 					if ( classes[key].WeedEmitter is { } shred )
 					{
 						string path = $"effects/{shred}.prefab";

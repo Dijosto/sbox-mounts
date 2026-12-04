@@ -49,7 +49,7 @@ public class Chainsaw : BloodMeleeWeapon
 		if ( starting is { } delay && delay <= 0 )
 		{
 			starting = null;
-			cycle = CutDuration;
+			cycle = SpinUp > 0 ? CutDuration : NextCut() + delay;
 			BladeSpeed = SpinUp > 0 ? 0 : 1;
 			if ( SpinUp > 0 ) PlayMotorSound( true );
 		}
@@ -77,16 +77,23 @@ public class Chainsaw : BloodMeleeWeapon
 			Strike();
 		}
 		if ( SpinUp <= 0 && remaining > 0 ) return;
-		if ( Input.Down( "attack1" ) && HasPrimaryAmmo() ) cycle = CutDuration;
+		// Animation-driven cycles carry any unused frame time into the next clip.
+		float carry = SpinUp > 0 ? 0 : (float)remaining;
+		if ( Input.Down( "attack1" ) && HasPrimaryAmmo() )
+		{
+			if ( SpinUp <= 0 ) cycle = NextCut() + carry;
+		}
 		else
 		{
 			cycle = null;
 			motorState = MotorState.Silent;
 			PlayMotorSound( false );
 			WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "end_cut" );
-			SetNextFire( EndDuration );
+			SetNextFire( EndDuration + carry );
 		}
 	}
+
+	float NextCut() => FireTweenDuration + CutDuration / (1 + Game.Random.Float( 0, SpeedVariation ));
 
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
 	void PlayMotorSound( bool start )

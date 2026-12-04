@@ -12,6 +12,7 @@ internal sealed record ChainsawSetup( string Mesh, string Ammo, int Reserve, flo
 	internal static readonly StreamClips Trimmer = new( "Shoot1_In", "Shoot1_Loop", "Shoot1_Out", ["Shoot2"] );
 	public float SpinUp { get; init; }
 	public float SpinDown { get; init; }
+	public float CutSpeedVariation { get; init; }
 	public string WeedMesh { get; init; }
 	public string WeedEffect { get; init; }
 	public string WeedSound { get; init; }
@@ -46,6 +47,7 @@ internal sealed record ChainsawSetup( string Mesh, string Ammo, int Reserve, flo
 		weapon.DeployTime = ClipFor( "Load" ).Duration / Draw;
 		weapon.StartDuration = Weapon.FireTweenDuration + ClipFor( Animations.Start ).Duration / Prep;
 		weapon.CutDuration = ClipFor( Animations.Cut ).Duration / Cut;
+		weapon.SpeedVariation = CutSpeedVariation / Cut;
 		weapon.EndDuration = Weapon.FireTweenDuration + ClipFor( Animations.End ).Duration / End;
 		weapon.SecondarySwings = Animations.Swings.Select( name =>
 		{
