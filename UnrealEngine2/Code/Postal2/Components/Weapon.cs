@@ -147,9 +147,18 @@ public abstract class Weapon : BaseCombatWeapon
 	protected override bool OnDrop()
 	{
 		var inventory = Inventory;
-		bool playerDrop = Holder is PlayerController;
+		var player = Holder as PlayerController;
 		if ( !CanDrop || !base.OnDrop() ) return false;
-		if ( !playerDrop || PrimaryAmmoType is null || !UsesAmmo ) return true;
+		if ( !player.IsValid() ) return true;
+
+		// Release from the pawn's upper body and throw along the view direction, including pitch.
+		var eyes = player.EyeTransform.Rotation;
+		WorldRotation = Rotation.FromYaw( eyes.Angles().yaw );
+		WorldPosition = player.WorldPosition + Vector3.Up * (player.CurrentHeight * 0.5f + player.BodyRadius)
+			+ WorldRotation.Forward * (0.3f * player.BodyRadius);
+		if ( GetComponent<Rigidbody>() is { } body )
+			body.Velocity = eyes.Forward * (800 * Units.InchesPerUnit);
+		if ( PrimaryAmmoType is null || !UsesAmmo ) return true;
 
 		// The last weapon using a pool takes the remaining rounds with it.
 		int rounds = inventory.GetAmmo( PrimaryAmmoType );
