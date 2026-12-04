@@ -1,6 +1,7 @@
 import sbox.surface.v1;
 
-[VertexLayout( VertexLayout.Common ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" )]
+[VertexLayout( VertexLayout.Common ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ),
+	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" ), ShaderFlagOf( "NoZPrepass", "DisableZPrepass" )]
 public struct EnvironmentSurface : ISurface
 {
 	[Srgb, Opacity] Texture2D Color1;
@@ -21,6 +22,8 @@ public struct EnvironmentSurface : ISurface
 	float TextureRoughnessContrast1 = 1;
 	float3 TextureColorTint1 = 1;
 	float3 AmbientOcclusionLevels1 = float3( 0, 0.5, 1 );
+	[Feature] bool DoNotCastShadows;
+	[Feature] bool DisableZPrepass;
 	[Feature, AlphaTest] bool AlphaTest;
 	float AlphaTestReference = 0.5;
 
