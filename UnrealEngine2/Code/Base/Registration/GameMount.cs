@@ -64,7 +64,7 @@ public abstract partial class GameMount : BaseGameMount
 			if ( root.Length != 0 ) packageRoots.Add( package, root );
 			string name = System.IO.Path.GetFileNameWithoutExtension( path );
 			string editionOwner = root.Length == 0 ? name : $"{root}/{name}";
-			string sounds = null, editionSounds = null, models = null, textures = null;
+			string sounds = null, editionSounds = null, models = null, editionModels = null, textures = null;
 			if ( first && pattern == "*.u" ) RegisterScriptPackage( context, name, path, stream, package );
 			foreach ( var export in package.Exports )
 			{
@@ -133,15 +133,15 @@ public abstract partial class GameMount : BaseGameMount
 						context.Add( ResourceType.Texture, package.ObjectPath( export.Object, duplicate ? $"textures/{editionOwner}" : (textures ??= $"textures/{name}") ), new BitmapTexture( path, package, export, cube: true ) );
 						break;
 					case "StaticMesh":
-						if ( duplicate ) break;
-						context.Add( ResourceType.Model, package.ObjectPath( export.Object, models ??= $"models/{name}" ), new StaticModel( path, package, export ) );
-						break;
 					case "VertMesh":
-						if ( duplicate ) break;
-						context.Add( ResourceType.Model, package.ObjectPath( export.Object, models ??= $"models/{name}" ), new VertexModel( path, package, export ) );
-						break;
 					case "SkeletalMesh":
-						context.Add( ResourceType.Model, package.ObjectPath( export.Object, duplicate ? $"models/{owner}" : (models ??= $"models/{name}") ), new SkeletalModel( path, package, export ) );
+						string folder = duplicate ? (editionModels ??= $"models/{editionOwner}") : (models ??= $"models/{name}");
+						context.Add( ResourceType.Model, package.ObjectPath( export.Object, folder ), type switch
+						{
+							"StaticMesh" => new StaticModel( path, package, export ),
+							"VertMesh" => new VertexModel( path, package, export ),
+							_ => new SkeletalModel( path, package, export )
+						} );
 						break;
 					case "MeshAnimation":
 						animations.Add( package.ObjectPath( export.Object, owner ), new( path, package, export ) );
