@@ -8,12 +8,17 @@ public struct Hero : ISurface
 	Texture2D Masks1;
 	Texture2D Masks2;
 	Texture2D FresnelWarp;
+	[Srgb] TextureCube CubeMap;
+	Texture2D CubeMapSeparateMask;
 	[Srgb] Texture2D Detail;
 	[Sampler( Filter.Bilinear, Address.Clamp )] SamplerState g_WarpSampler;
 
 	[Feature, ParameterKey( "Masks_1" )] bool HasMasks1;
 	[Feature, ParameterKey( "Masks_2" )] bool HasMasks2;
 	[Feature, ParameterKey( "Detail" )] bool HasDetail;
+	[Feature, ParameterKey( "SpecularCubeMap" )] bool HasCubeMap;
+	[Feature] bool MaskCubeMapByMetalness;
+	[Feature] bool MaskCubeMapBySeparateMask;
 	[Feature] bool SeparateNormalTransform;
 	[Feature] bool SeparateAlphaTransform;
 	[Feature, ParameterKey( "AlphaTest" ), AlphaTest] bool Cutout;
@@ -39,6 +44,7 @@ public struct Hero : ISurface
 	float DetailBlendToFull;
 	float SpecularExponent = 32;
 	float SpecularScale = 1;
+	float CubeMapScalar = 1;
 	float3 SpecularColor = 1;
 	float ReflectionsTintByBaseBlendToNone;
 	float SpecularBlendToFull;
@@ -87,6 +93,14 @@ public struct Hero : ISurface
 		o.Albedo = albedo;
 		o.DiffuseScale = 1.0 - glow;
 		o.Emission = albedo * glow + RimLightColor * ( warp.r * masks2.g * RimLightScale );
+		if ( HasCubeMap )
+		{
+			float3 reflected = reflect( -i.View, o.Normal );
+			float3 weight = o.SpecularTint * o.SpecularScale;
+			if ( MaskCubeMapByMetalness ) weight = o.Metalness;
+			if ( MaskCubeMapBySeparateMask ) weight = i.Sample( CubeMapSeparateMask, uv ).g;
+			o.Emission += i.Sample( CubeMap, reflected ).rgb * CubeMapScalar * weight;
+		}
 		float alpha = color.a;
 		if ( SeparateAlphaTransform )
 			alpha = i.Sample( Color, TransformUv( i.Uv, AlphaTexCoordScale, AlphaTexCoordRotation, AlphaTexCoordOffset ) ).a;
