@@ -3,7 +3,7 @@ using Sandbox.Animation;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed record SuperGrenadeLauncherSetup( string Mesh, string Ammo, int Reserve, Vector3 Offset, float Draw, float Fire, float Prep,
+internal sealed record SuperGrenadeLauncherSetup( string Mesh, string Ammo, int Reserve, Vector3 Offset, float Draw, float Fire, float Variation, float Prep,
 	float LoadRate, float TraceDistance, float DistanceRatio, Vector2 ChargeRange, string SwitchSound, string FireSound, string LoadSound ) : WeaponSetup
 {
 	public override Weapon Create( GameObject root, string mount )
@@ -30,6 +30,7 @@ internal sealed record SuperGrenadeLauncherSetup( string Mesh, string Ammo, int 
 		weapon.DeployTime = Load( "Load" ).Duration / Draw;
 		var shot = Load( "Shoot1" );
 		weapon.PrimaryDelay = weapon.SecondaryDelay = shot.Duration / Fire;
+		weapon.SpeedVariation = Variation / Fire;
 		weapon.ReleaseDelay = Base.AnimationNotify.TimeOf( shot, "Notify_ShootLauncher" ) / Fire;
 		return weapon;
 	}

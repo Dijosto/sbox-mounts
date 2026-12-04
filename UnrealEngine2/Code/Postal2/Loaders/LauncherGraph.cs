@@ -3,7 +3,7 @@ using Sandbox.Mounting;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed class LauncherGraph( string mesh, float idleSpeed, float drawSpeed, float chargeSpeed, float fireSpeed, bool directPrimary = false ) : ResourceLoader<GameMount>
+internal sealed class LauncherGraph( string mesh, float idleSpeed, float drawSpeed, float chargeSpeed, float fireSpeed, bool directPrimary = false, float fireVariation = 0 ) : ResourceLoader<GameMount>
 {
 	protected override object Load()
 	{
@@ -19,10 +19,14 @@ internal sealed class LauncherGraph( string mesh, float idleSpeed, float drawSpe
 		var fade = new GraphBuilder.TransitionSettings { Duration = 0.05f };
 		var idle = State( "Idle", idleSpeed, true );
 		var draw = State( "Load", drawSpeed );
-		var fire = State( "Shoot1", fireSpeed );
+		var fireClip = Clip.Load( $"{path}/Shoot1.anim" );
+		var pose = graph.Clip( fireClip, new() { Speed = fireSpeed, Looping = false, SampleRootMotion = false } );
+		if ( fireVariation > 0 ) pose = graph.SpeedScale( pose, graph.Add( graph.FloatParameter( "fire_speed_extra", 0, fireVariation / fireSpeed ), 1f ) );
+		var playing = machine.AddState( pose );
+		var fire = directPrimary ? WeaponTween.Before( graph, machine, fireClip, playing, Weapon.FireTweenDuration ) : playing;
 		machine.AddTransition( idle, draw, deploy, fade );
 		machine.AddTransition( draw, idle, machine.Completed( draw ), fade );
-		machine.AddTransition( fire, idle, machine.Completed( fire ), fade );
+		machine.AddTransition( playing, idle, machine.Completed( playing ), fade );
 		if ( directPrimary ) machine.AddTransition( idle, fire, primary, fade );
 		else AddCharge( primary, "Shoot1Prep", "ShootDistanceMax" );
 		AddCharge( alternate, "Shoot2Prep", "Shoot2DistanceMax" );

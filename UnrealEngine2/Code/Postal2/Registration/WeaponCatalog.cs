@@ -749,12 +749,13 @@ internal sealed partial class WeaponCatalog
 						var data = classes[key];
 						float fire = Inherited( key, e => e.PrimarySpeed ).Value;
 						float charge = data.ChargeSpeed.Value;
+						float variation = Inherited( key, e => e.SpeedVariation ).GetValueOrDefault();
 						setup = new SuperGrenadeLauncherSetup( mesh, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ) ?? 0,
-							Inherited( key, e => e.FireOffset ).Value, drawSpeed, fire, charge, data.FuelRate.Value, Inherited( key, e => e.TraceDistance ).Value,
+							Inherited( key, e => e.FireOffset ).Value, drawSpeed, fire, variation, charge, data.FuelRate.Value, Inherited( key, e => e.TraceDistance ).Value,
 							data.ChargeDistanceRatio.Value, new( data.MinAimCharge.Value, data.MaxAimCharge.Value ),
 							assets.RegisterWeaponSound( context, Inherited( key, e => e.TraditionalSound ) ), assets.RegisterWeaponSound( context, data.FireSound ),
 							assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ) );
-						context.Add( ResourceType.AnimationGraph, graph, new LauncherGraph( mesh, idleSpeed, drawSpeed, charge, fire, directPrimary: true ) );
+						context.Add( ResourceType.AnimationGraph, graph, new LauncherGraph( mesh, idleSpeed, drawSpeed, charge, fire, directPrimary: true, fireVariation: variation ) );
 					}
 					else setup = key == "EDStuff/GrenadeLauncherWeapon"
 						? RegisterGrenadeLauncher( context, assets, mesh, graph, ammoPath, visuals, idleSpeed, drawSpeed )

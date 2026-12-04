@@ -11,6 +11,7 @@ public sealed class SuperGrenadeLauncher : Weapon
 	[Property] public SoundPointComponent LoadSound { get; set; }
 	[Property] public Vector3 Offset { get; set; }
 	[Property] public float ReleaseDelay { get; set; }
+	[Property] public float SpeedVariation { get; set; }
 	[Property] public float TraceDistance { get; set; }
 	[Property] public float DistancePerSecond { get; set; }
 	[Property] public Vector2 ChargeRange { get; set; }
@@ -22,7 +23,6 @@ public sealed class SuperGrenadeLauncher : Weapon
 	TimeSince? loading;
 	TimeUntil? shot;
 	TimeUntil nextShot;
-	Vector3 direction;
 	int loaded;
 
 	public override bool CanPrimaryAttack() => !holding && base.CanPrimaryAttack();
@@ -44,12 +44,7 @@ public sealed class SuperGrenadeLauncher : Weapon
 		if ( !Application.IsDedicatedServer ) GameObject.PlaySound( SwitchSound );
 	}
 
-	public override void PrimaryAttack()
-	{
-		ShootEffects();
-		SetNextFire( PrimaryDelay );
-		Fire( AimRay.Forward, false );
-	}
+	public override void PrimaryAttack() => Fire( StartTimedShot( SpeedVariation ), false );
 
 	public override void SecondaryAttack()
 	{
@@ -89,21 +84,18 @@ public sealed class SuperGrenadeLauncher : Weapon
 		if ( !holding || (Holder is PlayerController && Input.Down( "attack2" )) ) return;
 		holding = false;
 		WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "release_charge" );
-		PostWeaponEvent( WeaponEvents.Attack );
-		SetNextFire( PrimaryDelay );
-		Fire( AimRay.Forward, true );
+		Fire( StartTimedShot( SpeedVariation ), true );
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Fire( Vector3 aim, bool burst )
+	void Fire( float extra, bool burst )
 	{
-		if ( !IsActive || nextShot > 0 || shot.HasValue || loading.HasValue != burst || !(aim.LengthSquared is > 0.99f and < 1.01f) ) return;
+		if ( !IsActive || nextShot > 0 || shot.HasValue || loading.HasValue != burst || !float.IsFinite( extra ) || extra < 0 || extra > SpeedVariation ) return;
 		LoadRounds();
 		feeding = false;
 		loading = null;
-		direction = aim;
-		shot = ReleaseDelay;
-		nextShot = PrimaryDelay;
+		shot = FireTweenDuration + ReleaseDelay / (1 + extra);
+		nextShot = FireTweenDuration + PrimaryDelay / (1 + extra);
 	}
 
 	protected override void OnUpdate()
@@ -115,7 +107,9 @@ public sealed class SuperGrenadeLauncher : Weapon
 		LoadRounds();
 		if ( shot is not { } delay || delay > 0 ) return;
 		shot = null;
-		var eye = AimRay.Position;
+		var aim = ReleaseAim;
+		var eye = aim.Position;
+		var direction = aim.Forward;
 		var rotation = Rotation.LookAt( direction );
 		var muzzle = eye + rotation * Offset;
 		var player = Holder as PlayerController;

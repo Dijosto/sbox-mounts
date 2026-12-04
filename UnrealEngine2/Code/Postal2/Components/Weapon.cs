@@ -12,6 +12,8 @@ public abstract class Weapon : BaseCombatWeapon
 	[Property] public SoundFile HolsterSound { get; set; }
 	[Property] public ModelRenderer PickupRenderer { get; set; }
 
+	protected Ray ReleaseAim => Holder is PlayerController { IsProxy: true } player ? player.EyeTransform.ForwardRay : AimRay;
+
 	protected float StartTimedShot( float speedVariation )
 	{
 		float extra = Game.Random.Float( 0, speedVariation );
