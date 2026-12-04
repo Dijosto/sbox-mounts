@@ -13,6 +13,7 @@ internal sealed partial class WeaponCatalog
 		bool NeedsDefaults( KeyValuePair<string, Entry> pair )
 		{
 			if ( pair.Value.Export.Size == 0 ) return false;
+			if ( pair.Key is "PLInventory/DualWieldInv" or "PLInventory/DualWieldPickup" ) return true;
 			if ( pair.Key.Equals( "Inventory/CatInv", StringComparison.OrdinalIgnoreCase ) || pair.Key == "Inventory/CatPickup" ) return true;
 			if ( pair.Key is "Postal2Game/BloodMachineGunSplat" or "BaseFX/BulletHitPack" or "BaseFX/Splat" or "FX/PistolBulletSplat" or "FX/MachineGunBulletSplat" or "FX/ShotGunBulletSplat"
 				or "FX/BulletSparkPack" or "FX/PistolBulletHitPack" or "FX/MachinegunBulletHitPack" or "FX/ShotgunBulletHitPack" or "FX/RifleBulletHitPack" or "FX/SmokeHitPuff" ) return true;
@@ -53,7 +54,8 @@ internal sealed partial class WeaponCatalog
 			{
 				case "ItemName": entry.Title = reader.ReadName(); break;
 				case "PowerupName": entry.Title = reader.ReadName(); break;
-				case "Icon" when tag.Type == 5 && entry.Parent == "Postal2Game/P2PowerupInv": entry.Icon = Reference(); break;
+				case "Icon" when tag.Type == 5 && entry.Parent is "Postal2Game/P2PowerupInv" or "Postal2Game/OwnedInv": entry.Icon = Reference(); break;
+				case "DrinkSound" when tag.Type == 5: entry.DrinkSound = Reference(); break;
 				case "InventoryGroup": entry.Group = reader.ReadByte(); break;
 				case "AmmoName": entry.Ammo = Reference(); break;
 				case "DropClass" when tag.Type == 5:

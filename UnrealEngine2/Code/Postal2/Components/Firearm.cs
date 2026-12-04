@@ -31,8 +31,9 @@ public partial class Firearm : CatWeapon
 	TimeUntil? recoilEnd;
 
 	// A fresh press can interrupt recoil once the normal primary cooldown expires.
-	protected override bool WantsPrimaryAttack() => base.WantsPrimaryAttack()
-		&& (HeldFireClipTime <= 0 || nextHeldShot <= 0 || Input.Pressed( "attack1" ));
+	protected virtual string PrimaryTrigger => "attack1";
+	protected override bool WantsPrimaryAttack() => (PrimaryAutomatic ? Input.Down( PrimaryTrigger ) : Input.Pressed( PrimaryTrigger ))
+		&& (HeldFireClipTime <= 0 || nextHeldShot <= 0 || Input.Pressed( PrimaryTrigger ));
 
 	[Property] public float FireAnimationTime { get; set; }
 

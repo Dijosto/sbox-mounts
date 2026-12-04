@@ -139,6 +139,7 @@ internal sealed partial class WeaponCatalog
 		public int? Jab, Uppercut, Downward;
 		public string[] PunchSounds;
 		public string Title, Inventory, Model, Attachment, Pickup;
+		public string DrinkSound;
 		public string ViewAttachment, ViewAttachmentBone;
 	}
 
@@ -234,6 +235,12 @@ internal sealed partial class WeaponCatalog
 	public void Register( MountContext context, BaseFileSystem files )
 	{
 		ReadDefaults( files );
+		if ( classes.TryGetValue( "PLInventory/DualWieldPickup", out var can ) && can.Inventory is { } inventory && classes.TryGetValue( inventory, out var drink ) )
+		{
+			var pickup = new CaffeinergyPrefab( drink.Title, can.Model, drink.Icon, drink.DrinkSound );
+			pickup.Tags.Add( "item" );
+			context.Add( ResourceType.PrefabFile, "entities/items/caffeinergy.prefab", pickup );
+		}
 		if ( classes.TryGetValue( "Inventory/CatPickup", out var catPickup ) && catPickup.Inventory is not null && classes.TryGetValue( catPickup.Inventory, out var item ) )
 		{
 			string model = $"models/{catPickup.Mesh}.vmdl";
