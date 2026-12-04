@@ -17,7 +17,7 @@ public class MeleeWeapon : Weapon
 	[Property] public float PrimaryContact { get; set; }
 	[Property] public float SecondaryContact { get; set; }
 	[Property] public float SpeedVariation { get; set; }
-	public record struct WallEffects( GameObject Smoke, GameObject Dirt, GameObject Sparks, bool SoundAtContact, float SparkChance = 0.15f );
+	public record struct WallEffects( GameObject Smoke, GameObject Dirt, GameObject Sparks, bool SoundAtContact, float SparkChance = 0.15f, bool StaticOnly = false, bool StaticDirt = false );
 	[Property] public WallEffects WallImpact { get; set; }
 	[Property] public bool CuttingAlternate { get; set; }
 	[Property] public SoundFile ImpactSound { get; set; }
@@ -113,7 +113,7 @@ public class MeleeWeapon : Weapon
 		var npc = hit.GameObject?.GetComponentInParent<BaseNpc>();
 		bool pawn = npc.IsValid() || hit.GameObject?.GetComponentInParent<PlayerController>() is not null;
 		ApplyHit( hit );
-		if ( !pawn ) PlayImpact( Impact.Solid, hit.HitPosition, hit.Normal );
+		if ( !pawn ) PlayImpact( Impact.Solid, hit.HitPosition, hit.Normal, hit.Body is null || hit.Body.BodyType == PhysicsBodyType.Static );
 		else if ( Alternate ) PlayImpact( Impact.AlternateBody, BodyImpactPosition( hit ) );
 		else if ( !CuttingAlternate || npc is not null && (!npc.IsValid() || npc.Health <= 0) ) PlayImpact( Impact.Body, BodyImpactPosition( hit ) );
 	}
@@ -122,19 +122,20 @@ public class MeleeWeapon : Weapon
 
 	enum Impact : byte { Solid, Body, AlternateBody }
 
-	void PlayImpact( Impact impact, Vector3 position, Vector3 normal = default )
+	void PlayImpact( Impact impact, Vector3 position, Vector3 normal = default, bool staticHit = false )
 	{
-		bool wall = impact == Impact.Solid && WallImpact.Smoke.IsValid();
-		PresentImpact( (byte)impact, position, normal, wall && Game.Random.Float() < 0.3f, wall && Game.Random.Float() < WallImpact.SparkChance );
+		bool wall = impact == Impact.Solid && WallImpact.Smoke.IsValid() && (staticHit || !WallImpact.StaticOnly);
+		PresentImpact( (byte)impact, position, normal, wall, wall && WallImpact.Dirt.IsValid() && (staticHit || !WallImpact.StaticDirt) && Game.Random.Float() < 0.3f,
+			wall && WallImpact.Sparks.IsValid() && Game.Random.Float() < WallImpact.SparkChance );
 	}
 
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
-	void PresentImpact( byte kind, Vector3 position, Vector3 normal, bool dirt, bool sparks )
+	void PresentImpact( byte kind, Vector3 position, Vector3 normal, bool smoke, bool dirt, bool sparks )
 	{
 		if ( Application.IsDedicatedServer ) return;
 		if ( (Impact)kind == Impact.Solid )
 		{
-			if ( WallImpact.Smoke.IsValid() )
+			if ( smoke )
 			{
 				var rotation = Rotation.LookAt( normal );
 				WallImpact.Smoke.Clone( position, rotation );

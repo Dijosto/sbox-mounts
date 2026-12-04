@@ -449,9 +449,11 @@ internal sealed partial class WeaponCatalog
 						TraceAccuracy = sledge ? 0 : Inherited( key, e => e.TraceAccuracy ) ?? 0,
 						MultiplayerDamage = scythe || machete || shears || baton || sledge ? Inherited( ammo, e => e.MultiplayerDamage ) : null
 					};
-				if ( fists || ammo is "AWInventory/ScytheAmmoInv" or "Inventory/ShovelAmmoInv" or "Inventory/BatonAmmoInv" )
-					melee = melee with { WallImpact = (assets.RegisterSpriteEffect( context, "FX/SmokeHitPuffMelee" ),
-						assets.RegisterSpriteEffect( context, "FX/DirtClodsMachineGun" ), assets.RegisterSpriteEffect( context, "FX/SparkHitMachineGun" ), !fists && ammo != "Inventory/BatonAmmoInv") };
+				melee = melee with { WallImpact = (
+					assets.RegisterSpriteEffect( context, sledge ? "AWEffects/SmokeHitPuffSledge" : "FX/SmokeHitPuffMelee" ),
+					bali ? null : assets.RegisterSpriteEffect( context, "FX/DirtClodsMachineGun" ),
+					bali || kick ? null : assets.RegisterSpriteEffect( context, "FX/SparkHitMachineGun" ),
+					!fists && !baton && !bali, axe || shears, kick ) };
 				if ( sledge || scythe )
 				{
 					var projectile = classes[scythe ? "AWInventory/ScytheProjectile" : "AWInventory/SledgeProjectile"];

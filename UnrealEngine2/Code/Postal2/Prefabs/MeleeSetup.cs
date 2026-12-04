@@ -8,7 +8,7 @@ internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float 
 	string ImpactSound, string BodySound, string StabSound )
  : WeaponSetup
 {
-	public (string Smoke, string Dirt, string Sparks, bool SoundAtContact)? WallImpact { get; init; }
+	public (string Smoke, string Dirt, string Sparks, bool SoundAtContact, bool StaticOnly, bool StaticDirt)? WallImpact { get; init; }
 	public float TraceAccuracy { get; init; }
 	public bool Machete { get; init; }
 	public string BladeProjectile { get; init; }
@@ -116,13 +116,13 @@ internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float 
 		weapon.UsesAmmo = false;
 		if ( SwingSound is not null ) weapon.AttackSound = GameResource.Load<SoundEvent>( $"mount://{mount}/{SwingSound}" );
 		if ( AlternateSwingSound is not null ) weapon.AlternateSwingSound = GameResource.Load<SoundEvent>( $"mount://{mount}/{AlternateSwingSound}" );
-		if ( WallImpact is { } fx ) weapon.WallImpact = new( Effect( fx.Smoke ), Effect( fx.Dirt ), Effect( fx.Sparks ), fx.SoundAtContact );
+		if ( WallImpact is { } fx ) weapon.WallImpact = new( Effect( fx.Smoke ), Effect( fx.Dirt ), Effect( fx.Sparks ), fx.SoundAtContact, StaticOnly: fx.StaticOnly, StaticDirt: fx.StaticDirt );
 		weapon.ImpactSound = Sample( ImpactSound );
 		weapon.BodySound = Sample( BodySound ) ?? weapon.ImpactSound;
 		weapon.AlternateBodySound = Sample( StabSound ) ?? weapon.ImpactSound;
 		return weapon;
 
-		GameObject Effect( string path ) => GameObject.GetPrefab( $"mount://{mount}/{path}" );
+		GameObject Effect( string path ) => path is null ? null : GameObject.GetPrefab( $"mount://{mount}/{path}" );
 		SoundFile Sample( string path ) => string.IsNullOrEmpty( path ) ? null : SoundFile.Load( $"mount://{mount}/sounds/{path}.vsnd" );
 		MeleeWeapon.SwingAnimation Swing( SwingClip swing )
 		{
