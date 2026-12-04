@@ -20,7 +20,7 @@ internal sealed record SelectFireSetup( string Mesh, ModeClips Semi, ModeClips B
 			gun.EndTime = Duration( Cycle.End ) / Cycle.EndSpeed;
 			weapon = gun;
 		}
-		else
+		else if ( Burst is not null )
 		{
 			var pistol = root.AddComponent<MachinePistol>();
 			pistol.RefireWait = RefireWait;
@@ -29,6 +29,7 @@ internal sealed record SelectFireSetup( string Mesh, ModeClips Semi, ModeClips B
 				.Select( e => Weapon.FireTweenDuration + e.StartTime / Burst.FireSpeed ).ToArray();
 			weapon = pistol;
 		}
+		else weapon = root.AddComponent<SelectFire>();
 		weapon.FireOffset = FireOffset.WithY( -FireOffset.y ) * Units.InchesPerUnit;
 		weapon.Mode = StartsAutomatic ? SelectFire.FireMode.Auto : SelectFire.FireMode.Semi;
 		weapon.SwitchTimes = new Vector3( Duration( Semi.Switch ), Burst is null ? 0 : Duration( Burst.Switch ), Duration( Auto.Switch ) ) / SwitchSpeed;

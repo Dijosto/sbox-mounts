@@ -140,7 +140,7 @@ internal sealed partial class WeaponCatalog
 		public string[] PunchSounds;
 		public string Title, Inventory, Model, Attachment, Pickup;
 		public string DrinkSound;
-		public bool? DisableDualWielding;
+		public bool? DisableDualWielding, ThreeStageFire;
 		public string LeftWeaponClass;
 		public string ViewAttachment, ViewAttachmentBone;
 	}
@@ -575,7 +575,8 @@ internal sealed partial class WeaponCatalog
 					var burst = smg ? null : Mode( 1, Inherited( key, e => e.BurstSpeed ).Value, Inherited( key, e => e.BurstAccuracy ).Value );
 					var auto = Mode( 2, Inherited( key, e => e.AlternateSpeed ).Value, Inherited( key, e => e.AutoAccuracy ).Value );
 					float switchSpeed = Inherited( key, e => e.SwitchSpeed ).Value, reloadSpeed = Inherited( key, e => e.ReloadSpeed ) ?? 1;
-					var cycle = smg ? new AutoFireCycle( Inherited( key, e => e.FirePrep ), Inherited( key, e => e.PrepSpeed ).Value, Inherited( key, e => e.FireLoop ),
+					bool staged = key == "EDStuff/MP5Weapon" || Inherited( key, e => e.ThreeStageFire ) == true;
+					var cycle = staged ? new AutoFireCycle( Inherited( key, e => e.FirePrep ), Inherited( key, e => e.PrepSpeed ).Value, Inherited( key, e => e.FireLoop ),
 						Inherited( key, e => e.LoopSpeed ).Value, Inherited( key, e => e.FireEnd ), Inherited( key, e => e.EndSpeed ).Value ) : null;
 					context.Add( ResourceType.AnimationGraph, graph, new SelectFireGraph( viewMesh, semi, burst, auto, idleSpeed, drawSpeed, switchSpeed, reloadSpeed, cycle ) );
 					string ammo = Inherited( key, e => e.Ammo ), ammoPath = RegisterAmmo( context, ammo, null );
