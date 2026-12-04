@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed record BoxLauncherSetup( string Mesh, string Box, string SwitchSound, string Ammo, int Reserve, string Sound, Vector3 Offset, float Draw, float Fire, string[] FireLines, string[] HitLines ) : WeaponSetup
+internal sealed record BoxLauncherSetup( string Mesh, string Box, string SwitchSound, string Ammo, int Reserve, string Sound, Vector3 Offset, float Draw, float Fire, float Variation, string[] FireLines, string[] HitLines ) : WeaponSetup
 {
 	public override Weapon Create( GameObject root, string mount )
 	{
@@ -23,6 +23,7 @@ internal sealed record BoxLauncherSetup( string Mesh, string Box, string SwitchS
 		weapon.DeployTime = Clip.Load( $"{path}/{Mesh}/Load.anim" ).Duration / Draw;
 		var shot = Clip.Load( $"{path}/{Mesh}/Shoot1.anim" );
 		weapon.PrimaryDelay = shot.Duration / Fire;
+		weapon.SpeedVariation = Variation / Fire;
 		weapon.ReleaseDelay = Base.AnimationNotify.TimeOf( shot, "Notify_ShootLauncher" ) / Fire;
 		return weapon;
 	}

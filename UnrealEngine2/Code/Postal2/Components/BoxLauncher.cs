@@ -10,30 +10,24 @@ public sealed partial class BoxLauncher : Weapon
 	Material skin;
 	[Property] public Vector3 Offset { get; set; }
 	[Property] public float ReleaseDelay { get; set; }
+	[Property] public float SpeedVariation { get; set; }
 	[Property] public SpeechLine[] FireLines { get; set; }
 	[Property] public SpeechLine[] HitLines { get; set; }
 	bool spokeOnFire, spokeOnHit;
 	TimeUntil speechEnds;
 	TimeUntil? release;
 	TimeUntil nextShot;
-	Vector3 direction;
 
 	public override bool CanPrimaryAttack() => !controlled.IsValid() && base.CanPrimaryAttack();
 
-	public override void PrimaryAttack()
-	{
-		ShootEffects();
-		SetNextFire( PrimaryDelay );
-		Fire( AimRay.Forward );
-	}
+	public override void PrimaryAttack() => Fire( StartTimedShot( SpeedVariation ) );
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Fire( Vector3 aim )
+	void Fire( float extra )
 	{
-		if ( !IsActive || controlled.IsValid() || release.HasValue || nextShot > 0 || !HasPrimaryAmmo() || !(aim.LengthSquared is > 0.99f and < 1.01f) ) return;
-		direction = aim;
-		release = ReleaseDelay;
-		nextShot = PrimaryDelay;
+		if ( !IsActive || controlled.IsValid() || release.HasValue || nextShot > 0 || !HasPrimaryAmmo() || !float.IsFinite( extra ) || extra < 0 || extra > SpeedVariation ) return;
+		release = FireTweenDuration + ReleaseDelay / (1 + extra);
+		nextShot = FireTweenDuration + PrimaryDelay / (1 + extra);
 		Comment( false );
 	}
 
@@ -57,9 +51,10 @@ public sealed partial class BoxLauncher : Weapon
 		if ( IsActive && ViewModel.IsValid() ) ViewModel.Enabled = !controlled.IsValid();
 		if ( !Networking.IsHost || !IsActive || release is not { } delay || delay > 0 ) return;
 		release = null;
-		var rotation = Rotation.LookAt( direction );
-		var muzzle = AimRay.Position + rotation * Offset;
 		var player = Holder as PlayerController;
+		var aim = player is { IsProxy: true } ? player.EyeTransform.ForwardRay : AimRay;
+		var rotation = Rotation.LookAt( aim.Forward );
+		var muzzle = aim.Position + rotation * Offset;
 		var center = player is null ? Attacker.WorldPosition : player.WorldTransform.PointToWorld( Vector3.Up * player.CurrentHeight * 0.5f );
 		var hit = Scene.Trace.Ray( center, muzzle ).IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger" ).Run();
 		if ( (hit.Hit || hit.StartedSolid) && (hit.Body is null || hit.Body.BodyType == PhysicsBodyType.Static) ) return;
@@ -73,7 +68,7 @@ public sealed partial class BoxLauncher : Weapon
 		}
 		var projectile = box.GetComponent<LaunchedBox>();
 		projectile.Launcher = this;
-		projectile.Launch( Attacker, direction, player?.Velocity ?? Vector3.Zero );
+		projectile.Launch( Attacker, aim.Forward, player?.Velocity ?? Vector3.Zero );
 		box.NetworkSpawn();
 		if ( cameraMode )
 		{

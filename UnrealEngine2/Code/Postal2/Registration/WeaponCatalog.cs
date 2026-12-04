@@ -739,9 +739,10 @@ internal sealed partial class WeaponCatalog
 							box.LifeSpan.Value, box.ProjectileDamage.Value, Inherited( projectile, e => e.ProjectileDamageRadius ).Value,
 							Inherited( projectile, e => e.MultiplayerDamage ) ?? 0, box.MomentumTransfer.Value, box.BounceSound, classes[key].BoxColor, box.ContactSkin ) );
 						var fire = Inherited( key, e => e.PrimarySpeed ).Value;
+						var variation = Inherited( key, e => e.SpeedVariation ).GetValueOrDefault();
 						setup = new BoxLauncherSetup( mesh, path, classes[key].ModeSwitchSound, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ).Value,
-							assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ), Inherited( key, e => e.FireOffset ).Value, drawSpeed, fire, classes[key].FireLines, classes[key].HitLines );
-						context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed, new( fire, 0, 0 ) ) );
+							assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ), Inherited( key, e => e.FireOffset ).Value, drawSpeed, fire, variation, classes[key].FireLines, classes[key].HitLines );
+						context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed, new( fire, variation, 0 ) ) { FireTween = Weapon.FireTweenDuration, DeployBlend = 0 } );
 					}
 					else if ( key == "AWPStuff/AWPGrenadeLauncherWeapon" )
 					{
