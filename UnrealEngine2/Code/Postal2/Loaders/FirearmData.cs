@@ -10,6 +10,7 @@ internal sealed class FirearmData
 	public EquipSounds EquipSounds;
 	public string[] Skins, PickupSkins;
 	public string Ammo;
+	public bool CanDrop = true;
 	public bool KeepMuzzleFlash;
 	public string CatModel, CatFlash;
 	public string CatBone;

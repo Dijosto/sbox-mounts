@@ -146,8 +146,6 @@ public sealed class PetitionClipboard : BystanderRequest
 		if ( hands.IsValid() ) inventory.Switch( hands );
 	}
 
-	protected override bool OnDrop() => false;
-
 	protected override void OnEquipped()
 	{
 		base.OnEquipped();

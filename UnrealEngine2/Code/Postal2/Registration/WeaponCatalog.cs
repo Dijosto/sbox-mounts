@@ -104,7 +104,7 @@ internal sealed partial class WeaponCatalog
 		public Vector3? CatOffset;
 		public Rotation? CatRotation;
 		public float? CatScale;
-		public bool? AttachCat;
+		public bool? AttachCat, CanDrop;
 		public int? CatShots;
 		public string CatBone, CatFireSound;
 		public string CatIdle, CatFire, CatSkin, CatAttachSound;
@@ -309,6 +309,7 @@ internal sealed partial class WeaponCatalog
 			if ( firearms.TryGetValue( key, out var firearm ) )
 			{
 				var data = firearm.Data;
+				data.CanDrop = Inherited( key, e => e.CanDrop ) ?? true;
 				data.ViewOffset = ViewOffset( key );
 				data.FireOffset = Inherited( key, e => e.FireOffset ) ?? Vector3.Zero;
 				data.TraceDistance = Inherited( key, e => e.TraceDistance ).Value;
@@ -830,6 +831,7 @@ internal sealed partial class WeaponCatalog
 			{
 				Icon = WeaponIcon( key, Inherited( key, e => e.Ammo ) ),
 				EquipSounds = kick ? default : EquipSounds( key ),
+				CanDrop = Inherited( key, e => e.CanDrop ) ?? true,
 				HoldBone = Inherited( key, e => e.CensorBarScale ).HasValue ? "pelvis" : null,
 				Setup = setup,
 				Silencer = silencer,

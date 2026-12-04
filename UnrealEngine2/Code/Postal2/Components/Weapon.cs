@@ -5,6 +5,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 public abstract class Weapon : BaseCombatWeapon
 {
 	internal const float FireTweenDuration = 0.05f;
+	[Property] public bool CanDrop { get; set; } = true;
 	[Property] public Vector3 ViewOffset { get; set; }
 	[Property] public SoundFile SelectSound { get; set; }
 	[Property] public SoundFile HolsterSound { get; set; }
@@ -54,6 +55,8 @@ public abstract class Weapon : BaseCombatWeapon
 		ViewModel.WorldScale = scale;
 		ViewModel.WorldPosition += view.Rotation * (offset * scale);
 	}
+
+	protected override bool OnDrop() => CanDrop && base.OnDrop();
 
 	protected override void OnEquipped()
 	{
