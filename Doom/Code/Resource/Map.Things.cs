@@ -26,7 +26,6 @@ partial class MapLoader
 		if ( type.Category
 			is ThingCategory.Health
 			or ThingCategory.Armor
-			or ThingCategory.Key
 			or ThingCategory.Powerup
 			or ThingCategory.Weapon
 			or ThingCategory.Ammo )

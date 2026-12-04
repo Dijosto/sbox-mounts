@@ -150,6 +150,7 @@ partial class MapLoader
 			component.SwitchSound = LoadSound( "DSSWTCHN" );
 			component.ExitSwitchSound = LoadSound( "DSSWTCHX" );
 			component.TeleportSound = LoadSound( "DSTELEPT" );
+			if ( special.Key != DoomKey.None ) component.OofSound = LoadSound( "DSOOF" );
 
 			if ( _switches.TryGetValue( i, out var face ) && face.Renderer.IsValid() )
 			{

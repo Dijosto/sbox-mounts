@@ -44,6 +44,7 @@ public sealed class DoomLine : Component, Component.IPressable, Component.IDamag
 	[Property, Hide] public SoundEvent SwitchSound { get; set; }
 	[Property, Hide] public SoundEvent ExitSwitchSound { get; set; }
 	[Property, Hide] public SoundEvent TeleportSound { get; set; }
+	[Property, Hide] public SoundEvent OofSound { get; set; }
 
 	/// <summary>Line start, world space. The front of the line is on the right going from start to end.</summary>
 	[Property, ReadOnly] public Vector3 Start { get; set; }
@@ -130,6 +131,12 @@ public sealed class DoomLine : Component, Component.IPressable, Component.IDamag
 	/// <summary>P_UseSpecialLine / P_ShootSpecialLine. Switches are only used up if they did something.</summary>
 	private bool Use( GameObject user )
 	{
+		if ( !DoomKeycard.Has( user, Key ) )
+		{
+			if ( OofSound is not null && user.IsValid() ) Sound.Play( OofSound, user.WorldPosition );
+			return false;
+		}
+
 		if ( !Fire( user ) ) return false;
 
 		if ( Trigger != LineTrigger.Door )
@@ -257,10 +264,16 @@ public sealed class DoomLine : Component, Component.IPressable, Component.IDamag
 		return other.Tags.Has( "player" ) ? other : null;
 	}
 
-	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e )
-		=> Trigger is LineTrigger.Use or LineTrigger.Door ? new IPressable.Tooltip( "Use", "touch_app", null ) : null;
+	private bool Unlocked( IPressable.Event e ) => DoomKeycard.Has( PlayerOf( e.Source?.GameObject ) ?? e.Source?.GameObject, Key );
 
-	bool IPressable.CanPress( IPressable.Event e ) => !_switchPressed && ( Trigger is LineTrigger.Use or LineTrigger.Door );
+	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e )
+	{
+		if ( Trigger is not (LineTrigger.Use or LineTrigger.Door) ) return null;
+		if ( !Unlocked( e ) ) return new IPressable.Tooltip( "Locked", "lock", $"{Key.ToString().ToUpperInvariant()} KEY REQUIRED" );
+		return new IPressable.Tooltip( "Use", "touch_app", null );
+	}
+
+	bool IPressable.CanPress( IPressable.Event e ) => !_switchPressed && ( Trigger is LineTrigger.Use or LineTrigger.Door ) && Unlocked( e );
 
 	bool IPressable.Press( IPressable.Event e )
 	{

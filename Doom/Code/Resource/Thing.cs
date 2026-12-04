@@ -62,6 +62,22 @@ public sealed class ThingPrefabLoader( WadStack stack, ThingType type, SpriteFra
 					go.AddComponent<DoomTeleportDestination>();
 					break;
 
+				case ThingCategory.Key:
+					{
+						// Vanilla pickups touch when the hulls overlap: the key's 20 radius plus the player's 16.
+						var trigger = go.AddComponent<BoxCollider>();
+						trigger.IsTrigger = true;
+						trigger.Scale = new Vector3( 72, 72, 56 ) * scale;
+						trigger.Center = new Vector3( 0, 0, 28 ) * scale;
+
+						var key = go.AddComponent<DoomKeycard>();
+						key.Key = DoomKeycard.KeyFor( type.Id );
+						key.DisplayName = type.Name.Replace( '_', ' ' );
+						key.PreferredSlot = 99;
+						key.PickupSound = LoadSound( "DSITEMUP" );
+						go.NetworkMode = NetworkMode.Object;
+						break;
+					}
 			}
 
 			if ( (type.Flags & ThingTypeFlags.BossTarget) != 0 )
