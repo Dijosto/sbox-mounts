@@ -79,6 +79,10 @@ internal sealed partial class WeaponCatalog
 				case "WritingSound": entry.WritingSound = Reference(); break;
 				case "MoneyReceivedLittle": entry.SingleCoin = Reference(); break;
 				case "MoneyReceivedLots": entry.MultipleCoins = Reference(); break;
+				case "ProgressBarColor" when tag.Type == 10 && entry.Parent == "Inventory/HandsWeapon":
+					uint argb = reader.ReadUInt32();
+					entry.ChargeColor = new Color32( (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb, (byte)(argb >> 24) );
+					break;
 				case "ActorCheckDistance": entry.GrabReach = reader.ReadSingle(); break;
 				case "KActorThrowDuration": entry.PropThrowDuration = reader.ReadSingle(); break;
 				case "ActorPolicies" when tag.Type == 9 && entry.Parent == "Inventory/HandsWeapon":

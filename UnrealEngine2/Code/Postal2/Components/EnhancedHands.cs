@@ -1,5 +1,6 @@
 using Sandbox;
 using Sandbox.Physics;
+using Sandbox.Rendering;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
@@ -9,6 +10,9 @@ public sealed class EnhancedHands : Hands
 	[Property] public float HoldDistance { get; set; }
 	[Property] public float ThrowStrength { get; set; }
 	[Property] public float ThrowDuration { get; set; }
+
+	[Property] public Color ChargeColor { get; set; }
+	[Property] public SoundEvent ThrowSound { get; set; }
 
 	Rigidbody held, thrown;
 	PhysicsBody anchor;
@@ -56,6 +60,7 @@ public sealed class EnhancedHands : Hands
 				anchor.Position = AimRay.Position + AimRay.Forward * HoldDistance;
 				if ( charging && (chargeTime >= 1 || !Input.Down( "attack2" )) )
 				{
+					if ( ThrowSound is not null ) Sound.Play( ThrowSound, AimRay.Position );
 					thrown = held;
 					throwDirection = AimRay.Forward;
 					throwEnd = ThrowDuration;
@@ -68,6 +73,23 @@ public sealed class EnhancedHands : Hands
 		if ( thrown.IsValid() && throwEnd > 0 )
 			thrown.ApplyForce( throwDirection * ThrowStrength * thrown.PhysicsBody.Mass );
 		else thrown = null;
+	}
+
+	public override void DrawHud( Painter painter, Vector2 crosshair )
+	{
+		base.DrawHud( painter, crosshair );
+		if ( !charging ) return;
+
+		var bounds = painter.Bounds;
+		var bar = new Rect( bounds.Left + bounds.Width * 0.375f, bounds.Top + bounds.Height * 0.8f, bounds.Width * 0.25f, bounds.Height * 0.05f );
+		using var scope = painter.Scope();
+		painter.Stroke = Stroke.None;
+		painter.Fill = Color.Black.WithAlpha( ChargeColor.a * 0.75f );
+		painter.Rect( bar );
+		bar = bar.Shrink( 2 );
+		bar.Width *= ((float)chargeTime).Clamp( 0, 1 );
+		painter.Fill = ChargeColor;
+		painter.Rect( bar );
 	}
 
 	void Release()

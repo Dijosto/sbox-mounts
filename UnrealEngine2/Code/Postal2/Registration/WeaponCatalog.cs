@@ -22,6 +22,7 @@ internal sealed partial class WeaponCatalog
 		public string WritingSound;
 		public string SingleCoin, MultipleCoins;
 		public Vector2 Donation;
+		public Color ChargeColor;
 		public float GrabReach, PropHoldDistance, PropThrowVelocity, PropThrowDuration;
 		public float? FreezeFrame, ShrinkScale, ShrinkDuration;
 		public string[] Skins, BloodSkins, ChainSkins;
@@ -668,7 +669,7 @@ internal sealed partial class WeaponCatalog
 					if ( key == "Postal2Extras/P2EHandsWeapon" )
 					{
 						var data = classes[key];
-						hands = hands with { Carry = new( data.GrabReach, data.PropHoldDistance, data.PropThrowVelocity, data.PropThrowDuration ) };
+						hands = hands with { Carry = new( data.GrabReach, data.PropHoldDistance, data.PropThrowVelocity, data.PropThrowDuration, data.ChargeColor, assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ) ) };
 					}
 					context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed ) { Gestures = hands } );
 					setup = hands;
