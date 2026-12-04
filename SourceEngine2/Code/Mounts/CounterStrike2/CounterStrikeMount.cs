@@ -12,6 +12,16 @@ public sealed class CounterStrikeMount : Source2BaseMount
 	protected override string PackagePath => "game/csgo/pak01_dir.vpk";
 	protected override IReadOnlyList<string> FallbackPackagePaths => ["game/core/pak01_dir.vpk"];
 
+	protected override Sandbox.Material GetPostProcessingMaterial( string profilePath )
+	{
+		var grade = Sandbox.Texture.Load( profilePath + "/color_correction.vtex", false );
+		if ( grade is not { IsError: false } ) return null;
+
+		var material = Sandbox.Material.Create( profilePath + "/color_correction.vmat", "shaders/source2/color_correction.shader" );
+		material?.Set( "g_tGradingVolume", grade );
+		return material;
+	}
+
 	protected override string ResolveShader( string shader ) => shader switch
 	{
 		"csgo_black_unlit.vfx" => "shaders/cs2/black_unlit.shader",
