@@ -1,9 +1,10 @@
 import sbox.surface.v1;
 #include "sbox/classes/light.slangh"
 #include "volume_texture.slangh"
+#include "sbox/procedural.slangh"
 
 [VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" ),
-	ShaderFlagIf( "alphatest", "Cutout" ),
+	ShaderFlagIf( "alphatest", "Cutout || EnableDissolve" ),
 	ShaderFlagIf( "translucent", "Translucent || Additive || EnableCloak" ),
 	ShaderFlagIf( "bWantsFBCopyTexture", "EnableCloak" )]
 public struct Hero : ISurface
@@ -85,6 +86,12 @@ public struct Hero : ISurface
 	float OverbrightFactor = 1;
 	float3 GlowColor = float3( 1, 1, 1 );
 	float GlowAmount;
+	// A live dissolve needs the material pixel shader in the depth pass, including on opaque heroes.
+	[Feature, Options( "Off | On" ), Range( 0, 1 ), AlphaTestMap( true )] int EnableDissolve;
+	float DissolveAmount;
+	float DissolveScale = 30;
+	float DissolveEdgeWidth = 0.05;
+	float3 DissolveEdgeColor = float3( 1, 0.1, 0 );
 	float EnvMapBlendToFull;
 	float DetailBlendFactor = 1;
 	float DetailBlendToFull;
@@ -120,7 +127,7 @@ public struct Hero : ISurface
 		return ClampColorTexture ? i.Sample( Color, i.Uv, g_ColorClampSampler ) : i.Sample( Color, i.Uv );
 	}
 
-	void ReadSurface( SurfaceInput i, inout SurfaceOutput o, out float3 specularTint, out float3 ramp )
+	void ReadSurface( SurfaceInput i, inout SurfaceOutput o, out float3 specularTint, out float3 ramp, out float dissolveEdge )
 	{
 		SurfaceInput baseInput = TransformUv( i, TexCoordScale, TexCoordRotation, TexCoordOffset );
 		float4 color = SampleColor( baseInput );
@@ -190,6 +197,19 @@ public struct Hero : ISurface
 		o.Opacity = i.VertexTint.a * ( Cutout || Translucent || EnableCloak ? alpha : 1.0 ) * OpacityScale;
 		o.AlphaTestReference = AlphaTestReference;
 		o.Coverage = Cutout && alpha < AlphaTestReference ? 0.0 : 1.0;
+		dissolveEdge = 0;
+		if ( EnableDissolve != 0 && DissolveAmount > 0 )
+		{
+			float2 uv = baseInput.Uv * DissolveScale;
+			float noise = ValueNoise( uv ) * 0.125 + ValueNoise( uv * 0.5 ) * 0.25 + ValueNoise( uv * 0.25 ) * 0.5;
+			float distance = noise - DissolveAmount;
+			if ( distance < 0 )
+			{
+				o.Coverage = 0;
+				o.Opacity = 0;
+			}
+			dissolveEdge = 1 - smoothstep( 0, max( DissolveEdgeWidth, 0.000001 ), distance );
+		}
 		o.Additive = Additive;
 	}
 
@@ -197,7 +217,8 @@ public struct Hero : ISurface
 	{
 		float3 tint;
 		float3 ramp;
-		ReadSurface( i, o, tint, ramp );
+		float dissolveEdge;
+		ReadSurface( i, o, tint, ramp, dissolveEdge );
 	}
 
 	float3 ApplyMaterialCloak( SurfaceInput i, float3 normal, float3 color )
@@ -231,7 +252,8 @@ public struct Hero : ISurface
 	{
 		float3 tint;
 		float3 ramp;
-		ReadSurface( i, o, tint, ramp );
+		float dissolveEdge;
+		ReadSurface( i, o, tint, ramp, dissolveEdge );
 		o = lighting.ApplyDecals( o );
 		float3 specular = lerp( 0.04, o.Albedo, o.Metalness ) * tint * o.SpecularScale;
 		SurfaceLight lit = lighting.LightMaterialWithSpecular( o, specular );
@@ -270,6 +292,7 @@ public struct Hero : ISurface
 		float3 color = lit.Color( o ) * OverbrightFactor;
 		if ( EnableCloak ) color = ApplyMaterialCloak( i, o.Normal, color );
 		if ( ColorTintAffectsLighting ) color *= i.VertexTint.rgb;
+		color = lerp( color, DissolveEdgeColor, dissolveEdge );
 		color = lerp( color, GlowColor, GlowAmount );
 		if ( lighting.FogEnabled() ) color = lighting.VolumetricFog( lighting.Fog( color ) );
 		return float4( color, o.Opacity );
