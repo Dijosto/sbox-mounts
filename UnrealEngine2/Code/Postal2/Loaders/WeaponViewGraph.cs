@@ -115,7 +115,7 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 			if ( FireTween > 0 ) shoot = builder.SpeedScale( shoot, builder.Cached( builder.Switch( attack, 0f, 1f ), cacheOnInit: false ) );
 			AddClipAction( "Shoot1", shoot, attack, FireTween );
 			if ( attacks.AlternateSpeed > 0 )
-				AddClipAction( "Shoot2", Play( "Shoot2", attacks.AlternateSpeed ), alternate, AlternateTween );
+				AddClipAction( "Shoot2", Play( "Shoot2", attacks.AlternateSpeed, restart: AlternateTween > 0 ? default : alternate ), alternate, AlternateTween );
 			if ( attacks.ReloadSpeed > 0 && Host.HasSequence( model, "Reload" ) )
 				AddClipAction( "Reload", Play( "Reload", attacks.ReloadSpeed ), reloading, ReloadTween );
 		}

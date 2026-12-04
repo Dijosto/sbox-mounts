@@ -326,7 +326,7 @@ internal sealed partial class WeaponCatalog
 				data.ShootSpeedVariation = Inherited( key, e => e.SpeedVariation ) ?? 0;
 				data.ReloadSpeed = Inherited( key, e => e.ReloadSpeed ) ?? data.ReloadSpeed;
 				if ( key == "EDStuff/BetaShotgunWeapon" ) data.ReloadTween = Weapon.FireTweenDuration;
-				var actions = new AttackAnimations( data.ShootSpeed, data.ShootSpeedVariation, data.AlternatePellets > 0 ? data.AlternateSpeed : 0, data.ReloadSpeed );
+				var actions = new AttackAnimations( data.ShootSpeed, data.ShootSpeedVariation, data.HasAlternateShot ? data.AlternateSpeed : 0, data.ReloadSpeed );
 				bool usesFireTween = key is "Inventory/PistolWeapon" or "Inventory/ShotGunWeapon" or "Inventory/MachineGunWeapon";
 				context.Add( ResourceType.AnimationGraph, $"animations/weapons/{firearm.Id}.ag", ViewGraph( data.ViewModel ) );
 				if ( data.CatModel is not null )

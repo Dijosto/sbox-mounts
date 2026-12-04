@@ -10,7 +10,9 @@ public partial class Firearm
 	protected virtual int AlternateCatShotCost => 1;
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	protected void FireCatShot( bool alternate = false )
+	protected void FireCatShot( bool alternate = false ) => ConsumeCatShot( alternate );
+
+	protected void ConsumeCatShot( bool alternate )
 	{
 		if ( !IsActive ) return;
 		// A client can fire again before the final shot's detach has reached it.

@@ -33,6 +33,7 @@ internal sealed class FirearmData
 	public float AlternateSpeed = 1;
 	public float ReloadTween;
 	public string AlternateSound;
+	public bool HasAlternateShot => AlternatePellets > 0 || MaximumExecutionLevel > 0;
 	public Vector3 ViewOffset, FireOffset;
 	public string MuzzleBone;
 	public string ScopeCorner, ScopeCenter, ZoomSound;

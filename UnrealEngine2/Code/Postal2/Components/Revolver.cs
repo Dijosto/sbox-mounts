@@ -10,6 +10,7 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 	[Property] public Color ExecutionBarColor { get; set; }
 	[Sync( SyncFlags.FromHost )] public int ExecutionLevel { get; private set; }
 
+	[Property] public SoundEvent ExecutionSound { get; set; }
 	[Property] public int ExecutionCost { get; set; }
 	[Property] public float ExecutionAimTime { get; set; }
 	[Property] public Texture ExecutionReticle { get; set; }
@@ -54,14 +55,27 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 		var shot = ExecutionTrace( new Ray( origin, direction ), Ballistics.Range );
 		var damage = shot.GameObject?.GetComponentInParent<BaseNpc>() == target ? System.Math.Max( Ballistics.Damage, target.Health ) : Ballistics.Damage;
 		ShootBullet( shot, damage, Ballistics.Force, ["bullet", "execution"] );
-		PlayExecution( new ShotEffect( shot.EndPosition, shot.Hit, shot.Normal, shot.GameObject, shot.Surface, origin ) );
+		PlayExecution( new ShotEffect( shot.EndPosition, shot.Hit, shot.Normal, shot.GameObject, shot.Surface, origin, NoEvents: true ), CatAttached );
+		if ( CatAttached ) ConsumeCatShot( alternate: true );
 	}
 
 	SceneTraceResult ExecutionTrace( Ray ray, float range ) => Scene.Trace.Ray( ray, range )
 		.IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger", "playerclip" ).UseHitboxes().Run();
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void PlayExecution( ShotEffect shot ) => OnShootEffects( shot );
+	void PlayExecution( ShotEffect shot, bool silenced )
+	{
+		OnShootEffects( shot );
+		if ( WeaponModel is FirearmView view ) view.Renderer.Animation.Parameters.TryTrigger( "b_attack2" );
+		if ( silenced ) return;
+
+		PostWeaponEvent( WeaponEvents.Attack );
+		if ( Application.IsDedicatedServer ) return;
+		if ( WeaponModel is FirearmView muzzle ) muzzle.PlayMuzzleFlash();
+		else WeaponModel?.OnAttack( shot.HitPosition, shot.Origin );
+		if ( GameObject.PlaySound( ExecutionSound ) is { } sound && sound.IsValid() && Network.IsOwner )
+			sound.SpacialBlend = 0;
+	}
 
 	protected override void OnHolstered()
 	{

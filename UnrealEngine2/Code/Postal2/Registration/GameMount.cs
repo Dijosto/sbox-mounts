@@ -71,7 +71,7 @@ public sealed class GameMount : Base.GameMount
 			}
 			catalog.AddFirearm( $"{name}/{package.ObjectPath( export.Object )}", id, data );
 			ctx.Add( ResourceType.GameResource, $"sounds/weapons/{id}_fire.sound", new Weapons.WeaponSound( data.FireSound ) );
-			if ( data.AlternatePellets > 0 )
+			if ( data.HasAlternateShot )
 				ctx.Add( ResourceType.GameResource, $"sounds/weapons/{id}_alternate.sound", new Weapons.WeaponSound( data.AlternateSound ) );
 			var prefab = new Weapons.FirearmPrefab( id, data, hold, slot, delay, multiPellet ? data.ShotCount : 1 );
 			prefab.Tags.Add( "weapon" );
