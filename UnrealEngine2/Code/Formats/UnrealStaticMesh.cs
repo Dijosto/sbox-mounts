@@ -25,12 +25,19 @@ internal sealed record UnrealStaticMesh( Section[] Sections, int[] Materials, Me
 		reader.Skip( 25 ); // Render bounds.
 		var vertices = reader.ReadPackedArray( 24, b => new MeshVertex( Vector( b ), Vector( b[12..] ) ) );
 		reader.ReadInt32(); // Each render stream ends with a revision.
-		uint[] colors = [];
-		if ( vertexColor ) colors = reader.ReadPackedArray( 4, ReadUInt32LittleEndian );
-		else reader.SkipArray( 4 );
+		// The second stream preserves material alpha when vertex RGB lighting is disabled.
+		if ( !vertexColor )
+		{
+			reader.SkipArray( 4 );
+			reader.ReadInt32();
+		}
+		var colors = reader.ReadPackedArray( 4, ReadUInt32LittleEndian );
 		reader.ReadInt32();
-		reader.SkipArray( 4 ); // Shadow alpha stream.
-		reader.ReadInt32();
+		if ( vertexColor )
+		{
+			reader.SkipArray( 4 );
+			reader.ReadInt32();
+		}
 		var uvs = reader.ReadArray( 9, ReadUvs );
 		var indices = reader.ReadPackedArray( 2, ReadUInt16LittleEndian );
 		reader.ReadInt32();
