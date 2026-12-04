@@ -118,7 +118,7 @@ internal sealed partial class WeaponCatalog
 		public byte? ReloadCount;
 		public Vector3? ViewOffset, WorldOffset, Scale3D;
 		public Rotation? WorldRotation;
-		public float? Scale, CensorBarScale;
+		public float? Scale;
 		public byte? DrawType;
 		public float? IdleSpeed, DrawSpeed, AltIdleSpeed;
 		public float? PrimarySpeedMP, AlternateSpeedMP;
@@ -195,7 +195,8 @@ internal sealed partial class WeaponCatalog
 
 	Vector3 ViewOffset( string key )
 	{
-		var offset = Inherited( key, e => e.ViewOffset ) ?? Vector3.Zero;
+		// Retail lowers the first-person censor bar out of view in single player.
+		var offset = key == "Inventory/UrethraWeapon" ? new Vector3( -6, -4, -80 ) : Inherited( key, e => e.ViewOffset ) ?? Vector3.Zero;
 		return offset.WithY( -offset.y ) * Units.InchesPerUnit;
 	}
 
@@ -894,13 +895,12 @@ internal sealed partial class WeaponCatalog
 					context.Add( ResourceType.PrefabFile, silencer.ViewPath, firearmView.WithSilencer( graph ) );
 				context.Add( ResourceType.PrefabFile, view, viewPrefab );
 			}
-			string world = kick ? null : RegisterWorldModel( context, key, key, setup is SelectFireSetup, silencer );
+			string world = kick || setup is UrethraSetup ? null : RegisterWorldModel( context, key, key, setup is SelectFireSetup, silencer );
 			var prefab = new InventoryPrefab( title, model, Inherited( visuals, e => e.Skins ), view, ViewOffset( key ), world )
 			{
 				Icon = WeaponIcon( key, Inherited( key, e => e.Ammo ) ),
 				EquipSounds = kick ? default : EquipSounds( key ),
 				CanDrop = Inherited( key, e => e.CanDrop ) ?? true,
-				HoldBone = Inherited( key, e => e.CensorBarScale ).HasValue ? "pelvis" : null,
 				Setup = setup,
 				MultiplayerPickupAmmo = Inherited( visuals, e => e.MultiplayerAmmoGiveCount ),
 				MagazineOnlyPickup = Inherited( visuals, e => e.ReloadablePickup ) == true,
@@ -1019,7 +1019,7 @@ internal sealed partial class WeaponCatalog
 		{
 			string sprite = $"entities/parts/{id}_world.sprite";
 			context.Add( ResourceType.GameResource, sprite, new Base.TextureSprite( $"textures/{texture}.vtex" ) );
-			float size = Inherited( weapon, e => e.CensorBarScale ) ?? Inherited( attachment, e => e.Scale ) ?? 1;
+			float size = Inherited( attachment, e => e.Scale ) ?? 1;
 			context.Add( ResourceType.PrefabFile, path, new Base.WorldSpritePrefab( sprite, size * Units.InchesPerUnit, offset ) );
 			return path;
 		}

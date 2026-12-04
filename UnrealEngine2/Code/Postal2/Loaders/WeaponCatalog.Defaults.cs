@@ -373,7 +373,6 @@ internal sealed partial class WeaponCatalog
 				case "FreezeFrame" when tag.Type == 4: entry.FreezeFrame = reader.ReadSingle(); break;
 				case "DrawType": entry.DrawType = reader.ReadByte(); break;
 				case "DrawScale": entry.Scale = reader.ReadSingle(); break;
-				case "CensorBarScale": entry.CensorBarScale = reader.ReadSingle(); break;
 				case "DrawScale3D": entry.Scale3D = reader.ReadVector(); break;
 				case "ThirdPersonRelativeLocation": entry.WorldOffset = reader.ReadVector(); break;
 				case "ThirdPersonRelativeRotation": entry.WorldRotation = ReadRotation(); break;

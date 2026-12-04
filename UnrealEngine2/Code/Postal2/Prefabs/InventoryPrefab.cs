@@ -24,7 +24,6 @@ internal sealed class InventoryPrefab( string title, string mesh, string[] skins
 	public bool CanDrop { get; init; } = true;
 	public CatSilencer Silencer { get; init; }
 	public WeaponSetup Setup { get; init; }
-	public string HoldBone { get; init; }
 
 	protected override object Load()
 	{
@@ -43,7 +42,6 @@ internal sealed class InventoryPrefab( string title, string mesh, string[] skins
 			weapon.DisplayName = title;
 			EquipSounds.Apply( weapon, Host.Ident );
 			weapon.PreferredSlot = Slot;
-			if ( HoldBone is not null ) weapon.HoldBone = HoldBone;
 			if ( !string.IsNullOrEmpty( Icon ) ) weapon.DisplayIcon = Texture.Load( $"mount://{Host.Ident}/textures/{Icon}.vtex" );
 			weapon.UsableByNpcs = Setup is MeleeSetup or SelectFireSetup;
 			if ( worldPath is not null ) weapon.WorldModelPrefab = GameObject.GetPrefab( $"mount://{Host.Ident}/{worldPath}" );
