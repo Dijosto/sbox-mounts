@@ -21,6 +21,12 @@ public sealed class GasCan : MatchWeapon
 	TimeUntil raised;
 	float fuel;
 	Phase presented;
+	[Property] public GameObject SplashPrefab { get; set; }
+	[Property] public int ArcSamples { get; set; }
+	[Property] public float DripInterval { get; set; }
+	[Property] public Vector3 Acceleration { get; set; }
+	readonly FluidSplash splash = new();
+	FluidArc arc;
 	GameObject stream;
 	ParticleEffect[] layers;
 
@@ -72,7 +78,12 @@ public sealed class GasCan : MatchWeapon
 				}
 				stream.WorldPosition = position;
 				var motion = Holder is PlayerController player ? player.Velocity : Vector3.Zero;
-				FluidPour.SetVelocity( layers, FluidPour.Velocity( rotation.Forward, motion, Speed, Lift ), 0 );
+				var velocity = FluidPour.Velocity( rotation.Forward, motion, Speed, Lift );
+				FluidPour.SetVelocity( layers, velocity, 0 );
+				arc ??= new FluidArc( ArcSamples, position );
+				var trace = Scene.Trace.IgnoreGameObjectHierarchy( Holder.GameObject ).WithoutTags( "trigger" );
+				var hit = arc.Trace( trace, position, velocity, Acceleration, DripInterval, Time.Delta );
+				splash.Update( SplashPrefab, hit, 100 * Units.InchesPerUnit );
 			}
 		}
 		if ( !Networking.IsHost || active != Phase.Pouring ) return;
@@ -82,6 +93,8 @@ public sealed class GasCan : MatchWeapon
 
 	void StopStream()
 	{
+		arc = null;
+		splash.Stop();
 		if ( !stream.IsValid() ) return;
 		foreach ( var emitter in stream.GetComponentsInChildren<ParticleEmitter>() ) emitter.Enabled = false;
 		stream.AddComponent<TemporaryEffect>();

@@ -23,9 +23,7 @@ public sealed partial class Urethra : Weapon
 	[Property] public GameObject SteamPrefab { get; set; }
 	Steam steam;
 	FluidArc arc;
-	GameObject splashObject;
-	ParticleEffect splash;
-	ParticleEmitter splashEmitter;
+	readonly FluidSplash splash = new();
 
 	[Property] public SoundEvent StartSound { get; set; }
 	[Property] public SoundEvent EndSound { get; set; }
@@ -120,20 +118,7 @@ public sealed partial class Urethra : Weapon
 		Loop.Enabled = intro is not { IsPlaying: true };
 		stream.WorldPosition = position;
 		FluidPour.SetVelocity( layers, velocity, Variance );
-		if ( hit.Hit )
-		{
-			if ( !splash.IsValid() )
-			{
-				splashObject = SplashPrefab.Clone( hit.HitPosition );
-				splash = splashObject.GetComponentInChildren<ParticleEffect>();
-				splashEmitter = splashObject.GetComponentInChildren<ParticleEmitter>();
-			}
-			splashObject.WorldPosition = hit.HitPosition;
-			const float speed = 40 * Units.InchesPerUnit;
-			var normal = hit.Normal * speed;
-			splash.InitialVelocity = new() { X = new( normal.x - speed, normal.x + speed ), Y = new( normal.y - speed, normal.y + speed ), Z = new( normal.z - speed, normal.z + speed ) };
-		}
-		if ( splashEmitter.IsValid() ) splashEmitter.Enabled = hit.Hit;
+		splash.Update( SplashPrefab, hit, 40 * Units.InchesPerUnit );
 	}
 
 	bool HitsFire( Vector3 point )
@@ -152,14 +137,7 @@ public sealed partial class Urethra : Weapon
 		if ( !stream.IsValid() ) return;
 		foreach ( var emitter in stream.GetComponentsInChildren<ParticleEmitter>() ) emitter.Enabled = false;
 		stream.AddComponent<TemporaryEffect>();
-		if ( splashEmitter.IsValid() )
-		{
-			splashEmitter.Enabled = false;
-			splashObject.AddComponent<TemporaryEffect>();
-			splashObject = null;
-			splash = null;
-			splashEmitter = null;
-		}
+		splash.Stop();
 		stream = null;
 		layers = null;
 		Loop.Enabled = false;

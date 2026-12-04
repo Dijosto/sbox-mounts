@@ -650,7 +650,8 @@ internal sealed partial class WeaponCatalog
 					var match = new MatchboxSetup( mesh, "entities/projectiles/FX/FireMatch.prefab", Inherited( key, e => e.FireOffset ).Value, drawSpeed, alt );
 					setup = new GasCanSetup( match, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ).Value, prep, end, Inherited( key, e => e.FuelRate ).Value,
 						classes[key].PourRotation.Value, Inherited( feeder, e => e.PourSpeed ).Value, Inherited( feeder, e => e.PourLift ).Value,
-						assets.RegisterLineEffect( context, feeder, "StripEmitter", true ), assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ),
+						assets.RegisterLineEffect( context, feeder, "StripEmitter", true ), assets.RegisterSpriteEffect( context, Inherited( feeder, e => e.SplashClass ), true ),
+						Inherited( feeder, e => e.ArcSamples ).Value, Inherited( feeder, e => e.DripInterval ).Value, assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ),
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.LoopSound ), true ), assets.RegisterWeaponSound( context, Inherited( key, e => e.EndSound ) ) );
 					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, Inherited( key, e => e.PrimarySpeed ).Value,
 						end, alt, new( "Shoot1Prep", "Shoot1", "Shoot1End", ["Shoot2"] ) ) );
