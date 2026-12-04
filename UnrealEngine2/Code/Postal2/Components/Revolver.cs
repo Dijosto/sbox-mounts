@@ -18,8 +18,8 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 	[Sync( SyncFlags.FromHost )] NetList<BaseNpc> marks { get; set; } = new();
 	TimeUntil? nextExecution;
 	BaseNpc aimTarget;
-	Vector3 aimStart;
-	TimeUntil aimEnd;
+	Vector3 aimStart, aimPoint;
+	TimeUntil? aimEnd;
 
 	public override bool CanPrimaryAttack() => !marking && marks.Count == 0 && base.CanPrimaryAttack();
 	public override bool CanSecondaryAttack() => !marking && marks.Count == 0 && ExecutionLevel >= ExecutionCost && HasPrimaryAmmo() && base.CanSecondaryAttack();
@@ -35,13 +35,13 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 	{
 		base.OnUpdate();
 		if ( !IsActive || Holder is not PlayerController player ) return;
-		if ( !IsProxy && aimTarget.IsValid() )
+		if ( !IsProxy && aimEnd is { } remaining )
 		{
-			var head = BaseNpc.CalculateEyePosition( aimTarget.GameObject );
-			float fraction = (1 - (float)aimEnd / ExecutionAimTime).Clamp( 0, 1 );
-			var look = Vector3.Lerp( aimStart, head, fraction ) - player.EyePosition;
+			if ( aimTarget.IsValid() ) aimPoint = BaseNpc.CalculateEyePosition( aimTarget.GameObject );
+			float fraction = (1 - (float)remaining / ExecutionAimTime).Clamp( 0, 1 );
+			var look = Vector3.Lerp( aimStart, aimPoint, fraction ) - player.EyePosition;
 			if ( look.LengthSquared > 0 ) player.EyeAngles = Rotation.LookAt( look ).Angles();
-			if ( aimEnd <= 0 ) aimTarget = null;
+			if ( remaining <= 0 ) aimEnd = null;
 		}
 		if ( !Networking.IsHost ) return;
 		if ( marking )
@@ -85,6 +85,7 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 	{
 		aimStart = start;
 		aimTarget = target;
+		aimPoint = target.IsValid() ? BaseNpc.CalculateEyePosition( target.GameObject ) : start;
 		aimEnd = ExecutionAimTime;
 	}
 
@@ -110,6 +111,7 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 	{
 		if ( !IsProxy ) marking = false;
 		if ( Networking.IsHost ) marks.Clear();
+		aimEnd = null;
 		aimTarget = null;
 		nextExecution = null;
 		base.OnHolstered();
