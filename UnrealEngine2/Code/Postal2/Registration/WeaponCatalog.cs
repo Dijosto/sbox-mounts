@@ -37,6 +37,7 @@ internal sealed partial class WeaponCatalog
 		public string DervishMesh, DustClass, BloodMistClass, DervishMoveSound, DervishAttackSound, DervishEndSound;
 		public float? DervishTimeMax, DervishAccel, DervishGroundSpeed, DervishEndRadius, DervishDamage, DervishAttachTime, DervishSoundRadius;
 		public string Mesh, Ammo, Icon, Texture, BoxColor, ContactSkin, ModeSwitchSound;
+		public string[] FireLines, HitLines;
 		public byte? Group;
 		public byte? FireMode;
 		public string[] IdleAnims, SelectAnims;
@@ -738,8 +739,8 @@ internal sealed partial class WeaponCatalog
 							box.LifeSpan.Value, box.ProjectileDamage.Value, Inherited( projectile, e => e.ProjectileDamageRadius ).Value,
 							Inherited( projectile, e => e.MultiplayerDamage ) ?? 0, box.MomentumTransfer.Value, box.BounceSound, classes[key].BoxColor, box.ContactSkin ) );
 						var fire = Inherited( key, e => e.PrimarySpeed ).Value;
-						setup = new BoxLauncherSetup( mesh, path, assets.RegisterWeaponSound( context, classes[key].ModeSwitchSound ), ammoPath, Inherited( visuals, e => e.AmmoGiveCount ).Value,
-							assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ), Inherited( key, e => e.FireOffset ).Value, drawSpeed, fire );
+						setup = new BoxLauncherSetup( mesh, path, classes[key].ModeSwitchSound, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ).Value,
+							assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ), Inherited( key, e => e.FireOffset ).Value, drawSpeed, fire, classes[key].FireLines, classes[key].HitLines );
 						context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed, new( fire, 0, 0 ) ) );
 					}
 					else if ( key == "AWPStuff/AWPGrenadeLauncherWeapon" )

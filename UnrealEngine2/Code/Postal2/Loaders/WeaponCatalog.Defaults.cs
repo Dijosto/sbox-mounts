@@ -471,6 +471,8 @@ internal sealed partial class WeaponCatalog
 				case "StaticMesh": entry.Model = Reference(); break;
 				case "SwitchSound" when tag.Type == 5: entry.ModeSwitchSound = Reference(); break;
 				case "CurrentColor" when tag.Type == 5: entry.BoxColor = Reference(); break;
+				case "DudeCommentaryFire" when tag.Type == 9: entry.FireLines = reader.ReadArray( tag, Reference ); break;
+				case "DudeCommentaryHit" when tag.Type == 9: entry.HitLines = reader.ReadArray( tag, Reference ); break;
 				case "UseSkin" when tag.Type == 5: entry.ContactSkin = Reference(); break;
 				case "AttachmentClass": entry.Attachment = Reference(); break;
 				case "FPAttachmentClass": entry.ViewAttachment = Reference(); break;

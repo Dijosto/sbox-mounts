@@ -5,7 +5,6 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public class RequestGesture : Weapon
 {
-	public record struct SpeechLine( SoundFile Sound, float Duration );
 	[Property] public SpeechLine[] Lines { get; set; }
 	[Property] public float GestureDuration { get; set; }
 	[Property] public float SpeedVariation { get; set; }

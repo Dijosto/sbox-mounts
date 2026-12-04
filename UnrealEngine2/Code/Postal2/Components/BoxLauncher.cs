@@ -10,6 +10,10 @@ public sealed partial class BoxLauncher : Weapon
 	Material skin;
 	[Property] public Vector3 Offset { get; set; }
 	[Property] public float ReleaseDelay { get; set; }
+	[Property] public SpeechLine[] FireLines { get; set; }
+	[Property] public SpeechLine[] HitLines { get; set; }
+	bool spokeOnFire, spokeOnHit;
+	TimeUntil speechEnds;
 	TimeUntil? release;
 	TimeUntil nextShot;
 	Vector3 direction;
@@ -30,7 +34,22 @@ public sealed partial class BoxLauncher : Weapon
 		direction = aim;
 		release = ReleaseDelay;
 		nextShot = PrimaryDelay;
+		Comment( false );
 	}
+
+	internal void Comment( bool onHit )
+	{
+		var lines = onHit ? HitLines : FireLines;
+		if ( (onHit ? spokeOnHit : spokeOnFire) || speechEnds > 0 || lines is not { Length: > 0 } || Holder is not PlayerController ) return;
+		int index = Game.Random.Int( 0, lines.Length - 1 );
+		speechEnds = lines[index].Duration;
+		if ( onHit ) spokeOnHit = true;
+		else spokeOnFire = true;
+		PlayLine( onHit, index );
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void PlayLine( bool onHit, int index ) => PlayHolderSound( (onHit ? HitLines : FireLines)[index].Sound );
 
 	protected override void OnUpdate()
 	{
@@ -53,6 +72,7 @@ public sealed partial class BoxLauncher : Weapon
 			renderer.Tint = nextColor;
 		}
 		var projectile = box.GetComponent<LaunchedBox>();
+		projectile.Launcher = this;
 		projectile.Launch( Attacker, direction, player?.Velocity ?? Vector3.Zero );
 		box.NetworkSpawn();
 		if ( cameraMode )

@@ -4,6 +4,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public abstract class Weapon : BaseCombatWeapon
 {
+	public record struct SpeechLine( SoundFile Sound, float Duration );
 	internal const float FireTweenDuration = 0.05f;
 	[Property] public bool CanDrop { get; set; } = true;
 	[Property] public Vector3 ViewOffset { get; set; }

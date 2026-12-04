@@ -19,15 +19,7 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 	public override Weapon Create( GameObject root, string mount )
 	{
 		float Seconds( string clip ) => Clip.Load( $"mount://{mount}/{Mesh}/{clip}.anim" ).Duration;
-		SoundFile Sample( string path ) => SoundFile.Load( $"mount://{mount}/sounds/{path}.vsnd" );
-		RequestGesture.SpeechLine Speech( string path )
-		{
-			var sample = Application.IsHeadless ? null : Sample( path );
-			sample?.Preload();
-			var duration = sample is { IsLoaded: true } ? sample.Duration
-				: ((Base.GameMount)Sandbox.Mounting.Directory.Get( mount )).ReadSampleDuration( path );
-			return new( sample, duration );
-		}
+		Weapon.SpeechLine Speech( string path ) => LoadSpeech( mount, path );
 		float endDuration = End is null ? 0 : Seconds( End ) / Speed;
 		RequestGesture weapon;
 		if ( Petition is { } data )

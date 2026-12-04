@@ -17,6 +17,7 @@ public sealed class LaunchedBox : Component
 	[Property] public SoundFile BounceSound { get; set; }
 	[Property] public Material ContactSkin { get; set; }
 	internal BoxLauncher Controller { get; set; }
+	internal BoxLauncher Launcher { get; set; }
 	int controlStrength;
 	GameObject owner;
 	Vector3 velocity;
@@ -97,6 +98,7 @@ public sealed class LaunchedBox : Component
 			}
 			if ( pawn.IsValid() )
 			{
+				if ( Launcher.IsValid() && Launcher.Holder?.GameObject == owner ) Launcher.Comment( true );
 				var pelvis = pawn.GetComponentInChildren<SkinnedModelRenderer>()?.GetBoneObject( "MALE01 pelvis" );
 				GameObject.SetParent( pelvis ?? pawn );
 				if ( pelvis.IsValid() ) LocalPosition = Vector3.Zero;

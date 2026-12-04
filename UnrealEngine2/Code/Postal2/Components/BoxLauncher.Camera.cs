@@ -5,7 +5,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public sealed partial class BoxLauncher : PlayerController.IEvents
 {
-	[Property] public SoundEvent SwitchSound { get; set; }
+	[Property] public SoundFile SwitchSound { get; set; }
 	[Sync( SyncFlags.FromHost )] bool cameraMode { get; set; }
 	[Sync( SyncFlags.FromHost )] LaunchedBox controlled { get; set; }
 	[Sync] internal Vector2 Steering { get; private set; }
@@ -22,10 +22,7 @@ public sealed partial class BoxLauncher : PlayerController.IEvents
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void PlaySwitch()
-	{
-		if ( !Application.IsDedicatedServer ) GameObject.PlaySound( SwitchSound );
-	}
+	void PlaySwitch() => PlayHolderSound( SwitchSound );
 
 	void PlayerController.IEvents.PreInput()
 	{

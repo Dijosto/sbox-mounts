@@ -6,6 +6,15 @@ namespace UnrealEngine2.Postal2.Weapons;
 internal abstract record WeaponSetup
 {
 	public abstract Weapon Create( GameObject root, string mount );
+
+	protected static Weapon.SpeechLine LoadSpeech( string mount, string path )
+	{
+		var sample = Application.IsHeadless ? null : SoundFile.Load( $"mount://{mount}/sounds/{path}.vsnd" );
+		sample?.Preload();
+		var duration = sample is { IsLoaded: true } ? sample.Duration
+			: ((Base.GameMount)Sandbox.Mounting.Directory.Get( mount )).ReadSampleDuration( path );
+		return new( sample, duration );
+	}
 }
 
 internal sealed class InventoryPrefab( string title, string mesh, string[] skins, string viewPath, Vector3 offset, string worldPath ) : ResourceLoader<GameMount>

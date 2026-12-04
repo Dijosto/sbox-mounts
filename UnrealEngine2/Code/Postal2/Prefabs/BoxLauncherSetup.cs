@@ -1,15 +1,18 @@
 using Sandbox;
 using Sandbox.Animation;
+using System.Linq;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed record BoxLauncherSetup( string Mesh, string Box, string SwitchSound, string Ammo, int Reserve, string Sound, Vector3 Offset, float Draw, float Fire ) : WeaponSetup
+internal sealed record BoxLauncherSetup( string Mesh, string Box, string SwitchSound, string Ammo, int Reserve, string Sound, Vector3 Offset, float Draw, float Fire, string[] FireLines, string[] HitLines ) : WeaponSetup
 {
 	public override Weapon Create( GameObject root, string mount )
 	{
 		var path = $"mount://{mount}";
 		var weapon = root.AddComponent<BoxLauncher>();
-		weapon.SwitchSound = GameResource.Load<SoundEvent>( $"{path}/{SwitchSound}" );
+		weapon.FireLines = FireLines?.Select( line => LoadSpeech( mount, line ) ).ToArray();
+		weapon.HitLines = HitLines?.Select( line => LoadSpeech( mount, line ) ).ToArray();
+		weapon.SwitchSound = SoundFile.Load( $"{path}/sounds/{SwitchSound}.vsnd" );
 		weapon.Box = GameObject.GetPrefab( $"{path}/{Box}" );
 		weapon.WhiteMaterial = Material.Load( "materials/dev/primary_white.vmat" );
 		weapon.PrimaryAmmoType = GameResource.Load<BaseAmmoResource>( $"{path}/{Ammo}" );
