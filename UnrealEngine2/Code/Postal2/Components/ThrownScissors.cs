@@ -39,8 +39,8 @@ public sealed class ThrownScissors : Component, Component.IDamageable
 	{
 		if ( !Networking.IsHost ) return;
 		if ( expires <= 0 ) { GameObject.Destroy(); return; }
-		var end = WorldPosition + (velocity + Flight.Acceleration * (0.5f * Time.Delta)) * Time.Delta;
 		velocity = (velocity + Flight.Acceleration * Time.Delta).ClampLength( Flight.MaxSpeed );
+		var end = WorldPosition + velocity * Time.Delta;
 		var trace = Scene.Trace.Ray( WorldPosition, end ).Radius( Flight.Radius ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).UseHitboxes();
 		if ( thrower.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( thrower );
 		var hit = trace.Run();

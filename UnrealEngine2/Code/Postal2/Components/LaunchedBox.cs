@@ -69,8 +69,8 @@ public sealed class LaunchedBox : Component
 			}
 			else controlStrength = Math.Max( 0, controlStrength - 1 );
 		}
-		var end = WorldPosition + (velocity + Acceleration * (0.5f * dt)) * dt;
 		velocity += Acceleration * dt;
+		var end = WorldPosition + velocity * dt;
 		var trace = Scene.Trace.Ray( WorldPosition, end ).Radius( Radius ).WithoutTags( "trigger" ).IgnoreGameObjectHierarchy( GameObject );
 		if ( owner.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( owner );
 		WorldRotation *= Rotation.From( spin * dt );

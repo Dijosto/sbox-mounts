@@ -58,11 +58,11 @@ public sealed partial class NapalmCanister : Component, Component.IDamageable
 		if ( onContact && startLeak <= 0 ) leaking = true;
 		var dt = Time.Delta;
 		if ( leaking ) TraceStream( dt );
-		var trace = Scene.Trace.Ray( WorldPosition, WorldPosition + (velocity + Acceleration * (dt * 0.5f)) * dt ).Radius( Radius )
+		velocity += Acceleration * dt;
+		var trace = Scene.Trace.Ray( WorldPosition, WorldPosition + velocity * dt ).Radius( Radius )
 			.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" );
 		if ( owner.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( owner );
 		var hit = trace.Run();
-		velocity += Acceleration * dt;
 		WorldPosition = hit.EndPosition;
 		WorldRotation *= Rotation.From( spin * dt );
 		if ( !hit.Hit ) return;
