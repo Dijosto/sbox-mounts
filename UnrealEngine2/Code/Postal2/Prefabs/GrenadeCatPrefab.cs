@@ -4,7 +4,7 @@ using Sandbox.Animation;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed class GrenadeCatPrefab( string model, string graph, float radius, float height, float speed, float acceleration,
-	int health, float fuse, string thrownSound, string skin ) : Base.WorldModelPrefab( model, [ $"materials/{skin}.vmat" ], skinned: true )
+	int health, float fuse, string thrownSound, string skin, string grenadeModel ) : Base.WorldModelPrefab( model, [ $"materials/{skin}.vmat" ], skinned: true )
 {
 	protected override void Configure( GameObject root, ModelRenderer renderer )
 	{
@@ -15,7 +15,11 @@ internal sealed class GrenadeCatPrefab( string model, string graph, float radius
 		cat.Visual.UseAnimGraph = true;
 		cat.Visual.Animation.Graph = Graph.Load( $"{mount}/{graph}" );
 		cat.Visual.CreateBoneObjects = true;
-		cat.Payload = new GameObject( cat.Visual.GetBoneObject( "Bip01 Pelvis" ), true, "Grenade" ) { LocalPosition = Vector3.Left * 2 * Units.InchesPerUnit };
+		cat.Payload = new GameObject( cat.Visual.GetBoneObject( "Bip01 Pelvis" ), true, "Grenade" )
+		{
+			LocalTransform = new( Vector3.Left * 2 * Units.InchesPerUnit, Rotation.FromPitch( -90 ), 0.9f )
+		};
+		cat.Payload.AddComponent<ModelRenderer>().Model = Model.Load( $"{mount}/models/{grenadeModel}.vmdl" );
 		root.AddComponent<BoxCollider>().Scale = new Vector3( radius, radius, height ) * (2 * Units.InchesPerUnit);
 		var body = root.GetOrAddComponent<Rigidbody>();
 		body.EnhancedCcd = true;

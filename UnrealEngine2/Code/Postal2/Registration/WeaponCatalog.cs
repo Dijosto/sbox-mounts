@@ -313,7 +313,7 @@ internal sealed partial class WeaponCatalog
 				Inherited( pawnClass, e => e.ProjectileRadius ).Value, Inherited( pawnClass, e => e.ProjectileHeight ).Value,
 				Inherited( pawnClass, e => e.GroundSpeed ).Value, Inherited( pawnClass, e => e.AccelRate ).Value, Inherited( pawnClass, e => e.ProjectileHealth ).Value,
 				Inherited( payload, e => e.Fuse ).Value, assets.RegisterWeaponSound( context, Inherited( pawnClass, e => e.ThrownSound ) ),
-				Inherited( "EDStuff/GrenadeLauncherWeapon", e => e.CatSkin ) ?? Inherited( "Inventory/GrenadeWeapon", e => e.CatSkin ) ) );
+				Inherited( "EDStuff/GrenadeLauncherWeapon", e => e.CatSkin ) ?? Inherited( "Inventory/GrenadeWeapon", e => e.CatSkin ), Inherited( payload, e => e.Model ) ) );
 		}
 
 		CatProjectilePrefab Projectile( string type, string[] skins = null ) => new( catMesh, flightGraph,

@@ -103,6 +103,8 @@ public sealed class GrenadeLauncher : CatWeapon
 			if ( impact )
 			{
 				var catRound = projectile.GetComponent<GrenadeCat>();
+				// The standard M79 shell has no hand-grenade model on the cat.
+				catRound.Payload.GetComponent<ModelRenderer>().Enabled = false;
 				catRound.Arm( Attacker );
 				catRound.Body.Velocity = rotation.Forward * (2000 * Units.InchesPerUnit);
 			}
