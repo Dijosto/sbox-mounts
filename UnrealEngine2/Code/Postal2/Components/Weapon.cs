@@ -119,10 +119,8 @@ public abstract class Weapon : BaseCombatWeapon
 		if ( camera.FovAxis == CameraComponent.Axis.Vertical ) tangent *= aspect;
 		float stretch = tangent / System.MathF.Tan( (fov * 0.5f).DegreeToRadian() );
 		var scale = new Vector3( 1, stretch, stretch );
-		var offset = ViewOffset;
-		if ( aspect > 1.8f ) offset.z -= 2 * Units.InchesPerUnit;
 		ViewModel.WorldScale = scale;
-		ViewModel.WorldPosition += view.Rotation * (offset * (90f / fov) * scale);
+		ViewModel.WorldPosition += view.Rotation * (ViewOffset * (90f / fov) * scale);
 	}
 
 	protected BaseWeaponModel LeftView { get; private set; }
