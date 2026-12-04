@@ -33,6 +33,9 @@ internal sealed record HandGestureSetup( string Model, float PrimarySpeed, float
 			hands = enhanced;
 		}
 		else hands = root.AddComponent<Hands>();
+		var donor = $"mount://{mount}/models/Characters/Avg_Dude.vmdl";
+		hands.FollowSignalPath = $"{donor}/s_followme.anim";
+		hands.StaySignalPath = $"{donor}/MP_Characters/anim_MP/s_stayhere.anim";
 		hands.UsesAmmo = false;
 		hands.PrimaryAutomatic = hands.SecondaryAutomatic = false;
 		hands.DeployTime = Load( "Load" ).Duration / DrawSpeed;

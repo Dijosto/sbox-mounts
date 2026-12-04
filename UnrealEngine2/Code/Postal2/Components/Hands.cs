@@ -2,7 +2,7 @@ using Sandbox;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public class Hands : Weapon
+public partial class Hands : Weapon
 {
 	public record struct Gesture( string Clip, float Duration, float SpeedVariation );
 	[Property] public Gesture SingleGesture { get; set; }
@@ -11,8 +11,16 @@ public class Hands : Weapon
 	[Property] public Gesture MultiplayerSecondary { get; set; }
 
 	public override bool CanSecondaryAttack() => Networking.IsActive && base.CanSecondaryAttack();
-	public override void PrimaryAttack() => Play( Networking.IsActive ? MultiplayerPrimary : Game.Random.Float() <= 0.05f ? DoubleGesture : SingleGesture );
-	public override void SecondaryAttack() => Play( MultiplayerSecondary );
+	public override void PrimaryAttack()
+	{
+		Play( Networking.IsActive ? MultiplayerPrimary : Game.Random.Float() <= 0.05f ? DoubleGesture : SingleGesture );
+		if ( Networking.IsActive ) PlaySignal( false );
+	}
+	public override void SecondaryAttack()
+	{
+		Play( MultiplayerSecondary );
+		PlaySignal( true );
+	}
 
 	void Play( Gesture gesture )
 	{
