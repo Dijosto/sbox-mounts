@@ -10,14 +10,14 @@ public abstract class WindupMeleeWeapon : BloodMeleeWeapon
 	[Property] public float ThrowVariation { get; set; }
 
 	[Property] public float ThrowContact { get; set; }
-	[Property] public SoundFile BounceSound { get; set; }
+	[Property] public string BounceSoundPath { get; set; }
 	[Property] public GameObject SparkPrefab { get; set; }
 	[Property] public GameObject SmokePrefab { get; set; }
 	[Property] public GameObject WakePrefab { get; set; }
 	[Property] public Model FlightModel { get; set; }
-	[Property] public SoundFile ThrowWallSound { get; set; }
-	[Property] public SoundFile ThrowBodySound { get; set; }
-	[Property] public SoundFile FlightSound { get; set; }
+	[Property] public string ThrowWallSoundPath { get; set; }
+	[Property] public string ThrowBodySoundPath { get; set; }
+	[Property] public string FlightSoundPath { get; set; }
 	[Property] public float FlightSoundInterval { get; set; }
 	[Property] public float ThrowSpeed { get; set; }
 	[Property] public float Spin { get; set; }

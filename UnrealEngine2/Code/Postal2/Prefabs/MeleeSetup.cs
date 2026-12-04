@@ -53,7 +53,7 @@ internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float 
 				var knife = root.AddComponent<Bali>();
 				knife.AlternateDamage = attacks.Slash;
 				knife.BackstabDamage = attacks.Backstab;
-				knife.BackstabSound = Sample( attacks.Sound );
+				knife.BackstabSoundPath = SamplePath( attacks.Sound );
 				bloody = knife;
 			}
 			else if ( ChargedDamage is float charged )
@@ -75,7 +75,7 @@ internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float 
 				if ( BladeProjectile is not null )
 				{
 					blade.Projectile = GameObject.GetPrefab( $"mount://{mount}/{BladeProjectile}" );
-					blade.CatchSound = Sample( CatchSound );
+					blade.CatchSoundPath = SamplePath( CatchSound );
 					var clip = Clip.Load( $"mount://{mount}/models/{Mesh}.vmdl/Shoot2.anim" );
 					blade.SecondaryContact = Base.AnimationNotify.TimeOf( clip, "NotifyMacheteThrow" ) / Attacks.AlternateSpeed;
 					blade.SecondaryDelay = clip.Duration / Attacks.AlternateSpeed;
@@ -120,13 +120,13 @@ internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float 
 		if ( SwingSound is not null ) weapon.AttackSound = GameResource.Load<SoundEvent>( $"mount://{mount}/{SwingSound}" );
 		if ( AlternateSwingSound is not null ) weapon.AlternateSwingSound = GameResource.Load<SoundEvent>( $"mount://{mount}/{AlternateSwingSound}" );
 		if ( WallImpact is { } fx ) weapon.WallImpact = new( Effect( fx.Smoke ), Effect( fx.Dirt ), Effect( fx.Sparks ), fx.SoundAtContact, StaticOnly: fx.StaticOnly, StaticDirt: fx.StaticDirt );
-		weapon.ImpactSound = Sample( ImpactSound );
-		weapon.BodySound = Sample( BodySound ) ?? weapon.ImpactSound;
-		weapon.AlternateBodySound = Sample( StabSound ) ?? weapon.BodySound;
+		weapon.ImpactSoundPath = SamplePath( ImpactSound );
+		weapon.BodySoundPath = SamplePath( BodySound ) ?? weapon.ImpactSoundPath;
+		weapon.AlternateBodySoundPath = SamplePath( StabSound ) ?? weapon.BodySoundPath;
 		return weapon;
 
 		GameObject Effect( string path ) => path is null ? null : GameObject.GetPrefab( $"mount://{mount}/{path}" );
-		SoundFile Sample( string path ) => string.IsNullOrEmpty( path ) ? null : SoundFile.Load( $"mount://{mount}/sounds/{path}.vsnd" );
+		string SamplePath( string path ) => string.IsNullOrEmpty( path ) ? null : $"mount://{mount}/sounds/{path}.vsnd";
 		MeleeWeapon.SwingAnimation Swing( SwingClip swing )
 		{
 			var clip = Clip.Load( $"mount://{mount}/models/{Mesh}.vmdl/{swing.Name}.anim" );

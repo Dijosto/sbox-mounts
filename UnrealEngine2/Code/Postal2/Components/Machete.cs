@@ -6,7 +6,7 @@ public sealed class Machete : BloodMeleeWeapon
 {
 	[Property] public bool AimDirectedSwings { get; set; }
 	[Property] public GameObject Projectile { get; set; }
-	[Property] public SoundFile CatchSound { get; set; }
+	[Property] public string CatchSoundPath { get; set; }
 	[Sync( SyncFlags.FromHost ), Change( nameof( OnBladeAwayChanged ) )] public bool BladeAway { get; private set; }
 	TimeUntil? release;
 	public override bool CanPrimaryAttack() => release is null && !BladeAway && base.CanPrimaryAttack();
@@ -72,7 +72,7 @@ public sealed class Machete : BloodMeleeWeapon
 	{
 		if ( Application.IsDedicatedServer || !IsActive ) return;
 		WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "blade_caught" );
-		if ( CatchSound is not null && Sound.PlayFile( CatchSound ) is { } sound && sound.IsValid() )
+		if ( LoadSample( CatchSoundPath ) is { } sample && Sound.PlayFile( sample ) is { } sound && sound.IsValid() )
 			sound.Position = Attacker.WorldPosition;
 	}
 

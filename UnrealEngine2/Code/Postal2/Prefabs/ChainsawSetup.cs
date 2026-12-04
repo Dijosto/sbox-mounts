@@ -37,7 +37,7 @@ internal sealed record ChainsawSetup( string Mesh, string Ammo, int Reserve, flo
 		GameObject Effect( string path ) => GameObject.GetPrefab( $"mount://{mount}/{path}" );
 		SoundFile Sample( string path ) => SoundFile.Load( $"mount://{mount}/sounds/{path}.vsnd" );
 		weapon.WallImpact = new( Effect( Smoke ), Effect( Dirt ), Effect( Sparks ), true, SpinUp > 0 ? 0.15f : 0.65f );
-		weapon.ImpactSound = Sample( WallSound );
+		weapon.ImpactSoundPath = $"mount://{mount}/sounds/{WallSound}.vsnd";
 		weapon.BodySounds = BodySounds.Select( Sample ).ToArray();
 		Clip ClipFor( string name ) => Clip.Load( $"mount://{mount}/{Mesh}/{name}.anim" );
 		SoundEvent SoundFor( string path ) => GameResource.Load<SoundEvent>( $"mount://{mount}/{path}" );

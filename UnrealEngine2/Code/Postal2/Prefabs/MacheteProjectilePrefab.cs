@@ -13,7 +13,7 @@ internal sealed class MacheteProjectilePrefab( string model, string wake, string
 		blade.Impact = impact;
 		GameObject.GetPrefab( $"mount://{Host.Ident}/{wake}" ).Clone( Transform.Zero, root ).NetworkMode = NetworkMode.Snapshot;
 		var flight = root.AddComponent<ProjectileFlightSound>();
-		flight.Sample = SoundFile.Load( $"mount://{Host.Ident}/sounds/{sound}.vsnd" );
+		flight.SamplePath = $"mount://{Host.Ident}/sounds/{sound}.vsnd";
 		flight.Interval = interval;
 	}
 }

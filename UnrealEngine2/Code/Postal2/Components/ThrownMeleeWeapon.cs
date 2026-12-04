@@ -10,7 +10,7 @@ public abstract class ThrownMeleeWeapon : Component
 	[Property] public GameObject WakePrefab { get; set; }
 	[Property] public GameObject SparkPrefab { get; set; }
 	[Property] public GameObject SmokePrefab { get; set; }
-	protected SoundFile wallSound, bodySound, bounceSound;
+	protected string wallSound, bodySound, bounceSound;
 	protected Vector3 velocity;
 	float radius, spin, gravity;
 	protected float roll, damage, momentum;
@@ -23,11 +23,11 @@ public abstract class ThrownMeleeWeapon : Component
 		WakePrefab = weapon.WakePrefab;
 		SparkPrefab = weapon.SparkPrefab;
 		SmokePrefab = weapon.SmokePrefab;
-		bounceSound = weapon.BounceSound;
-		wallSound = weapon.ThrowWallSound;
-		bodySound = weapon.ThrowBodySound;
+		bounceSound = weapon.BounceSoundPath;
+		wallSound = weapon.ThrowWallSoundPath;
+		bodySound = weapon.ThrowBodySoundPath;
 		var flight = GameObject.AddComponent<ProjectileFlightSound>();
-		flight.Sample = weapon.FlightSound;
+		flight.SamplePath = weapon.FlightSoundPath;
 		flight.Interval = weapon.FlightSoundInterval;
 		flight.Pitch = FlightPitch;
 		shooter = attacker;
@@ -104,13 +104,13 @@ public abstract class ThrownMeleeWeapon : Component
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	protected void PlayImpact( Vector3 position, Vector3 normal, bool spark, bool smoke, SoundFile sample, float pitch )
+	protected void PlayImpact( Vector3 position, Vector3 normal, bool spark, bool smoke, string samplePath, float pitch )
 	{
 		if ( Application.IsDedicatedServer ) return;
 		var rotation = Rotation.LookAt( normal );
 		if ( spark ) SparkPrefab?.Clone( position, rotation );
 		if ( smoke ) SmokePrefab?.Clone( position, rotation );
-		if ( sample is null ) return;
+		if ( SoundFile.Load( samplePath ) is not { } sample ) return;
 		var sound = Sound.PlayFile( sample, 1, pitch );
 		if ( sound.IsValid() ) sound.Position = position;
 	}

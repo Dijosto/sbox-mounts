@@ -20,9 +20,9 @@ public class MeleeWeapon : Weapon
 	public record struct WallEffects( GameObject Smoke, GameObject Dirt, GameObject Sparks, bool SoundAtContact, float SparkChance = 0.15f, bool StaticOnly = false, bool StaticDirt = false );
 	[Property] public WallEffects WallImpact { get; set; }
 	[Property] public bool CuttingAlternate { get; set; }
-	[Property] public SoundFile ImpactSound { get; set; }
-	[Property] public SoundFile BodySound { get; set; }
-	[Property] public SoundFile AlternateBodySound { get; set; }
+	[Property] public string ImpactSoundPath { get; set; }
+	[Property] public string BodySoundPath { get; set; }
+	[Property] public string AlternateBodySoundPath { get; set; }
 	[Property] public SoundEvent AlternateSwingSound { get; set; }
 
 	TimeUntil? contact;
@@ -145,13 +145,15 @@ public class MeleeWeapon : Weapon
 			}
 			else if ( !CuttingAlternate ) position = WorldPosition;
 		}
-		var sound = (Impact)kind switch { Impact.Solid => ImpactSound, Impact.Body => GetBodySound( false ), Impact.AlternateBody => GetBodySound( true ), _ => null };
+		var sound = (Impact)kind switch { Impact.Solid => LoadSample( ImpactSoundPath ), Impact.Body => GetBodySound( false ), Impact.AlternateBody => GetBodySound( true ), _ => null };
 		if ( sound is null ) return;
 		var handle = Sound.PlayFile( sound, 1, Game.Random.Float( 0.96f, 1.04f ) );
 		if ( handle.IsValid() ) handle.Position = position;
 	}
 
-	protected virtual SoundFile GetBodySound( bool secondary ) => secondary ? AlternateBodySound : BodySound;
+	protected virtual SoundFile GetBodySound( bool secondary ) => LoadSample( secondary ? AlternateBodySoundPath : BodySoundPath );
+
+	protected static SoundFile LoadSample( string path ) => path is null ? null : SoundFile.Load( path );
 	protected virtual Vector3 BodyImpactPosition( SceneTraceResult hit ) => WorldPosition;
 
 	protected override void OnHolstered()

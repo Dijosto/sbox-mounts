@@ -16,12 +16,12 @@ internal sealed record MeleeThrowSetup( bool Scythe, float PrepSpeed, float Rele
 		weapon.SecondaryDelay = clip.Duration / ReleaseSpeed;
 		weapon.SparkPrefab = GameObject.GetPrefab( $"mount://{mount}/{SparkPath}" );
 		weapon.SmokePrefab = GameObject.GetPrefab( $"mount://{mount}/{SmokePath}" );
-		weapon.BounceSound = SoundFile.Load( $"mount://{mount}/sounds/{BounceSound}.vsnd" );
+		weapon.BounceSoundPath = $"mount://{mount}/sounds/{BounceSound}.vsnd";
 		weapon.WakePrefab = GameObject.GetPrefab( $"mount://{mount}/{WakePath}" );
 		weapon.FlightModel = Model.Load( $"mount://{mount}/models/{ModelPath}.vmdl" );
-		weapon.FlightSound = SoundFile.Load( $"mount://{mount}/sounds/{FlightSound}.vsnd" );
-		weapon.ThrowWallSound = SoundFile.Load( $"mount://{mount}/sounds/{WallSound}.vsnd" );
-		weapon.ThrowBodySound = SoundFile.Load( $"mount://{mount}/sounds/{BodySound}.vsnd" );
+		weapon.FlightSoundPath = $"mount://{mount}/sounds/{FlightSound}.vsnd";
+		weapon.ThrowWallSoundPath = $"mount://{mount}/sounds/{WallSound}.vsnd";
+		weapon.ThrowBodySoundPath = $"mount://{mount}/sounds/{BodySound}.vsnd";
 		weapon.FlightSoundInterval = SoundInterval;
 		weapon.ThrowSpeed = Speed * Units.InchesPerUnit;
 		weapon.ThrowRadius = Radius * Units.InchesPerUnit;

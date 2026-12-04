@@ -7,7 +7,7 @@ public sealed class Bali : BloodMeleeWeapon
 {
 	[Property] public float AlternateDamage { get; set; }
 	[Property] public float BackstabDamage { get; set; }
-	[Property] public SoundFile BackstabSound { get; set; }
+	[Property] public string BackstabSoundPath { get; set; }
 
 	protected override void Hit( SceneTraceResult hit )
 	{
@@ -33,8 +33,8 @@ public sealed class Bali : BloodMeleeWeapon
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
 	void PlayBackstab( Vector3 position )
 	{
-		if ( Application.IsDedicatedServer || BackstabSound is null ) return;
-		var sound = Sound.PlayFile( BackstabSound, 1.5f, Game.Random.Float( 0.96f, 1.04f ) );
+		if ( Application.IsDedicatedServer || LoadSample( BackstabSoundPath ) is not { } sample ) return;
+		var sound = Sound.PlayFile( sample, 1.5f, Game.Random.Float( 0.96f, 1.04f ) );
 		if ( sound.IsValid() ) sound.Position = position;
 	}
 
