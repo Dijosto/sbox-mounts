@@ -2,13 +2,14 @@ import sbox.surface.v1;
 
 [VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" ),
 	ShaderFlagIf( "alphatest", "AlphaTest" ),
-	ShaderFlagIf( "translucent", "Translucent || AdditiveBlend" ),
+	ShaderFlagIf( "translucent", "Translucent || AdditiveBlend || Mod2x" ),
 	ShaderFlagIf( "DoNotCastShadows", "DoNotCastShadows" ),
 	ShaderFlagIf( "overlay", "Overlay" ),
 	ShaderFlagIf( "renderbackfaces", "RenderBackfaces" )]
 public struct GlobalLit : ISurface
 {
 	[Srgb, Opacity] Texture2D Color;
+	[Srgb( false ), ParameterKey( "Color" )] Texture2D ColorLinear;
 	Texture2D Normal;
 	Texture2D Specular;
 	Texture2D TintMask;
@@ -28,6 +29,8 @@ public struct GlobalLit : ISurface
 	[Feature, AlphaTest] bool AlphaTest;
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
 	[Feature, Blend( BlendMode.Additive )] bool AdditiveBlend;
+	// Mod2x takes precedence when an overlay also requests additive blending.
+	[Feature, ParameterKey( "Mod_2X" ), Blend( BlendMode.Mod2x )] bool Mod2x;
 	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature] bool DoNotCastShadows;
 	[Feature] bool Overlay;
@@ -53,7 +56,7 @@ public struct GlobalLit : ISurface
 			colorUv += scroll.r * ScrollUvDirection * ( i.Time * ScrollUvSpeed );
 			if ( ScrollUv == 2 ) uv = colorUv;
 		}
-		float4 color = SolidColor ? float4( 1, 1, 1, 1 ) : i.Sample( Color, colorUv );
+		float4 color = SolidColor ? float4( 1, 1, 1, 1 ) : Mod2x ? i.Sample( ColorLinear, colorUv ) : i.Sample( Color, colorUv );
 		float tint = TintMode == 0 ? 1 : i.Sample( TintMask, uv ).g;
 		o.Albedo = color.rgb * ColorTint * lerp( 1.0, i.VertexTint.rgb, tint );
 		if ( NormalMap )
@@ -77,6 +80,7 @@ public struct GlobalLit : ISurface
 		o.AlphaTestReference = AlphaTestReference;
 		o.Coverage = AlphaTest && alpha < AlphaTestReference ? 0 : 1;
 		o.Unlit = Fullbright || ( Translucent && !AllowLightingOnTranslucent );
-		o.Additive = AdditiveBlend;
+		o.Additive = AdditiveBlend && !Mod2x;
+		o.OverlayMode = Mod2x ? 3 : 0;
 	}
 };
