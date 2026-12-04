@@ -596,6 +596,13 @@ internal sealed partial class WeaponCatalog
 					setup = RegisterGaryHead( context, assets, key, mesh, graph, idle, draw, idleSpeed, drawSpeed );
 				else if ( key == "AWPStuff/FlameWeapon" )
 					setup = RegisterFlamethrower( context, assets, key, visuals, RegisterAmmo( context, Inherited( key, e => e.Ammo ), title ), mesh, graph, idleSpeed, drawSpeed );
+				else if ( key == "PLPawns/BucketWeapon" )
+				{
+					float prep = Inherited( key, e => e.StreamPrep ).Value, end = Inherited( key, e => e.StreamEnd ).Value;
+					setup = new BucketSetup( mesh, drawSpeed, prep, end );
+					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, Inherited( key, e => e.PrimarySpeed ).Value,
+						end, 0, new( "Holster", "Milk_Loop", "Load", [] ) ) );
+				}
 				else if ( key == "Inventory/ShockerWeapon" )
 				{
 					var ammo = Inherited( key, e => e.Ammo );
