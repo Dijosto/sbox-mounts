@@ -124,7 +124,9 @@ public sealed class SuperGrenadeLauncher : Weapon
 		int count = Math.Max( 1, loaded );
 		loaded = 0;
 		var hit = BulletTrace( new Ray( eye, direction ), TraceDistance, 0 ).Run();
-		float charge = ((hit.EndPosition - Attacker.WorldPosition).Length / DistancePerSecond).Clamp( ChargeRange.x, ChargeRange.y );
+		// The original range trace returns a zero hit position on a miss.
+		var target = hit.Hit ? hit.EndPosition : Vector3.Zero;
+		float charge = ((target - center).Length / DistancePerSecond).Clamp( ChargeRange.x, ChargeRange.y );
 		float radius = player?.BodyRadius ?? 0;
 		var velocity = player?.Velocity ?? Vector3.Zero;
 		for ( int i = 0; i < count; ++i )
