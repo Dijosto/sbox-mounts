@@ -66,6 +66,7 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 			else if ( data.MaximumExecutionLevel > 0 )
 			{
 				var revolver = root.AddComponent<Revolver>();
+				revolver.ExecutionBarColor = data.ExecutionBarColor;
 				revolver.MaximumExecutionLevel = data.MaximumExecutionLevel;
 				revolver.ExecutionKillGain = data.ExecutionKillGain;
 				weapon = revolver;
