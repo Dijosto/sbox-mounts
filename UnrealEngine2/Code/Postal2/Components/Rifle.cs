@@ -16,6 +16,15 @@ public sealed class Rifle : Firearm, PlayerController.IEvents
 	bool entering;
 	float zoom;
 	TimeSince scopeEntered;
+	System.IDisposable movementInput;
+
+	void ScopedMovement()
+	{
+		if ( !IsActive || Holder is not PlayerController { IsProxy: false, UseInputControls: true } player ) return;
+		Input.Clear( "jump" );
+		if ( !string.IsNullOrWhiteSpace( player.AltMoveButton ) )
+			Input.SetAction( player.AltMoveButton, player.RunByDefault );
+	}
 
 	void PlayerController.IEvents.OnEyeAngles( ref Angles input )
 	{
@@ -55,8 +64,12 @@ public sealed class Rifle : Firearm, PlayerController.IEvents
 
 	public override void SecondaryAttack()
 	{
-		entering = zoom == 0;
-		zoom = 0;
+		if ( zoom > 0 ) EndScope();
+		else
+		{
+			entering = true;
+			movementInput ??= Scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 0, ScopedMovement, nameof( Rifle ), "Scoped movement" );
+		}
 		SetNextFire( entering ? EnterTime : ExitTime );
 		if ( !ViewModel.IsValid() ) return;
 		SetViewVisible( true );
@@ -83,11 +96,7 @@ public sealed class Rifle : Firearm, PlayerController.IEvents
 
 	protected override void OnCatChanged( int previous, int current )
 	{
-		if ( previous > 0 && current == 0 )
-		{
-			entering = false;
-			zoom = 0;
-		}
+		if ( previous > 0 && current == 0 ) EndScope();
 		base.OnCatChanged( previous, current );
 	}
 
@@ -146,10 +155,23 @@ public sealed class Rifle : Firearm, PlayerController.IEvents
 		painter.Rect( new Rect( -size / 2, size ) );
 	}
 
-	protected override void OnHolstered()
+	void EndScope()
 	{
 		entering = false;
 		zoom = 0;
+		movementInput?.Dispose();
+		movementInput = null;
+	}
+
+	protected override void OnDisabled()
+	{
+		EndScope();
+		base.OnDisabled();
+	}
+
+	protected override void OnHolstered()
+	{
+		EndScope();
 		base.OnHolstered();
 	}
 }
