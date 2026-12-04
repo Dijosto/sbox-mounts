@@ -13,7 +13,7 @@ public sealed class CatPickup : BaseInventoryItem
 	internal static bool TakeOne( BaseInventoryComponent inventory )
 	{
 		if ( !Networking.IsHost || inventory.Items.OfType<CatPickup>().FirstOrDefault() is not { Count: > 0 } stack ) return false;
-		if ( --stack.Count == 0 ) inventory.Remove( stack );
+		if ( --stack.Count == 0 ) stack.GameObject.Destroy();
 		return true;
 	}
 
