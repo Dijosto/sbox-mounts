@@ -181,9 +181,9 @@ internal sealed partial class WeaponCatalog
 				case "bArmed": entry.Armed = tag.BoolValue; break;
 				case "MinChargeTime": entry.MinChargeTime = reader.ReadSingle(); break;
 				case "MinTossTime": entry.MinTossTime = reader.ReadSingle(); break;
-				case "CowHeadBounce":
 				case "FirstBounceSpinMag": entry.BounceSpin = reader.ReadSingle(); break;
 				case "RotDampen": entry.SpinDamping = reader.ReadSingle(); break;
+				case "CowHeadBounce":
 				case "NapalmBounce":
 				case "GrenadeBounce": entry.BounceSound = Reference(); break;
 				case "MinExtraSoundSpeed": entry.MinimumRepeatSoundSpeed = reader.ReadSingle(); break;
