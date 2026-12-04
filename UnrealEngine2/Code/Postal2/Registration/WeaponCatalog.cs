@@ -579,7 +579,7 @@ internal sealed partial class WeaponCatalog
 					var end = Inherited( key, e => e.StreamEnd ).Value;
 					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, Inherited( key, e => e.PrimarySpeed ).Value, end, 1, new( "Shoot1Prep", "Shoot1", "Shoot1End", [] ) ) );
 					setup = new ShockerSetup( mesh, path, Inherited( visuals, e => e.AmmoGiveCount ).Value, drawSpeed, prep, end,
-						Inherited( key, e => e.FuelRate ).Value, Inherited( key, e => e.RechargeRate ).Value, Inherited( ammo, e => e.Damage ).Value,
+						Inherited( key, e => e.FuelRate ).Value, Inherited( key, e => e.RechargeRate ).Value, Inherited( ammo, e => e.Damage ).Value, Inherited( key, e => e.TraceAccuracy ).Value,
 						Inherited( key, e => e.PlayerReach ).Value, Inherited( key, e => e.NpcReach ).Value, Inherited( key, e => e.FireOffset ).Value,
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ), assets.RegisterWeaponSound( context, Inherited( key, e => e.LoopSound ), true ),
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.EndSound ) ), assets.RegisterWeaponSound( context, Inherited( ammo, e => e.ImpactSound ) ), assets.RegisterLineEffect( context, "FX/ShockerPawnLightning", "BeamEmitter", false ) );

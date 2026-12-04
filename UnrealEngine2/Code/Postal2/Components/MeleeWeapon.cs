@@ -81,14 +81,7 @@ public class MeleeWeapon : Weapon
 	{
 		var ray = AimRay;
 		float reach = Owner.IsValid() ? PlayerRange : NpcRange;
-		var direction = ray.Forward * reach;
-		if ( TraceDeviation > 0 )
-		{
-			// The stock swing varies the trace endpoint independently along each view axis.
-			var aim = Rotation.LookAt( ray.Forward );
-			direction += aim.Right * Game.Random.Float( -TraceDeviation, TraceDeviation ) + aim.Up * Game.Random.Float( -TraceDeviation, TraceDeviation );
-		}
-		var direct = BulletTrace( new Ray( ray.Position, direction.Normal ), direction.Length, 0 ).Run();
+		var direct = TraceWithDeviation( ray, reach, TraceDeviation );
 		var struck = new HashSet<Component>();
 		if ( direct.Hit )
 		{

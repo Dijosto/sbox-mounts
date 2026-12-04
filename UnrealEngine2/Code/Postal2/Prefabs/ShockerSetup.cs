@@ -4,7 +4,7 @@ using Sandbox.Animation;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed record ShockerSetup( string Mesh, string Ammo, int Reserve, float Draw, float Prep, float End, float Drain, float Gain,
-	float Damage, float PlayerReach, float NpcReach, Vector3 Offset, string StartSound, string LoopSound, string EndSound, string HitSound, string PawnLightning ) : WeaponSetup
+	float Damage, float Accuracy, float PlayerReach, float NpcReach, Vector3 Offset, string StartSound, string LoopSound, string EndSound, string HitSound, string PawnLightning ) : WeaponSetup
 {
 	public override Weapon Create( GameObject root, string mount )
 	{
@@ -20,6 +20,7 @@ internal sealed record ShockerSetup( string Mesh, string Ammo, int Reserve, floa
 		weapon.DrainRate = Drain;
 		weapon.RechargeRate = Gain;
 		weapon.Damage = Damage;
+		weapon.TraceDeviation = 500 * Accuracy * Units.InchesPerUnit;
 		weapon.PlayerReach = PlayerReach * Units.InchesPerUnit;
 		weapon.NpcReach = NpcReach * Units.InchesPerUnit;
 		weapon.Offset = Offset.WithY( -Offset.y ) * Units.InchesPerUnit;

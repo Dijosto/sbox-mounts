@@ -22,6 +22,18 @@ public abstract class Weapon : BaseCombatWeapon
 	internal static bool IsFlesh( Surface surface ) => surface is not null &&
 		(surface.ResourcePath == "surfaces/flesh.surface" || surface.BaseSurface == "surfaces/flesh.surface" || surface.HasTag( "flesh" ));
 
+	protected SceneTraceResult TraceWithDeviation( Ray ray, float reach, float deviation )
+	{
+		var direction = ray.Forward * reach;
+		if ( deviation > 0 )
+		{
+			// The weapon varies the trace endpoint independently along each view axis.
+			var aim = Rotation.LookAt( ray.Forward );
+			direction += aim.Right * Game.Random.Float( -deviation, deviation ) + aim.Up * Game.Random.Float( -deviation, deviation );
+		}
+		return BulletTrace( new Ray( ray.Position, direction.Normal ), direction.Length, 0 ).Run();
+	}
+
 	protected virtual float ViewFov( float aspect ) => aspect <= 1.8f ? 23 * aspect + 36.333333f : 139.666666f - 99.555555f / aspect;
 
 	protected override void PlaceViewModel( CameraComponent camera, in CameraView view )

@@ -10,6 +10,7 @@ public sealed class Shocker : Weapon
 	[Property] public float DrainRate { get; set; }
 	[Property] public float RechargeRate { get; set; }
 	[Property] public float Damage { get; set; }
+	[Property] public float TraceDeviation { get; set; }
 	[Property] public float PlayerReach { get; set; }
 	[Property] public float NpcReach { get; set; }
 	[Property] public Vector3 Offset { get; set; }
@@ -82,7 +83,7 @@ public sealed class Shocker : Weapon
 			remainder++;
 			var aim = AimRay;
 			var start = aim.Position + Rotation.LookAt( aim.Forward ) * Offset;
-			var hit = BulletTrace( new Ray( start, aim.Forward ), Holder is PlayerController ? PlayerReach : NpcReach, 0 ).Run();
+			var hit = TraceWithDeviation( new Ray( start, aim.Forward ), Holder is PlayerController ? PlayerReach : NpcReach, TraceDeviation );
 			Target = hit.GameObject?.GetComponentInParent<BaseNpc>();
 			if ( !hit.Hit ) return;
 			ShootBullet( hit, Damage, 0, ["shock"], hitboxTags: false );
