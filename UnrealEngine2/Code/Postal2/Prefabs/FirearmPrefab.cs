@@ -92,8 +92,8 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 			weapon.AttackSound = GameResource.Load<SoundEvent>( $"{mount}/sounds/weapons/{id}_fire.sound" );
 			weapon.DeployTime = draw.Duration / data.DrawSpeed;
 			// The trace offsets each axis by half the accuracy value times 1,000 at full range.
-			float cone = SpreadAngle( data.Accuracy, data.TraceDistance );
-			if ( data.SinglePlayerAccuracy is { } singlePlayer ) weapon.SinglePlayerSpread = SpreadAngle( singlePlayer, data.TraceDistance );
+			float cone = Firearm.SpreadAngle( data.Accuracy, data.TraceDistance );
+			if ( data.SinglePlayerAccuracy is { } singlePlayer ) weapon.SinglePlayerSpread = Firearm.SpreadAngle( singlePlayer, data.TraceDistance );
 			weapon.Ballistics = new() { Pellets = pellets, Damage = data.Damage, Force = data.Momentum * Units.InchesPerUnit, Range = data.TraceDistance * Units.InchesPerUnit, Radius = 0, SpreadBase = Vector2.One * cone, SpreadGrowth = Vector2.Zero };
 			weapon.HoldType = hold;
 			weapon.PreferredSlot = slot;
@@ -102,5 +102,4 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 		return builder.Create();
 	}
 
-	internal static float SpreadAngle( float accuracy, float range ) => 2 * System.MathF.Atan( 500 * accuracy / range ).RadianToDegree();
 }

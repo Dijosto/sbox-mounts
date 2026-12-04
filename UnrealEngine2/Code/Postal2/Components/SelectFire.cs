@@ -9,7 +9,7 @@ public class SelectFire : Firearm
 	[Property] public Vector3 DrawTimes { get; set; }
 	[Property] public Vector3 ShotTimes { get; set; }
 	[Property] public Vector3 ReloadTimes { get; set; }
-	[Property] public Vector3 SpreadAngles { get; set; }
+	[Property] public Vector3 ModeAccuracy { get; set; }
 	[Property, Sync, Change( nameof( OnModeChanged ) )] public FireMode Mode { get; set; }
 	protected virtual FireMode NextMode => Mode == FireMode.Semi ? FireMode.Auto : FireMode.Semi;
 	bool switching;
@@ -17,7 +17,8 @@ public class SelectFire : Firearm
 	public override bool HasSecondaryAmmo() => true;
 	public override bool CanSecondaryAttack() => NextPrimaryFire <= 0 && base.CanSecondaryAttack();
 	public override bool CanReload() => NextPrimaryFire <= 0 && base.CanReload();
-	public override Vector2 CurrentSpread => Vector2.One * SpreadAngles[(int)Mode] * SpreadScale;
+	protected virtual float TraceAccuracy => ModeAccuracy[(int)Mode];
+	public override Vector2 CurrentSpread => Vector2.One * SpreadAngle( TraceAccuracy, Ballistics.Range / Units.InchesPerUnit ) * SpreadScale;
 
 	public override void SecondaryAttack()
 	{

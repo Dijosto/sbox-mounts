@@ -42,7 +42,7 @@ internal sealed partial class WeaponCatalog
 		public byte? FireMode;
 		public string[] IdleAnims, SelectAnims;
 		public string[] SwitchAnims, FireAnims, ReloadAnims;
-		public float? SwitchSpeed, ReloadSpeed, SemiAccuracy, BurstAccuracy, BurstSpeed, AutoAccuracy;
+		public float? SwitchSpeed, ReloadSpeed, SemiAccuracy, BurstAccuracy, BurstSpeed, RefireWait, AutoAccuracy;
 		public string FirePrep, FireLoop, FireEnd;
 		public string EmptyState;
 		public float? PrepSpeed, LoopSpeed, EndSpeed;
@@ -567,7 +567,7 @@ internal sealed partial class WeaponCatalog
 					setup = new SelectFireSetup( viewMesh, semi, burst, auto, mode == 2, switchSpeed, reloadSpeed, drawSpeed, ammoPath, Inherited( key, e => e.ReloadCount ) ?? 0,
 						Inherited( visuals, e => e.AmmoGiveCount ) ?? 0,
 						Inherited( ammo, e => smg ? e.AltDamage : e.Damage ).Value, Inherited( ammo, e => e.Momentum ).Value,
-						Inherited( key, e => e.TraceDistance ).Value, Inherited( key, e => e.FireOffset ) ?? Vector3.Zero, smg ? WeaponHolds.Rifle : WeaponHolds.Pistol, sound, cycle );
+						Inherited( key, e => e.TraceDistance ).Value, Inherited( key, e => e.FireOffset ) ?? Vector3.Zero, smg ? WeaponHolds.Rifle : WeaponHolds.Pistol, sound, cycle, Inherited( key, e => e.RefireWait ) ?? 0 );
 				}
 				else if ( key is "Inventory/ClipboardWeapon" or "PLInventory/CanWeapon" or "PLInventory/PhotoWeapon" )
 				{

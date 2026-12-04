@@ -5,7 +5,7 @@ using System.Linq;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed record SelectFireSetup( string Mesh, ModeClips Semi, ModeClips Burst, ModeClips Auto, bool StartsAutomatic, float SwitchSpeed, float ReloadSpeed, float DrawSpeed,
-	string Ammo, int Magazine, int Reserve, float Damage, float Momentum, float TraceDistance, Vector3 FireOffset, string Hold, string ShotSound, AutoFireCycle Cycle )
+	string Ammo, int Magazine, int Reserve, float Damage, float Momentum, float TraceDistance, Vector3 FireOffset, string Hold, string ShotSound, AutoFireCycle Cycle, float RefireWait )
  : WeaponSetup
 {
 
@@ -23,6 +23,7 @@ internal sealed record SelectFireSetup( string Mesh, ModeClips Semi, ModeClips B
 		else
 		{
 			var pistol = root.AddComponent<MachinePistol>();
+			pistol.RefireWait = RefireWait;
 			var shot = Clip.Load( $"mount://{mount}/models/{Mesh}.vmdl/{Burst.Shoot}.anim" );
 			pistol.BurstShots = shot.GetEvents<Base.AnimationNotify>().Where( e => e.Data.Name == "Notify_Fire" )
 				.Select( e => Weapon.FireTweenDuration + e.StartTime / Burst.FireSpeed ).ToArray();
@@ -42,7 +43,7 @@ internal sealed record SelectFireSetup( string Mesh, ModeClips Semi, ModeClips B
 		weapon.AttackSound = GameResource.Load<SoundEvent>( $"mount://{mount}/{ShotSound}" );
 		weapon.HoldType = Hold;
 		weapon.Ballistics = new() { Damage = Damage, Force = Momentum * Units.InchesPerUnit, Range = TraceDistance * Units.InchesPerUnit, Radius = 0 };
-		weapon.SpreadAngles = new( FirearmPrefab.SpreadAngle( Semi.Accuracy, TraceDistance ), Burst is null ? 0 : FirearmPrefab.SpreadAngle( Burst.Accuracy, TraceDistance ), FirearmPrefab.SpreadAngle( Auto.Accuracy, TraceDistance ) );
+		weapon.ModeAccuracy = new( Semi.Accuracy, Burst?.Accuracy ?? 0, Auto.Accuracy );
 		weapon.ApplyMode();
 		return weapon;
 	}

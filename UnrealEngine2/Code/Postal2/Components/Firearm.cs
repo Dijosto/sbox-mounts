@@ -6,6 +6,8 @@ public partial class Firearm : CatWeapon
 {
 
 
+		internal static float SpreadAngle( float accuracy, float range ) => 2 * System.MathF.Atan( 500 * accuracy / range ).RadianToDegree();
+
 	[Property] public Vector3 FireOffset { get; set; }
 
 	public override Ray AimRay
