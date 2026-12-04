@@ -107,6 +107,8 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 		{
 			var shoot = Play( "Shoot1", attacks.ShootSpeed, restart: FireTween > 0 ? default : attack );
 			if ( attacks.ShootSpeedVariation > 0 ) shoot = builder.SpeedScale( shoot, builder.Add( extraSpeed, 1f ) );
+			// On refire, hold the last recoil pose while blending into the next shot.
+			if ( FireTween > 0 ) shoot = builder.SpeedScale( shoot, builder.Cached( builder.Switch( attack, 0f, 1f ), cacheOnInit: false ) );
 			AddClipAction( "Shoot1", shoot, attack, FireTween );
 			if ( attacks.AlternateSpeed > 0 )
 				AddClipAction( "Shoot2", Play( "Shoot2", attacks.AlternateSpeed ), alternate, AlternateTween );
