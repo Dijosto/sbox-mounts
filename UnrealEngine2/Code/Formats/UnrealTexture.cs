@@ -13,6 +13,19 @@ internal sealed record UnrealTexture( TextureFormat Format, int Width, int Heigh
 
 	readonly record struct Mip( long Offset, int Bytes );
 
+	internal static bool HasStoredImage( Stream stream, UnrealPackage package, UnrealPackage.Export export )
+	{
+		using var reader = new ExportReader( stream, package, export );
+		while ( reader.ReadTag( out var tag ) )
+		{
+			if ( tag.Name == "AnimNext" && reader.ReadIndex() > 0 ) return true;
+			stream.Position = tag.End;
+		}
+		if ( reader.ReadIndex() <= 0 ) return false;
+		reader.Skip( sizeof(int) ); // Lazy array end offset.
+		return reader.ReadIndex() > 0;
+	}
+
 	public static UnrealTexture Read( Stream stream, UnrealPackage package, UnrealPackage.Export export, bool topLevelOnly = false, ImportedPalette readImport = null )
 	{
 		using var reader = new BinaryReader( stream, System.Text.Encoding.UTF8, leaveOpen: true );

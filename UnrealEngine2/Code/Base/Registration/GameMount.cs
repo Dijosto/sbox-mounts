@@ -72,6 +72,8 @@ public abstract partial class GameMount : BaseGameMount
 				var export = package.Exports[i];
 				if ( export.Size == 0 ) continue;
 				var type = package.ClassName( export );
+				// Some movie textures contain only an external movie reference and have no still to mount.
+				if ( type == "MovieTexture" && !UnrealTexture.HasStoredImage( stream, package, export ) ) continue;
 				// Script metadata can outnumber the assets in overlapping packages.
 				if ( names is not null && ignoredClasses.Contains( type ) ) continue;
 				bool duplicate = names is not null && !names.Add( package.ObjectPath( export.Object, type ) );
