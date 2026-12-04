@@ -193,7 +193,8 @@ public sealed class DoomLine : Component, Component.IPressable, Component.IDamag
 				return Teleport( activator );
 
 			case SectorAction.Exit or SectorAction.SecretExit:
-				Log.Trace( $"Doom: {(action == SectorAction.Exit ? "exit" : "secret exit")} switch used" );
+				if ( GameMount.ExitScene( Scene, action == SectorAction.SecretExit ) is { } next )
+					Game.ChangeScene( next );
 				return true;
 
 			case SectorAction.LightTurnOn or SectorAction.LightTurnOff or SectorAction.LightStartStrobing or SectorAction.ScrollTextureLeft:
