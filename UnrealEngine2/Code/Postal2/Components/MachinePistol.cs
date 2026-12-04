@@ -6,14 +6,27 @@ public sealed class MachinePistol : SelectFire
 {
 	[Property] public float RefireWait { get; set; }
 	[Property] public float[] BurstShots { get; set; }
-	TimeSince burstStart;
-	int nextShot = -1;
-	TimeUntil semiRecoil;
-	float accuracyPenalty;
 
-	protected override float TraceAccuracy => Mode == FireMode.Semi && semiRecoil > 0
-		? System.Math.Min( ModeAccuracy.x + accuracyPenalty, ModeAccuracy.z ) : base.TraceAccuracy;
-	public override bool CanReload() => semiRecoil <= 0 && base.CanReload();
+	struct FiringState
+	{
+		public TimeSince BurstStart;
+		public int Remaining;
+		public TimeUntil Recoil;
+		public float AccuracyPenalty;
+	}
+
+	FiringState right, left;
+
+	protected override float TraceAccuracy
+	{
+		get
+		{
+			ref var hand = ref (FiringLeft ? ref left : ref right);
+			return Mode == FireMode.Semi && hand.Recoil > 0
+				? System.Math.Min( ModeAccuracy.x + hand.AccuracyPenalty, ModeAccuracy.z ) : base.TraceAccuracy;
+		}
+	}
+	public override bool CanReload() => right.Recoil <= 0 && left.Recoil <= 0 && base.CanReload();
 
 	protected override FireMode NextMode => !Networking.IsActive && Mode == FireMode.Semi ? FireMode.Burst
 		: Mode == FireMode.Burst ? FireMode.Auto : base.NextMode;
@@ -22,27 +35,43 @@ public sealed class MachinePistol : SelectFire
 	{
 		base.ApplyMode();
 		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "burst", Mode == FireMode.Burst );
+		if ( LeftView.IsValid() ) LeftView.Renderer.Animation.Parameters.TrySet( "burst", Mode == FireMode.Burst );
 	}
 
-	public override void PrimaryAttack()
+	public override void PrimaryAttack() => Fire( ref right, false );
+
+	public override void SecondaryAttack()
+	{
+		if ( Powered ) Fire( ref left, true );
+		else base.SecondaryAttack();
+	}
+
+	void Fire( ref FiringState hand, bool offhand )
 	{
 		if ( Mode != FireMode.Burst )
 		{
-			bool rapidClick = semiRecoil > 0;
-			base.PrimaryAttack();
+			if ( offhand ) base.SecondaryAttack();
+			else base.PrimaryAttack();
 			if ( Mode == FireMode.Semi && Holder is PlayerController )
 			{
 				// Rapid clicks interrupt recoil. The accuracy penalty applies to the following shot.
-				accuracyPenalty = rapidClick ? accuracyPenalty + 0.05f : 0;
-				semiRecoil = FireTweenDuration + ShotTimes.x;
-				SetNextSecondaryFire( semiRecoil );
-				SetNextPrimaryFire( RefireWait );
+				hand.AccuracyPenalty = hand.Recoil > 0 ? hand.AccuracyPenalty + 0.05f : 0;
+				hand.Recoil = FireTweenDuration + ShotTimes.x;
+				if ( !Powered ) SetNextSecondaryFire( hand.Recoil );
+				if ( offhand ) SetNextSecondaryFire( RefireWait );
+				else SetNextPrimaryFire( RefireWait );
 			}
 			return;
 		}
 
-		burstStart = 0;
-		nextShot = BurstShots is { Length: > 0 } ? 0 : -1;
+		hand.BurstStart = 0;
+		hand.Remaining = BurstShots?.Length ?? 0;
+		if ( offhand )
+		{
+			SetNextSecondaryFire( PrimaryDelay );
+			PlayLeftShot( 0 );
+			return;
+		}
 		WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "b_attack" );
 		if ( CatAttached ) FireCatShot();
 		else PlayAttackSound();
@@ -51,18 +80,26 @@ public sealed class MachinePistol : SelectFire
 	protected override void Think()
 	{
 		base.Think();
-		while ( nextShot >= 0 && burstStart >= BurstShots[nextShot] )
+		ContinueBurst( ref right, false );
+		if ( left.Remaining > 0 ) ContinueBurst( ref left, true );
+	}
+
+	void ContinueBurst( ref FiringState hand, bool offhand )
+	{
+		while ( hand.Remaining > 0 && hand.BurstStart >= BurstShots[BurstShots.Length - hand.Remaining] )
 		{
-			if ( TakePrimaryAmmo() ) FireVolley( Ballistics.Pellets, CatAttached );
-			if ( ++nextShot == BurstShots.Length ) nextShot = -1;
+			if ( TakePrimaryAmmo() )
+			{
+				if ( offhand ) FireLeftVolley();
+				else FireVolley( Ballistics.Pellets, CatAttached );
+			}
+			hand.Remaining--;
 		}
 	}
 
 	protected override void OnHolstered()
 	{
-		nextShot = -1;
-		semiRecoil = 0;
-		accuracyPenalty = 0;
+		right = left = default;
 		base.OnHolstered();
 	}
 }

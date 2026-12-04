@@ -586,7 +586,7 @@ internal sealed partial class WeaponCatalog
 						Inherited( visuals, e => e.AmmoGiveCount ) ?? 0,
 						Inherited( ammo, e => smg ? e.AltDamage : e.Damage ).Value, Inherited( ammo, e => e.Momentum ).Value,
 						Inherited( key, e => e.TraceDistance ).Value, Inherited( key, e => e.FireOffset ) ?? Vector3.Zero, smg ? WeaponHolds.Rifle : WeaponHolds.Pistol, sound, cycle, Inherited( key, e => e.RefireWait ) ?? 0,
-						smg && Inherited( key, e => e.DisableDualWielding ) != true );
+						Inherited( key, e => e.DisableDualWielding ) != true );
 				}
 				else if ( key is "Inventory/ClipboardWeapon" or "PLInventory/CanWeapon" or "PLInventory/PhotoWeapon" )
 				{

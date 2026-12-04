@@ -7,7 +7,7 @@ public class DualFirearm : Firearm
 	internal virtual bool Powered => Inventory?.GetComponent<CaffeinergyEffect>() is { Active: true };
 	[Property] public float DualFireTime { get; set; }
 	protected override float CurrentFireTime => DualFireTime > 0 && Powered ? DualFireTime : base.CurrentFireTime;
-	bool firingLeft;
+	protected bool FiringLeft { get; private set; }
 	TimeUntil nextHeldLeftShot;
 	protected virtual int LeftShotCost => 1;
 	protected virtual bool CanUseSingleWeaponAlternate => false;
@@ -19,7 +19,7 @@ public class DualFirearm : Firearm
 	public override bool CanSecondaryAttack() => (Powered || CanUseSingleWeaponAlternate) && base.CanSecondaryAttack();
 	public override bool HasSecondaryAmmo() => HasPrimaryAmmo();
 
-	public override Ray AimRay => firingLeft && Holder is PlayerController player
+	public override Ray AimRay => FiringLeft && Holder is PlayerController player
 		? new Ray( player.EyeTransform.PointToWorld( FireOffset.WithY( -FireOffset.y ) ), player.EyeTransform.Rotation.Forward )
 		: base.AimRay;
 
@@ -30,14 +30,19 @@ public class DualFirearm : Firearm
 		if ( HeldFireClipTime > 0 ) nextHeldLeftShot = FireTweenDuration + HeldFireClipTime / (1 + extra);
 		var clipTime = CurrentFireTime;
 		SetNextSecondaryFire( clipTime > 0 ? FireTweenDuration + clipTime / (1 + extra) : PrimaryDelay );
-		firingLeft = true;
-		try { FireVolley( Ballistics.Pellets, suppressEvents: true ); }
-		finally { firingLeft = false; }
+		FireLeftVolley();
 		PlayLeftShot( extra );
 	}
 
+	protected void FireLeftVolley()
+	{
+		FiringLeft = true;
+		try { FireVolley( Ballistics.Pellets, suppressEvents: true ); }
+		finally { FiringLeft = false; }
+	}
+
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
-	void PlayLeftShot( float extra )
+	protected void PlayLeftShot( float extra )
 	{
 		PostWeaponEvent( WeaponEvents.Attack );
 		PlayAttackSound();
