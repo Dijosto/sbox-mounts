@@ -130,17 +130,17 @@ public abstract class Weapon : BaseCombatWeapon
 
 	protected override void OnEquipped()
 	{
-		PlayEquipSound( SelectSoundPath );
+		PlayHolderSound( SelectSoundPath );
 		base.OnEquipped();
 	}
 
 	protected override void OnHolstered()
 	{
-		PlayEquipSound( HolsterSoundPath );
+		PlayHolderSound( HolsterSoundPath );
 		base.OnHolstered();
 	}
 
-	void PlayEquipSound( string path )
+	protected void PlayHolderSound( string path )
 	{
 		if ( !Application.IsHeadless && path is not null ) PlayHolderSound( SoundFile.Load( path ) );
 	}

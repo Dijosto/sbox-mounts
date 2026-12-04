@@ -5,7 +5,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 public partial class Firearm
 {
 	[Property] public GameObject CatProjectilePrefab { get; set; }
-	[Property] public SoundFile CatFireSound { get; set; }
+	[Property] public string CatFireSoundPath { get; set; }
 
 	protected virtual int AlternateCatShotCost => 1;
 
@@ -40,7 +40,7 @@ public partial class Firearm
 		}
 		else WeaponModel?.OnAttack();
 		if ( shot == 0 ) { PlayAttackSound(); return; }
-		if ( CatFireSound is not null && Sound.PlayFile( CatFireSound, pitch: AttackSound.Pitch.Min + 0.03f * shot ) is { } sound && sound.IsValid() )
+		if ( CatFireSoundPath is not null && SoundFile.Load( CatFireSoundPath ) is { } sample && Sound.PlayFile( sample, pitch: AttackSound.Pitch.Min + 0.03f * shot ) is { } sound && sound.IsValid() )
 		{
 			sound.Position = WorldPosition;
 			sound.SpacialBlend = Network.IsOwner ? 0 : 1;

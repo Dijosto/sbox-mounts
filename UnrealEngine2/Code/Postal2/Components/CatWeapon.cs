@@ -5,7 +5,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 public abstract class CatWeapon : Weapon
 {
 	[Property] public GameObject CatViewPrefab { get; set; }
-	[Property] public SoundFile CatAttachSound { get; set; }
+	[Property] public string CatAttachSoundPath { get; set; }
 	[Property] public int CatCapacity { get; set; }
 	[Sync( SyncFlags.FromHost ), Change( nameof( OnCatChanged ) )] public int CatShotsLeft { get; protected set; }
 	public bool CatAttached => CatShotsLeft > 0;
@@ -30,7 +30,7 @@ public abstract class CatWeapon : Weapon
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	private void PlayCatAttachSound() => PlayHolderSound( CatAttachSound );
+	private void PlayCatAttachSound() => PlayHolderSound( CatAttachSoundPath );
 
 	protected virtual void OnCatChanged( int previous, int current )
 	{

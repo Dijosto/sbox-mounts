@@ -11,11 +11,11 @@ internal sealed record CatSilencer( string ModelPath, string GraphPath, string S
 	{
 		weapon.CatViewPrefab = GameObject.GetPrefab( $"mount://{mount}/{ViewPath}" );
 		weapon.CatCapacity = Shots;
-		if ( !string.IsNullOrEmpty( AttachSound ) ) weapon.CatAttachSound = SoundFile.Load( $"mount://{mount}/sounds/{AttachSound}.vsnd" );
+		if ( !string.IsNullOrEmpty( AttachSound ) ) weapon.CatAttachSoundPath = $"mount://{mount}/sounds/{AttachSound}.vsnd";
 		if ( weapon is Firearm gun )
 		{
 			gun.CatProjectilePrefab = GameObject.GetPrefab( $"mount://{mount}/{CatProjectilePrefab.SilencerPath}" );
-			if ( !string.IsNullOrEmpty( FireSound ) ) gun.CatFireSound = SoundFile.Load( $"mount://{mount}/sounds/{FireSound}.vsnd" );
+			if ( !string.IsNullOrEmpty( FireSound ) ) gun.CatFireSoundPath = $"mount://{mount}/sounds/{FireSound}.vsnd";
 		}
 	}
 
