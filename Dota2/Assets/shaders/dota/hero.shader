@@ -2,7 +2,10 @@ import sbox.surface.v1;
 #include "sbox/classes/light.slangh"
 #include "volume_texture.slangh"
 
-[VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" ), ShaderFlagIf( "translucent", "Translucent || Additive || EnableCloak" ), ShaderFlagIf( "bWantsFBCopyTexture", "EnableCloak" )]
+[VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" ),
+	ShaderFlagIf( "alphatest", "Cutout" ),
+	ShaderFlagIf( "translucent", "Translucent || Additive || EnableCloak" ),
+	ShaderFlagIf( "bWantsFBCopyTexture", "EnableCloak" )]
 public struct Hero : ISurface
 {
 	[Srgb, Opacity] Texture2D Color;

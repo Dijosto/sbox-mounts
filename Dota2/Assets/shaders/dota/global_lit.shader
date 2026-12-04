@@ -1,6 +1,8 @@
 import sbox.surface.v1;
 
-[VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" )]
+[VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" ),
+	ShaderFlagIf( "alphatest", "AlphaTest" ),
+	ShaderFlagIf( "translucent", "Translucent || AdditiveBlend" )]
 public struct GlobalLit : ISurface
 {
 	[Srgb, Opacity] Texture2D Color;
