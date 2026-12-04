@@ -151,7 +151,16 @@ public abstract partial class GameMount : BaseGameMount
 
 	protected void AddMusic( MountContext context, string folder, params string[] roots )
 	{
-		foreach ( var group in FindContent( folder, "*.ogg", roots ) )
-			context.Add( ResourceType.Sound, $"music/{System.IO.Path.GetFileNameWithoutExtension( group.Key )}", new Music( group.First() ) );
+		var names = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+		foreach ( var root in roots.Prepend( "" ) )
+		{
+			var directory = root.Length == 0 ? folder : $"{root}/{folder}";
+			foreach ( var file in files.FindFile( directory, "*.ogg" ) )
+			{
+				var name = System.IO.Path.GetFileNameWithoutExtension( file );
+				var path = names.Add( name ) ? name : $"{root}/{name}";
+				context.Add( ResourceType.Sound, $"music/{path}", new Music( $"{directory}/{file}" ) );
+			}
+		}
 	}
 }
