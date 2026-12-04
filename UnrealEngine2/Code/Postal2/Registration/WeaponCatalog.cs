@@ -116,7 +116,7 @@ internal sealed partial class WeaponCatalog
 		public Dictionary<string, Base.WeaponViewPrefab.NotifyCue> NotifySounds;
 		public float? FirePitchStart, FirePitchRand;
 		public int? MaxAmmo;
-		public int? AmmoGiveCount;
+		public int? AmmoGiveCount, PickupAmmoCount;
 		public bool? ReloadablePickup;
 		public float? Damage, AltDamage, Momentum, DisplayFov;
 		public float? RightSpeedVariation, PlayerPunchScale;
@@ -609,6 +609,19 @@ internal sealed partial class WeaponCatalog
 					var speed = Inherited( key, e => e.PrimarySpeed ).Value;
 					setup = new MatchboxSetup( mesh, projectile, Inherited( key, e => e.FireOffset ).Value, drawSpeed, speed );
 					context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed, new( speed, 0, 0 ) ) );
+				}
+				else if ( key == "Inventory/UrethraWeapon" )
+				{
+					const string feeder = "FX/UrinePourFeeder";
+					float prep = Inherited( key, e => e.StreamPrep ).Value, end = Inherited( key, e => e.StreamEnd ).Value;
+					float fire = Inherited( key, e => e.PrimarySpeed ).Value;
+					setup = new UrethraSetup( mesh, RegisterAmmo( context, Inherited( key, e => e.Ammo ), title ), Inherited( key, e => e.PickupAmmoCount ) ?? 0,
+						drawSpeed, prep, fire, end, Inherited( key, e => e.FuelRate ).Value, Inherited( key, e => e.RechargeRate ).Value,
+						Inherited( key, e => e.FireOffset ).Value.z, Inherited( feeder, e => e.PourSpeed ).Value, Inherited( feeder, e => e.PourLift ).Value,
+						Inherited( feeder, e => e.PourVariance ) ?? 0, assets.RegisterLineEffect( context, feeder, "StripEmitter", true ),
+						assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ), assets.RegisterWeaponSound( context, Inherited( key, e => e.LoopSound ), true ),
+						assets.RegisterWeaponSound( context, Inherited( key, e => e.EndSound ) ) );
+					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, fire, end, 0, new( "Shoot1Prep", "Shoot1", "Shoot1End", [] ) ) );
 				}
 				else if ( key == "Inventory/GasCanWeapon" )
 				{

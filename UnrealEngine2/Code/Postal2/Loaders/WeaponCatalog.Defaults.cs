@@ -22,7 +22,7 @@ internal sealed partial class WeaponCatalog
 			if ( pair.Key is "AWInventory/GaryHeadProjectile" or "AWInventory/GaryHeadHomingProjectile" or "AWInventory/GaryHeadBurnProjectile" or "BasePeople/VomitProjectile" ) return true;
 			if ( pair.Key is "BaseFX/Anth" or "FX/AnthBall" or "FX/AnthCloud" or "FX/AnthPuff" ) return true;
 			if ( pair.Key is "BaseFX/FireEmitter" or "FX/FireMatch" or "EDStuff/DynamiteExplosion" or "EDStuff/DynamiteProjectile" or "EDStuff/DynamiteAltProjectile" ) return true;
-			if ( pair.Key is "FX/FireNapalmStreak" or "FX/FireStreak" or "FX/NapalmPourFeeder" or "FX/NapalmStarterFollow" or "FX/NapalmTrail" or "FX/GasTrail" or "FX/FluidPosFeeder" or "FX/FluidFeeder" or "FX/GasPourFeeder" or "FX/FluidPourFeeder" or "Inventory/NapalmProjectile" or "Inventory/BoxLauncherProjectile" or "EDStuff/GrenadeLauncherProjectile" or "Inventory/LauncherSeekingProjectile" or "Inventory/LauncherSeekingProjectileTrad" or "PLInventory/EnsmallenHelper" ) return true;
+			if ( pair.Key is "FX/FireNapalmStreak" or "FX/FireStreak" or "FX/NapalmPourFeeder" or "FX/NapalmStarterFollow" or "FX/NapalmTrail" or "FX/GasTrail" or "FX/FluidPosFeeder" or "FX/FluidFeeder" or "FX/GasPourFeeder" or "FX/UrinePourFeeder" or "FX/FluidPourFeeder" or "Inventory/NapalmProjectile" or "Inventory/BoxLauncherProjectile" or "EDStuff/GrenadeLauncherProjectile" or "Inventory/LauncherSeekingProjectile" or "Inventory/LauncherSeekingProjectileTrad" or "PLInventory/EnsmallenHelper" ) return true;
 			if ( pair.Key is "PLGame/PLHud" or "Inventory/MrDKNadeExplosion" or "PLInventory/FGrenadeExplosion" or "FX/GrenadeExplosion" or "BaseFX/Explosion" or "Postal2Game/P2Explosion" ) return true;
 			if ( pair.Key is "AWInventory/MacheteProjectile" or "Inventory/GrenadeProjectile" or "Inventory/GrenadeAltProjectile" or "Inventory/MrDKNadeProjectile" or "Inventory/MrDKNadeAltProjectile" or "PLInventory/FGrenadeProjectile" or "PLInventory/FGrenadeAltProjectile" ) return true;
 			if ( pair.Key is "Inventory/CowHeadProjectile" or "Inventory/ScissorsProjectile" or "Inventory/ScissorsAltProjectile" or "Engine/Projectile" or "Engine/InventoryAttachment" or "Engine/Actor" ) return true;
@@ -278,6 +278,7 @@ internal sealed partial class WeaponCatalog
 				case "DamageDownward": entry.Downward = reader.ReadInt32(); break;
 				case "NonLethalDamageBoost": entry.PlayerPunchScale = reader.ReadSingle(); break;
 				case "MaxAmmo": entry.MaxAmmo = reader.ReadInt32(); break;
+				case "PickupAmmoCount": entry.PickupAmmoCount = reader.ReadInt32(); break;
 				case "AmmoGiveCount": entry.AmmoGiveCount = reader.ReadInt32(); break;
 				case "bReloadableWeaponPickup": entry.ReloadablePickup = tag.BoolValue; break;
 				case "DamageAmount" when tag.Type == 4: entry.Damage = reader.ReadSingle(); break;
