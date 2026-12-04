@@ -14,9 +14,9 @@ public abstract partial class GameMount
 	string MaterialUri( UnrealPackage package, int reference, string owner ) =>
 		$"mount://{Ident}/{MaterialPath( package.ClassName( reference ), package.ObjectPath( reference, owner ) )}.vmat";
 
-	Material LoadMaterial( UnrealPackage package, int slot, string owner ) => slot == 0
-		? Material.Load( "materials/dev/primary_white.vmat" )
-		: Material.Load( MaterialUri( package, slot, owner ) );
+	Material LoadMaterial( UnrealPackage package, int slot, string owner ) => Material.Load( slot == 0
+		? $"mount://{Ident}/materials/Engine/DefaultTexture.vmat"
+		: MaterialUri( package, slot, owner ) );
 
 	const string EnvironmentShader = "shaders/ue2/environment.shader";
 	const string SurfaceShader = "shaders/ue2/finalblend.shader";

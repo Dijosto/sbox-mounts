@@ -76,7 +76,7 @@ public abstract partial class GameMount
 					foreach ( var vertex in range ) bounds = bounds.AddPoint( vertex.Position );
 					// A section can specify a skin slot beyond the mesh's default materials.
 					var texture = section.Material < source.MaterialSlots.Length ? source.MaterialSlots[section.Material] : -1;
-					var material = texture < 0 ? WhiteSurface : materials[texture] ??= Host.LoadMaterial( package, source.Textures[texture], owner );
+					var material = texture < 0 ? Host.LoadMaterial( package, 0, owner ) : materials[texture] ??= Host.LoadMaterial( package, source.Textures[texture], owner );
 					var mesh = new Mesh( material ) { Bounds = bounds };
 					mesh.CreateVertexBuffer<SkinVertex>( range.Length, range );
 					mesh.CreateIndexBuffer( indices.Length, indices );
