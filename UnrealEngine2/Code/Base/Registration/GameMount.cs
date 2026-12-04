@@ -69,7 +69,8 @@ public abstract partial class GameMount : BaseGameMount
 				// Script metadata can outnumber the assets in overlapping packages.
 				if ( names is not null && ignoredClasses.Contains( type ) ) continue;
 				bool duplicate = names is not null && !names.Add( package.ObjectPath( export.Object, type ) );
-				if ( duplicate && (first || type is not ("Sound" or "Palette" or "Texture" or "MovieTexture" or "ConstantColor" or "Cubemap")) ) continue;
+				if ( duplicate && first ) continue;
+				string owner = duplicate ? editionOwner : name;
 				switch ( type )
 				{
 					case "Sound":
@@ -77,66 +78,70 @@ public abstract partial class GameMount : BaseGameMount
 						context.Add( ResourceType.Sound, package.ObjectPath( export.Object, prefix ), new Sample( path, package, export ) );
 						break;
 					case "Palette":
-						palettes.Add( package.ObjectPath( export.Object, duplicate ? editionOwner : name ), (path, package, export) );
+						palettes.Add( package.ObjectPath( export.Object, owner ), (path, package, export) );
 						break;
 					case "Texture":
 					case "MovieTexture": // The package stores a still image alongside the external movie reference.
 					case "ConstantColor":
-						var bitmap = package.ObjectPath( export.Object, duplicate ? editionOwner : name );
+						var bitmap = package.ObjectPath( export.Object, owner );
 						context.Add( ResourceType.Texture, $"textures/{bitmap}", type == "ConstantColor"
 							? new ConstantColorTexture( path, package, export ) : new BitmapTexture( path, package, export ) );
 						context.Add( ResourceType.Material, MaterialPath( type, bitmap ), new BitmapMaterial( path, package, export, bitmap ) );
 						break;
 					case "WetTexture":
-						var waterPath = package.ObjectPath( export.Object, name );
+						var waterPath = package.ObjectPath( export.Object, owner );
 						var water = new WetBitmap( path, package, export );
 						context.Add( ResourceType.Texture, $"textures/WetTexture/{waterPath}", water );
 						context.Add( ResourceType.Material, MaterialPath( type, waterPath ), new WetMaterial( water ) );
 						break;
 					case "ColorModifier":
-						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new ColorModifier( path, package, export ) );
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, owner ) ), new ColorModifier( path, package, export ) );
 						break;
 					case "TexEnvMap":
-						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new EnvironmentMaterial( path, package, export ) );
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, owner ) ), new EnvironmentMaterial( path, package, export ) );
 						break;
 					case "TexOscillator":
 					case "TexRotator":
-						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new MovingTextureMaterial( path, package, export, type == "TexOscillator" ) );
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, owner ) ), new MovingTextureMaterial( path, package, export, type == "TexOscillator" ) );
 						break;
 					case "TexPanner":
 					case "TexScaler":
 					case "TexCoordSource":
-						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new TextureTransformMaterial( path, package, export, type == "TexPanner" ) );
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, owner ) ), new TextureTransformMaterial( path, package, export, type == "TexPanner" ) );
 						break;
 					case "Combiner":
-						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new CombinerMaterial( path, package, export ) );
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, owner ) ), new CombinerMaterial( path, package, export ) );
 						break;
 					case "FinalBlend":
-						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new FinalBlendMaterial( path, package, export ) );
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, owner ) ), new FinalBlendMaterial( path, package, export ) );
 						break;
 					case "VertexColor":
-						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new VertexColorMaterial() );
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, owner ) ), new VertexColorMaterial() );
 						break;
 					case "MaterialSwitch":
 					case "OpacityModifier":
-						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new MaterialReference( path, package, export, type == "OpacityModifier" ) );
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, owner ) ), new MaterialReference( path, package, export, type == "OpacityModifier" ) );
 						break;
 					case "Shader":
-						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, name ) ), new ShaderMaterial( path, package, export ) );
+						context.Add( ResourceType.Material, MaterialPath( type, package.ObjectPath( export.Object, owner ) ), new ShaderMaterial( path, package, export ) );
 						break;
 					case "Cubemap":
 						context.Add( ResourceType.Texture, package.ObjectPath( export.Object, duplicate ? $"textures/{editionOwner}" : (textures ??= $"textures/{name}") ), new BitmapTexture( path, package, export, cube: true ) );
 						break;
 					case "StaticMesh":
+						if ( duplicate ) break;
 						context.Add( ResourceType.Model, package.ObjectPath( export.Object, models ??= $"models/{name}" ), new StaticModel( path, package, export ) );
 						break;
 					case "VertMesh":
+						if ( duplicate ) break;
 						context.Add( ResourceType.Model, package.ObjectPath( export.Object, models ??= $"models/{name}" ), new VertexModel( path, package, export ) );
 						break;
 					case "SkeletalMesh":
+						if ( duplicate ) break;
 						context.Add( ResourceType.Model, package.ObjectPath( export.Object, models ??= $"models/{name}" ), new SkeletalModel( path, package, export ) );
 						break;
 					case "MeshAnimation":
+						if ( duplicate ) break;
 						animations.Add( package.ObjectPath( export.Object, name ), new( path, package, export ) );
 						break;
 					case "AnimNotify_Effect":
@@ -144,6 +149,7 @@ public abstract partial class GameMount : BaseGameMount
 					case "AnimNotify_Script":
 					case "AnimNotify_Trigger":
 					case "AnimNotify_Sound":
+						if ( duplicate ) break;
 						notifies.Add( package.ObjectPath( export.Object, name ), new( path, package, export ) );
 						break;
 					default:
