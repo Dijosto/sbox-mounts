@@ -7,6 +7,7 @@ public sealed class DotaMount : Source2BaseMount
 	public override string Ident => "dota2";
 	public override string Title => "Dota 2";
 	public override long? SteamAppId => 570;
+	protected override string MapDirectory => "game/dota/maps";
 	protected override string PackagePath => "game/dota/pak01_dir.vpk";
 
 	protected override string ResolveShader( string shader ) => shader switch

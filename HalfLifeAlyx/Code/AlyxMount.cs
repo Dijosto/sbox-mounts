@@ -7,6 +7,7 @@ public sealed class AlyxMount : Source2BaseMount
 	public override string Ident => "hlalyx";
 	public override string Title => "Half-Life: Alyx";
 	public override long? SteamAppId => 546560;
+	protected override string MapDirectory => "game/hlvr/maps";
 	protected override string PackagePath => "game/hlvr/pak01_dir.vpk";
 
 	protected override string ResolveShader( string shader ) => shader switch
