@@ -3,7 +3,7 @@ using Sandbox.Npcs;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public abstract class BystanderRequest : RequestGesture
+public abstract partial class BystanderRequest : RequestGesture
 {
 	[Property] public Vector3 FireOffset { get; set; }
 	[Property] public float Reach { get; set; }

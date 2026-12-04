@@ -17,8 +17,8 @@ public sealed class DonationCan : BystanderRequest
 	BaseNpc listener;
 	PetitionListener respondent;
 	int donations;
-	TimeUntil next;
 	bool waiting;
+	protected override bool InConversation => waiting;
 
 	public override bool CanPrimaryAttack() => !waiting && base.CanPrimaryAttack();
 	public override void PrimaryAttack() => Request( AimRay.Forward );

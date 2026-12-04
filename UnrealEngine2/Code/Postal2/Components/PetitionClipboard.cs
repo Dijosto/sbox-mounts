@@ -7,7 +7,7 @@ using System.Linq;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed partial class PetitionClipboard : BystanderRequest
+public sealed class PetitionClipboard : BystanderRequest
 {
 	[Property] public GameObject HandsWeapon { get; set; }
 	[Property] public float SignTime { get; set; }
@@ -30,7 +30,7 @@ public sealed partial class PetitionClipboard : BystanderRequest
 	PetitionListener respondent;
 	Stage stage;
 	BaseNpc listener;
-	TimeUntil next;
+	protected override bool InConversation => stage != Stage.Idle;
 	TimeUntil nextRequest;
 
 	public override bool CanPrimaryAttack() => Signatures < Capacity && base.CanPrimaryAttack();
@@ -66,7 +66,6 @@ public sealed partial class PetitionClipboard : BystanderRequest
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		if ( hand.IsValid() && handTime <= 0 ) hand.Destroy();
 		if ( !Networking.IsHost || stage == Stage.Idle ) return;
 		if ( stage == Stage.Complete )
 		{

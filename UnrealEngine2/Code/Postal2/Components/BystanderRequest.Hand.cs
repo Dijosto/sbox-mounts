@@ -3,7 +3,7 @@ using System;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed partial class PetitionClipboard
+public abstract partial class BystanderRequest
 {
 	[Property] public GameObject HandPrefab { get; set; }
 	[Property] public Vector3 HandOffset { get; set; }
@@ -12,8 +12,16 @@ public sealed partial class PetitionClipboard
 
 	GameObject hand;
 	TimeUntil handTime;
+	protected TimeUntil next;
+	protected abstract bool InConversation { get; }
 
-	public override bool CanSecondaryAttack() => NextSecondaryFire <= 0 && IsActive;
+	public override bool CanSecondaryAttack() => NextSecondaryFire <= 0 && IsActive && !InConversation && next <= 0;
+
+	protected override void OnUpdate()
+	{
+		base.OnUpdate();
+		if ( hand.IsValid() && handTime <= 0 ) hand.Destroy();
+	}
 
 	public override void SecondaryAttack()
 	{
@@ -24,7 +32,7 @@ public sealed partial class PetitionClipboard
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void FlipOff()
 	{
-		if ( !IsActive || !IsHeld || stage != Stage.Idle || next > 0 ) return;
+		if ( !IsActive || !IsHeld || InConversation || next > 0 ) return;
 		float speed = 1 + Game.Random.Float( Finger.SpeedVariation );
 		next = MathF.Max( Finger.Duration / speed, Insult.Duration + 0.5f );
 		ShowFinger( speed );

@@ -15,8 +15,9 @@ public sealed class LostDogPhoto : BystanderRequest
 	int responses;
 	bool repeat;
 	BaseNpc listener;
-	TimeUntil ready, check, listenUntil;
+	TimeUntil check, listenUntil;
 	bool waiting, lowering;
+	protected override bool InConversation => waiting;
 
 	public override bool CanPrimaryAttack() => !waiting && base.CanPrimaryAttack();
 
@@ -29,12 +30,12 @@ public sealed class LostDogPhoto : BystanderRequest
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void Request( Vector3 forward )
 	{
-		if ( !IsActive || !IsHeld || ready > 0 || waiting || !(forward.LengthSquared is > 0.99f and < 1.01f) ) return;
+		if ( !IsActive || !IsHeld || next > 0 || waiting || !(forward.LengthSquared is > 0.99f and < 1.01f) ) return;
 		listener = FindListener( forward );
 		waiting = listener.IsValid();
 		repeat = waiting && !answered.TryAdd( listener.Id, false );
 		int line = Math.Min( responses, Lines.Length / 2 - 1 ) * 2 + Game.Random.Int( 0, 1 );
-		ready = PrimaryDelay;
+		next = PrimaryDelay;
 		check = AskTime + 0.1f;
 		listenUntil = Lines[line].Duration + 0.3f;
 		Show( line, waiting );
@@ -55,7 +56,7 @@ public sealed class LostDogPhoto : BystanderRequest
 		if ( !Networking.IsHost || !waiting || check > 0 ) return;
 		if ( lowering )
 		{
-			ready = PrimaryDelay - AskTime;
+			next = PrimaryDelay - AskTime;
 			// The last two replies are reserved for asking the same bystander again.
 			Lower( repeat ? Game.Random.Int( Reactions.Length - 2, Reactions.Length - 1 )
 				: responses == 0 ? 6 : Math.Min( responses - 1, 6 ) );

@@ -36,12 +36,6 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 			board.SignTime = Weapon.FireTweenDuration + clip.Duration / Speed;
 			board.WriteTime = Weapon.FireTweenDuration + Base.AnimationNotify.TimeOf( clip, "Notify_PetitionSigned" ) / Speed;
 			board.Capacity = data.Capacity;
-			board.HandsWeapon = GameObject.GetPrefab( $"mount://{mount}/entities/weapons/Inventory/HandsWeapon.prefab" );
-			var hands = board.HandsWeapon.GetComponent<Hands>();
-			board.HandPrefab = hands.ViewModelPrefab;
-			board.HandOffset = hands.ViewOffset;
-			board.Finger = hands.SingleGesture;
-			board.Insult = Speech( "DudeDialog/dude_fuckyou" );
 			board.Writing = Sample( data.WritingSound );
 			board.Thanks = Speech( "DudeDialog/dude_thanks2" );
 			board.Replies = new[] { "wm_signpetition", "wm_imsorry", "wm_dontsignpetition", "wm_buzzoffcreep" }
@@ -70,6 +64,13 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 		else weapon = root.AddComponent<RequestGesture>();
 		if ( weapon is BystanderRequest request )
 		{
+			var handsWeapon = GameObject.GetPrefab( $"mount://{mount}/entities/weapons/Inventory/HandsWeapon.prefab" );
+			if ( request is PetitionClipboard clipboard ) clipboard.HandsWeapon = handsWeapon;
+			var hands = handsWeapon.GetComponent<Hands>();
+			request.HandPrefab = hands.ViewModelPrefab;
+			request.HandOffset = hands.ViewOffset;
+			request.Finger = hands.SingleGesture;
+			request.Insult = Speech( "DudeDialog/dude_fuckyou" );
 			request.FireOffset = Offset.WithY( -Offset.y ) * Units.InchesPerUnit;
 			request.Reach = Reach * Units.InchesPerUnit;
 			request.AskRadius = Radius * Units.InchesPerUnit;
