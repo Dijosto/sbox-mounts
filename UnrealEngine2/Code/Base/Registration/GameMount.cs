@@ -30,44 +30,47 @@ public abstract partial class GameMount : BaseGameMount
 		IsInstalled = files is not null;
 	}
 
-	IEnumerable<IGrouping<string, string>> FindContent( string folder, string pattern, string[] roots ) =>
+	IEnumerable<(string Root, string Path)> FindContent( string folder, string pattern, string[] roots ) =>
 		roots.Prepend( "" ).SelectMany( root =>
 		{
 			var directory = root.Length == 0 ? folder : $"{root}/{folder}";
-			return files.FindFile( directory, pattern ).Select( name => $"{directory}/{name}" );
-		} ).GroupBy( System.IO.Path.GetFileName, StringComparer.OrdinalIgnoreCase );
+			return files.FindFile( directory, pattern ).Select( name => (root, $"{directory}/{name}") );
+		} );
 
 	protected void AddPackages( MountContext context, string folder, string pattern, params string[] roots )
 	{
 		var ignoredClasses = new HashSet<string>();
-		foreach ( var group in FindContent( folder, pattern, roots ) )
+		foreach ( var group in FindContent( folder, pattern, roots ).GroupBy( entry => System.IO.Path.GetFileName( entry.Path ), StringComparer.OrdinalIgnoreCase ) )
 		{
 			var names = group.Count() > 1 ? new HashSet<string>( StringComparer.OrdinalIgnoreCase ) : null;
 			bool first = true;
-			foreach ( var path in group )
+			foreach ( var (root, path) in group )
 			{
-				Register( context, path, names, first );
+				Register( context, root, path, names, first );
 				first = false;
 			}
 		}
 
-		void Register( MountContext context, string path, HashSet<string> names, bool first )
+		void Register( MountContext context, string root, string path, HashSet<string> names, bool first )
 		{
 			using var stream = files.OpenRead( path );
 			var package = new UnrealPackage( stream );
 			string name = System.IO.Path.GetFileNameWithoutExtension( path );
-			string sounds = null, models = null, textures = null;
+			string sounds = null, editionSounds = null, models = null, textures = null;
 			if ( first && pattern == "*.u" ) RegisterScriptPackage( context, name, path, stream, package );
 			foreach ( var export in package.Exports )
 			{
 				if ( export.Size == 0 ) continue;
 				var type = package.ClassName( export );
 				// Script metadata can outnumber the assets in overlapping packages.
-				if ( names is not null && (ignoredClasses.Contains( type ) || !names.Add( package.ObjectPath( export.Object, type ) )) ) continue;
+				if ( names is not null && ignoredClasses.Contains( type ) ) continue;
+				bool duplicate = names is not null && !names.Add( package.ObjectPath( export.Object, type ) );
+				if ( duplicate && (type != "Sound" || first) ) continue;
 				switch ( type )
 				{
 					case "Sound":
-						context.Add( ResourceType.Sound, package.ObjectPath( export.Object, sounds ??= $"sounds/{name}" ), new Sample( path, package, export ) );
+						string prefix = duplicate ? (editionSounds ??= $"sounds/{root}/{name}") : (sounds ??= $"sounds/{name}");
+						context.Add( ResourceType.Sound, package.ObjectPath( export.Object, prefix ), new Sample( path, package, export ) );
 						break;
 					case "Palette":
 						palettes.Add( package.ObjectPath( export.Object, name ), (path, package, export) );
@@ -152,15 +155,11 @@ public abstract partial class GameMount : BaseGameMount
 	protected void AddMusic( MountContext context, string folder, params string[] roots )
 	{
 		var names = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
-		foreach ( var root in roots.Prepend( "" ) )
+		foreach ( var (root, file) in FindContent( folder, "*.ogg", roots ) )
 		{
-			var directory = root.Length == 0 ? folder : $"{root}/{folder}";
-			foreach ( var file in files.FindFile( directory, "*.ogg" ) )
-			{
-				var name = System.IO.Path.GetFileNameWithoutExtension( file );
-				var path = names.Add( name ) ? name : $"{root}/{name}";
-				context.Add( ResourceType.Sound, $"music/{path}", new Music( $"{directory}/{file}" ) );
-			}
+			var name = System.IO.Path.GetFileNameWithoutExtension( file );
+			var path = names.Add( name ) ? name : $"{root}/{name}";
+			context.Add( ResourceType.Sound, $"music/{path}", new Music( file ) );
 		}
 	}
 }
