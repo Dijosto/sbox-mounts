@@ -419,6 +419,8 @@ internal sealed partial class WeaponCatalog
 				case "WeaponSpeedPullBackThrow": entry.ThrowPrepSpeed = reader.ReadSingle(); break;
 				case "WeaponSpeedThrowIdle": entry.ThrowIdleSpeed = reader.ReadSingle(); break;
 				case "WeaponSpeedReload": entry.ReloadSpeed = reader.ReadSingle(); break;
+				case "WeaponSpeedBurst": entry.BurstSpeed = reader.ReadSingle(); break;
+				case "TraceAccuracyBurst": entry.BurstAccuracy = reader.ReadSingle(); break;
 				case "TraceAccuracySemi": entry.SemiAccuracy = reader.ReadSingle(); break;
 				case "TraceAccuracyAuto": entry.AutoAccuracy = reader.ReadSingle(); break;
 				case "HolsterSound": entry.HolsterSound = Reference(); break;

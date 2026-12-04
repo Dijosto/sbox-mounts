@@ -4,24 +4,24 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public class SelectFire : Firearm
 {
-	[Property] public bool StartsAutomatic { get; set; }
-	[Property] public Vector2 SwitchTimes { get; set; }
-	[Property] public Vector2 DrawTimes { get; set; }
-	[Property] public Vector2 ShotTimes { get; set; }
-	[Property] public Vector2 ReloadTimes { get; set; }
-	[Property] public Vector2 SpreadAngles { get; set; }
-	[Sync, Change( nameof( OnModeChanged ) )] public bool Switched { get; private set; }
-	bool Automatic => StartsAutomatic ^ Switched;
+	public enum FireMode { Semi, Burst, Auto }
+	[Property] public Vector3 SwitchTimes { get; set; }
+	[Property] public Vector3 DrawTimes { get; set; }
+	[Property] public Vector3 ShotTimes { get; set; }
+	[Property] public Vector3 ReloadTimes { get; set; }
+	[Property] public Vector3 SpreadAngles { get; set; }
+	[Property, Sync, Change( nameof( OnModeChanged ) )] public FireMode Mode { get; set; }
+	protected virtual FireMode NextMode => Mode == FireMode.Semi ? FireMode.Auto : FireMode.Semi;
 	bool switching;
 
 	public override bool HasSecondaryAmmo() => true;
 	public override bool CanSecondaryAttack() => NextPrimaryFire <= 0 && base.CanSecondaryAttack();
 	public override bool CanReload() => NextPrimaryFire <= 0 && base.CanReload();
-	public override Vector2 CurrentSpread => Vector2.One * (Automatic ? SpreadAngles.y : SpreadAngles.x) * SpreadScale;
+	public override Vector2 CurrentSpread => Vector2.One * SpreadAngles[(int)Mode] * SpreadScale;
 
 	public override void SecondaryAttack()
 	{
-		SetNextFire( Automatic ? SwitchTimes.y : SwitchTimes.x );
+		SetNextFire( SwitchTimes[(int)Mode] );
 		switching = true;
 		WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "b_switch" );
 	}
@@ -31,7 +31,7 @@ public class SelectFire : Firearm
 		base.Think();
 		if ( !switching || NextPrimaryFire > 0 ) return;
 		switching = false;
-		Switched = !Switched;
+		Mode = NextMode;
 	}
 
 	protected override void OnHolstered()
@@ -40,7 +40,7 @@ public class SelectFire : Firearm
 		base.OnHolstered();
 	}
 
-	void OnModeChanged( bool before, bool after ) => ApplyMode();
+	void OnModeChanged( FireMode before, FireMode after ) => ApplyMode();
 
 	protected override void CreateViewModel()
 	{
@@ -48,12 +48,12 @@ public class SelectFire : Firearm
 		ApplyMode();
 	}
 
-	internal void ApplyMode()
+	internal virtual void ApplyMode()
 	{
-		PrimaryAutomatic = Automatic;
-		DeployTime = Automatic ? DrawTimes.y : DrawTimes.x;
-		PrimaryDelay = Automatic ? ShotTimes.y : ShotTimes.x;
-		ReloadTime = Automatic ? ReloadTimes.y : ReloadTimes.x;
-		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "automatic", Automatic );
+		PrimaryAutomatic = Mode == FireMode.Auto;
+		DeployTime = DrawTimes[(int)Mode];
+		PrimaryDelay = ShotTimes[(int)Mode];
+		ReloadTime = ReloadTimes[(int)Mode];
+		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "automatic", Mode == FireMode.Auto );
 	}
 }

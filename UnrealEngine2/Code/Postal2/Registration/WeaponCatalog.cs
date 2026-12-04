@@ -42,7 +42,7 @@ internal sealed partial class WeaponCatalog
 		public byte? FireMode;
 		public string[] IdleAnims, SelectAnims;
 		public string[] SwitchAnims, FireAnims, ReloadAnims;
-		public float? SwitchSpeed, ReloadSpeed, SemiAccuracy, AutoAccuracy;
+		public float? SwitchSpeed, ReloadSpeed, SemiAccuracy, BurstAccuracy, BurstSpeed, AutoAccuracy;
 		public string FirePrep, FireLoop, FireEnd;
 		public string EmptyState;
 		public float? PrepSpeed, LoopSpeed, EndSpeed;
@@ -555,15 +555,16 @@ internal sealed partial class WeaponCatalog
 					ModeClips Mode( int i, float speed, float accuracy ) => new( Inherited( key, e => e.IdleAnims )[i], Inherited( key, e => e.SelectAnims )[i],
 						Inherited( key, e => e.FireAnims )[i], Inherited( key, e => e.ReloadAnims )[i], Inherited( key, e => e.SwitchAnims )[i], speed, accuracy );
 					var semi = Mode( 0, Inherited( key, e => e.PrimarySpeed ).Value, Inherited( key, e => e.SemiAccuracy ).Value );
+					var burst = smg ? null : Mode( 1, Inherited( key, e => e.BurstSpeed ).Value, Inherited( key, e => e.BurstAccuracy ).Value );
 					var auto = Mode( 2, Inherited( key, e => e.AlternateSpeed ).Value, Inherited( key, e => e.AutoAccuracy ).Value );
 					float switchSpeed = Inherited( key, e => e.SwitchSpeed ).Value, reloadSpeed = Inherited( key, e => e.ReloadSpeed ) ?? 1;
 					var cycle = smg ? new AutoFireCycle( Inherited( key, e => e.FirePrep ), Inherited( key, e => e.PrepSpeed ).Value, Inherited( key, e => e.FireLoop ),
 						Inherited( key, e => e.LoopSpeed ).Value, Inherited( key, e => e.FireEnd ), Inherited( key, e => e.EndSpeed ).Value ) : null;
-					context.Add( ResourceType.AnimationGraph, graph, new SelectFireGraph( viewMesh, semi, auto, idleSpeed, drawSpeed, switchSpeed, reloadSpeed, cycle ) );
+					context.Add( ResourceType.AnimationGraph, graph, new SelectFireGraph( viewMesh, semi, burst, auto, idleSpeed, drawSpeed, switchSpeed, reloadSpeed, cycle ) );
 					string ammo = Inherited( key, e => e.Ammo ), ammoPath = RegisterAmmo( context, ammo, null );
 					string shot = Inherited( key, e => e.FireSound ), sound = $"sounds/weapons/{key}_fire.sound";
 					context.Add( ResourceType.GameResource, sound, new WeaponSound( $"sounds/{shot}.vsnd", smg ? 0.5f : 1 ) );
-					setup = new SelectFireSetup( viewMesh, semi, auto, mode == 2, switchSpeed, reloadSpeed, drawSpeed, ammoPath, Inherited( key, e => e.ReloadCount ) ?? 0,
+					setup = new SelectFireSetup( viewMesh, semi, burst, auto, mode == 2, switchSpeed, reloadSpeed, drawSpeed, ammoPath, Inherited( key, e => e.ReloadCount ) ?? 0,
 						Inherited( visuals, e => e.AmmoGiveCount ) ?? 0,
 						Inherited( ammo, e => smg ? e.AltDamage : e.Damage ).Value, Inherited( ammo, e => e.Momentum ).Value,
 						Inherited( key, e => e.TraceDistance ).Value, Inherited( key, e => e.FireOffset ) ?? Vector3.Zero, smg ? WeaponHolds.Rifle : WeaponHolds.Pistol, sound, cycle );
