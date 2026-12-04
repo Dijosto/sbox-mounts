@@ -26,7 +26,7 @@ internal sealed class FirearmData
 	public float ShootSpeed = 1, ShootSpeedVariation, IdleSpeed = 0.5f;
 	public Color ExecutionBarColor;
 	public int MaximumExecutionLevel, ExecutionKillGain, ExecutionCost;
-	public float ExecutionAimTime;
+	public float ExecutionAimTime, ExecutionDamageMultiplier;
 	public string ExecutionReticle;
 	public int ShotCount = 1, ShotAmmoUse = 1;
 	public int AlternatePellets, AlternateAmmo;

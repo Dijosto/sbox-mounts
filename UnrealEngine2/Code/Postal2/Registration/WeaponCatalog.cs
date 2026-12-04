@@ -131,6 +131,7 @@ internal sealed partial class WeaponCatalog
 		public int? AmmoGiveCount, MultiplayerAmmoGiveCount, PickupAmmoCount;
 		public bool? ReloadablePickup;
 		public float? Damage, AltDamage, StabDamage, Momentum, DisplayFov;
+		public float? ExecutionDamageMultiplier;
 		public float? RightSpeedVariation, PlayerPunchScale;
 		public float? ChargeIntroSpeed, ChargeSpeed, ReleaseFrame, ChargedDamage;
 		public float? ChargeModifier, ChargeDistanceRatio, MinAimCharge, MaxAimCharge;
@@ -369,6 +370,7 @@ internal sealed partial class WeaponCatalog
 				}
 				data.Ammo = RegisterAmmo( context, ammo, $"{data.Title} rounds" );
 				data.Damage = Inherited( ammo, e => key == "AWPStuff/SawnOffWeapon" ? e.AltDamage : e.Damage ).Value;
+				if ( data.MaximumExecutionLevel > 0 ) data.ExecutionDamageMultiplier = Inherited( ammo, e => e.ExecutionDamageMultiplier ).Value;
 				data.Momentum = Inherited( ammo, e => e.Momentum ).Value;
 				data.Icon = WeaponIcon( key, ammo );
 				data.UseBulletTracer = data.ScopeCorner is null && data.BeanBag is null;

@@ -70,6 +70,7 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 				revolver.ExecutionSound = GameResource.Load<SoundEvent>( $"{mount}/sounds/weapons/{id}_alternate.sound" );
 				revolver.ExecutionCost = data.ExecutionCost;
 				revolver.ExecutionAimTime = data.ExecutionAimTime;
+				revolver.ExecutionDamageMultiplier = data.ExecutionDamageMultiplier;
 				revolver.ExecutionReticle = Texture.Load( $"{mount}/{data.ExecutionReticle}" );
 				revolver.ExecutionBarColor = data.ExecutionBarColor;
 				revolver.MaximumExecutionLevel = data.MaximumExecutionLevel;

@@ -13,6 +13,7 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 	[Property] public SoundEvent ExecutionSound { get; set; }
 	[Property] public int ExecutionCost { get; set; }
 	[Property] public float ExecutionAimTime { get; set; }
+	[Property] public float ExecutionDamageMultiplier { get; set; }
 	[Property] public Texture ExecutionReticle { get; set; }
 	[Sync] bool marking { get; set; }
 	[Sync( SyncFlags.FromHost )] NetList<BaseNpc> marks { get; set; } = new();
@@ -74,7 +75,8 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 		var origin = AimRay.Position;
 		var direction = (BaseNpc.CalculateEyePosition( target.GameObject ) - origin).Normal;
 		var shot = ExecutionTrace( new Ray( origin, direction ), Ballistics.Range );
-		var damage = shot.GameObject?.GetComponentInParent<BaseNpc>() == target ? System.Math.Max( Ballistics.Damage, target.Health ) : Ballistics.Damage;
+		var damage = Ballistics.Damage * ExecutionDamageMultiplier;
+		if ( shot.GameObject?.GetComponentInParent<BaseNpc>() is { } victim ) damage = System.Math.Max( damage, victim.Health );
 		ShootBullet( shot, damage, Ballistics.Force, ["bullet", "execution"] );
 		PlayExecution( new ShotEffect( shot.EndPosition, shot.Hit, shot.Normal, shot.GameObject, shot.Surface, origin, NoEvents: true ), CatAttached );
 		if ( CatAttached ) ConsumeCatShot( alternate: true );

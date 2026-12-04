@@ -345,6 +345,7 @@ internal sealed partial class WeaponCatalog
 				case "StabHit": entry.BackstabSound = Reference(); break;
 				case "StabDamageAmount" when tag.Type == 4: entry.StabDamage = reader.ReadSingle(); break;
 				case "AltDamageAmount" when tag.Type == 4: entry.AltDamage = reader.ReadSingle(); break;
+				case "ExecutingDamageMultiplier" when tag.Type == 4: entry.ExecutionDamageMultiplier = reader.ReadSingle(); break;
 				case "OverrideHUDIcon": entry.Icon = Reference(); break;
 				case "Texture": entry.Texture = Reference(); break;
 				case "cocksound": NotifySound( "Notify_Cock" ); break;
