@@ -15,7 +15,6 @@ public sealed class PetitionClipboard : BystanderRequest
 	[Property] public int Capacity { get; set; }
 	[Property] public SoundEvent Writing { get; set; }
 	[Property] public SpeechLine Thanks { get; set; }
-	[Property] public SpeechLine[] Replies { get; set; }
 	[Sync( SyncFlags.FromHost )] public int Signatures { get; private set; }
 
 	public override void DrawHud( Painter painter, Vector2 crosshair )
@@ -112,14 +111,6 @@ public sealed class PetitionClipboard : BystanderRequest
 	void ShowRequest( int line, float speed )
 	{
 		if ( !Application.IsDedicatedServer ) PlayRequest( line, speed );
-	}
-
-	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void PlayReply( int reply, BaseNpc npc )
-	{
-		if ( Application.IsDedicatedServer || !npc.IsValid() ) return;
-		if ( npc.Renderer.IsValid() ) npc.Renderer.SpeakSound( Replies[reply].Sound, 1, 1, npc.GameObject );
-		else PlayAt( Replies[reply].Sound, npc.EyePosition );
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]

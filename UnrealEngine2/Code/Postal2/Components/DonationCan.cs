@@ -13,7 +13,7 @@ public sealed class DonationCan : BystanderRequest
 	[Property] public SpeechLine[] Thanks { get; set; }
 	[Sync( SyncFlags.FromHost )] public int Collected { get; private set; }
 
-	enum Stage { Idle, Asked, Receiving, Received }
+	enum Stage { Idle, Asked, Refused, Receiving, Received }
 	Stage stage;
 	BaseNpc listener;
 	PetitionListener respondent;
@@ -64,9 +64,10 @@ public sealed class DonationCan : BystanderRequest
 		if ( next > 0 ) return;
 		if ( stage == Stage.Asked )
 		{
-			if ( respondent.Answer( listener, Attacker ) != 0 ) { Finish(); return; }
-			stage = Stage.Receiving;
-			next = 1;
+			int reply = respondent.Answer( listener, Attacker );
+			PlayReply( reply, listener );
+			stage = reply == 0 ? Stage.Receiving : Stage.Refused;
+			next = reply == 0 ? Replies[reply].Duration * 0.5f + 1 : Replies[reply].Duration;
 		}
 		else if ( stage == Stage.Receiving )
 		{
@@ -100,7 +101,11 @@ public sealed class DonationCan : BystanderRequest
 	{
 		waiting = false;
 		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "wait_for_reply", false );
-		if ( reply >= 0 ) PlayAt( Thanks[reply].Sound, AimRay.Position );
+		if ( reply >= 0 )
+		{
+			SetNextFire( Thanks[reply].Duration );
+			PlayAt( Thanks[reply].Sound, AimRay.Position );
+		}
 	}
 
 	void ReleaseListener()
