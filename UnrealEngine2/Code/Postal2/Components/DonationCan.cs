@@ -1,0 +1,114 @@
+using Sandbox;
+using Sandbox.Npcs;
+using System;
+
+namespace UnrealEngine2.Postal2.Weapons;
+
+public sealed class DonationCan : BystanderRequest
+{
+	[Property] public Vector2 Amount { get; set; }
+	[Property] public SoundFile SingleCoin { get; set; }
+	[Property] public SoundFile MultipleCoins { get; set; }
+	[Property] public SpeechLine[] Thanks { get; set; }
+	[Sync( SyncFlags.FromHost )] public int Collected { get; private set; }
+
+	enum Stage { Idle, Asked, Receiving, Received }
+	Stage stage;
+	BaseNpc listener;
+	PetitionListener respondent;
+	int donations;
+	TimeUntil next;
+	bool waiting;
+
+	public override bool CanPrimaryAttack() => !waiting && base.CanPrimaryAttack();
+	public override void PrimaryAttack() => Request( AimRay.Forward );
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	void Request( Vector3 forward )
+	{
+		if ( !IsActive || !IsHeld || stage != Stage.Idle || next > 0 || !(forward.LengthSquared is > 0.99f and < 1.01f) ) return;
+		listener = FindListener( forward );
+		int attempts = 0;
+		if ( listener.IsValid() )
+		{
+			respondent = listener.GameObject.Components.GetOrCreate<PetitionListener>();
+			if ( respondent.Speaker.IsValid() && respondent.Speaker.IsActive ) return;
+			respondent.Speaker = this;
+			attempts = respondent.Requests;
+			stage = Stage.Asked;
+		}
+		int line = Math.Clamp( attempts, 0, 2 ) * 4 + Game.Random.Int( 0, 3 );
+		float speed = 1 + Game.Random.Float( SpeedVariation );
+		next = MathF.Max( Lines[line].Duration + 1, 2 * FireTweenDuration + GestureDuration / speed );
+		Show( line, speed, stage == Stage.Asked );
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void Show( int line, float speed, bool wait )
+	{
+		waiting = wait;
+		SetNextFire( MathF.Max( Lines[line].Duration + 1, 2 * FireTweenDuration + GestureDuration / speed ) );
+		if ( Application.IsDedicatedServer ) return;
+		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "wait_for_reply", wait );
+		PlayRequest( line, speed );
+	}
+
+	protected override void OnUpdate()
+	{
+		base.OnUpdate();
+		if ( !Networking.IsHost || stage == Stage.Idle ) return;
+		if ( stage != Stage.Received && !PaysAttention( listener, AimRay ) ) { Finish(); return; }
+		if ( next > 0 ) return;
+		if ( stage == Stage.Asked )
+		{
+			if ( respondent.Answer( listener, Attacker ) != 0 ) { Finish(); return; }
+			stage = Stage.Receiving;
+			next = 1;
+		}
+		else if ( stage == Stage.Receiving )
+		{
+			int amount = (int)Game.Random.Float( Amount.x, Amount.y );
+			Collected += amount;
+			donations++;
+			respondent.Requests = -1;
+			Deposit( amount );
+			stage = Stage.Received;
+			next = 1;
+		}
+		else Finish();
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void Deposit( int amount ) => PlayAt( amount >= 100 ? MultipleCoins : SingleCoin, AimRay.Position );
+
+	void Finish()
+	{
+		int reply = stage == Stage.Received && donations <= Thanks.Length ? donations - 1 : -1;
+		Lower( reply );
+		if ( reply >= 0 ) next = Thanks[reply].Duration;
+		ReleaseListener();
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void Lower( int reply )
+	{
+		waiting = false;
+		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "wait_for_reply", false );
+		if ( reply >= 0 ) PlayAt( Thanks[reply].Sound, AimRay.Position );
+	}
+
+	void ReleaseListener()
+	{
+		if ( respondent.IsValid() && respondent.Speaker == this ) respondent.Speaker = null;
+		respondent = null;
+		listener = null;
+		stage = Stage.Idle;
+	}
+
+	protected override void OnHolstered()
+	{
+		waiting = false;
+		ReleaseListener();
+		base.OnHolstered();
+	}
+}

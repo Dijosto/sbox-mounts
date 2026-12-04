@@ -7,6 +7,8 @@ namespace UnrealEngine2.Postal2.Weapons;
 internal sealed record RequestGestureSetup( string Mesh, string Draw, string Begin, string End, float DrawSpeed, float Speed, float Variation, string[] Lines ) : WeaponSetup
 {
 	internal sealed record PetitionData( string WritingSound, int Capacity );
+	internal sealed record CanData( Vector2 Amount, string SingleCoin, string MultipleCoins );
+	public CanData Can { get; init; }
 	public float? AskTime { get; init; }
 	public Vector3 Offset { get; init; }
 	public float Reach { get; init; }
@@ -53,6 +55,17 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 			photo.AskTime = AskTime.Value;
 			photo.Reactions = new[] { 1, 2, 3, 4, 5, 7, 9, 6, 8 }.Select( i => SoundFile.Load( $"mount://{mount}/sounds/PL-Dialog/MondayA/Dude-DogReaction{i}.vsnd" ) ).ToArray();
 			weapon = photo;
+		}
+		else if ( Can is { } can )
+		{
+			var collection = root.AddComponent<DonationCan>();
+			collection.Amount = can.Amount;
+			collection.SingleCoin = Sample( can.SingleCoin );
+			collection.MultipleCoins = Sample( can.MultipleCoins );
+			collection.Thanks = new[] { "Dude-5WhatTheHell", "Dude-5StillNextToNothing", "Dude-5ThanksALotCheapskate",
+				"Dude-5AnotherStingyDonation", "CoreyDude-2HeyEinstein", "CoreyDude-2PlanIsntWorkingAce", "CoreyDude-2NotGettingThrough" }
+				.Select( name => Speech( $"PL-Dialog/WednesdayA/{name}" ) ).ToArray();
+			weapon = collection;
 		}
 		else weapon = root.AddComponent<RequestGesture>();
 		if ( weapon is BystanderRequest request )

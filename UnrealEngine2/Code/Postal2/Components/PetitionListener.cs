@@ -6,7 +6,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 // A bystander remembers the conversation even if another player brings a clipboard.
 public sealed class PetitionListener : Component
 {
-	internal PetitionClipboard Speaker { get; set; }
+	internal BystanderRequest Speaker { get; set; }
 	internal int Requests { get; set; }
 
 	internal int Answer( BaseNpc npc, GameObject player )

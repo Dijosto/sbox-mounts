@@ -15,7 +15,7 @@ internal sealed class RequestGestureGraph( RequestGestureSetup gesture, string i
 		var deploy = graph.BoolParameter( "b_deploy" );
 		var attack = graph.BoolParameter( "b_attack" );
 		var accepted = gesture.Petition is null ? default : graph.BoolParameter( "sign" );
-		var waiting = gesture.PhotoEndDelay.HasValue ? graph.BoolParameter( "photo_wait" ) : default;
+		var waiting = gesture.PhotoEndDelay.HasValue || gesture.Can is not null ? graph.BoolParameter( "wait_for_reply" ) : default;
 		var rest = State( idle, idleSpeed, loop: true );
 		var draw = State( gesture.Draw, gesture.DrawSpeed );
 		var begin = State( gesture.Begin, gesture.Speed, variable: true );
@@ -32,7 +32,7 @@ internal sealed class RequestGestureGraph( RequestGestureSetup gesture, string i
 					Comparison = GraphBuilder.StateMachineBuilder.TimeComparison.GreaterThanEqual, Value = time - Weapon.FireTweenDuration } )
 				: machine.Completed( begin );
 			var closing = First( gesture.End, end );
-			if ( gesture.PhotoEndDelay.HasValue )
+			if ( waiting is not null )
 			{
 				var loop = State( "Gesture_Loop", gesture.Speed, loop: true );
 				machine.AddTransition( begin, First( "Gesture_Loop", loop ), graph.And( lower, waiting ), fade );

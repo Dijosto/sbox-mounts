@@ -77,6 +77,22 @@ internal sealed partial class WeaponCatalog
 				case "DamageMP" when tag.Type == 4: entry.MultiplayerDamage = reader.ReadSingle(); break;
 				case "TraceAccuracy" when tag.Type == 4: entry.TraceAccuracy = reader.ReadSingle(); break;
 				case "WritingSound": entry.WritingSound = Reference(); break;
+				case "MoneyReceivedLittle": entry.SingleCoin = Reference(); break;
+				case "MoneyReceivedLots": entry.MultipleCoins = Reference(); break;
+				case "DonationTable" when tag.Type == 9:
+					for ( int n = reader.ReadIndex(); n > 0 && stream.Position < tag.End; n-- )
+					{
+						string pawn = null;
+						Vector2 range = default;
+						while ( reader.ReadTag( tag, out var field ) )
+						{
+							if ( field.Name == "PawnClass" ) pawn = reader.ReadObjectName();
+							if ( field.Name == "MoneyGiven" ) range = reader.ReadRange( field );
+							stream.Position = field.End;
+						}
+						if ( pawn == "P2MoCapPawn" ) entry.Donation = range;
+					}
+					break;
 				case "PhotoGestureEndDelay": entry.PhotoEndDelay = reader.ReadRange( tag ); break;
 				case "AskRadius": entry.AskRadius = reader.ReadSingle(); break;
 				case "TraceDist": entry.TraceDistance = reader.ReadSingle(); break;

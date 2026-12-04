@@ -45,7 +45,7 @@ public sealed class LostDogPhoto : BystanderRequest
 	{
 		waiting = wait;
 		if ( Application.IsDedicatedServer ) return;
-		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "photo_wait", wait );
+		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "wait_for_reply", wait );
 		PlayRequest( line, 1 );
 	}
 
@@ -85,7 +85,7 @@ public sealed class LostDogPhoto : BystanderRequest
 		waiting = false;
 		if ( !IsProxy ) SetNextFire( PrimaryDelay - AskTime );
 		if ( Application.IsDedicatedServer ) return;
-		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "photo_wait", false );
+		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "wait_for_reply", false );
 		PlayAt( Reactions[reaction], AimRay.Position );
 	}
 
