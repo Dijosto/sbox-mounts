@@ -16,6 +16,7 @@ public abstract class RocketLauncher : Weapon
 	GameObject target;
 	Vector3 projected;
 	TimeSince lastLock;
+	protected (GameObject Target, Vector3 Point) CurrentLock => (target, projected);
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	protected void PlaySeekerSound()
@@ -54,7 +55,7 @@ public abstract class RocketLauncher : Weapon
 		painter.Texture( Reticle, new Rect( center - size * 0.5f, size ), ShowLock ? ReticleTint.WithAlpha( 1 ) : ReticleTint );
 	}
 
-	protected bool LaunchRocket( GameObject prefab, Vector3 direction, float charge, bool left = false )
+	protected bool LaunchRocket( GameObject prefab, Vector3 direction, float charge, bool left = false, (GameObject Target, Vector3 Point)? locked = null )
 	{
 		var rotation = Rotation.LookAt( direction );
 		var position = AimRay.Position + rotation * (left ? Offset.WithY( -Offset.y ) : Offset);
@@ -63,7 +64,11 @@ public abstract class RocketLauncher : Weapon
 		var rocket = prefab.Clone( position, rotation );
 		var flight = rocket.GetComponent<Rocket>();
 		flight.Attacker = Attacker;
-		if ( flight is SeekingRocket seeker ) seeker.Acquire( target, projected );
+		if ( flight is SeekingRocket seeker )
+		{
+			var guidance = locked ?? CurrentLock;
+			seeker.Acquire( guidance.Target, guidance.Point );
+		}
 		flight.Launch( Holder is PlayerController owner ? owner.Velocity : Vector3.Zero, charge );
 		rocket.NetworkSpawn();
 		return true;

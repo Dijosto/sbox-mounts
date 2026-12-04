@@ -20,52 +20,73 @@ public sealed class LauncherWeapon : RocketLauncher
 	[Property] public GameObject TraditionalSeeker { get; set; }
 	[Property] public SoundEvent TraditionalSound { get; set; }
 	[Property] public SoundEvent ModernSound { get; set; }
-	[Sync( SyncFlags.FromHost )] bool seeking { get; set; }
-	bool alternateCharge, traditional, secondaryDown;
-	int taps;
-	string heldInput;
-	TimeSince started;
-	int spent, initial;
-	float charge;
-	TimeUntil? release;
-	TimeUntil nextCharge;
+	[Sync( SyncFlags.FromHost )] bool rightSeeking { get; set; }
+	bool Powered => Inventory?.GetComponent<CaffeinergyEffect>() is { Active: true };
 
-	public override bool CanPrimaryAttack() => heldInput is null && base.CanPrimaryAttack();
-	public override bool CanSecondaryAttack() => heldInput is null && HasPrimaryAmmo() && base.CanSecondaryAttack();
-	public override void PrimaryAttack() => Begin( false );
-	public override void SecondaryAttack() => Begin( true );
-
-	void Begin( bool alternate )
+	sealed class Charge
 	{
-		taps = 0;
-		secondaryDown = false;
-		heldInput = alternate ? "attack2" : "attack1";
-		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "charge_playback", Ammo1 > InitialCost ? 1f : 0f );
-		WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( alternate ? "b_attack2" : "b_attack" );
-		StartFueling( alternate );
+		public string Input;
+		public TimeSince Started;
+		public TimeUntil Cooldown;
+		public TimeUntil? Release;
+		public int Initial, Spent;
+		public float Duration;
+		public bool Alternate, Fueling, Seeking;
+		public (GameObject Target, Vector3 Point) Lock;
+	}
+
+	readonly Charge left = new(), right = new();
+	bool traditional, secondaryDown;
+	int taps;
+
+	public override bool CanPrimaryAttack() => (Powered ? left : right).Input is null && base.CanPrimaryAttack();
+	public override bool CanSecondaryAttack() => right.Input is null && HasPrimaryAmmo() && base.CanSecondaryAttack();
+	public override void PrimaryAttack() => Begin( Powered, false, "attack1" );
+	public override void SecondaryAttack() => Begin( false, !Powered, "attack2" );
+
+	void Begin( bool offhand, bool alternate, string input )
+	{
+		if ( !offhand )
+		{
+			taps = 0;
+			secondaryDown = false;
+		}
+		(offhand ? left : right).Input = input;
+		var model = offhand ? LeftView : WeaponModel;
+		model?.Renderer?.Animation.Parameters.TrySet( "charge_playback", Ammo1 > InitialCost ? 1f : 0f );
+		model?.Renderer?.Animation.Parameters.TryTrigger( alternate ? "b_attack2" : "b_attack" );
+		StartFueling( offhand, alternate );
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void StartFueling( bool alternate )
+	void StartFueling( bool offhand, bool alternate )
 	{
-		if ( !IsActive || spent > 0 || nextCharge > 0 || Ammo1 <= 0 ) return;
-		initial = Math.Min( Ammo1, InitialCost );
-		if ( !TakePrimaryAmmo( initial ) ) return;
-		spent = initial;
-		alternateCharge = alternate;
-		seeking = false;
-		ClearTarget();
-		charge = 0;
-		started = 0;
-		fueling = Ammo1 > 0;
+		var shot = offhand ? left : right;
+		if ( !IsActive || (offhand && !Powered) || (alternate && (Powered || offhand)) || shot.Spent > 0 || shot.Cooldown > 0 || Ammo1 <= 0 ) return;
+		shot.Initial = Math.Min( Ammo1, InitialCost );
+		if ( !TakePrimaryAmmo( shot.Initial ) ) return;
+		shot.Spent = shot.Initial;
+		shot.Alternate = alternate;
+		if ( !left.Seeking && !right.Seeking ) ClearTarget();
+		shot.Duration = 0;
+		shot.Started = 0;
+		shot.Fueling = Ammo1 > 0;
 	}
 
 	protected override void Think()
 	{
-		if ( heldInput is null ) return;
-		if ( Holder is PlayerController && Input.Down( heldInput ) )
+		ProcessInput( left, true );
+		ProcessInput( right, false );
+	}
+
+	void ProcessInput( Charge shot, bool offhand )
+	{
+		if ( shot.Input is null ) return;
+		var model = offhand ? LeftView : WeaponModel;
+		if ( Holder is PlayerController && Input.Down( shot.Input ) && (!offhand || Powered) )
 		{
-			if ( heldInput == "attack1" && seeking )
+			if ( Ammo1 == 0 ) model?.Renderer?.Animation.Parameters.TrySet( "charge_playback", 0f );
+			if ( !offhand && !Powered && shot.Input == "attack1" && rightSeeking )
 			{
 				bool down = Input.Down( "attack2" );
 				if ( secondaryDown && !down && ++taps == 2 )
@@ -77,18 +98,20 @@ public sealed class LauncherWeapon : RocketLauncher
 			}
 			return;
 		}
-		heldInput = null;
-		WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "release_charge" );
-		(WeaponModel as FirearmView)?.PlayMuzzleFlash();
+		shot.Input = null;
+		model?.Renderer?.Animation.Parameters.TryTrigger( "release_charge" );
+		(model as FirearmView)?.PlayMuzzleFlash();
 		PostWeaponEvent( WeaponEvents.Attack );
-		SetNextFire( PrimaryDelay );
-		Release();
+		if ( !Powered ) SetNextFire( PrimaryDelay );
+		else if ( offhand ) SetNextPrimaryFire( PrimaryDelay );
+		else SetNextSecondaryFire( PrimaryDelay );
+		Release( offhand );
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void SwitchSeeker()
 	{
-		if ( !IsActive || !seeking || spent == 0 || release.HasValue ) return;
+		if ( !IsActive || Powered || !right.Seeking || right.Release.HasValue ) return;
 		traditional = !traditional;
 		PlaySwitchSound( traditional );
 	}
@@ -99,67 +122,87 @@ public sealed class LauncherWeapon : RocketLauncher
 		if ( !Application.IsDedicatedServer ) GameObject.PlaySound( classic ? TraditionalSound : ModernSound );
 	}
 
-	void Fuel()
+	void Fuel( Charge shot )
 	{
-		if ( !fueling ) return;
-		if ( Ammo1 <= 0 )
+		if ( !shot.Fueling ) return;
+		float elapsed = Math.Min( shot.Started, MaxCharge );
+		int cost = Math.Min( Ammo1, (int)(elapsed * FuelRate) - (shot.Spent - shot.Initial) );
+		if ( cost > 0 && TakePrimaryAmmo( cost ) ) shot.Spent += cost;
+		shot.Duration = Ammo1 > 0 ? elapsed : (shot.Spent - shot.Initial) / FuelRate;
+		shot.Fueling = Ammo1 > 0 && elapsed < MaxCharge;
+		if ( !shot.Alternate && shot.Duration >= MaxCharge && Ammo1 > 0 )
 		{
-			fueling = false;
-			return;
-		}
-		float elapsed = Math.Min( started, MaxCharge );
-		int cost = Math.Min( Ammo1, (int)(elapsed * FuelRate) - (spent - initial) );
-		if ( cost > 0 && TakePrimaryAmmo( cost ) ) spent += cost;
-		charge = Ammo1 > 0 ? elapsed : (spent - initial) / FuelRate;
-		fueling = Ammo1 > 0 && elapsed < MaxCharge;
-		if ( !alternateCharge && charge >= MaxCharge && Ammo1 > 0 )
-		{
-			seeking = true;
+			shot.Seeking = true;
 			PlaySeekerSound();
 		}
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Release()
+	void Release( bool offhand )
 	{
-		if ( !IsActive || spent == 0 || release.HasValue ) return;
-		Fuel();
-		fueling = false;
-		if ( seeking ) Track( AimRay.Forward );
-		ShowLock = false;
-		nextCharge = PrimaryDelay;
-		release = ReleaseDelay;
+		var shot = offhand ? left : right;
+		if ( !IsActive || shot.Spent == 0 || shot.Release.HasValue ) return;
+		Fuel( shot );
+		shot.Fueling = false;
+		if ( shot.Seeking )
+		{
+			Track( AimRay.Forward );
+			shot.Lock = CurrentLock;
+		}
+		shot.Cooldown = PrimaryDelay;
+		shot.Release = ReleaseDelay;
+	}
+
+	protected override void PlaceViewModel( CameraComponent camera, in CameraView view )
+	{
+		base.PlaceViewModel( camera, view );
+		UpdateLeftView( Powered );
 	}
 
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		if ( heldInput is not null && Ammo1 == 0 )
-			WeaponModel?.Renderer?.Animation.Parameters.TrySet( "charge_playback", 0f );
-		FuelingSound.Enabled = !Application.IsDedicatedServer && IsActive && fueling;
-		if ( !Networking.IsHost || spent == 0 || !IsActive ) return;
-		if ( release is not { } remaining )
+		if ( Networking.IsHost && IsActive )
 		{
-			Fuel();
-			if ( seeking ) Track( AimRay.Forward );
+			UpdateShot( left, true );
+			UpdateShot( right, false );
+			rightSeeking = right.Seeking && !right.Release.HasValue;
+			if ( rightSeeking || (left.Seeking && !left.Release.HasValue) ) Track( AimRay.Forward );
+			else ShowLock = false;
+			fueling = left.Fueling || right.Fueling;
+		}
+		FuelingSound.Enabled = !Application.IsDedicatedServer && IsActive && fueling;
+	}
+
+	void UpdateShot( Charge shot, bool offhand )
+	{
+		if ( shot.Spent == 0 ) return;
+		if ( shot.Release is not { } remaining )
+		{
+			Fuel( shot );
 			return;
 		}
 		if ( remaining > 0 ) return;
-		var prefab = seeking ? (traditional ? TraditionalSeeker : Seeker) : Projectile;
-		if ( !LaunchRocket( prefab, AimRay.Forward, charge * ChargeModifier * (seeking ? SeekerFuelMultiplier : 1) ) )
-			Attacker.GetComponent<BaseInventoryComponent>()?.GiveAmmo( PrimaryAmmoType, spent );
-		release = null;
-		spent = 0;
-		seeking = false;
+		var prefab = shot.Seeking ? (!offhand && traditional ? TraditionalSeeker : Seeker) : Projectile;
+		if ( !LaunchRocket( prefab, AimRay.Forward, shot.Duration * ChargeModifier * (shot.Seeking ? SeekerFuelMultiplier : 1), offhand, shot.Lock ) )
+			Attacker.GetComponent<BaseInventoryComponent>()?.GiveAmmo( PrimaryAmmoType, shot.Spent );
+		Reset( shot );
 	}
 
+	static void Reset( Charge shot )
+	{
+		shot.Release = null;
+		shot.Spent = 0;
+		shot.Fueling = shot.Seeking = false;
+		shot.Lock = default;
+	}
 
 	protected override void OnHolstered()
 	{
-		heldInput = null;
-		release = null;
-		spent = 0;
-		if ( Networking.IsHost ) seeking = fueling = false;
+		left.Input = right.Input = null;
+		Reset( left );
+		Reset( right );
+		if ( Networking.IsHost ) rightSeeking = fueling = false;
 		FuelingSound.Enabled = false;
 		base.OnHolstered();
 	}
