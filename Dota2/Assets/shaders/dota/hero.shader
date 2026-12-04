@@ -83,6 +83,8 @@ public struct Hero : ISurface
 	float AlphaAnglePower = 1;
 	float AmbientScale = 1;
 	float OverbrightFactor = 1;
+	float3 GlowColor = float3( 1, 1, 1 );
+	float GlowAmount;
 	float EnvMapBlendToFull;
 	float DetailBlendFactor = 1;
 	float DetailBlendToFull;
@@ -268,6 +270,7 @@ public struct Hero : ISurface
 		float3 color = lit.Color( o ) * OverbrightFactor;
 		if ( EnableCloak ) color = ApplyMaterialCloak( i, o.Normal, color );
 		if ( ColorTintAffectsLighting ) color *= i.VertexTint.rgb;
+		color = lerp( color, GlowColor, GlowAmount );
 		if ( lighting.FogEnabled() ) color = lighting.VolumetricFog( lighting.Fog( color ) );
 		return float4( color, o.Opacity );
 	}
