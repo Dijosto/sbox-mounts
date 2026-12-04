@@ -2,10 +2,12 @@ import sbox.surface.v1;
 #include "blend.slangh"
 #include "texture_coordinates.slangh"
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), ShaderFlag( "SupportsLightmapping" )]
+[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), DepthBias( 250, 0.5 ), ShaderFlag( "SupportsLightmapping" ), ShaderFlagIf( "overlay", "Overlay" )]
 public struct LightmappedGeneric : ISurface
 {
 	typealias Varyings = BlendPaint;
+
+	[Feature, DepthBias] bool Overlay;
 
 	[Srgb, Opacity] Texture2D Color;
 	Texture2D Layer1NormalRoughness;

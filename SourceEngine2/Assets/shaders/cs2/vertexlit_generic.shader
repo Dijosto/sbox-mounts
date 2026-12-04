@@ -1,8 +1,9 @@
 import sbox.surface.v1;
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.SecondaryUv ), ShaderFlag( "NeedsLightProbe" )]
+[VertexLayout( VertexLayout.Common ), Stream( Stream.SecondaryUv ), DepthBias( 250, 0.5 ), ShaderFlag( "NeedsLightProbe" )]
 public struct VertexLitGeneric : ISurface
 {
+	[Feature, ParameterKey( "DepthBias" ), DepthBias] bool DepthBiasEnabled;
 	[Srgb, Opacity] Texture2D Color;
 	Texture2D Normal;
 	Texture2D AmbientOcclusion;
