@@ -104,7 +104,7 @@ public sealed class DonationCan : BystanderRequest
 		if ( reply >= 0 )
 		{
 			SetNextFire( Thanks[reply].Duration );
-			PlayAt( Thanks[reply].Sound, AimRay.Position );
+			PlayAt( Thanks[reply].LoadSound(), AimRay.Position );
 		}
 	}
 

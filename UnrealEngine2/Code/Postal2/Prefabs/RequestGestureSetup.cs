@@ -29,7 +29,7 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 			board.SignTime = Weapon.FireTweenDuration + clip.Duration / Speed;
 			board.WriteTime = Weapon.FireTweenDuration + Base.AnimationNotify.TimeOf( clip, "Notify_PetitionSigned" ) / Speed;
 			board.Capacity = data.Capacity;
-			board.Writing = GameResource.Load<SoundEvent>( $"mount://{mount}/{data.WritingSound}" );
+			board.WritingSoundPath = $"mount://{mount}/{data.WritingSound}";
 			board.Thanks = Speech( "DudeDialog/dude_thanks2" );
 			weapon = board;
 		}

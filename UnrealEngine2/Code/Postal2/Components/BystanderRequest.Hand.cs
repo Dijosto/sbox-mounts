@@ -41,7 +41,7 @@ public abstract partial class BystanderRequest
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	void ShowFinger( float speed )
 	{
-		PlayAt( Insult.Sound, AimRay.Position );
+		PlayAt( Insult.LoadSound(), AimRay.Position );
 		if ( IsProxy || !ViewModel.IsValid() ) return;
 		hand?.Destroy();
 		hand = HandPrefab.Clone( new CloneConfig { Parent = ViewModel, StartEnabled = false } );

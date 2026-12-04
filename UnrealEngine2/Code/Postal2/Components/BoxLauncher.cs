@@ -43,7 +43,7 @@ public sealed partial class BoxLauncher : Weapon
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void PlayLine( bool onHit, int index ) => PlayHolderSound( (onHit ? HitLines : FireLines)[index].Sound );
+	void PlayLine( bool onHit, int index ) => PlayHolderSound( (onHit ? HitLines : FireLines)[index].LoadSound() );
 
 	protected override void OnUpdate()
 	{

@@ -33,7 +33,7 @@ public class RequestGesture : Weapon
 			if ( SpeedVariation > 0 ) renderer.Animation.Parameters.TrySet( "gesture_speed", speed.Clamp( 1, 1 + SpeedVariation ) );
 			renderer.Animation.Parameters.TryTrigger( "b_attack" );
 		}
-		PlayAt( Lines[line].Sound, AimRay.Position );
+		PlayAt( Lines[line].LoadSound(), AimRay.Position );
 	}
 
 	protected static void PlayAt( SoundFile file, Vector3 position )
