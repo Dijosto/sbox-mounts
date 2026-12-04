@@ -38,6 +38,8 @@ public sealed partial class FuelTrail
 		var end = start + direction * length;
 		if ( length >= extent.Length )
 		{
+			if ( Pool.IsValid() ) Pool.Ignite( attacker );
+			Pool = null;
 			if ( previous.IsValid() ) previous.Ignite( end );
 			if ( nextTrail.IsValid() ) nextTrail.Ignite( end );
 			previous = nextTrail = null;

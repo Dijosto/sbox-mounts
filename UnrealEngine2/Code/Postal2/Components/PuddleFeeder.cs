@@ -2,7 +2,7 @@ using Sandbox;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed partial class Urethra
+public sealed class PuddleFeeder : Component
 {
 	[Property] public GameObject PuddlePrefab { get; set; }
 	[Property] public float PuddleRate { get; set; }
@@ -12,7 +12,7 @@ public sealed partial class Urethra
 	Vector3? contact;
 	TimeUntil formation;
 
-	void UpdatePuddle( SceneTraceResult hit, Vector3 velocity, bool burning )
+	internal void Pour( SceneTraceResult hit, Vector3 velocity, bool burning = false, FuelTrail trail = null )
 	{
 		if ( burning || !hit.Hit || hit.Normal.z < 0.99999f || hit.Body?.BodyType != PhysicsBodyType.Static )
 		{
@@ -40,19 +40,21 @@ public sealed partial class Urethra
 		}
 		if ( formation > 0 ) return;
 		contact = null;
+		var sprite = PuddlePrefab.GetComponent<FluidPuddle>().SpritePrefab;
 		foreach ( var existing in Scene.GetAllComponents<FluidPuddle>() )
 		{
-			if ( !existing.Contains( point ) ) continue;
+			if ( existing.SpritePrefab != sprite || !existing.Contains( point ) ) continue;
 			puddle = existing;
 			puddle.Attach();
 			return;
 		}
 		puddle = PuddlePrefab.Clone( point ).GetComponent<FluidPuddle>();
 		puddle.Attach();
+		if ( trail.IsValid() ) puddle.Connect( trail );
 		puddle.GameObject.NetworkSpawn();
 	}
 
-	void ReleasePuddle()
+	internal void ReleasePuddle()
 	{
 		if ( puddle.IsValid() ) puddle.Detach();
 		puddle = null;

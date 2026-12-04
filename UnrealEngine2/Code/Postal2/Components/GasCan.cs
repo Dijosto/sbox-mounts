@@ -28,6 +28,7 @@ public sealed class GasCan : MatchWeapon
 	readonly FluidSplash splash = new();
 	FluidArc arc;
 	[Property] public GameObject TrailPrefab { get; set; }
+	[Property] public PuddleFeeder Pools { get; set; }
 	FuelTrail trail;
 	GameObject stream;
 	ParticleEffect[] layers;
@@ -87,6 +88,7 @@ public sealed class GasCan : MatchWeapon
 		var hit = arc.Trace( trace, position, velocity, Acceleration, DripInterval, Time.Delta );
 		if ( Networking.IsHost )
 		{
+			Pools.Pour( hit, motion, trail: trail );
 			if ( !hit.Hit || hit.Body?.BodyType != PhysicsBodyType.Static ) trail = null;
 			else if ( !trail.IsValid() || !trail.Extend( hit.HitPosition, hit.Normal ) )
 			{
@@ -110,6 +112,7 @@ public sealed class GasCan : MatchWeapon
 
 	void StopStream()
 	{
+		if ( Pools.IsValid() ) Pools.ReleasePuddle();
 		arc = null;
 		trail = null;
 		splash.Stop();

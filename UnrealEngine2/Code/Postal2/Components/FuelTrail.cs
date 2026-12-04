@@ -19,6 +19,7 @@ public sealed partial class FuelTrail : Component
 	[Sync( SyncFlags.FromHost )] float extinguishedAt { get; set; } = -1;
 	float cooling;
 	FuelTrail previous, nextTrail;
+	internal FluidPuddle Pool { get; set; }
 
 	float BurnElapsed => extinguishedAt >= 0 ? BurnLifetime + age - extinguishedAt : age - ignitionAge;
 	GameObject flame;

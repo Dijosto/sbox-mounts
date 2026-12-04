@@ -7,6 +7,7 @@ public sealed class FluidPuddle : Component
 {
 	[Property] public GameObject SpritePrefab { get; set; }
 	[Property] public GameObject RipplePrefab { get; set; }
+	[Property] public GameObject FirePrefab { get; set; }
 	[Property] public float InitialRadius { get; set; }
 	[Property] public float MaximumRadius { get; set; }
 	[Sync( SyncFlags.FromHost )] internal float Radius { get; private set; }
@@ -16,6 +17,7 @@ public sealed class FluidPuddle : Component
 	GameObject ripples;
 	ParticleEmitter[] rippleEmitters;
 	int feeders;
+	FuelTrail supply;
 	TimeUntil expiry;
 	ParticleEffect surface;
 	ParticleEmitter emitter;
@@ -47,6 +49,26 @@ public sealed class FluidPuddle : Component
 	internal bool Contains( Vector3 point ) => !fading && System.MathF.Abs( point.z - WorldPosition.z ) < 10 * Units.InchesPerUnit
 		&& point.Distance( WorldPosition ) <= (Radius + 30) * Units.InchesPerUnit;
 
+	internal bool CanLight( Vector3 point, float reach ) => FirePrefab is not null && !fading
+		&& System.MathF.Abs( point.z - WorldPosition.z ) <= reach && point.WithZ( WorldPosition.z ).Distance( WorldPosition ) <= Radius * Units.InchesPerUnit + reach;
+
+	internal void Connect( FuelTrail trail )
+	{
+		supply = trail;
+		trail.Pool = this;
+	}
+
+	internal void Ignite( GameObject owner )
+	{
+		if ( fading || GameObject.IsDestroyed ) return;
+		fading = true;
+		if ( supply.IsValid() ) supply.Ignite( WorldPosition );
+		var fire = FirePrefab.Clone( WorldPosition );
+		fire.GetComponent<GroundFire>().IgnitePool( owner, Radius * Units.InchesPerUnit, System.MathF.Max( 0.3f, 2 * Radius / MaximumRadius ) );
+		fire.NetworkSpawn();
+		GameObject.Destroy();
+	}
+
 	internal void Attach()
 	{
 		feeders++;
@@ -63,7 +85,9 @@ public sealed class FluidPuddle : Component
 
 	internal void Detach()
 	{
-		if ( --feeders == 0 ) expiry = Radius < 50 ? 0 : (Radius / 12).Clamp( 10, 30 );
+		if ( --feeders != 0 ) return;
+		if ( Radius < 50 ) expiry = 0;
+		else expiry = FirePrefab is null ? (Radius / 12).Clamp( 10, 30 ) : float.PositiveInfinity;
 	}
 
 	protected override void OnUpdate()

@@ -72,7 +72,20 @@ public sealed class ThrownMatch : Component
 				closest = distance;
 				nearest = trail;
 			}
-			if ( nearest.IsValid() )
+			FluidPuddle pool = null;
+			foreach ( var candidate in Scene.GetAllComponents<FluidPuddle>() )
+			{
+				float distance = WorldPosition.DistanceSquared( candidate.WorldPosition );
+				if ( distance > closest || !candidate.CanLight( WorldPosition, ContactRadius ) ) continue;
+				closest = distance;
+				pool = candidate;
+			}
+			if ( pool.IsValid() )
+			{
+				pool.Ignite( thrower );
+				litFuel = true;
+			}
+			else if ( nearest.IsValid() )
 			{
 				nearest.Ignite( WorldPosition );
 				litFuel = true;

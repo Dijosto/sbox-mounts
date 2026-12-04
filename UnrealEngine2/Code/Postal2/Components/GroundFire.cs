@@ -8,7 +8,7 @@ public sealed class GroundFire : Component
 	[Property] public GameObject Ring { get; set; }
 	[Property] public GameObject Puddle { get; set; }
 	[Property] public float SpreadRadius { get; set; }
-	[Property] public float GrowthTime { get; set; }
+	[Property, Sync( SyncFlags.FromHost )] public float GrowthTime { get; set; }
 	[Property] public float CheckTime { get; set; }
 	[Property] public float Lifetime { get; set; }
 	[Property] public float FadeTime { get; set; }
@@ -42,6 +42,15 @@ public sealed class GroundFire : Component
 		age = 0;
 		radius = SpreadRadius;
 		CheckEdges();
+	}
+
+	internal void IgnitePool( GameObject owner, float size, float growth )
+	{
+		attacker = owner;
+		age = 0;
+		radius = size;
+		GrowthTime = growth;
+		nextDirection = SpreadDirections.Length;
 	}
 
 	void CheckEdges()

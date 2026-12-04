@@ -3,7 +3,7 @@ using System.Linq;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed partial class Urethra : Weapon
+public sealed class Urethra : Weapon
 {
 	[Property] public float PrepareTime { get; set; }
 	[Property] public float CycleTime { get; set; }
@@ -21,6 +21,7 @@ public sealed partial class Urethra : Weapon
 	[Property] public Vector3 Acceleration { get; set; }
 	[Property] public float DripInterval { get; set; }
 	[Property] public GameObject SteamPrefab { get; set; }
+	[Property] public PuddleFeeder Pools { get; set; }
 	Steam steam;
 	FluidArc arc;
 	readonly FluidSplash splash = new();
@@ -93,7 +94,7 @@ public sealed partial class Urethra : Weapon
 		if ( Networking.IsHost )
 		{
 			bool burning = hit.Hit && HitsFire( hit.HitPosition );
-			UpdatePuddle( hit, motion, burning );
+			Pools.Pour( hit, motion, burning );
 			if ( burning )
 			{
 				if ( !steam.IsValid() || steam.Finishing )
@@ -132,7 +133,7 @@ public sealed partial class Urethra : Weapon
 
 	void StopStream()
 	{
-		ReleasePuddle();
+		if ( Pools.IsValid() ) Pools.ReleasePuddle();
 		arc = null;
 		if ( !stream.IsValid() ) return;
 		foreach ( var emitter in stream.GetComponentsInChildren<ParticleEmitter>() ) emitter.Enabled = false;
