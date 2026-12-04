@@ -1,9 +1,6 @@
 import sbox.surface.v1;
 
-public struct BlendPaint
-{
-	public float4 Weights : TEXCOORD4;
-}
+#include "blend.slangh"
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), ShaderFlag( "SupportsLightmapping" )]
 public struct SimpleTwoWayBlend : ISurface
@@ -32,8 +29,7 @@ public struct SimpleTwoWayBlend : ISurface
 		float2 uvB = uv * TexCoordScale2;
 		float4 paint = i.Varyings.Weights;
 		float softness = max( paint.a, 0.1 );
-		float center = lerp( -softness, 1.0 + softness, paint.r );
-		float weight = saturate( ( center + softness - i.Sample( Mask, uvB ).r ) / ( 2.0 * softness ) );
+		float weight = LayerWeight( paint.r, i.Sample( Mask, uvB ).r, softness );
 
 		float4 a = i.Sample( ColorA, uv );
 		float4 b = i.Sample( ColorB, uvB );
