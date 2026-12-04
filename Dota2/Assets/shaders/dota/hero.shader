@@ -13,6 +13,7 @@ public struct Hero : ISurface
 	[Srgb] TextureCube CubeMap;
 	Texture2D CubeMapSeparateMask;
 	[Srgb] Texture2D Detail;
+	[Srgb] Texture2D Detail2;
 	[Sampler( Filter.Bilinear, Address.Clamp )] SamplerState g_WarpSampler;
 
 	[Sampler( Filter.Anisotropic, Address.Clamp )] SamplerState g_ColorClampSampler;
@@ -21,7 +22,8 @@ public struct Hero : ISurface
 	[Feature, ParameterKey( "AlphaAnglePower" )] bool HasAlphaAnglePower;
 	[Feature, ParameterKey( "Masks_1" )] bool HasMasks1;
 	[Feature, ParameterKey( "Masks_2" )] bool HasMasks2;
-	[Feature, ParameterKey( "Detail" )] bool HasDetail;
+	[Feature, ParameterKey( "Detail" ), Options( "None | Add | Add Self Illum | Mod2X | Legacy" ), Range( 0, 4 )] int DetailMode;
+	[Feature, ParameterKey( "Detail_2" ), Options( "None | Add | Add Self Illum" ), Range( 0, 2 )] int Detail2Mode;
 	[Feature, ParameterKey( "SpecularCubeMap" )] bool HasCubeMap;
 	[Feature] bool MaskCubeMapByMetalness;
 	[Feature] bool MaskCubeMapBySeparateMask;
@@ -43,6 +45,10 @@ public struct Hero : ISurface
 	float2 DetailTexCoordOffset;
 	float DetailTexCoordRotation;
 	float3 Detail1ColorTint = float3( 1, 1, 1 );
+	float2 Detail2TexCoordScale = float2( 1, 1 );
+	float2 Detail2TexCoordOffset;
+	float3 Detail2ColorTint = float3( 1, 1, 1 );
+	float Detail2BlendFactor;
 	float2 NormalTexCoordScale = float2( 1, 1 );
 	float2 NormalTexCoordOffset;
 	float NormalTexCoordRotation;
@@ -89,13 +95,29 @@ public struct Hero : ISurface
 		float4 color = SampleColor( i, uv );
 		float4 masks1 = HasMasks1 ? i.Sample( Masks1, uv ) : float4( 0, 0, 0, 0 );
 		float4 masks2 = HasMasks2 ? i.Sample( Masks2, uv ) : float4( 0, 0, 0, 0 );
-		float3 albedo = color.rgb * i.VertexTint.rgb;
-		if ( HasDetail )
+		float3 albedo = color.rgb;
+		float glow = max( masks1.a, SelfIllumBlendToFull );
+		if ( DetailMode > 0 )
 		{
-			float detail = max( masks1.r, DetailBlendToFull ) * DetailBlendFactor;
+			float weight = max( masks1.r, DetailBlendToFull ) * DetailBlendFactor;
 			float2 detailUv = TransformUv( i.Uv, DetailTexCoordScale, DetailTexCoordRotation, DetailTexCoordOffset );
-			albedo *= lerp( 1.0, 2.0 * Detail1ColorTint * i.Sample( Detail, detailUv ).rgb, detail );
+			float4 detail = i.Sample( Detail, detailUv );
+			float3 tinted = Detail1ColorTint * detail.rgb;
+			if ( DetailMode == 1 || DetailMode == 2 )
+				albedo += tinted * weight;
+			else
+				albedo *= lerp( 1.0, 2.0 * tinted, weight );
+			if ( DetailMode == 2 ) glow = saturate( glow + detail.a * weight );
 		}
+		if ( Detail2Mode > 0 )
+		{
+			float2 detailUv = TransformUv( i.Uv, Detail2TexCoordScale, 0, Detail2TexCoordOffset );
+			float4 detail = i.Sample( Detail2, detailUv );
+			float coverage = detail.a * Detail2BlendFactor;
+			albedo += Detail2ColorTint * detail.rgb * ( Detail2Mode == 1 ? coverage : Detail2BlendFactor );
+			if ( Detail2Mode == 2 ) glow = saturate( glow + coverage );
+		}
+		albedo *= i.VertexTint.rgb;
 
 		float2 normalUv = SeparateNormalTransform ? TransformUv( i.Uv, NormalTexCoordScale, NormalTexCoordRotation, NormalTexCoordOffset ) : uv;
 		float3 normalTs = ComputeNormalFromRGTexture( i.Sample( Normal, normalUv ).ag );
@@ -109,7 +131,6 @@ public struct Hero : ISurface
 		o.Metalness = max( masks1.b, MetalnessBlendToFull );
 		float mask = saturate( max( masks1.g, DiffuseWarpBlendToFull ) );
 		ramp = MaskSelectsWarpRow ? float2( mask, 1 ) : float2( warp.g, mask );
-		float glow = max( masks1.a, SelfIllumBlendToFull );
 		o.Albedo = albedo;
 		o.DiffuseScale = 1.0 - glow;
 		o.Emission = albedo * glow + RimLightColor * ( warp.r * max( masks2.g, EnvMapBlendToFull ) * RimLightScale );
