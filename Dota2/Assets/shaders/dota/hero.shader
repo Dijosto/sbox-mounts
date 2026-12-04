@@ -37,7 +37,7 @@ public struct Hero : ISurface
 	[Feature] bool DiffuseWarp;
 	[Feature] bool SpecularWarp;
 	[ParameterKey( "DiffuseWarpApplyShadowsAfterWarp" )] bool ShadowsAfterWarp;
-	[ParameterKey( "DiffuseWarpMaskSelectsWarpTopOrBottom" )] bool MaskSelectsWarpRow;
+	[ParameterKey( "DiffuseWarpMaskSelectsWarpTopOrBottom" )] bool MaskSelectsWarpRow = true;
 	float DiffuseWarpBlendToFull;
 	[Feature, ParameterKey( "TintSelfIlum" )] bool TintSelfIllum;
 	[Feature] bool ColorTintAffectsLighting;
