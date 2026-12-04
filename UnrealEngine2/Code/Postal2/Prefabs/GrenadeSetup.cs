@@ -19,8 +19,8 @@ internal sealed record GrenadeSetup( string Mesh, string ProjectilePrefix, strin
 		weapon.StartingAmmo = Reserve;
 		weapon.PrimaryAutomatic = false;
 		weapon.AttackSound = GameResource.Load<SoundEvent>( $"{path}/{ThrowSound}" );
-		weapon.Preparation = Load( "Shoot1Prep" ).Duration / Prep;
-		weapon.ChargeDuration = Load( "ShootDistance" ).Duration / Charge;
+		weapon.Preparation = Weapon.FireTweenDuration + Load( "Shoot1Prep" ).Duration / Prep;
+		weapon.ChargeDuration = Weapon.FireTweenDuration + Load( "ShootDistance" ).Duration / Charge;
 		weapon.ChargeModifier = Modifier;
 		weapon.CookFuse = CookFuse;
 		if ( ChargeSound is not null )
