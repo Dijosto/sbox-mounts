@@ -8,6 +8,11 @@ internal sealed class ScissorsProjectilePrefab( string model, ThrownScissors.Fli
 	protected override void Configure( GameObject root, ModelRenderer renderer )
 	{
 		root.NetworkMode = NetworkMode.Object;
+		var target = root.AddComponent<ManualHitbox>();
+		target.Shape = ManualHitbox.HitboxShape.Cylinder;
+		target.CenterA = Vector3.Down * flight.Radius;
+		target.CenterB = Vector3.Up * flight.Radius;
+		target.Radius = flight.Radius;
 		foreach ( var layer in wake )
 			GameObject.GetPrefab( $"mount://{Host.Ident}/{layer}" ).Clone( Transform.Zero, root ).NetworkMode = NetworkMode.Snapshot;
 		var scissors = root.AddComponent<ThrownScissors>();

@@ -3,7 +3,7 @@ using Sandbox.Npcs;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed class ThrownScissors : Component
+public sealed class ThrownScissors : Component, Component.IDamageable
 {
 	public record struct FlightSettings( float Speed, float MaxSpeed, float TossZ, Vector3 Acceleration, float Radius, int BounceLimit, float Lifetime );
 	[Property] public FlightSettings Flight { get; set; }
@@ -84,7 +84,18 @@ public sealed class ThrownScissors : Component
 		GameObject.Destroy();
 	}
 
-	public enum Impact : byte { Body, Object, Bounce, Stick }
+	void IDamageable.OnDamage( in DamageInfo hit )
+	{
+		if ( !Networking.IsHost || GameObject.IsDestroyed || launched < 0.01f ) return;
+		if ( !hit.Tags.Has( "bullet" ) && !hit.Tags.Has( "buckshot" ) && !hit.Tags.Has( "blunt" ) && !hit.Tags.Has( "slash" ) ) return;
+		if ( Networking.IsActive && hit.Attacker.IsValid() && (hit.Attacker.GetComponent<PlayerController>().IsValid() || hit.Attacker.GetComponent<BaseNpc>().IsValid()) )
+			thrower = hit.Attacker;
+		var momentum = hit.Impulse.GetValueOrDefault();
+		velocity = momentum + Vector3.Random.Normal * (0.1f * momentum.Length);
+		PlayImpact( Impact.Deflect, WorldPosition, (hit.Position - WorldPosition).Normal );
+	}
+
+	public enum Impact : byte { Body, Object, Bounce, Stick, Deflect }
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	void PlayImpact( Impact impact, Vector3 position, Vector3 normal )
@@ -92,12 +103,9 @@ public sealed class ThrownScissors : Component
 		if ( Application.IsDedicatedServer ) return;
 		var rotation = Rotation.LookAt( normal );
 		if ( impact == Impact.Bounce ) BounceEffect?.Clone( position, rotation );
-		if ( impact == Impact.Stick )
-		{
-			StickEffect?.Clone( position, rotation );
-			SmokeEffect?.Clone( position, rotation );
-		}
-		var sound = impact switch { Impact.Body => BodySound, Impact.Bounce => BounceSound, _ => WallSound };
+		if ( impact is Impact.Stick or Impact.Deflect ) StickEffect?.Clone( position, rotation );
+		if ( impact == Impact.Stick ) SmokeEffect?.Clone( position, rotation );
+		var sound = impact switch { Impact.Body => BodySound, Impact.Bounce or Impact.Deflect => BounceSound, _ => WallSound };
 		if ( sound is null ) return;
 		var handle = Sound.PlayFile( sound );
 		if ( handle.IsValid() ) handle.Position = position;
