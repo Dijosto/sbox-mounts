@@ -99,12 +99,15 @@ public partial class Firearm : CatWeapon
 		if ( FireAnimationTime > 0 )
 		{
 			float delay = FireTweenDuration + FireAnimationTime / (1 + extra);
+			float elapsed = 0;
 			// A held trigger refires when recoil ends, even if that falls between input ticks.
 			if ( recoilEnd is { } end && Holder is PlayerController && Input.Down( "attack1" ) && !Input.Pressed( "attack1" ) )
 			{
 				float remaining = end;
-				if ( remaining < 0 && remaining >= -Time.Delta && remaining > -delay ) delay += remaining;
+				if ( remaining < 0 && remaining >= -Time.Delta && remaining > -delay ) elapsed = -remaining;
 			}
+			if ( ViewModel.IsValid() ) WeaponModel?.Renderer?.Animation.Parameters.TrySet( "refire_elapsed", System.Math.Min( elapsed, FireTweenDuration ) );
+			delay -= elapsed;
 			recoilEnd = (TimeUntil)delay;
 			SetNextPrimaryFire( delay );
 		}

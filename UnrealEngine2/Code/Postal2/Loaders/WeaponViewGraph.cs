@@ -45,6 +45,7 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 		var swings = attacks?.Swings?.Select( swing => (swing, trigger: builder.BoolParameter( swing.Trigger )) ).ToArray();
 		var gestures = Gestures?.Clips.Select( name => (name, trigger: builder.BoolParameter( name )) ).ToArray();
 		var gestureSpeed = Gestures?.Variation > 0 ? builder.FloatParameter( "gesture_speed", 1, 1 + Gestures.Variation / System.Math.Min( Gestures.PrimarySpeed, Gestures.SecondarySpeed ) ) : default;
+		var refireElapsed = FireTween > 0 ? builder.FloatParameter( "refire_elapsed", 0, FireTween ) : default;
 		var machine = builder.StateMachine();
 		GraphBuilder.Node Play( string name, float speed, bool loop = false, GraphBuilder.Node restart = default ) =>
 			builder.Clip( Clip.Load( $"{model}/{name}.anim" ), new() { Speed = speed, Looping = loop, ResetTime = restart, SampleRootMotion = false } );
@@ -121,8 +122,9 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 		{
 			var firing = machine.AddState( pose );
 			if ( duration <= 0 ) { AddAction( firing, trigger ); return; }
-			var first = WeaponTween.Before( builder, machine, Clip.Load( $"{model}/{clip}.anim" ), firing, duration );
-			var blend = new GraphBuilder.TransitionSettings { Duration = duration };
+			var blendDuration = clip == "Shoot1" ? builder.Add( builder.Negate( refireElapsed ), duration ) : default;
+			var first = WeaponTween.Before( builder, machine, Clip.Load( $"{model}/{clip}.anim" ), firing, duration, blendDuration );
+			var blend = new GraphBuilder.TransitionSettings { Duration = duration, DurationOverride = blendDuration };
 			machine.AddTransition( idleState, first, trigger, blend );
 			machine.AddTransition( firing, first, trigger, blend );
 			machine.AddTransition( firing, idleState, machine.Completed( firing ), new GraphBuilder.TransitionSettings { Duration = 0 } );
