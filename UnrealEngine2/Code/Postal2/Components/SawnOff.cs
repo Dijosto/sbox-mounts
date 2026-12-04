@@ -5,8 +5,10 @@ namespace UnrealEngine2.Postal2.Weapons;
 public sealed class SawnOff : Firearm
 {
 	[Property] public int ShellsPerShot { get; set; }
+	[Property] public float SilencedSpread { get; set; }
 	bool needsReload;
 
+	public override Vector2 CurrentSpread => CatAttached ? Vector2.One * SilencedSpread * SpreadScale : base.CurrentSpread;
 	public override bool HasPrimaryAmmo() => Ammo1 >= ShellsPerShot;
 	public override bool CanPrimaryAttack() => !needsReload && base.CanPrimaryAttack();
 	public override bool CanSecondaryAttack() => false;

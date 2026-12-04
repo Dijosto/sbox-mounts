@@ -47,6 +47,7 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 			{
 				var shotgun = root.AddComponent<SawnOff>();
 				shotgun.ShellsPerShot = data.ShotAmmoUse;
+				shotgun.SilencedSpread = Firearm.SpreadAngle( 0.8f, data.TraceDistance );
 				shotgun.ReloadTime = Clip.Load( $"{mount}/{data.ViewModel}/Reload.anim" ).Duration / data.ReloadSpeed;
 				weapon = shotgun;
 			}
