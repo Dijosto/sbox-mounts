@@ -10,6 +10,8 @@ public sealed class GrenadeWeapon : Weapon
 	[Property] public bool ImmediateNetworkDrop { get; set; }
 	[Property] public float Preparation { get; set; }
 	[Property] public SoundPointComponent ChargeSound { get; set; }
+	[Property] public GameObject CatRound { get; set; }
+	[Property] public SoundEvent PinSound { get; set; }
 	[Property] public float FuseTime { get; set; }
 	[Property] public float ChargeDuration { get; set; }
 	[Property] public float ChargeModifier { get; set; }
@@ -24,6 +26,36 @@ public sealed class GrenadeWeapon : Weapon
 
 	public override bool CanPrimaryAttack() => windup is null && release is null && base.CanPrimaryAttack();
 	public override bool CanSecondaryAttack() => windup is null && release is null && HasPrimaryAmmo() && base.CanSecondaryAttack();
+
+	protected override void OnControl()
+	{
+		if ( CatRound.IsValid() && Input.Down( "use" ) && Input.Pressed( "reload" ) )
+		{
+			if ( CanPrimaryAttack() ) DropCat();
+			return;
+		}
+		base.OnControl();
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	void DropCat()
+	{
+		if ( !IsActive || !CatRound.IsValid() || redraw > 0 || !HasPrimaryAmmo() ) return;
+		var position = HolderCenter + Vector3.Forward * (50 * Units.InchesPerUnit);
+		if ( !HasProjectileClearance( position ) || !CatPickup.TakeOne( Inventory ) ) return;
+		TakePrimaryAmmo();
+		var round = CatRound.Clone( position, Rotation.LookAt( AimRay.Forward ) );
+		round.GetComponent<GrenadeCat>().Arm( Attacker );
+		round.NetworkSpawn();
+		redraw = ReloadTime;
+		PlayPinSound();
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void PlayPinSound()
+	{
+		if ( !Application.IsDedicatedServer ) Sound.Play( PinSound, WorldPosition );
+	}
 
 	public override void PrimaryAttack()
 	{

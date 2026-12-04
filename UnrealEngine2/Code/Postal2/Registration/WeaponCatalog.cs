@@ -301,7 +301,9 @@ internal sealed partial class WeaponCatalog
 			context.Add( ResourceType.PrefabFile, $"entities/projectiles/{catGrenade}.prefab", round );
 		}
 
-		if ( Inherited( "EDStuff/GrenadeLauncherWeapon", e => e.CatGrenadeClass ) is { Length: > 0 } pawnClass )
+		var pawnClass = Inherited( "EDStuff/GrenadeLauncherWeapon", e => e.CatGrenadeClass ) ?? "People/CatGrenadePawn";
+		bool hasGrenadeCat = classes.ContainsKey( pawnClass ) && classes.ContainsKey( "Inventory/xCatGrenadeProjectile" );
+		if ( hasGrenadeCat )
 		{
 			const string payload = "Inventory/xCatGrenadeProjectile";
 			string model = $"models/{Inherited( pawnClass, e => e.Mesh )}.vmdl";
@@ -311,7 +313,7 @@ internal sealed partial class WeaponCatalog
 				Inherited( pawnClass, e => e.ProjectileRadius ).Value, Inherited( pawnClass, e => e.ProjectileHeight ).Value,
 				Inherited( pawnClass, e => e.GroundSpeed ).Value, Inherited( pawnClass, e => e.AccelRate ).Value, Inherited( pawnClass, e => e.ProjectileHealth ).Value,
 				Inherited( payload, e => e.Fuse ).Value, assets.RegisterWeaponSound( context, Inherited( pawnClass, e => e.ThrownSound ) ),
-				Inherited( "EDStuff/GrenadeLauncherWeapon", e => e.CatSkin ) ) );
+				Inherited( "EDStuff/GrenadeLauncherWeapon", e => e.CatSkin ) ?? Inherited( "Inventory/GrenadeWeapon", e => e.CatSkin ) ) );
 		}
 
 		CatProjectilePrefab Projectile( string type, string[] skins = null ) => new( catMesh, flightGraph,
@@ -565,7 +567,11 @@ internal sealed partial class WeaponCatalog
 						Inherited( key, e => e.ChargeIntroSpeed ).Value, Inherited( key, e => e.ChargeSpeed ).Value, Inherited( key, e => e.ChargeModifier ).Value,
 						Inherited( key, e => e.PrimarySpeed ).Value, Inherited( key, e => e.AlternateSpeed ).Value, Inherited( key, e => e.ReloadSpeed ).Value,
 						Inherited( key, e => e.FireOffset ).Value, Inherited( key, e => e.AltFireOffset ).Value, assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ),
-						molotov ? "Notify_ThrowMolotov" : dynamite ? "Notify_ThrowDynamite" : "Notify_ThrowGrenade", dynamite, key is "Inventory/GrenadeWeapon" or "AWInventory/AWGrenadeWeapon" || flashbang, assets.RegisterWeaponSound( context, Inherited( key, e => e.FuseSound ) ) );
+						molotov ? "Notify_ThrowMolotov" : dynamite ? "Notify_ThrowDynamite" : "Notify_ThrowGrenade", dynamite, key is "Inventory/GrenadeWeapon" or "AWInventory/AWGrenadeWeapon" || flashbang, assets.RegisterWeaponSound( context, Inherited( key, e => e.FuseSound ) ) )
+					{
+						CatRound = key == "Inventory/GrenadeWeapon" && hasGrenadeCat ? pawnClass : null,
+						PinSound = key == "Inventory/GrenadeWeapon" && hasGrenadeCat ? assets.RegisterWeaponSound( context, "WeaponSounds/grenade_pullpin" ) : null
+					};
 				}
 				if ( smg || key == "EDStuff/GSelectWeapon" || DerivesFrom( key, "EDStuff/GSelectWeapon" ) )
 				{

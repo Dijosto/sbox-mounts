@@ -21,11 +21,10 @@ public sealed class GrenadeCat : Component, Component.ICollisionListener, Compon
 	BaseNpc target;
 	Vector3? destination;
 
-	internal void Launch( GameObject attacker )
+	internal void Arm( GameObject attacker )
 	{
 		thrower = attacker;
 		fuse = Fuse;
-		Body.Velocity = WorldRotation.Forward * (2000 * Units.InchesPerUnit);
 	}
 
 	protected override void OnFixedUpdate()

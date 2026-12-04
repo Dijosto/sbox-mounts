@@ -100,7 +100,12 @@ public sealed class GrenadeLauncher : CatWeapon
 		if ( cat )
 		{
 			var projectile = (impact ? CatRound : BouncingCatRound).Clone( origin, rotation );
-			if ( impact ) projectile.GetComponent<GrenadeCat>().Launch( Attacker );
+			if ( impact )
+			{
+				var catRound = projectile.GetComponent<GrenadeCat>();
+				catRound.Arm( Attacker );
+				catRound.Body.Velocity = rotation.Forward * (2000 * Units.InchesPerUnit);
+			}
 			else projectile.GetComponent<CatProjectile>().Launch( Attacker, (Holder as PlayerController)?.Velocity ?? Vector3.Zero, CatLauncher.FireMode.BouncyGrenade );
 			projectile.NetworkSpawn();
 			return;

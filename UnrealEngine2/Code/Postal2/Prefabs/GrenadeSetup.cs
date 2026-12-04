@@ -7,11 +7,18 @@ internal sealed record GrenadeSetup( string Mesh, string ThrownProjectile, strin
 	float Primary, float Alternate, float Reload, Vector3 FireOffset, Vector3 AltOffset, string ThrowSound, string ReleaseNotify, bool CookFuse, bool ImmediateNetworkDrop, string ChargeSound )
  : WeaponSetup
 {
+	internal string CatRound { get; init; }
+	internal string PinSound { get; init; }
 	public override GrenadeWeapon Create( GameObject root, string mount )
 	{
 		var path = $"mount://{mount}";
 		Clip Load( string name ) => Clip.Load( $"{path}/{Mesh}/{name}.anim" );
 		var weapon = root.AddComponent<GrenadeWeapon>();
+		if ( CatRound is not null )
+		{
+			weapon.CatRound = GameObject.GetPrefab( $"{path}/entities/projectiles/{CatRound}.prefab" );
+			weapon.PinSound = GameResource.Load<SoundEvent>( $"{path}/{PinSound}" );
+		}
 		var load = Load( "Load" ).Duration;
 		weapon.DeployTime = load / Draw;
 		weapon.PrimaryAmmoType = GameResource.Load<BaseAmmoResource>( $"{path}/{Ammo}" );
