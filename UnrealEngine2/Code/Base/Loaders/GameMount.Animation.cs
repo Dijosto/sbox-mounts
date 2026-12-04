@@ -52,10 +52,11 @@ public abstract partial class GameMount
 			var sequence = directory.Sequences[index];
 			var motion = directory.ReadMotion( stream, package, index );
 			var builder = new ClipBuilder { Skeleton = skeleton, FrameRate = sequence.Rate };
-			var tracks = new UnrealAnimation.Track[skeleton.BoneCount];
-			var boneIds = new Dictionary<string, int>( StringComparer.OrdinalIgnoreCase );
-			var frame = new Transform[skeleton.BoneCount];
-			foreach ( var bone in skeleton.Bones )
+			var bones = skeleton.Bones;
+			var tracks = new UnrealAnimation.Track[bones.Count];
+			var boneIds = new Dictionary<string, int>( bones.Count, StringComparer.OrdinalIgnoreCase );
+			var frame = new Transform[bones.Count];
+			foreach ( var bone in bones )
 			{
 				boneIds.Add( bone.Name, bone.Index );
 				frame[bone.Index] = bone.LocalTransform;
@@ -81,7 +82,7 @@ public abstract partial class GameMount
 					float t = next == key ? 0 : (f - times[key]) / (times[next] - times[key]);
 					var position = track.Positions.Length == 1 ? track.Positions[0] : Vector3.Lerp( track.Positions[key], track.Positions[next], t );
 					var rotation = t == 0 ? track.Rotations[key] : Rotation.Slerp( track.Rotations[key], track.Rotations[next], t );
-					frame[b] = space.BoneTransform( position, rotation, skeleton.Bones[b].ParentIndex < 0 );
+					frame[b] = space.BoneTransform( position, rotation, bones[b].ParentIndex < 0 );
 				}
 				builder.AddFrame( frame );
 			}
