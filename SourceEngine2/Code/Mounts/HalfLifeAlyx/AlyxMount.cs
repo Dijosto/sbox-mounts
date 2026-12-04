@@ -15,6 +15,8 @@ public sealed class AlyxMount : Source2BaseMount
 	protected override string ResolveShader( string shader ) => shader switch
 	{
 		"vr_standard.vfx" or "vr_complex.vfx" => "shaders/standard.shader",
+		"vr_skin.vfx" => "shaders/hlvr/skin.shader",
+		"vr_eyeball.vfx" => "shaders/hlvr/eyeball.shader",
 		"vr_simple.vfx" => "shaders/hlvr/simple.shader",
 		"vr_glass.vfx" or "vr_glass_markable.vfx" => "shaders/glass.shader",
 		_ => base.ResolveShader( shader )
