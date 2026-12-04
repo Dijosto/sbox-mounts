@@ -175,6 +175,8 @@ internal sealed partial class WeaponCatalog
 				case "QuantityPerHit": entry.PuddleRate = reader.ReadSingle(); break;
 				case "TimeToMakePuddle": entry.PuddleDelay = reader.ReadSingle(); break;
 				case "RadMax": entry.MaxPuddleRadius = reader.ReadSingle(); break;
+				case "bAllowPuddleRipples": entry.AllowPuddleRipples = tag.BoolValue; break;
+				case "RippleClass" when tag.Type == 5: entry.RippleClass = Reference(); break;
 				case "PuddleClass" when tag.Type == 5: entry.PuddleClass = Reference(); break;
 				case "UseColRadius": entry.FluidRadius = reader.ReadSingle(); break;
 				case "ArcMax" when tag.Type == 2: entry.ArcSamples = reader.ReadInt32(); break;

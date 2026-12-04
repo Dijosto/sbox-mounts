@@ -22,7 +22,7 @@ public sealed partial class Urethra
 		var point = hit.HitPosition;
 		if ( puddle.IsValid() && puddle.Contains( point ) )
 		{
-			puddle.Feed( PuddleRate * Time.Delta );
+			puddle.Feed( point, PuddleRate * Time.Delta );
 			return;
 		}
 		if ( puddle.IsValid() ) ReleasePuddle();

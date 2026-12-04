@@ -62,7 +62,8 @@ internal sealed partial class WeaponCatalog
 		public float? SparkChance, DirtChance, WallSoundChance, RicochetChance, Lifetime;
 		public int? ProjectorDepth;
 		public float? FluidRadius, PuddleRate, PuddleDelay, MaxPuddleRadius;
-		public string PuddleClass;
+		public string PuddleClass, RippleClass;
+		public bool? AllowPuddleRipples;
 		public int? ArcSamples;
 		public Rotation? PourRotation;
 		public float? FireHealth, FluidQuantity;
@@ -620,6 +621,7 @@ internal sealed partial class WeaponCatalog
 					var puddle = Inherited( feeder, e => e.PuddleClass );
 					var puddlePath = $"entities/fluids/{puddle}.prefab";
 					context.Add( ResourceType.PrefabFile, puddlePath, new FluidPuddlePrefab( assets.RegisterSpriteEffect( context, puddle, true ),
+						Inherited( feeder, e => e.AllowPuddleRipples ) == true ? assets.RegisterSpriteEffect( context, Inherited( puddle, e => e.RippleClass ), true ) : null,
 						Inherited( puddle, e => e.FluidRadius ).Value, Inherited( puddle, e => e.MaxPuddleRadius ).Value ) );
 					const string steam = "FX/SteamEmitter";
 					const string steamPath = "entities/fluids/FX/SteamEmitter.prefab";
