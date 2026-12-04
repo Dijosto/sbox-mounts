@@ -5,7 +5,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed class FuelTrailPrefab( string marks, string starter, float flameSpeed, float spacing, float length, float life, FuelTrailPrefab.Burn burn ) : ResourceLoader<GameMount>
 {
-	internal readonly record struct Burn( string Fire, string Smoke, float Spacing, float Fade, float Wait, float Damage, float Radius, float Height, float Lifetime );
+	internal readonly record struct Burn( string Fire, string Smoke, float Spacing, float Fade, float Wait, float Damage, float Radius, float Height, float Lifetime, float Health );
 
 	protected override object Load()
 	{
@@ -27,6 +27,7 @@ internal sealed class FuelTrailPrefab( string marks, string starter, float flame
 			trail.FadeTime = burn.Fade;
 			trail.WaitAfterFade = burn.Wait;
 			trail.BurnLifetime = burn.Lifetime;
+			trail.FireHealth = burn.Health;
 			trail.DamagePerSecond = burn.Damage;
 			trail.BurnRadius = burn.Radius * Units.InchesPerUnit;
 			trail.BurnHeight = burn.Height * Units.InchesPerUnit;

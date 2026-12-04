@@ -17,6 +17,8 @@ public sealed class Urethra : Weapon
 	[Property] public GameObject StreamPrefab { get; set; }
 	[Property] public GameObject SplashPrefab { get; set; }
 	[Property] public int ArcSamples { get; set; }
+	[Property] public float Quantity { get; set; }
+	[Property] public Vector3 Acceleration { get; set; }
 	[Property] public float DripInterval { get; set; }
 	FluidArc arc;
 	GameObject splashObject;
@@ -63,14 +65,11 @@ public sealed class Urethra : Weapon
 	{
 		base.OnUpdate();
 		bool active = IsActive && streaming;
-		if ( !Application.IsDedicatedServer )
+		if ( active ) UpdateStream();
+		else if ( arc is not null )
 		{
-			if ( active ) UpdateStream();
-			else if ( stream.IsValid() )
-			{
-				StopStream();
-				if ( IsActive ) GameObject.PlaySound( EndSound );
-			}
+			StopStream();
+			if ( IsActive && !Application.IsDedicatedServer ) GameObject.PlaySound( EndSound );
 		}
 		if ( !Networking.IsHost || !IsHeld ) return;
 		remainder += Time.Delta * (active ? -DrainRate : RechargeRate);
@@ -85,6 +84,18 @@ public sealed class Urethra : Weapon
 	void UpdateStream()
 	{
 		var aim = AimRay;
+		var motion = Holder is PlayerController player ? player.Velocity : Vector3.Zero;
+		var velocity = FluidPour.Velocity( aim.Forward, motion, Speed, Lift );
+		var start = Holder.GameObject.WorldPosition;
+		arc ??= new FluidArc( ArcSamples, start );
+		var trace = Scene.Trace.IgnoreGameObjectHierarchy( Holder.GameObject ).WithoutTags( "trigger" );
+		var hit = arc.Trace( trace, start, velocity, Acceleration, DripInterval, Time.Delta );
+		if ( Networking.IsHost && hit.Hit )
+		{
+			foreach ( var trail in Scene.GetAllComponents<FuelTrail>() )
+				if ( trail.Cool( hit.HitPosition, 10 * Quantity * Time.Delta ) ) break;
+		}
+		if ( Application.IsDedicatedServer ) return;
 		var up = Rotation.LookAt( aim.Forward ).Up;
 		float pitchScale = System.MathF.Max( 0.1f, up.z );
 		var position = aim.Position + new Vector3( up.x * pitchScale, up.y * pitchScale, up.z ) * Height;
@@ -96,13 +107,7 @@ public sealed class Urethra : Weapon
 		}
 		Loop.Enabled = intro is not { IsPlaying: true };
 		stream.WorldPosition = position;
-		var motion = Holder is PlayerController player ? player.Velocity : Vector3.Zero;
-		var velocity = FluidPour.Velocity( aim.Forward, motion, Speed, Lift );
 		FluidPour.SetVelocity( layers, velocity, Variance );
-		var start = Holder.GameObject.WorldPosition;
-		arc ??= new FluidArc( ArcSamples, start );
-		var trace = Scene.Trace.IgnoreGameObjectHierarchy( Holder.GameObject ).WithoutTags( "trigger" );
-		var hit = arc.Trace( trace, start, velocity, layers[0].ForceDirection, DripInterval, Time.Delta );
 		if ( hit.Hit )
 		{
 			if ( !splash.IsValid() )
@@ -121,10 +126,10 @@ public sealed class Urethra : Weapon
 
 	void StopStream()
 	{
+		arc = null;
 		if ( !stream.IsValid() ) return;
 		foreach ( var emitter in stream.GetComponentsInChildren<ParticleEmitter>() ) emitter.Enabled = false;
 		stream.AddComponent<TemporaryEffect>();
-		arc = null;
 		if ( splashEmitter.IsValid() )
 		{
 			splashEmitter.Enabled = false;

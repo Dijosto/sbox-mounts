@@ -12,9 +12,24 @@ public sealed partial class FuelTrail
 	GameObject attacker;
 	readonly HashSet<IDamageable> victims = new();
 
+	internal bool Cool( Vector3 point, float amount )
+	{
+		if ( ignitionAge < 0 || extinguishedAt >= 0 || BurnElapsed >= BurnLifetime ) return false;
+		var start = fromEnd ? WorldPosition + extent : WorldPosition;
+		var direction = fromEnd ? -extent.Normal : extent.Normal;
+		float length = System.MathF.Min( extent.Length, BurnElapsed * FlameSpeed );
+		var offset = point - start;
+		offset -= direction * offset.Dot( direction ).Clamp( 0, length );
+		if ( System.MathF.Abs( offset.z ) > BurnHeight || offset.WithZ( 0 ).LengthSquared > BurnRadius * BurnRadius ) return false;
+
+		cooling += amount;
+		if ( cooling >= FireHealth ) extinguishedAt = age;
+		return true;
+	}
+
 	protected override void OnFixedUpdate()
 	{
-		if ( !Networking.IsHost || ignitionAge < 0 ) return;
+		if ( !Networking.IsHost || ignitionAge < 0 || extinguishedAt >= 0 ) return;
 		float elapsed = age - ignitionAge;
 		if ( elapsed < 0 || elapsed >= BurnLifetime ) return;
 		var start = fromEnd ? WorldPosition + extent : WorldPosition;

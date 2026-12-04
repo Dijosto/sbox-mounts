@@ -20,7 +20,7 @@ internal sealed partial class WeaponCatalog
 		var burn = new FuelTrailPrefab.Burn( assets.RegisterSpriteEffect( context, streak, true ), assets.RegisterSpriteEffect( context, "FX/SmokeStreak", true ),
 			Inherited( streak, e => e.ParticleSpacing ).Value, Inherited( streak, e => e.FadeTime ).Value, Inherited( streak, e => e.WaitAfterFadeTime ).Value,
 			Inherited( streak, e => e.ProjectileDamage ).Value, Inherited( streak, e => e.FireRadius ).Value,
-			Inherited( streak, e => e.FireHeight ).Value, Inherited( streak, e => e.LifeSpan ).Value );
+			Inherited( streak, e => e.FireHeight ).Value, Inherited( streak, e => e.LifeSpan ).Value, Inherited( streak, e => e.FireHealth ).Value );
 		var marks = assets.RegisterLayer( context, trail, layer, true );
 		var trailPath = $"entities/fluids/{trail}.prefab";
 		context.Add( ResourceType.PrefabFile, trailPath, new FuelTrailPrefab( marks, assets.RegisterSpriteEffect( context, starter, true ),

@@ -14,6 +14,11 @@ public sealed partial class FuelTrail : Component
 	[Sync( SyncFlags.FromHost )] TimeSince age { get; set; }
 	[Sync( SyncFlags.FromHost )] float ignitionAge { get; set; } = -1;
 	[Sync( SyncFlags.FromHost )] bool fromEnd { get; set; }
+	[Property] public float FireHealth { get; set; }
+	[Sync( SyncFlags.FromHost )] float extinguishedAt { get; set; } = -1;
+	float cooling;
+
+	float BurnElapsed => extinguishedAt >= 0 ? BurnLifetime + age - extinguishedAt : age - ignitionAge;
 	GameObject flame;
 	ParticleEffect marks;
 	int emitted;
@@ -48,7 +53,7 @@ public sealed partial class FuelTrail : Component
 
 	protected override void OnUpdate()
 	{
-		if ( ignitionAge >= 0 ? age - ignitionAge >= BurnLifetime + FadeTime + WaitAfterFade : age >= Lifetime )
+		if ( ignitionAge >= 0 ? BurnElapsed >= BurnLifetime + FadeTime + WaitAfterFade : age >= Lifetime )
 		{
 			if ( Networking.IsHost ) GameObject.Destroy();
 			return;
@@ -56,9 +61,9 @@ public sealed partial class FuelTrail : Component
 		if ( Application.IsDedicatedServer ) return;
 		if ( ignitionAge >= 0 )
 		{
-			float travelled = (age - ignitionAge) * FlameSpeed;
-			UpdateStreak( travelled, age - ignitionAge );
-			if ( travelled >= extent.Length )
+			float travelled = ((extinguishedAt >= 0 ? extinguishedAt : (float)age) - ignitionAge) * FlameSpeed;
+			UpdateStreak( travelled, BurnElapsed );
+			if ( extinguishedAt >= 0 || travelled >= extent.Length )
 			{
 				if ( flame.IsValid() ) flame.Destroy();
 				return;

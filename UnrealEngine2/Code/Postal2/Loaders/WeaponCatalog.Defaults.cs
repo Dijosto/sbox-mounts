@@ -88,6 +88,8 @@ internal sealed partial class WeaponCatalog
 				case "FlyingSound" when tag.Type == 5: entry.FlightSound = Reference(); break;
 				case "FlySoundTime": entry.FlightSoundInterval = reader.ReadSingle(); break;
 				case "MyDamageType": entry.DamageType = Reference(); break;
+				case "Health" when tag.Type == 4: entry.FireHealth = reader.ReadSingle(); break;
+				case "Quantity" when tag.Type == 4: entry.FluidQuantity = reader.ReadSingle(); break;
 				case "Health" when tag.Type == 2: entry.ProjectileHealth = reader.ReadInt32(); break;
 				case "Mass" when tag.Type == 4: entry.Mass = reader.ReadSingle(); break;
 				case "VelDampen" when tag.Type == 4: entry.Rebound = reader.ReadSingle(); break;
