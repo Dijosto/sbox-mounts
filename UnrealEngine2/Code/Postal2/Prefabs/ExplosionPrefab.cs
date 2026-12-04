@@ -31,7 +31,7 @@ internal class ExplosionPrefab( float delay, float amount, float radius, float f
 				var flash = root.AddComponent<FlashbangExplosion>();
 				flash.Fill = Texture.Load( $"mount://{Host.Ident}/textures/{FlashFill}.vtex" );
 				flash.Overlay = Texture.Load( $"mount://{Host.Ident}/textures/{FlashOverlay}.vtex" );
-				flash.Ring = SoundFile.Load( $"mount://{Host.Ident}/sounds/{FlashRing}.vsnd" );
+				flash.RingPath = $"mount://{Host.Ident}/sounds/{FlashRing}.vsnd";
 				explosion = flash;
 			}
 			else explosion = root.AddComponent<Explosion>();
@@ -40,8 +40,8 @@ internal class ExplosionPrefab( float delay, float amount, float radius, float f
 			explosion.Layers = LoadLayers( layers );
 			explosion.GroundLayers = LoadLayers( groundLayers );
 			explosion.PawnLayers = LoadLayers( pawnLayers );
-			explosion.AirSound = SoundFile.Load( $"mount://{Host.Ident}/sounds/{airSound}.vsnd" );
-			if ( groundSound is not null ) explosion.GroundSound = SoundFile.Load( $"mount://{Host.Ident}/sounds/{groundSound}.vsnd" );
+			if ( airSound is not null ) explosion.AirSoundPath = $"mount://{Host.Ident}/sounds/{airSound}.vsnd";
+			if ( groundSound is not null ) explosion.GroundSoundPath = $"mount://{Host.Ident}/sounds/{groundSound}.vsnd";
 		}
 		return builder.Create();
 

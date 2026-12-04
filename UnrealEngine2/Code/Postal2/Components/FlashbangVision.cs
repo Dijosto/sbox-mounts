@@ -15,7 +15,7 @@ public sealed class FlashbangVision : Component
 		this.overlay = overlay;
 		elapsed = 0;
 		ringing?.Stop();
-		ringing = Sound.PlayFile( ring );
+		ringing = ring is null ? null : Sound.PlayFile( ring );
 		if ( ringing.IsValid() ) ringing.ListenLocal = true;
 	}
 

@@ -6,7 +6,7 @@ public sealed class FlashbangExplosion : Explosion
 {
 	[Property] public Texture Fill { get; set; }
 	[Property] public Texture Overlay { get; set; }
-	[Property] public SoundFile Ring { get; set; }
+	[Property] public string RingPath { get; set; }
 
 	protected override void Apply( RadiusDamage blast )
 	{
@@ -20,15 +20,15 @@ public sealed class FlashbangExplosion : Explosion
 				.IgnoreGameObjectHierarchy( player.GameObject ).IgnoreDynamic().WithoutTags( "trigger" ).Run();
 			if ( hit.Hit || hit.StartedSolid ) continue;
 			using var recipient = Rpc.FilterInclude( player.Network.Owner ?? Connection.Local );
-			Blind( player, Fill, Overlay, Ring );
+			Blind( player, Fill, Overlay, RingPath );
 		}
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	static void Blind( PlayerController player, Texture fill, Texture overlay, SoundFile ring )
+	static void Blind( PlayerController player, Texture fill, Texture overlay, string ringPath )
 	{
 		if ( Application.IsDedicatedServer || !player.IsValid() || player.IsProxy || !player.UseCameraControls ) return;
 		if ( player.Scene.Camera is { } camera )
-			camera.GameObject.GetOrAddComponent<FlashbangVision>().Begin( fill, overlay, ring );
+			camera.GameObject.GetOrAddComponent<FlashbangVision>().Begin( fill, overlay, SoundFile.Load( ringPath ) );
 	}
 }

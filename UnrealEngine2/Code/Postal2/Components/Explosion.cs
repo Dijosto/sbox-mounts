@@ -9,8 +9,8 @@ public class Explosion : Component
 	[Property] public GameObject[] Layers { get; set; }
 	[Property] public GameObject[] GroundLayers { get; set; }
 	[Property] public GameObject[] PawnLayers { get; set; }
-	[Property] public SoundFile AirSound { get; set; }
-	[Property] public SoundFile GroundSound { get; set; }
+	[Property] public string AirSoundPath { get; set; }
+	[Property] public string GroundSoundPath { get; set; }
 	public enum Impact : byte { Air, Ground, Pawn }
 	[Sync( SyncFlags.FromHost )] Impact Hit { get; set; }
 	TimeUntil? damageTime;
@@ -34,7 +34,10 @@ public class Explosion : Component
 		foreach ( var layer in Layers ) layer.Clone( WorldPosition );
 		if ( Hit != Impact.Air )
 			foreach ( var layer in Hit == Impact.Ground ? GroundLayers : PawnLayers ) layer.Clone( WorldPosition );
-		var sound = Sound.PlayFile( Hit == Impact.Air ? AirSound : GroundSound ?? AirSound );
+		var path = Hit == Impact.Air ? AirSoundPath : GroundSoundPath ?? AirSoundPath;
+		var sample = path is null ? null : SoundFile.Load( path );
+		if ( sample is null ) return;
+		var sound = Sound.PlayFile( sample );
 		if ( sound.IsValid() ) sound.Position = WorldPosition;
 	}
 
