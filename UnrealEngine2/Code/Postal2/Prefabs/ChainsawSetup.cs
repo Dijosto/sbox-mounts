@@ -46,7 +46,7 @@ internal sealed record ChainsawSetup( string Mesh, string Ammo, int Reserve, flo
 		weapon.DeployTime = ClipFor( "Load" ).Duration / Draw;
 		weapon.StartDuration = Weapon.FireTweenDuration + ClipFor( Animations.Start ).Duration / Prep;
 		weapon.CutDuration = ClipFor( Animations.Cut ).Duration / Cut;
-		weapon.EndDuration = ClipFor( Animations.End ).Duration / End;
+		weapon.EndDuration = Weapon.FireTweenDuration + ClipFor( Animations.End ).Duration / End;
 		weapon.SecondarySwings = Animations.Swings.Select( name =>
 		{
 			var clip = ClipFor( name );

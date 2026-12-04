@@ -25,11 +25,11 @@ internal sealed class StreamingWeaponGraph( string mesh, float idle, float draw,
 		var stop = State( clips.End, end );
 		machine.AddTransition( rest, equip, deploy, fade );
 		machine.AddTransition( equip, rest, machine.Completed( equip ), fade );
-		var first = WeaponTween.Before( graph, machine, Clip.Load( $"{model}/{clips.Start}.anim" ), start, Weapon.FireTweenDuration );
-		machine.AddTransition( rest, first, attack, fade );
-		machine.AddTransition( start, stop, endCut, fade );
+		var release = Tween( clips.End, stop );
+		machine.AddTransition( rest, Tween( clips.Start, start ), attack, fade );
+		machine.AddTransition( start, release, endCut, fade );
 		machine.AddTransition( start, loop, machine.Completed( start ), fade );
-		machine.AddTransition( loop, stop, endCut, fade );
+		machine.AddTransition( loop, release, endCut, fade );
 		machine.AddTransition( stop, rest, machine.Completed( stop ), fade );
 		foreach ( var (name, trigger) in swings )
 		{
@@ -39,6 +39,9 @@ internal sealed class StreamingWeaponGraph( string mesh, float idle, float draw,
 			machine.AddTransition( swing, rest, machine.Completed( swing ), fade );
 		}
 		return graph.Create( machine.Build(), Path );
+
+		GraphBuilder.StateMachineBuilder.State Tween( string name, GraphBuilder.StateMachineBuilder.State playing ) =>
+			WeaponTween.Before( graph, machine, Clip.Load( $"{model}/{name}.anim" ), playing, Weapon.FireTweenDuration );
 
 		GraphBuilder.StateMachineBuilder.State State( string name, float speed, bool looped = false ) =>
 			machine.AddState( graph.Clip( Clip.Load( $"{model}/{name}.anim" ), new() { Speed = speed, Looping = looped, SampleRootMotion = false } ) );

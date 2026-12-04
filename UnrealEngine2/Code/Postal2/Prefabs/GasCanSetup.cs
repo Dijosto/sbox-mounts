@@ -16,7 +16,7 @@ internal sealed record GasCanSetup( MatchboxSetup Match, string Ammo, int Reserv
 		can.UsesClips = false;
 		can.StartingAmmo = Reserve;
 		can.PrepTime = Weapon.FireTweenDuration + Seconds( "Shoot1Prep" ) / Prep;
-		can.EndTime = Seconds( "Shoot1End" ) / End;
+		can.EndTime = Weapon.FireTweenDuration + Seconds( "Shoot1End" ) / End;
 		can.DrainRate = Drain;
 		can.Nozzle = Rotation;
 		can.Speed = Speed * Units.InchesPerUnit;
