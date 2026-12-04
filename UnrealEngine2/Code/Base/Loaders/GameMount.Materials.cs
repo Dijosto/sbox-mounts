@@ -435,14 +435,25 @@ public abstract partial class GameMount
 			if ( shader.SelfIllumination == 0 ) return true;
 			int mode = shader.SelfIlluminationMask == 0 ? 1 : shader.SelfIlluminationMask == color ? 2 : 3;
 			if ( material.ShaderName == EnvironmentShader && shader.Specular == 0 ) return false;
-			material.Set( "g_flIlluminationMode", (float)mode );
-
 			if ( mode == 3 )
 			{
-				var mask = ReadMask( shader.SelfIlluminationMask, owner );
-				if ( mask is not { IsError: false } ) return false;
-				material.Set( "g_tIlluminationMask", mask );
+				int reference = shader.SelfIlluminationMask;
+				var bitmap = package.ClassName( reference ) == "Texture" ? Host.LoadMaterial( package, reference, owner ) : null;
+				if ( bitmap?.GetFeature( "F_UE2_ANIMATED" ) == 1 )
+				{
+					mode = 4;
+					material.Set( "g_tIlluminationFrames", bitmap.GetTexture( "g_tFrames" ) );
+					material.Set( "g_vIlluminationTiming", bitmap.GetVector4( "g_vFrameTiming" ) );
+					material.Set( "g_flIlluminationClock", bitmap.GetVector4( "g_flFrameClock" ).x );
+				}
+				else
+				{
+					var mask = bitmap?.GetTexture( "g_tColor" ) ?? ReadMask( reference, owner );
+					if ( mask is not { IsError: false } ) return false;
+					material.Set( "g_tIlluminationMask", mask );
+				}
 			}
+			material.Set( "g_flIlluminationMode", (float)mode );
 			if ( shader.SelfIllumination == color ) return true;
 			if ( package.ClassName( color ) != "Texture" ) return false;
 			var coords = new TextureCoords( Vector2.One, Vector2.Zero, Vector2.Zero );

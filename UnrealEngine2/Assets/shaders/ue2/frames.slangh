@@ -1,18 +1,11 @@
+#include "frame_clock.slangh"
+
 CreateInputTexture2D( Frames, Srgb, 8, "", "_frames", "Animation", Default4( 1, 1, 1, 1 ) );
 Texture2DArray g_tFrames < Channel( RGBA, Box( Frames ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
 float4 g_vFrameTiming < Default4( 1, 1, 0, 0 ); >;
-
 float g_flFrameClock < Default( 0 ); >;
-uint g_nFrameClockCount < Attribute( "UE2FrameClockCount" ); >;
-StructuredBuffer<uint> g_textureFrames < Attribute( "UE2TextureFrames" ); >;
 
 float4 SampleFrame( SamplerState samplerState, float2 uv )
 {
-	// Editor previews without game systems supply only the shader clock.
-	uint clock = uint( g_flFrameClock );
-	uint frame = clock < g_nFrameClockCount ? g_textureFrames[clock] : uint( g_flTime * g_vFrameTiming.x );
-	frame += uint( g_vFrameTiming.w );
-	uint count = uint( g_vFrameTiming.y ), loop = uint( g_vFrameTiming.z );
-	if ( frame >= count ) frame = loop + (frame - loop) % (count - loop);
-	return g_tFrames.Sample( samplerState, float3( uv, frame ) );
+	return g_tFrames.Sample( samplerState, float3( uv, SequenceFrame( uint( g_flFrameClock ), g_vFrameTiming ) ) );
 }
