@@ -48,6 +48,7 @@ public struct LightmappedGeneric : ISurface
 	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
 	float AlphaTestReference = 0.5;
+	float AntiAliasedEdgeStrength = 1;
 	float OpacityScale = 1;
 	[Color] float3 ColorTint = 1;
 	[Color] float3 Layer1Tint = 1;
@@ -126,5 +127,7 @@ public struct LightmappedGeneric : ISurface
 		o.AmbientOcclusion = ao;
 		o.Opacity = AlphaTest || Translucent ? color.a * OpacityScale : 1.0;
 		o.AlphaTestReference = AlphaTestReference;
+		o.AntiAliasedEdgeStrength = AntiAliasedEdgeStrength;
+		o.OpacityUvScale = TextureTransforms ? Layer1TexCoordScale : 1.0;
 	}
 }
