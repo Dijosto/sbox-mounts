@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace HalfLifeAlyx;
 
-public sealed class AlyxMount : Source2BaseMount
+public sealed class AlyxMount : SourceEngine2.Source2GameMount
 {
 	public override string Ident => "hlalyx";
 	public override string Title => "Half-Life: Alyx";

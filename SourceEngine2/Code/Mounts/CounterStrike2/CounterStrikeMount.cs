@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace CounterStrike2;
 
-public sealed class CounterStrikeMount : Source2BaseMount
+public sealed class CounterStrikeMount : SourceEngine2.Source2GameMount
 {
 	public override string Ident => "cs2";
 	public override string Title => "Counter-Strike 2";

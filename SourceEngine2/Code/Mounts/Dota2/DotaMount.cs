@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Dota2;
 
-public sealed class DotaMount : Source2BaseMount
+public sealed class DotaMount : SourceEngine2.Source2GameMount
 {
 	public override string Ident => "dota2";
 	public override string Title => "Dota 2";
