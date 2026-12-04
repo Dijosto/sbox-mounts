@@ -4,7 +4,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public sealed class FragGrenade : Grenade, Component.IDamageable
 {
-	[Property] public float Health { get; set; }
+	[Property, Sync( SyncFlags.FromHost )] public float Health { get; set; }
 
 	bool IDamageable.OnTraceAttack( in DamageInfo hit )
 	{
