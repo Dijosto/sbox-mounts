@@ -104,8 +104,10 @@ public sealed class ThingPrefabLoader( WadStack stack, ThingType type, SpriteFra
 				shooter.SpitSound = LoadSound( "DSBOSPIT" );
 			}
 
-			if ( type.Name == "barrel" )
+			bool physics = monster is null && (type.Flags & ThingTypeFlags.Rigidbody) != 0;
+			if ( physics )
 			{
+				// Upright, since it's a sprite. Pickups are light enough to carry and throw.
 				var rigidbody = go.AddComponent<Rigidbody>();
 				rigidbody.Locking = new PhysicsLock()
 				{
@@ -113,7 +115,7 @@ public sealed class ThingPrefabLoader( WadStack stack, ThingType type, SpriteFra
 					Yaw = true,
 					Roll = true
 				};
-				rigidbody.MassOverride = 30f;
+				rigidbody.MassOverride = (type.Flags & ThingTypeFlags.Explosive) != 0 ? 30f : 5f;
 			}
 
 			if ( sprite is not null && frames is { Length: > 0 } && canvas is { } c )
@@ -140,7 +142,7 @@ public sealed class ThingPrefabLoader( WadStack stack, ThingType type, SpriteFra
 				{
 					ConfigureMonster( go, renderer, scale );
 				}
-				else if ( (type.Flags & ThingTypeFlags.Solid) != 0 )
+				else if ( physics || (type.Flags & ThingTypeFlags.Solid) != 0 )
 				{
 					var box = go.AddComponent<BoxCollider>();
 					box.Scale = new Vector3( first.Width, first.Width, first.Height ) * scale;

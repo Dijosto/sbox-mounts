@@ -36,10 +36,8 @@ public enum ThingTypeFlags
 	/// <summary>Can be shot and blows up when killed (A_Explode), like the barrel.</summary>
 	Explosive = 8,
 
-	/// <summary>
-	/// Pickupable and lobable
-	/// </summary>
-	Rigidbody = 9,
+	/// <summary>A physics body the player can pick up and throw, like the barrel and every pickup.</summary>
+	Rigidbody = 256,
 
 	/// <summary>Commander Keen: the last one to die opens doors tagged 666 (A_KeenDie).</summary>
 	KeenDie = 16,
@@ -147,50 +145,50 @@ public static class ThingTypes
 		new( 87, "Icon of Sin Spawn Spot", ThingCategory.Monster, null, Flags: ThingTypeFlags.BossTarget ),
 
 		// Weapons
-		new( 2005, "chainsaw", ThingCategory.Weapon, "CSAW" ),
-		new( 2001, "shotgun", ThingCategory.Weapon, "SHOT" ),
-		new( 82, "super_shotgun", ThingCategory.Weapon, "SGN2" ),
-		new( 2002, "chaingun", ThingCategory.Weapon, "MGUN" ),
-		new( 2003, "rocket_launcher", ThingCategory.Weapon, "LAUN" ),
-		new( 2004, "plasma_rifle", ThingCategory.Weapon, "PLAS" ),
-		new( 2006, "bfg9000", ThingCategory.Weapon, "BFUG" ),
+		new( 2005, "chainsaw", ThingCategory.Weapon, "CSAW", Flags: Rigidbody ),
+		new( 2001, "shotgun", ThingCategory.Weapon, "SHOT", Flags: Rigidbody ),
+		new( 82, "super_shotgun", ThingCategory.Weapon, "SGN2", Flags: Rigidbody ),
+		new( 2002, "chaingun", ThingCategory.Weapon, "MGUN", Flags: Rigidbody ),
+		new( 2003, "rocket_launcher", ThingCategory.Weapon, "LAUN", Flags: Rigidbody ),
+		new( 2004, "plasma_rifle", ThingCategory.Weapon, "PLAS", Flags: Rigidbody ),
+		new( 2006, "bfg9000", ThingCategory.Weapon, "BFUG", Flags: Rigidbody ),
 
 		// Ammo
-		new( 2007, "clip", ThingCategory.Ammo, "CLIP" ),
-		new( 2048, "box_of_bullets", ThingCategory.Ammo, "AMMO" ),
-		new( 2008, "shells", ThingCategory.Ammo, "SHEL" ),
-		new( 2049, "box_of_shells", ThingCategory.Ammo, "SBOX" ),
-		new( 2010, "rocket", ThingCategory.Ammo, "ROCK" ),
-		new( 2046, "box_of_rockets", ThingCategory.Ammo, "BROK" ),
-		new( 2047, "cell_charge", ThingCategory.Ammo, "CELL" ),
-		new( 17, "cell_pack", ThingCategory.Ammo, "CELP" ),
-		new( 8, "backpack", ThingCategory.Ammo, "BPAK" ),
+		new( 2007, "clip", ThingCategory.Ammo, "CLIP", Flags: Rigidbody ),
+		new( 2048, "box_of_bullets", ThingCategory.Ammo, "AMMO", Flags: Rigidbody ),
+		new( 2008, "shells", ThingCategory.Ammo, "SHEL", Flags: Rigidbody ),
+		new( 2049, "box_of_shells", ThingCategory.Ammo, "SBOX", Flags: Rigidbody ),
+		new( 2010, "rocket", ThingCategory.Ammo, "ROCK", Flags: Rigidbody ),
+		new( 2046, "box_of_rockets", ThingCategory.Ammo, "BROK", Flags: Rigidbody ),
+		new( 2047, "cell_charge", ThingCategory.Ammo, "CELL", Flags: Rigidbody ),
+		new( 17, "cell_pack", ThingCategory.Ammo, "CELP", Flags: Rigidbody ),
+		new( 8, "backpack", ThingCategory.Ammo, "BPAK", Flags: Rigidbody ),
 
 		// Health and armour
-		new( 2011, "stimpack", ThingCategory.Health, "STIM" ),
-		new( 2012, "medikit", ThingCategory.Health, "MEDI" ),
-		new( 2014, "health_bonus", ThingCategory.Health, "BON1", "ABCDCB", 6 ),
-		new( 2013, "soulsphere", ThingCategory.Health, "SOUL", "ABCDCB", 6, Flags: Bright ),
-		new( 83, "megasphere", ThingCategory.Health, "MEGA", "ABCD", 6, Flags: Bright ),
-		new( 2015, "armor_bonus", ThingCategory.Armor, "BON2", "ABCDCB", 6 ),
-		new( 2018, "green_armor", ThingCategory.Armor, "ARM1", "AB", 6, Flags: Bright ),
-		new( 2019, "blue_armor", ThingCategory.Armor, "ARM2", "AB", 6, Flags: Bright ),
+		new( 2011, "stimpack", ThingCategory.Health, "STIM", Flags: Rigidbody ),
+		new( 2012, "medikit", ThingCategory.Health, "MEDI", Flags: Rigidbody ),
+		new( 2014, "health_bonus", ThingCategory.Health, "BON1", "ABCDCB", 6, Flags: Rigidbody ),
+		new( 2013, "soulsphere", ThingCategory.Health, "SOUL", "ABCDCB", 6, Flags: Bright | Rigidbody ),
+		new( 83, "megasphere", ThingCategory.Health, "MEGA", "ABCD", 6, Flags: Bright | Rigidbody ),
+		new( 2015, "armor_bonus", ThingCategory.Armor, "BON2", "ABCDCB", 6, Flags: Rigidbody ),
+		new( 2018, "green_armor", ThingCategory.Armor, "ARM1", "AB", 6, Flags: Bright | Rigidbody ),
+		new( 2019, "blue_armor", ThingCategory.Armor, "ARM2", "AB", 6, Flags: Bright | Rigidbody ),
 
 		// Powerups
-		new( 2022, "invulnerability", ThingCategory.Powerup, "PINV", "ABCD", 6, Flags: Bright ),
-		new( 2023, "berserk", ThingCategory.Powerup, "PSTR", "A", Flags: Bright ),
-		new( 2024, "partial_invisibility", ThingCategory.Powerup, "PINS", "ABCD", 6, Flags: Bright ),
-		new( 2025, "radiation_suit", ThingCategory.Powerup, "SUIT", "A", Flags: Bright ),
-		new( 2026, "computer_map", ThingCategory.Powerup, "PMAP", "ABCDCB", 6, Flags: Bright ),
-		new( 2045, "light_amplification", ThingCategory.Powerup, "PVIS", "AB", 6, Flags: Bright ),
+		new( 2022, "invulnerability", ThingCategory.Powerup, "PINV", "ABCD", 6, Flags: Bright | Rigidbody ),
+		new( 2023, "berserk", ThingCategory.Powerup, "PSTR", "A", Flags: Bright | Rigidbody ),
+		new( 2024, "partial_invisibility", ThingCategory.Powerup, "PINS", "ABCD", 6, Flags: Bright | Rigidbody ),
+		new( 2025, "radiation_suit", ThingCategory.Powerup, "SUIT", "A", Flags: Bright | Rigidbody ),
+		new( 2026, "computer_map", ThingCategory.Powerup, "PMAP", "ABCDCB", 6, Flags: Bright | Rigidbody ),
+		new( 2045, "light_amplification", ThingCategory.Powerup, "PVIS", "AB", 6, Flags: Bright | Rigidbody ),
 
 		// Keys
-		new( 5, "blue_keycard", ThingCategory.Key, "BKEY", "AB", 10, Flags: Bright ),
-		new( 6, "yellow_keycard", ThingCategory.Key, "YKEY", "AB", 10, Flags: Bright ),
-		new( 13, "red_keycard", ThingCategory.Key, "RKEY", "AB", 10, Flags: Bright ),
-		new( 40, "blue_skull_key", ThingCategory.Key, "BSKU", "AB", 10, Flags: Bright ),
-		new( 39, "yellow_skull_key", ThingCategory.Key, "YSKU", "AB", 10, Flags: Bright ),
-		new( 38, "red_skull_key", ThingCategory.Key, "RSKU", "AB", 10, Flags: Bright ),
+		new( 5, "blue_keycard", ThingCategory.Key, "BKEY", "AB", 10, Flags: Bright | Rigidbody ),
+		new( 6, "yellow_keycard", ThingCategory.Key, "YKEY", "AB", 10, Flags: Bright | Rigidbody ),
+		new( 13, "red_keycard", ThingCategory.Key, "RKEY", "AB", 10, Flags: Bright | Rigidbody ),
+		new( 40, "blue_skull_key", ThingCategory.Key, "BSKU", "AB", 10, Flags: Bright | Rigidbody ),
+		new( 39, "yellow_skull_key", ThingCategory.Key, "YSKU", "AB", 10, Flags: Bright | Rigidbody ),
+		new( 38, "red_skull_key", ThingCategory.Key, "RSKU", "AB", 10, Flags: Bright | Rigidbody ),
 
 		// Obstacles and decorations
 		// S_BEXP to S_BEXP5: A, B, C for 5 tics each, then D and E for 10.
