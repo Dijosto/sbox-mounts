@@ -4,7 +4,7 @@ using Sandbox.Animation;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed record GrenadeLauncherSetup( string Mesh, string Round, string CatRound, string BouncingCatRound, string Ammo, int Reserve, string Sound, float Draw, float Fire,
-	Vector3 Offset, float Speed, float TossZ, float ThrowMod ) : WeaponSetup
+	float DualFire, Vector3 Offset, float Speed, float TossZ, float ThrowMod ) : WeaponSetup
 {
 	public override Weapon Create( GameObject root, string mount )
 	{
@@ -14,6 +14,7 @@ internal sealed record GrenadeLauncherSetup( string Mesh, string Round, string C
 		var fire = Clip.Load( $"{path}/{Mesh}/Shoot1.anim" );
 		weapon.DeployTime = Base.AnimationNotify.TimeOf( draw, "Notify_GoIdle" ) / Draw;
 		weapon.PrimaryDelay = weapon.SecondaryDelay = fire.Duration / Fire;
+		weapon.DualCycle = Weapon.FireTweenDuration + Clip.Load( $"{path}/{Mesh}/DualFire.anim" ).Duration / DualFire;
 		weapon.EmptyCycle = Base.AnimationNotify.TimeOf( fire, "Notify_SkipReload" ) / Fire;
 		weapon.UsesClips = false;
 		weapon.StartingAmmo = Reserve;

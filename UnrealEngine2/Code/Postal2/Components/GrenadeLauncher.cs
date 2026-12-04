@@ -12,7 +12,9 @@ public sealed class GrenadeLauncher : CatWeapon
 	[Property] public float TossZ { get; set; }
 	[Property] public float OwnerVelocityScale { get; set; }
 	[Property] public float EmptyCycle { get; set; }
-	TimeUntil nextLaunch;
+	[Property] public float DualCycle { get; set; }
+	bool Powered => Inventory?.GetComponent<CaffeinergyEffect>() is { Active: true };
+	TimeUntil nextLaunch, nextLeftLaunch;
 	TimeUntil? reloadGesture;
 
 	protected override void OnUpdate()
@@ -42,31 +44,59 @@ public sealed class GrenadeLauncher : CatWeapon
 	}
 
 	public override bool CanSecondaryAttack() => HasPrimaryAmmo() && base.CanSecondaryAttack();
-	public override void PrimaryAttack() => FireRound( true );
-	public override void SecondaryAttack() => FireRound( false );
+	protected override bool WantsSecondaryAttack() => Powered ? Input.Down( "attack2" ) : base.WantsSecondaryAttack();
+	public override void PrimaryAttack() => FireRound( true, Powered );
+	public override void SecondaryAttack() => FireRound( Powered, false );
 
-	void FireRound( bool impact )
+	protected override void PlaceViewModel( CameraComponent camera, in CameraView view )
 	{
-		SetNextFire( PrimaryDelay );
-		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "last_round", false );
-		ShootEffects();
-		Launch( AimRay.Forward, impact );
+		base.PlaceViewModel( camera, view );
+		UpdateLeftView( Powered );
+	}
+
+	void FireRound( bool impact, bool left )
+	{
+		if ( Powered )
+		{
+			if ( left ) SetNextPrimaryFire( DualCycle );
+			else SetNextSecondaryFire( DualCycle );
+			PlayDualShot( left );
+		}
+		else
+		{
+			SetNextFire( PrimaryDelay );
+			WeaponModel?.Renderer?.Animation.Parameters.TrySet( "last_round", false );
+			ShootEffects();
+		}
+		Launch( AimRay.Forward, impact, left );
+	}
+
+	[Rpc.Broadcast( NetFlags.OwnerOnly )]
+	void PlayDualShot( bool left )
+	{
+		PostWeaponEvent( WeaponEvents.Attack );
+		PlayAttackSound();
+		var model = left ? LeftView : WeaponModel;
+		model?.Renderer?.Animation.Parameters.TryTrigger( "dual_attack" );
+		model?.DoMuzzleEffect();
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Launch( Vector3 aim, bool impact )
+	void Launch( Vector3 aim, bool impact, bool left )
 	{
-		if ( !IsActive || nextLaunch > 0 || !(aim.LengthSquared is > 0.99f and < 1.01f) ) return;
+		if ( !IsActive || (left && !Powered) || (!impact && Powered) || !(aim.LengthSquared is > 0.99f and < 1.01f) ) return;
+		ref var next = ref (left ? ref nextLeftLaunch : ref nextLaunch);
+		if ( next > 0 ) return;
 		// Shoot1's skip-reload notify cues the holder when another shell is available.
-		reloadGesture = EmptyCycle;
-		nextLaunch = PrimaryDelay;
+		if ( !Powered ) reloadGesture = EmptyCycle;
+		next = Powered ? DualCycle : PrimaryDelay;
 		var rotation = Rotation.LookAt( aim );
-		var origin = AimRay.Position + rotation * Offset;
-		bool cat = CatAttached;
+		var origin = AimRay.Position + rotation * (left ? Offset.WithY( -Offset.y ) : Offset);
+		bool cat = !left && CatAttached;
 		if ( cat ) CatShotsLeft = 0;
 		if ( !HasProjectileClearance( origin ) ) return;
 		if ( !TakePrimaryAmmo() ) return;
-		if ( Ammo1 == 0 ) nextLaunch = EmptyCycle;
+		if ( !Powered && Ammo1 == 0 ) next = EmptyCycle;
 		if ( cat )
 		{
 			var projectile = (impact ? CatRound : BouncingCatRound).Clone( origin, rotation );

@@ -3,7 +3,7 @@ using Sandbox.Mounting;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed class GrenadeLauncherGraph( string mesh, float idle, float draw, float fire ) : ResourceLoader<GameMount>
+internal sealed class GrenadeLauncherGraph( string mesh, float idle, float draw, float fire, float dualSpeed ) : ResourceLoader<GameMount>
 {
 	protected override object Load()
 	{
@@ -12,6 +12,7 @@ internal sealed class GrenadeLauncherGraph( string mesh, float idle, float draw,
 		var machine = graph.StateMachine();
 		var deploy = graph.BoolParameter( "b_deploy" );
 		var attack = graph.BoolParameter( "b_attack" );
+		var dualAttack = graph.BoolParameter( "dual_attack" );
 		var empty = graph.BoolParameter( "last_round" );
 		var fade = new GraphBuilder.TransitionSettings { Duration = 0.05f };
 		Clip ClipFor( string name ) => Clip.Load( $"{path}/{name}.anim" );
@@ -25,6 +26,12 @@ internal sealed class GrenadeLauncherGraph( string mesh, float idle, float draw,
 		machine.AddTransition( rest, shot, attack, fade );
 		machine.AddTransition( shot, rest, graph.And( empty, At( shot, shoot, "Notify_SkipReload" ) ), fade );
 		machine.AddTransition( shot, rest, machine.Completed( shot ), fade );
+		var dualClip = ClipFor( "DualFire" );
+		var dual = machine.AddState( graph.Clip( dualClip, new() { Speed = dualSpeed, SampleRootMotion = false } ) );
+		var start = WeaponTween.Before( graph, machine, dualClip, dual, Weapon.FireTweenDuration );
+		machine.AddTransition( rest, start, dualAttack, fade );
+		machine.AddTransition( dual, start, dualAttack, fade );
+		machine.AddTransition( dual, rest, machine.Completed( dual ), fade );
 		return graph.Create( machine.Build(), Path );
 
 		GraphBuilder.Node At( GraphBuilder.StateMachineBuilder.State state, Clip clip, string notify ) =>
