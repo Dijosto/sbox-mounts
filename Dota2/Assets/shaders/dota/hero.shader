@@ -15,6 +15,10 @@ public struct Hero : ISurface
 	[Srgb] Texture2D Detail;
 	[Sampler( Filter.Bilinear, Address.Clamp )] SamplerState g_WarpSampler;
 
+	[Sampler( Filter.Anisotropic, Address.Clamp )] SamplerState g_ColorClampSampler;
+
+	[Feature] bool ClampColorTexture;
+	[Feature, ParameterKey( "AlphaAnglePower" )] bool HasAlphaAnglePower;
 	[Feature, ParameterKey( "Masks_1" )] bool HasMasks1;
 	[Feature, ParameterKey( "Masks_2" )] bool HasMasks2;
 	[Feature, ParameterKey( "Detail" )] bool HasDetail;
@@ -46,6 +50,9 @@ public struct Hero : ISurface
 	float2 AlphaTexCoordOffset;
 	float AlphaTexCoordRotation;
 	float FresnelModulatesAlpha;
+	float AlphaAnglePower = 1;
+	float OverbrightFactor = 1;
+	float EnvMapBlendToFull;
 	float DetailBlendFactor = 1;
 	float DetailBlendToFull;
 	float SpecularExponent = 32;
@@ -71,10 +78,15 @@ public struct Hero : ISurface
 		return scale * float2( dot( uv, float2( axis.x, -axis.y ) ), dot( uv, axis.yx ) ) + 0.5 + offset;
 	}
 
+	float4 SampleColor( SurfaceInput i, float2 uv )
+	{
+		return ClampColorTexture ? i.Sample( Color, uv, g_ColorClampSampler ) : i.Sample( Color, uv );
+	}
+
 	void ReadSurface( SurfaceInput i, inout SurfaceOutput o, out float3 specularTint, out float2 ramp )
 	{
 		float2 uv = TransformUv( i.Uv, TexCoordScale, TexCoordRotation, TexCoordOffset );
-		float4 color = i.Sample( Color, uv );
+		float4 color = SampleColor( i, uv );
 		float4 masks1 = HasMasks1 ? i.Sample( Masks1, uv ) : float4( 0, 0, 0, 0 );
 		float4 masks2 = HasMasks2 ? i.Sample( Masks2, uv ) : float4( 0, 0, 0, 0 );
 		float3 albedo = color.rgb * i.VertexTint.rgb;
@@ -89,7 +101,7 @@ public struct Hero : ISurface
 		float3 normalTs = ComputeNormalFromRGTexture( i.Sample( Normal, normalUv ).ag );
 		o.Normal = TransformNormal( normalTs, i.Normal, i.TangentU, i.TangentV );
 		float facing = saturate( dot( o.Normal, i.View ) );
-		float3 warp = i.Sample( FresnelWarp, float2( facing, 0.5 ), g_WarpSampler ).rgb;
+		float3 warp = i.SampleLevel( FresnelWarp, float2( facing, 0.5 ), 0, g_WarpSampler ).rgb;
 		float exponent = SpecularExponent * max( masks2.a, SpecularExponentBlendToFull );
 		o.Roughness = pow( 2.0 / ( 2.0 + max( 0.0, exponent ) ), 0.25 );
 		o.SpecularScale = SpecularScale * max( masks2.r, SpecularBlendToFull ) * warp.b;
@@ -100,7 +112,7 @@ public struct Hero : ISurface
 		float glow = max( masks1.a, SelfIllumBlendToFull );
 		o.Albedo = albedo;
 		o.DiffuseScale = 1.0 - glow;
-		o.Emission = albedo * glow + RimLightColor * ( warp.r * masks2.g * RimLightScale );
+		o.Emission = albedo * glow + RimLightColor * ( warp.r * max( masks2.g, EnvMapBlendToFull ) * RimLightScale );
 		if ( HasCubeMap )
 		{
 			float3 reflected = reflect( -i.View, o.Normal );
@@ -111,7 +123,9 @@ public struct Hero : ISurface
 		}
 		float alpha = color.a;
 		if ( SeparateAlphaTransform )
-			alpha = i.Sample( Color, TransformUv( i.Uv, AlphaTexCoordScale, AlphaTexCoordRotation, AlphaTexCoordOffset ) ).a;
+			alpha = SampleColor( i, TransformUv( i.Uv, AlphaTexCoordScale, AlphaTexCoordRotation, AlphaTexCoordOffset ) ).a;
+		if ( HasAlphaAnglePower && AlphaAnglePower > 0 )
+			alpha *= pow( saturate( abs( dot( g_vCameraDirWs, o.Normal ) ) ), AlphaAnglePower );
 		alpha *= lerp( 1.0, warp.b, FresnelModulatesAlpha );
 		o.Opacity = i.VertexTint.a * ( Cutout || Translucent ? alpha : 1.0 ) * OpacityScale;
 		o.AlphaTestReference = AlphaTestReference;
@@ -151,7 +165,7 @@ public struct Hero : ISurface
 			lit.Diffuse = lerp( lit.Diffuse, warped, ramp.y );
 		}
 		lit.DiffuseColor *= o.DiffuseScale;
-		float3 color = lit.Color( o );
+		float3 color = lit.Color( o ) * OverbrightFactor;
 		if ( lighting.FogEnabled() ) color = lighting.VolumetricFog( lighting.Fog( color ) );
 		return float4( color, o.Opacity );
 	}
