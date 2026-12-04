@@ -17,6 +17,8 @@ public sealed class AlyxMount : Source2BaseMount
 		"vr_standard.vfx" or "vr_complex.vfx" => "shaders/standard.shader",
 		"vr_skin.vfx" => "shaders/hlvr/skin.shader",
 		"vr_eyeball.vfx" => "shaders/hlvr/eyeball.shader",
+		"tools_generic.vfx" => "shaders/tools/tools_generic.shader",
+		"tools_sprite.vfx" => "shaders/tools/tools_sprite.shader",
 		"sky.vfx" => "shaders/sky.shader",
 		"vr_static_overlay.vfx" => "shaders/static_overlay.shader",
 		"vr_simple_2way_blend.vfx" => "shaders/hlvr/simple_2way_blend.shader",
