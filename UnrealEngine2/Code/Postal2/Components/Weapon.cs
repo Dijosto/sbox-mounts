@@ -66,13 +66,26 @@ public abstract class Weapon : BaseCombatWeapon
 		return !(trace.Hit || trace.StartedSolid) || trace.Body is { BodyType: not PhysicsBodyType.Static };
 	}
 
-	protected float StartTimedShot( float speedVariation )
+	protected float StartTimedShot( float speedVariation, bool? leftHand = null )
 	{
 		float extra = Game.Random.Float( 0, speedVariation );
-		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "fire_speed_extra", extra );
-		SetNextFire( FireTweenDuration + PrimaryDelay / (1 + extra) );
-		ShootEffects();
+		float delay = FireTweenDuration + PrimaryDelay / (1 + extra);
+		if ( leftHand == true ) SetNextPrimaryFire( delay );
+		else if ( leftHand == false ) SetNextSecondaryFire( delay );
+		else SetNextFire( delay );
+		var model = leftHand == true ? LeftView : WeaponModel;
+		model?.Renderer?.Animation.Parameters.TrySet( "fire_speed_extra", extra );
+		if ( leftHand == true ) PlayLeftAttack();
+		else ShootEffects();
 		return extra;
+	}
+
+	[Rpc.Broadcast( NetFlags.OwnerOnly )]
+	void PlayLeftAttack()
+	{
+		PostWeaponEvent( WeaponEvents.Attack );
+		PlayAttackSound();
+		LeftView?.OnAttack();
 	}
 
 	internal static bool IsFlesh( Surface surface ) => surface is not null &&

@@ -54,10 +54,10 @@ public abstract class RocketLauncher : Weapon
 		painter.Texture( Reticle, new Rect( center - size * 0.5f, size ), ShowLock ? ReticleTint.WithAlpha( 1 ) : ReticleTint );
 	}
 
-	protected bool LaunchRocket( GameObject prefab, Vector3 direction, float charge )
+	protected bool LaunchRocket( GameObject prefab, Vector3 direction, float charge, bool left = false )
 	{
 		var rotation = Rotation.LookAt( direction );
-		var position = AimRay.Position + rotation * Offset;
+		var position = AimRay.Position + rotation * (left ? Offset.WithY( -Offset.y ) : Offset);
 		if ( !HasProjectileClearance( position ) ) return false;
 
 		var rocket = prefab.Clone( position, rotation );

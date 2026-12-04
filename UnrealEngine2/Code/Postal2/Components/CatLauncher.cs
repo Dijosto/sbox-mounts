@@ -14,49 +14,66 @@ public sealed class CatLauncher : Weapon
 	[Property] public Vector3 Offset { get; set; }
 	[Property] public float SpeedVariation { get; set; }
 	[Property] public float LaunchDelay { get; set; }
-	TimeUntil? release;
-	TimeUntil nextShot;
+	LauncherShot right, left;
+	bool Powered => Inventory?.GetComponent<CaffeinergyEffect>() is { Active: true };
 
-	public override void PrimaryAttack() => BeginShot( StartTimedShot( SpeedVariation ) );
+	public override void PrimaryAttack() => Fire( Powered );
+	void Fire( bool offhand ) => BeginShot( StartTimedShot( SpeedVariation, Powered ? offhand : null ), offhand );
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void BeginShot( float extra )
+	void BeginShot( float extra, bool offhand )
 	{
-		if ( !IsActive || release.HasValue || nextShot > 0 || !float.IsFinite( extra ) || extra < 0 || extra > SpeedVariation ) return;
-		release = FireTweenDuration + LaunchDelay / (1 + extra);
-		nextShot = FireTweenDuration + PrimaryDelay / (1 + extra);
+		if ( !IsActive || (offhand && !Powered) ) return;
+		ref var shot = ref (offhand ? ref left : ref right);
+		shot.Start( extra, SpeedVariation, LaunchDelay, PrimaryDelay );
 	}
 
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		if ( !Networking.IsHost || release is not { } delay || delay > 0 ) return;
-		release = null;
-		if ( !IsActive ) return;
+		if ( !Networking.IsHost || !IsActive ) return;
+		if ( left.Take() ) Launch( FireMode.Cat, true );
+		if ( right.Take() ) Launch( Mode, false );
+	}
+
+	void Launch( FireMode mode, bool offhand )
+	{
 		var aim = AimRay;
 		var rotation = Rotation.LookAt( aim.Forward );
-		var origin = aim.Position + rotation * Offset;
+		var origin = aim.Position + rotation * (offhand ? Offset.WithY( -Offset.y ) : Offset);
 		var player = Holder as PlayerController;
 		if ( !HasProjectileClearance( origin ) ) return;
 		float radius = player?.BodyRadius ?? 0;
-		var cat = (Mode == FireMode.CatNado ? CatNado : Projectile).Clone( origin + aim.Forward * radius + Vector3.Up * (radius * 0.5f), rotation );
-		if ( Mode == FireMode.CatNado ) cat.GetComponent<DervishCat>().Launch();
-		else cat.GetComponent<CatProjectile>().Launch( Attacker, player?.Velocity ?? Vector3.Zero, Mode );
+		var cat = (mode == FireMode.CatNado ? CatNado : Projectile).Clone( origin + aim.Forward * radius + Vector3.Up * (radius * 0.5f), rotation );
+		if ( mode == FireMode.CatNado ) cat.GetComponent<DervishCat>().Launch();
+		else cat.GetComponent<CatProjectile>().Launch( Attacker, player?.Velocity ?? Vector3.Zero, mode );
 		cat.NetworkSpawn();
 	}
 
 	protected override void OnHolstered()
 	{
-		release = null;
+		right.Cancel();
+		left.Cancel();
 		base.OnHolstered();
 	}
 
-	public override void SecondaryAttack() => CycleMode();
+	protected override bool WantsSecondaryAttack() => Powered ? Input.Down( "attack2" ) : base.WantsSecondaryAttack();
+	public override void SecondaryAttack()
+	{
+		if ( Powered ) Fire( false );
+		else CycleMode();
+	}
+
+	protected override void PlaceViewModel( CameraComponent camera, in CameraView view )
+	{
+		base.PlaceViewModel( camera, view );
+		UpdateLeftView( Powered );
+	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void CycleMode()
 	{
-		if ( !IsActive || nextShot > 0 ) return;
+		if ( !IsActive || Powered || !right.Ready ) return;
 		Mode = Mode == FireMode.BouncyGrenade ? FireMode.Cat : Mode + 1;
 		PlaySwitchSound();
 	}

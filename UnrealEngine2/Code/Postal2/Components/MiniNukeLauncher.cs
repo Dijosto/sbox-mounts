@@ -11,49 +11,57 @@ public sealed class MiniNukeLauncher : RocketLauncher
 	[Property] public float ReleaseDelay { get; set; }
 	[Property] public int SeekerFuelMultiplier { get; set; }
 
-	TimeUntil nextShot;
-	TimeUntil? release;
+	LauncherShot right, left;
+	bool Powered => Inventory?.GetComponent<CaffeinergyEffect>() is { Active: true };
 	bool seeking;
 
 	public override bool CanSecondaryAttack() => HasPrimaryAmmo() && base.CanSecondaryAttack();
-	public override void PrimaryAttack() => Fire( false );
-	public override void SecondaryAttack() => Fire( true );
+	protected override bool WantsSecondaryAttack() => Powered ? Input.Down( "attack2" ) : base.WantsSecondaryAttack();
+	public override void PrimaryAttack() => Fire( false, Powered );
+	public override void SecondaryAttack() => Fire( !Powered, false );
 
-	void Fire( bool alternate ) => StartShot( alternate, StartTimedShot( SpeedVariation ) );
+	void Fire( bool alternate, bool offhand ) => StartShot( alternate, offhand, StartTimedShot( SpeedVariation, Powered ? offhand : null ) );
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void StartShot( bool alternate, float extra )
+	void StartShot( bool alternate, bool offhand, float extra )
 	{
-		if ( !IsActive || !HasPrimaryAmmo() || nextShot > 0 || release.HasValue || !float.IsFinite( extra ) || extra < 0 || extra > SpeedVariation ) return;
+		if ( !IsActive || !HasPrimaryAmmo() || (offhand && !Powered) || (alternate && Powered) ) return;
+		ref var shot = ref (offhand ? ref left : ref right);
+		if ( !shot.Start( extra, SpeedVariation, ReleaseDelay, PrimaryDelay ) || offhand ) return;
 		seeking = alternate;
-		if ( seeking ) PlaySeekerSound();
-		release = FireTweenDuration + ReleaseDelay / (1 + extra);
-		nextShot = FireTweenDuration + PrimaryDelay / (1 + extra);
+		if ( alternate ) PlaySeekerSound();
 	}
 
+	protected override void PlaceViewModel( CameraComponent camera, in CameraView view )
+	{
+		base.PlaceViewModel( camera, view );
+		UpdateLeftView( Powered );
+	}
 
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
 		if ( !Networking.IsHost || !IsActive ) return;
-		if ( release is not { } delay )
-		{
-			if ( nextShot <= 0 ) Track( AimRay.Forward );
-			return;
-		}
-		if ( delay > 0 ) return;
-		release = null;
+		if ( Powered && ShowLock ) ClearTarget();
+		if ( left.Take() ) Launch( false, true );
+		if ( right.Take() ) Launch( seeking, false );
+		else if ( !Powered && right.Ready ) Track( AimRay.Forward );
+	}
+
+	void Launch( bool homing, bool offhand )
+	{
 		if ( !HasPrimaryAmmo() ) return;
 		var aim = AimRay;
-		if ( seeking ) Track( aim.Forward );
-		if ( LaunchRocket( seeking ? Seeker : Projectile, aim.Forward, seeking ? 30 * SeekerFuelMultiplier : 30 ) )
+		if ( homing ) Track( aim.Forward );
+		if ( LaunchRocket( homing ? Seeker : Projectile, aim.Forward, homing ? 30 * SeekerFuelMultiplier : 30, offhand ) )
 			TakePrimaryAmmo();
 		ClearTarget();
 	}
 
 	protected override void OnHolstered()
 	{
-		release = null;
+		right.Cancel();
+		left.Cancel();
 		base.OnHolstered();
 	}
 }
