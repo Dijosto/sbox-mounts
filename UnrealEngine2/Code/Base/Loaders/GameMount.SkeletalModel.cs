@@ -21,11 +21,13 @@ public abstract partial class GameMount
 
 	sealed partial class SkeletalModel( string file, UnrealPackage package, UnrealPackage.Export export ) : ResourceLoader<GameMount>
 	{
-		protected override object Load()
+		protected override object Load() => Build( Path );
+
+		public Model Build( string path, WeaponViewPrefab.Part part = null )
 		{
 			using var stream = Host.files.OpenRead( file );
 			var source = UnrealSkeletalMesh.Read( stream, package, export );
-			var builder = Model.Builder.WithName( Path );
+			var builder = Model.Builder.WithName( path );
 			const float degrees = 360f / 65536;
 			var basis = Rotation.From( -source.Rotation.Pitch * degrees, -source.Rotation.Yaw * degrees, source.Rotation.Roll * degrees );
 			space = new( source.Origin, source.Scale, basis, Host.UnitsToInches );
@@ -43,11 +45,18 @@ public abstract partial class GameMount
 				var bind = bindPose[i] = root ? local : bindPose[bone.Parent].ToWorld( local );
 				builder.AddBone( names[i], bind.Position, bind.Rotation, root ? null : names[bone.Parent] );
 			}
+			int partBone = part is null ? -1 : Array.FindIndex( names, n => n.Equals( part.Socket, StringComparison.OrdinalIgnoreCase ) );
+			var partOffset = Transform.Zero;
 			foreach ( var attachment in source.Attachments )
 			{
 				var position = ToEngine( attachment.Origin * source.Scale ) * space.UnitsToInches;
 				var rotation = Rotation.LookAt( ToEngine( attachment.XAxis ), ToEngine( attachment.ZAxis ) );
 				builder.AddAttachment( attachment.Alias, position, rotation, attachment.Bone );
+				if ( part is not null && attachment.Alias.Equals( part.Socket, StringComparison.OrdinalIgnoreCase ) )
+				{
+					partBone = Array.FindIndex( names, n => n.Equals( attachment.Bone, StringComparison.OrdinalIgnoreCase ) );
+					partOffset = new Transform( position, rotation );
+				}
 			}
 
 			string owner = System.IO.Path.GetFileNameWithoutExtension( file );
@@ -82,6 +91,12 @@ public abstract partial class GameMount
 					mesh.CreateIndexBuffer( indices.Length, indices );
 					builder.AddMesh( mesh, i );
 				}
+			}
+			if ( part is not null )
+			{
+				if ( partBone < 0 || Host.GetByPath( $"mount://{Host.Ident}/{part.Model}" ) is not StaticModel rigid ) return null;
+				var bind = bindPose[partBone].ToWorld( partOffset.WithScale( part.Scale ) );
+				rigid.Build( builder, partBone, bind, part.Skins );
 			}
 			return builder.Create();
 		}

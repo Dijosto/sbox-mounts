@@ -8,6 +8,7 @@ namespace UnrealEngine2.Base;
 internal class WeaponViewPrefab( string modelPath, string graphPath, string[] skins ) : ResourceLoader<GameMount>
 {
 	internal sealed record Part( string Socket, string Model, float Scale, string[] Skins, bool Skinned, string PoseGraph = null );
+	public string ModelPath { get; set; } = modelPath;
 	public Part Attachment { get; set; }
 	public Dictionary<string, string> NotifyEffects { get; set; }
 	internal record struct NotifyCue( string Sample, float MinPitch = 1, float MaxPitch = 1 );
@@ -16,7 +17,7 @@ internal class WeaponViewPrefab( string modelPath, string graphPath, string[] sk
 
 	protected override object Load()
 	{
-		var model = Model.Load( $"mount://{Host.Ident}/{modelPath}" );
+		var model = Model.Load( $"mount://{Host.Ident}/{ModelPath}" );
 		var graph = Graph.Load( $"mount://{Host.Ident}/{graphPath}" );
 		if ( model is not { IsError: false } || graph is null ) return null;
 
@@ -43,12 +44,12 @@ internal class WeaponViewPrefab( string modelPath, string graphPath, string[] sk
 				}
 				if ( socket is null ) return null;
 				var visual = new GameObject( socket, true, "Attachment" ) { LocalScale = Vector3.One * part.Scale };
-				ModelRenderer attached = part.Skinned ? visual.AddComponent<SkinnedModelRenderer>() : visual.AddComponent<ModelRenderer>();
+				var attached = visual.AddComponent<SkinnedModelRenderer>();
 				attached.Model = Model.Load( $"mount://{Host.Ident}/{part.Model}" );
-				if ( attached is SkinnedModelRenderer skinned && part.PoseGraph is not null )
+				if ( part.PoseGraph is not null )
 				{
-					skinned.UseAnimGraph = true;
-					skinned.Animation.Graph = Graph.Load( $"mount://{Host.Ident}/{part.PoseGraph}" );
+					attached.UseAnimGraph = true;
+					attached.Animation.Graph = Graph.Load( $"mount://{Host.Ident}/{part.PoseGraph}" );
 				}
 				ModelSkins.Apply( attached, Host.Ident, part.Skins );
 				attached.RenderOptions.Game = false;

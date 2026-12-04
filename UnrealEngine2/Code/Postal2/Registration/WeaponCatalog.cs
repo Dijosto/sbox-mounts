@@ -894,7 +894,12 @@ internal sealed partial class WeaponCatalog
 						context.Add( ResourceType.AnimationGraph, pose, new Base.FixedPoseGraph( part.Model, "s_base1", frame.Value ) );
 						part = part with { PoseGraph = pose };
 					}
-					viewPrefab.Attachment = part;
+					if ( part.Skinned ) viewPrefab.Attachment = part;
+					else
+					{
+						viewPrefab.ModelPath = $"models/weapons/{key}_view.vmdl";
+						context.Add( ResourceType.Model, viewPrefab.ModelPath, new Base.GameMount.RigidWeaponModel( mesh, part ) );
+					}
 				}
 				if ( silencer is not null && viewPrefab is FirearmViewPrefab firearmView )
 					context.Add( ResourceType.PrefabFile, silencer.ViewPath, firearmView.WithSilencer( graph ) );

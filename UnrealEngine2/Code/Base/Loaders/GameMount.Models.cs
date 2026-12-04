@@ -13,7 +13,9 @@ public abstract partial class GameMount
 
 	sealed class StaticModel( string file, UnrealPackage package, UnrealPackage.Export export, UnrealPackage.Export physics ) : ResourceLoader<GameMount>
 	{
-		protected override object Load()
+		protected override object Load() => Build( Model.Builder.WithName( Path ) ).Create();
+
+		public ModelBuilder Build( ModelBuilder builder, int bone = -1, Transform bind = default, string[] skins = null )
 		{
 			using var stream = Host.files.OpenRead( file );
 			var source = UnrealStaticMesh.Read( stream, package, export );
@@ -39,7 +41,6 @@ public abstract partial class GameMount
 				}
 			}
 
-			var builder = Model.Builder.WithName( Path );
 			string owner = System.IO.Path.GetFileNameWithoutExtension( file );
 			for ( int i = 0; i < source.Sections.Length; i++ )
 			{
@@ -59,14 +60,23 @@ public abstract partial class GameMount
 						break;
 					}
 				}
+				if ( skins is not null && i < skins.Length && skins[i] is { } skin )
+					material = Material.Load( $"mount://{Host.Ident}/{skin}" );
 				var mesh = new Mesh( material );
-				mesh.CreateVertexBuffer<Vertex>( range.Length, range );
+				if ( bone < 0 ) mesh.CreateVertexBuffer<Vertex>( range.Length, range );
+				else
+				{
+					var rigid = new RigidVertex[range.Length];
+					for ( int j = 0; j < range.Length; j++ ) rigid[j] = new RigidVertex( range[j], bind, checked((byte)bone) );
+					mesh.CreateVertexBuffer<RigidVertex>( rigid.Length, rigid );
+				}
 				mesh.CreateIndexBuffer( indices.Length, indices );
 				var bounds = BBox.FromPositionAndSize( range[0].Position, 0 );
 				foreach ( var vertex in range ) bounds = bounds.AddPoint( vertex.Position );
-				mesh.Bounds = bounds;
+				mesh.Bounds = bone < 0 ? bounds : bounds.Transform( bind );
 				builder.AddMesh( mesh );
 			}
+			if ( bone >= 0 ) return builder;
 			bool hasShapes = physics.Size > 0 && AddPhysics( builder, UnrealMeshPhysics.Read( stream, package, physics ), scale );
 			if ( source.CollisionIndices.Length > 0 )
 			{
@@ -74,7 +84,7 @@ public abstract partial class GameMount
 				if ( hasShapes ) builder.AddTraceMesh( positions, source.CollisionIndices );
 				else builder.AddCollisionMesh( positions, source.CollisionIndices );
 			}
-			return builder.Create();
+			return builder;
 		}
 	}
 }
