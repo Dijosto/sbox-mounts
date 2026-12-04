@@ -12,6 +12,11 @@ public sealed class EnhancedHands : Hands
 	[Property] public float ThrowForce { get; set; }
 	[Property] public float ThrowDuration { get; set; }
 
+	[Property] public float RagdollDistance { get; set; }
+	[Property] public float RagdollSpring { get; set; }
+	[Property] public float RagdollThrowForce { get; set; }
+	[Property] public float RagdollThrowDuration { get; set; }
+
 	[Property] public Color ChargeColor { get; set; }
 	[Property] public SoundEvent ThrowSound { get; set; }
 
@@ -20,16 +25,29 @@ public sealed class EnhancedHands : Hands
 	Sandbox.Physics.ControlJoint joint;
 	Vector3 throwDirection;
 	TimeSince chargeTime;
-	float pushRemaining;
+	float pushRemaining, pushForce;
+	bool holdingRagdoll;
 	bool charging;
 
 	public override void PrimaryAttack()
 	{
 		if ( Networking.IsActive ) { base.PrimaryAttack(); return; }
 		if ( charging ) return;
-		if ( joint is not null ) { Release(); return; }
+		if ( holdingRagdoll || joint is not null ) { Release(); return; }
 
 		var hit = BulletTrace( AimRay, Reach, 0 ).Run();
+		var model = hit.GameObject?.GetComponentInParent<ModelPhysics>();
+		if ( model.IsValid() && model.GameObject.Tags.Has( "ragdoll" ) )
+		{
+			var root = model.GetComponentInChildren<Rigidbody>( true, true );
+			if ( root.IsValid() && root.MotionEnabled )
+			{
+				held = root;
+				holdingRagdoll = true;
+			}
+			return;
+		}
+
 		var body = hit.GameObject?.GetComponentInParent<Rigidbody>();
 		if ( !body.IsValid() || !body.MotionEnabled || body.Joints.Count > 0
 			|| body.GetComponentInParent<Prop>()?.IsExplosive == true ) return;
@@ -53,20 +71,23 @@ public sealed class EnhancedHands : Hands
 	protected override void OnFixedUpdate()
 	{
 		base.OnFixedUpdate();
-		if ( joint is not null )
+		if ( holdingRagdoll || joint is not null )
 		{
 			if ( !held.IsValid() || !IsActive || !IsHeld ) Release();
 			else
 			{
-				anchor.Position = AimRay.Position + AimRay.Forward * HoldDistance;
+				if ( holdingRagdoll )
+					held.ApplyImpulse( (AimRay.Position + AimRay.Forward * RagdollDistance - held.WorldPosition) * RagdollSpring );
+				else anchor.Position = AimRay.Position + AimRay.Forward * HoldDistance;
 				if ( charging && (chargeTime >= 1 || !Input.Down( "attack2" )) )
 				{
 					if ( ThrowSound is not null ) Sound.Play( ThrowSound, AimRay.Position );
 					thrown = held;
 					throwDirection = AimRay.Forward;
-					pushRemaining = ThrowDuration;
+					pushForce = holdingRagdoll ? RagdollThrowForce : ThrowForce;
+					pushRemaining = holdingRagdoll ? RagdollThrowDuration : ThrowDuration;
 					float charge = ((float)chargeTime).Clamp( 0, 1 );
-					thrown.ApplyImpulse( throwDirection * ThrowStrength * (charge > 0 ? 2 * charge : 1) );
+					if ( !holdingRagdoll ) thrown.ApplyImpulse( throwDirection * ThrowStrength * (charge > 0 ? 2 * charge : 1) );
 					Release();
 				}
 			}
@@ -75,7 +96,7 @@ public sealed class EnhancedHands : Hands
 		{
 			// Retail checks the elapsed time at the end of each step before pushing.
 			pushRemaining -= Time.Delta;
-			if ( pushRemaining > 0 ) thrown.ApplyForce( throwDirection * ThrowForce );
+			if ( pushRemaining > 0 ) thrown.ApplyForce( throwDirection * pushForce );
 			else thrown = null;
 		}
 	}
@@ -104,6 +125,7 @@ public sealed class EnhancedHands : Hands
 		anchor?.Remove();
 		anchor = null;
 		held = null;
+		holdingRagdoll = false;
 		charging = false;
 	}
 

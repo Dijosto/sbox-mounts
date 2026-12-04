@@ -5,7 +5,8 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed record HandGestureSetup( string Model, float PrimarySpeed, float SecondarySpeed, float Variation, float DrawSpeed, bool HasCommandGestures ) : WeaponSetup
 {
-	internal sealed record CarrySettings( float Reach, float Distance, float ThrowVelocity, float ActorMass, float Duration, Color Color, string Sound );
+	internal sealed record CarrySettings( float Reach, float Distance, float ThrowVelocity, float ActorMass, float Duration,
+		float RagdollDistance, float RagdollSpring, float RagdollForce, float RagdollDuration, Color Color, string Sound );
 	public CarrySettings Carry { get; init; }
 	public string[] Clips { get; } = HasCommandGestures ? ["pl_fuckyou", "pl_fuckyoutwice", "Point", "Stay"] : ["pl_fuckyou", "pl_fuckyoutwice"];
 	public float Speed( string clip ) => clip is "Stay" or "pl_fuckyoutwice" ? SecondarySpeed : PrimarySpeed;
@@ -23,6 +24,10 @@ internal sealed record HandGestureSetup( string Model, float PrimarySpeed, float
 			enhanced.ThrowStrength = settings.ThrowVelocity * (Units.InchesPerUnit / 100);
 			enhanced.ThrowForce = enhanced.ThrowStrength * settings.ActorMass;
 			enhanced.ThrowDuration = settings.Duration;
+			enhanced.RagdollDistance = settings.RagdollDistance * Units.InchesPerUnit;
+			enhanced.RagdollSpring = settings.RagdollSpring / 100;
+			enhanced.RagdollThrowForce = settings.RagdollForce * (Units.InchesPerUnit / 100);
+			enhanced.RagdollThrowDuration = settings.RagdollDuration;
 			enhanced.ChargeColor = settings.Color;
 			enhanced.ThrowSound = GameResource.Load<SoundEvent>( $"mount://{mount}/{settings.Sound}" );
 			hands = enhanced;

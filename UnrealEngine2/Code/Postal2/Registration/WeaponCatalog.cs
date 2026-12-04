@@ -24,6 +24,7 @@ internal sealed partial class WeaponCatalog
 		public Vector2 Donation;
 		public Color ChargeColor;
 		public float GrabReach, PropHoldDistance, PropThrowVelocity, PropThrowDuration;
+		public float RagdollDistance, RagdollSpring, RagdollVelocity, RagdollDuration;
 		public float? FreezeFrame, ShrinkScale, ShrinkDuration;
 		public string[] Skins, BloodSkins, ChainSkins;
 		public int? BloodSlot, WorldBloodSlot;
@@ -669,7 +670,8 @@ internal sealed partial class WeaponCatalog
 					if ( key == "Postal2Extras/P2EHandsWeapon" )
 					{
 						var data = classes[key];
-						hands = hands with { Carry = new( data.GrabReach, data.PropHoldDistance, data.PropThrowVelocity, Inherited( "Engine/KActor", e => e.Mass ).Value, data.PropThrowDuration, data.ChargeColor, assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ) ) };
+						hands = hands with { Carry = new( data.GrabReach, data.PropHoldDistance, data.PropThrowVelocity, Inherited( "Engine/KActor", e => e.Mass ).Value, data.PropThrowDuration,
+							data.RagdollDistance, data.RagdollSpring, data.RagdollVelocity * Inherited( "Postal2Game/P2Pawn", e => e.Mass ).Value, data.RagdollDuration, data.ChargeColor, assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ) ) };
 					}
 					context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed ) { Gestures = hands } );
 					setup = hands;
