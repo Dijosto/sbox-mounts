@@ -1,9 +1,0 @@
-{
-  "Title": "Counter-Strike 2",
-  "Type": "mount",
-  "Org": "local",
-  "Ident": "cs2",
-  "Schema": 1,
-  "PackageReferences": [],
-  "Mounts": []
-}
