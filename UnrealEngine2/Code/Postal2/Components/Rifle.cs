@@ -36,22 +36,21 @@ public sealed class Rifle : Firearm, PlayerController.IEvents
 	{
 		if ( IsHeld && !TakePrimaryAmmo() ) return;
 		SetFireAnimationSpeed();
-		var ray = AimRay;
-		var axes = Rotation.LookAt( ray.Forward );
-		float spread = Holder is PlayerController ? (zoom > 0 || CatAttached) ? AimDeviation.y : AimDeviation.x : AimDeviation.z;
-		var direction = ray.Forward + (axes.Right * Game.Random.Float( -0.5f, 0.5f ) + axes.Up * Game.Random.Float( -0.5f, 0.5f )) * spread;
-		Launch( direction.Normal );
+		Launch( AimRay.Forward, zoom > 0 || CatAttached );
 		TimeSinceShoot = 0;
 		if ( CatAttached ) FireCatShot();
 		else ShootEffects();
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Launch( Vector3 direction )
+	void Launch( Vector3 aim, bool steady )
 	{
-		if ( !IsHeld || !IsActive || !(direction.LengthSquared is > 0.99f and < 1.01f) ) return;
-		var bullet = new GameObject( true, "Rifle bullet" ) { NetworkMode = NetworkMode.Never, WorldPosition = AimRay.Position };
-		bullet.AddComponent<RifleBullet>().Launch( this, Attacker, direction );
+		if ( !IsHeld || !IsActive || !(aim.LengthSquared is > 0.99f and < 1.01f) ) return;
+		var axes = Rotation.LookAt( aim );
+		float spread = Holder is PlayerController ? (steady ? AimDeviation.y : AimDeviation.x) : AimDeviation.z;
+		var direction = aim + (axes.Right * Game.Random.Float( -0.5f, 0.5f ) + axes.Up * Game.Random.Float( -0.5f, 0.5f )) * spread;
+		var bullet = new GameObject( true, "Rifle bullet" ) { NetworkMode = NetworkMode.Never, WorldPosition = ProjectileOrigin( axes ) };
+		bullet.AddComponent<RifleBullet>().Launch( this, Attacker, direction.Normal );
 	}
 
 	// Only the host traces the projectile, so the firing client needs its impact too.

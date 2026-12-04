@@ -10,6 +10,10 @@ public partial class Firearm : CatWeapon
 
 	[Property] public Vector3 FireOffset { get; set; }
 
+	// A shot can reach the host before its matching eye rotation.
+	protected Vector3 ProjectileOrigin( Rotation aim ) => Holder is PlayerController player
+		? player.EyeTransform.Position + aim * FireOffset : base.AimRay.Position;
+
 	public override Ray AimRay
 	{
 		get
