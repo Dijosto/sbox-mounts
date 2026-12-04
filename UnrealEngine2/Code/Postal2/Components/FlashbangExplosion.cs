@@ -17,7 +17,7 @@ public sealed class FlashbangExplosion : Explosion
 			var center = player.WorldPosition + Vector3.Up * (player.CurrentHeight * 0.5f);
 			if ( center.DistanceSquared( WorldPosition ) > blast.Radius * blast.Radius ) continue;
 			var hit = Scene.Trace.Ray( WorldPosition, center ).IgnoreGameObjectHierarchy( GameObject )
-				.IgnoreGameObjectHierarchy( player.GameObject ).WithoutTags( "trigger" ).Run();
+				.IgnoreGameObjectHierarchy( player.GameObject ).IgnoreDynamic().WithoutTags( "trigger" ).Run();
 			if ( hit.Hit || hit.StartedSolid ) continue;
 			using var recipient = Rpc.FilterInclude( player.Network.Owner ?? Connection.Local );
 			Blind( player, Fill, Overlay, Ring );
