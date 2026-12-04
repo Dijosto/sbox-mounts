@@ -21,7 +21,9 @@ public sealed class ThrownScissors : Component
 	internal GameObject Pickup { get; set; }
 	GameObject thrower;
 	Vector3 velocity;
-	TimeUntil expires, nextCountedBounce;
+	TimeUntil expires;
+	TimeSince launched;
+	int lastBounceWindow = -1;
 	int bounces;
 
 	internal void Launch( GameObject owner, Vector3 direction, Vector3 ownerVelocity )
@@ -30,6 +32,7 @@ public sealed class ThrownScissors : Component
 		velocity = direction * (Flight.Speed + 0.4f * System.MathF.Max( 0, Vector3.Dot( direction, ownerVelocity ) )) + Vector3.Up * Flight.TossZ;
 		WorldRotation = Rotation.LookAt( -velocity );
 		expires = Flight.Lifetime;
+		launched = 0;
 	}
 
 	protected override void OnFixedUpdate()
@@ -52,10 +55,12 @@ public sealed class ThrownScissors : Component
 		}
 		else
 		{
-			if ( nextCountedBounce <= 0 )
+			// Retail allows one counted bounce per 1.5-second interval starting at launch.
+			int window = (int)(launched / 1.5f);
+			if ( window != lastBounceWindow )
 			{
 				bounces++;
-				nextCountedBounce = 1.5f;
+				lastBounceWindow = window;
 			}
 			if ( bounces < Flight.BounceLimit || hit.Body?.BodyType == PhysicsBodyType.Dynamic )
 			{
