@@ -53,27 +53,28 @@ internal sealed class SelectFireGraph( string mesh, ModeClips semi, ModeClips bu
 		}
 		else
 		{
-			PistolShot( semi, manual, true );
-			PistolShot( burst, bursting, false );
+			TweenAction( semi.Shoot, semi.FireSpeed, builder.And( attackTrigger, manual ), true );
+			TweenAction( burst.Shoot, burst.FireSpeed, builder.And( attackTrigger, bursting ) );
 			Action( machine.AddState( ClipNode( auto.Shoot, auto.FireSpeed, false ) ), builder.And( attackTrigger, automatic ) );
 		}
-		Action( State( m => m.Reload, reloadSpeed ), reloadTrigger );
+		TweenAction( semi.Reload, reloadSpeed, builder.And( reloadTrigger, manual ) );
+		TweenAction( auto.Reload, reloadSpeed, builder.And( reloadTrigger, automatic ) );
+		if ( burst is not null ) TweenAction( burst.Reload, reloadSpeed, builder.And( reloadTrigger, bursting ) );
 		var changeMode = State( m => m.Switch, switchSpeed );
 		machine.AddTransition( idle, changeMode, switchTrigger, cut );
 		machine.AddTransition( changeMode, idle, builder.StateCompletedCondition( changeMode, 0, default ), fade );
 		return builder.Create( machine.Build(), Path );
 
-		void PistolShot( ModeClips mode, GraphBuilder.Node selected, bool canRefire )
+		void TweenAction( string name, float speed, GraphBuilder.Node trigger, bool canRefire = false )
 		{
-			var trigger = builder.And( attackTrigger, selected );
-			var clip = Clip.Load( $"{model}/{mode.Shoot}.anim" );
-			var pose = builder.Clip( clip, new() { Speed = mode.FireSpeed, Looping = false, SampleRootMotion = false } );
+			var clip = Clip.Load( $"{model}/{name}.anim" );
+			var pose = builder.Clip( clip, new() { Speed = speed, Looping = false, SampleRootMotion = false } );
 			if ( canRefire ) pose = builder.SpeedScale( pose, builder.Cached( builder.Switch( trigger, 0f, 1f ), cacheOnInit: false ) );
-			var firing = machine.AddState( pose );
-			var first = WeaponTween.Before( builder, machine, clip, firing, Weapon.FireTweenDuration );
+			var playing = machine.AddState( pose );
+			var first = WeaponTween.Before( builder, machine, clip, playing, Weapon.FireTweenDuration );
 			machine.AddTransition( idle, first, trigger, fade );
-			if ( canRefire ) machine.AddTransition( firing, first, trigger, fade );
-			machine.AddTransition( firing, idle, machine.Completed( firing ), fade );
+			if ( canRefire ) machine.AddTransition( playing, first, trigger, fade );
+			machine.AddTransition( playing, idle, machine.Completed( playing ), fade );
 		}
 
 		void Action( GraphBuilder.StateMachineBuilder.State state, GraphBuilder.Node trigger )

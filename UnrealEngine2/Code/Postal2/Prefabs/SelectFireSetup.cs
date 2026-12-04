@@ -32,7 +32,7 @@ internal sealed record SelectFireSetup( string Mesh, ModeClips Semi, ModeClips B
 		weapon.FireOffset = FireOffset.WithY( -FireOffset.y ) * Units.InchesPerUnit;
 		weapon.Mode = StartsAutomatic ? SelectFire.FireMode.Auto : SelectFire.FireMode.Semi;
 		weapon.SwitchTimes = new Vector3( Duration( Semi.Switch ), Burst is null ? 0 : Duration( Burst.Switch ), Duration( Auto.Switch ) ) / SwitchSpeed;
-		weapon.ReloadTimes = new Vector3( Duration( Semi.Reload ), Burst is null ? 0 : Duration( Burst.Reload ), Duration( Auto.Reload ) ) / ReloadSpeed;
+		weapon.ReloadTimes = new Vector3( Duration( Semi.Reload ), Burst is null ? 0 : Duration( Burst.Reload ), Duration( Auto.Reload ) ) / ReloadSpeed + Vector3.One * Weapon.FireTweenDuration;
 		weapon.ShotTimes = new( Duration( Semi.Shoot ) / Semi.FireSpeed, Burst is null ? 0 : Weapon.FireTweenDuration + Duration( Burst.Shoot ) / Burst.FireSpeed, Cycle is null ? Duration( Auto.Shoot ) / Auto.FireSpeed : Duration( Cycle.Loop ) / Cycle.LoopSpeed );
 		weapon.DrawTimes = new Vector3( Duration( Semi.Draw ), Burst is null ? 0 : Duration( Burst.Draw ), Duration( Auto.Draw ) ) / DrawSpeed;
 		weapon.CanCancelReload = false;
