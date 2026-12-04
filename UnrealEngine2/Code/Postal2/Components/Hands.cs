@@ -2,7 +2,7 @@ using Sandbox;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed class Hands : Weapon
+public class Hands : Weapon
 {
 	public record struct Gesture( string Clip, float Duration, float SpeedVariation );
 	[Property] public Gesture SingleGesture { get; set; }

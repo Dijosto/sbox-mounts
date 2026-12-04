@@ -5,13 +5,25 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed record HandGestureSetup( string Model, float PrimarySpeed, float SecondarySpeed, float Variation, float DrawSpeed, bool HasCommandGestures ) : WeaponSetup
 {
+	internal sealed record CarrySettings( float Reach, float Distance, float ThrowVelocity, float Duration );
+	public CarrySettings Carry { get; init; }
 	public string[] Clips { get; } = HasCommandGestures ? ["pl_fuckyou", "pl_fuckyoutwice", "Point", "Stay"] : ["pl_fuckyou", "pl_fuckyoutwice"];
 	public float Speed( string clip ) => clip is "Stay" or "pl_fuckyoutwice" ? SecondarySpeed : PrimarySpeed;
 
 	public override Hands Create( GameObject root, string mount )
 	{
 		Clip Load( string name ) => Clip.Load( $"mount://{mount}/{Model}/{name}.anim" );
-		var hands = root.AddComponent<Hands>();
+		Hands hands;
+		if ( Carry is { } settings )
+		{
+			var enhanced = root.AddComponent<EnhancedHands>();
+			enhanced.Reach = settings.Reach * Units.InchesPerUnit;
+			enhanced.HoldDistance = settings.Distance * Units.InchesPerUnit;
+			enhanced.ThrowStrength = settings.ThrowVelocity * Units.InchesPerUnit;
+			enhanced.ThrowDuration = settings.Duration;
+			hands = enhanced;
+		}
+		else hands = root.AddComponent<Hands>();
 		hands.UsesAmmo = false;
 		hands.PrimaryAutomatic = hands.SecondaryAutomatic = false;
 		hands.DeployTime = Load( "Load" ).Duration / DrawSpeed;

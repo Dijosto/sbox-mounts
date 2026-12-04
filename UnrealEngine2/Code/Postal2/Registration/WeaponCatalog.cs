@@ -22,6 +22,7 @@ internal sealed partial class WeaponCatalog
 		public string WritingSound;
 		public string SingleCoin, MultipleCoins;
 		public Vector2 Donation;
+		public float GrabReach, PropHoldDistance, PropThrowVelocity, PropThrowDuration;
 		public float? FreezeFrame, ShrinkScale, ShrinkDuration;
 		public string[] Skins, BloodSkins, ChainSkins;
 		public int? BloodSlot, WorldBloodSlot;
@@ -243,6 +244,7 @@ internal sealed partial class WeaponCatalog
 		// These inventory actions are granted directly by the game and have no weapon pickup.
 		weapons.UnionWith( ["Inventory/HandsWeapon", "Inventory/FistsWeapon", "Inventory/FootWeapon", "AWPStuff/MightyFootWeapon",
 			"Inventory/MatchesWeapon", "Inventory/UrethraWeapon", "Inventory/HandCuffsWeapon", "AWInventory/GaryHeadWeapon"] );
+		if ( classes.ContainsKey( "Postal2Extras/P2EHandsWeapon" ) ) weapons.Add( "Postal2Extras/P2EHandsWeapon" );
 		var registeredAmmo = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 		if ( classes.ContainsKey( "PLInventory/PLHandsWeapon" ) ) weapons.Add( "PLInventory/PLHandsWeapon" );
 		var assets = new WeaponAssets( this, files );
@@ -368,6 +370,7 @@ internal sealed partial class WeaponCatalog
 			}
 			if ( !DerivesFrom( key, "Postal2Game/P2Weapon" ) ) continue;
 			string title = Inherited( key, e => e.Title );
+			if ( key == "Postal2Extras/P2EHandsWeapon" ) title = "Enhanced Hands";
 			if ( title is null ) continue;
 			if ( key == "AWPStuff/MightyFootWeapon" ) title = "Mighty Foot";
 			if ( key.EndsWith( "Reloadable", StringComparison.OrdinalIgnoreCase ) ) title += " (Reloadable)";
@@ -659,9 +662,14 @@ internal sealed partial class WeaponCatalog
 					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, Inherited( key, e => e.PrimarySpeed ).Value,
 						end, alt, new( "Shoot1Prep", "Shoot1", "Shoot1End", ["Shoot2"] ), swingTween: Weapon.FireTweenDuration ) );
 				}
-				else if ( key is "Inventory/HandsWeapon" or "PLInventory/PLHandsWeapon" )
+				else if ( key is "Inventory/HandsWeapon" or "PLInventory/PLHandsWeapon" or "Postal2Extras/P2EHandsWeapon" )
 				{
-					var hands = new HandGestureSetup( mesh, Inherited( key, e => e.PrimarySpeed ).Value, Inherited( key, e => e.AlternateSpeed ).Value, Inherited( key, e => e.SpeedVariation ) ?? 0, drawSpeed, key == "Inventory/HandsWeapon" );
+					var hands = new HandGestureSetup( mesh, Inherited( key, e => e.PrimarySpeed ).Value, Inherited( key, e => e.AlternateSpeed ).Value, Inherited( key, e => e.SpeedVariation ) ?? 0, drawSpeed, key != "PLInventory/PLHandsWeapon" );
+					if ( key == "Postal2Extras/P2EHandsWeapon" )
+					{
+						var data = classes[key];
+						hands = hands with { Carry = new( data.GrabReach, data.PropHoldDistance, data.PropThrowVelocity, data.PropThrowDuration ) };
+					}
 					context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed ) { Gestures = hands } );
 					setup = hands;
 				}

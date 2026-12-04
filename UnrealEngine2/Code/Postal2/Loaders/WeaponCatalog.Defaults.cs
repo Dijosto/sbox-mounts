@@ -79,6 +79,23 @@ internal sealed partial class WeaponCatalog
 				case "WritingSound": entry.WritingSound = Reference(); break;
 				case "MoneyReceivedLittle": entry.SingleCoin = Reference(); break;
 				case "MoneyReceivedLots": entry.MultipleCoins = Reference(); break;
+				case "ActorCheckDistance": entry.GrabReach = reader.ReadSingle(); break;
+				case "KActorThrowDuration": entry.PropThrowDuration = reader.ReadSingle(); break;
+				case "ActorPolicies" when tag.Type == 9 && entry.Parent == "Inventory/HandsWeapon":
+					for ( int n = reader.ReadIndex(); n > 0 && stream.Position < tag.End; n-- )
+					{
+						string actor = null;
+						float distance = 0, velocity = 0;
+						while ( reader.ReadTag( tag, out var field ) )
+						{
+							if ( field.Name == "ActorClass" ) actor = Reference();
+							if ( field.Name == "HoldDistance" ) distance = reader.ReadSingle();
+							if ( field.Name == "ThrowVelocity" ) velocity = reader.ReadSingle();
+							stream.Position = field.End;
+						}
+						if ( actor == "Engine/KActor" ) (entry.PropHoldDistance, entry.PropThrowVelocity) = (distance, velocity);
+					}
+					break;
 				case "DonationTable" when tag.Type == 9:
 					for ( int n = reader.ReadIndex(); n > 0 && stream.Position < tag.End; n-- )
 					{
