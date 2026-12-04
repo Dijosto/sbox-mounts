@@ -3,9 +3,14 @@ using Sandbox.Npcs;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed class ThrownCowHead : Component, Component.ICollisionListener
+public sealed class ThrownCowHead : Component, Component.ICollisionListener, Component.IDamageable
 {
 	[Property] public float Damage { get; set; }
+	[Property] public int Health { get; set; }
+	[Property] public float SelfDamageSpeed { get; set; }
+	[Property] public Material BurnSkin { get; set; }
+	[Property] public GameObject Burst { get; set; }
+	[Property] public SoundFile BurstSound { get; set; }
 	[Property] public float Momentum { get; set; }
 	[Property] public float Rebound { get; set; }
 	[Property] public float MinimumBounceSpeed { get; set; }
@@ -20,9 +25,59 @@ public sealed class ThrownCowHead : Component, Component.ICollisionListener
 	[RequireComponent] public Rigidbody Body { get; set; }
 	Vector3 incoming;
 	SoundHandle slowBounce;
-	bool cloudReleased;
+	GameObject lastCloud;
+	bool cloudOnBounce = true;
+	[Sync( SyncFlags.FromHost ), Change( nameof( OnBurned ) )] bool burned { get; set; }
 
-	void UpdateRestingEffect( bool before, bool after ) => RestingCloud.GameObject.Enabled = after;
+	void UpdateRestingEffect( bool before, bool after ) => RestingCloud.GameObject.Enabled = after && !burned;
+	void OnBurned( bool before, bool after )
+	{
+		if ( !after ) return;
+		GetComponent<ModelRenderer>().Materials.SetOverride( 0, BurnSkin );
+		RestingCloud.GameObject.Enabled = false;
+	}
+
+	bool IDamageable.OnTraceAttack( in DamageInfo hit )
+	{
+		OnDamage( hit );
+		hit.Impulse = null;
+		return true;
+	}
+
+	public void OnDamage( in DamageInfo hit )
+	{
+		if ( !Networking.IsHost || Health <= 0 || GameObject.IsDestroyed ) return;
+		if ( hit.Tags.Has( "burn" ) ) { burned = true; return; }
+		if ( hit.Damage <= 0 || hit.Tags.Has( "poison" ) || hit.Tags.Has( "anthrax" ) || hit.Tags.Has( "shock" ) ) return;
+		if ( hit.Impulse is { } impulse && !impulse.IsNearZeroLength && !hit.Tags.Has( "bullet" ) && !hit.Tags.Has( "buckshot" ) && !hit.Tags.Has( "slash" ) )
+		{
+			settled = false;
+			Body.MotionEnabled = true;
+			Body.Velocity += impulse / Body.MassOverride;
+		}
+		if ( hit.Attacker.IsValid() )
+		{
+			if ( hit.Tags.Has( "blunt" ) ) cloudOnBounce = true;
+			else ReleaseCloud( Vector3.Up );
+		}
+		TakeDamage( (int)hit.Damage, hit.Position );
+	}
+
+	void TakeDamage( int amount, Vector3 position )
+	{
+		Health -= amount;
+		if ( Health > 0 ) return;
+		Burst.Clone( position ).NetworkSpawn();
+		PlayBurst( position );
+		GameObject.Destroy();
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void PlayBurst( Vector3 position )
+	{
+		if ( !Application.IsDedicatedServer && Sound.PlayFile( BurstSound, pitch: Game.Random.Float( 0.96f, 1.04f ) ) is { } sound && sound.IsValid() )
+			sound.Position = position;
+	}
 
 	protected override void OnFixedUpdate()
 	{
@@ -34,6 +89,7 @@ public sealed class ThrownCowHead : Component, Component.ICollisionListener
 		var other = collision.Other.GameObject;
 		if ( !Networking.IsHost || collision.Other.IsTrigger || !other.IsValid() || (Thrower.IsValid() && Thrower.IsDescendant( other )) ) return;
 		if ( !settled ) Bounce( collision, other );
+		if ( Health <= 0 ) return;
 		if ( other.GetComponentInParent<IDamageable>() is not { } target ) return;
 		var hit = new DamageInfo( Damage, Thrower, GameObject )
 		{
@@ -59,24 +115,31 @@ public sealed class ThrownCowHead : Component, Component.ICollisionListener
 		var rebound = pawn ? Vector3.Cross( incoming, Vector3.Up ) * (Game.Random.Int( 0, 1 ) == 0 ? -1 : 1)
 			: Vector3.Reflect( incoming, collision.Contact.Normal );
 		Body.Velocity = rebound * Rebound;
-		if ( speed > 700 * Units.InchesPerUnit )
+		if ( speed > SelfDamageSpeed )
+		{
+			TakeDamage( (int)(System.MathF.Abs( Vector3.Dot( incoming, collision.Contact.Normal ) ) * (0.01f / Units.InchesPerUnit)), WorldPosition );
+			if ( Health <= 0 ) return;
+		}
+		if ( !burned && speed > 700 * Units.InchesPerUnit )
 		{
 			var normal = collision.Contact.Normal;
 			if ( Vector3.Dot( normal, incoming ) > 0 ) normal = -normal;
 			var puff = ImpactPuff.Clone( WorldPosition, Rotation.LookAt( normal ) );
 			puff.GetComponent<CowHeadPuff>().Attacker = Thrower;
 			puff.NetworkSpawn();
-			if ( !cloudReleased ) ReleaseCloud( normal );
+			if ( cloudOnBounce && ReleaseCloud( normal ) ) cloudOnBounce = false;
 		}
 		PlayBounce( pawn, Body.Velocity.Length < MinimumRepeatSoundSpeed );
 	}
 
-	void ReleaseCloud( Vector3 normal )
+	bool ReleaseCloud( Vector3 normal )
 	{
+		if ( lastCloud.IsValid() && WorldPosition.Distance( lastCloud.WorldPosition ) <= 200 * Units.InchesPerUnit ) return false;
 		var cloud = CloudPrefab.Clone( WorldPosition + normal * CloudOffset );
 		cloud.GetComponent<ExpandingCowHeadCloud>().StartCloud( Thrower );
 		cloud.NetworkSpawn();
-		cloudReleased = true;
+		lastCloud = cloud;
+		return true;
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]

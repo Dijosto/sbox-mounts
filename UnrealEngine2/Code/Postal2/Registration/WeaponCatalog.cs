@@ -84,7 +84,8 @@ internal sealed partial class WeaponCatalog
 		public bool? Armed;
 		public float? MinChargeTime, MinTossTime, UpRatio;
 		public float? ProjectileDamageRadius, Fuse, BlastDelay, BlastRadius, BlastDamage, BlastForce;
-		public string BlastAirSound, BlastGroundSound, BounceSound, FuseSound;
+		public string BlastAirSound, BlastGroundSound, BounceSound, FuseSound, BurnSkin;
+		public float? MinimumSelfDamageSpeed;
 		public string FlashFill, FlashOverlay, FlashRing;
 		public UnrealLight Light;
 		public float? BounceSpin, SpinDamping, MinimumBounceSpeed, MinimumRepeatSoundSpeed, FadeTime, WaitAfterFadeTime;
@@ -949,7 +950,7 @@ internal sealed partial class WeaponCatalog
 			ThrowableSetup.CowHeadFlight? flight = null;
 			if ( key == "Inventory/CowHeadWeapon" )
 			{
-				flight = RegisterCowHeadProjectile( context, assets.RegisterSpriteEffect( context, "FX/AnthPuff" ), assets.RegisterSpriteEffect( context, "FX/AnthBall", true ),
+				flight = RegisterCowHeadProjectile( context, catExplosion, assets.RegisterSpriteEffect( context, "FX/AnthPuff" ), assets.RegisterSpriteEffect( context, "FX/AnthBall", true ),
 					assets.RegisterSpriteEffect( context, "FX/AnthCloud", true ), assets.RegisterWeaponSound( context, Inherited( key, e => e.IdleSound ), true ),
 					Inherited( key, e => e.SpeedVariation ).GetValueOrDefault() / primary );
 				toss = new( "CowHeadProjectile", "Notify_ThrowCowhead", Inherited( key, e => e.FireSound ) );

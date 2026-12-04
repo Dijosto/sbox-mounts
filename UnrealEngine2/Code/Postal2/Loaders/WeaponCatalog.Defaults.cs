@@ -187,6 +187,8 @@ internal sealed partial class WeaponCatalog
 				case "NapalmBounce":
 				case "GrenadeBounce": entry.BounceSound = Reference(); break;
 				case "MinExtraSoundSpeed": entry.MinimumRepeatSoundSpeed = reader.ReadSingle(); break;
+				case "MinSpeedForSelfDamage": entry.MinimumSelfDamageSpeed = reader.ReadSingle(); break;
+				case "BurnSkin" when tag.Type == 5: entry.BurnSkin = Reference(); break;
 				case "FireClass" when tag.Type == 5: entry.TrailFire = Reference(); break;
 				case "DistToParticleRatio": entry.ParticleSpacing = reader.ReadSingle(); break;
 				case "DefCollRadius": entry.FireRadius = reader.ReadSingle(); break;
