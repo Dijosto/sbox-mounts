@@ -15,7 +15,7 @@ internal sealed record ShockerSetup( string Mesh, string Ammo, int Reserve, floa
 		weapon.UsesClips = false;
 		weapon.StartingAmmo = Reserve;
 		weapon.DeployTime = Duration( "Load" ) / Draw;
-		weapon.PrepTime = Duration( "Shoot1Prep" ) / Prep;
+		weapon.PrepTime = Weapon.FireTweenDuration + Duration( "Shoot1Prep" ) / Prep;
 		weapon.EndTime = Duration( "Shoot1End" ) / End;
 		weapon.DrainRate = Drain;
 		weapon.RechargeRate = Gain;

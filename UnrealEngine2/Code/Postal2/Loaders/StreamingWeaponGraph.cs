@@ -17,7 +17,7 @@ internal sealed class StreamingWeaponGraph( string mesh, float idle, float draw,
 		var endCut = graph.BoolParameter( "end_cut" );
 		var swings = clips.Swings.Select( name => (name, trigger: graph.BoolParameter( name )) ).ToArray();
 		var machine = graph.StateMachine();
-		var fade = new GraphBuilder.TransitionSettings { Duration = 0.05f };
+		var fade = new GraphBuilder.TransitionSettings { Duration = Weapon.FireTweenDuration };
 		var rest = State( "Idle", idle, true );
 		var equip = State( "Load", draw );
 		var start = State( clips.Start, prep );
@@ -25,7 +25,8 @@ internal sealed class StreamingWeaponGraph( string mesh, float idle, float draw,
 		var stop = State( clips.End, end );
 		machine.AddTransition( rest, equip, deploy, fade );
 		machine.AddTransition( equip, rest, machine.Completed( equip ), fade );
-		machine.AddTransition( rest, start, attack, fade );
+		var first = WeaponTween.Before( graph, machine, Clip.Load( $"{model}/{clips.Start}.anim" ), start, Weapon.FireTweenDuration );
+		machine.AddTransition( rest, first, attack, fade );
 		machine.AddTransition( start, stop, endCut, fade );
 		machine.AddTransition( start, loop, machine.Completed( start ), fade );
 		machine.AddTransition( loop, stop, endCut, fade );
@@ -33,8 +34,8 @@ internal sealed class StreamingWeaponGraph( string mesh, float idle, float draw,
 		foreach ( var (name, trigger) in swings )
 		{
 			var swing = State( name, alternate );
-			var first = swingTween > 0 ? WeaponTween.Before( graph, machine, Clip.Load( $"{model}/{name}.anim" ), swing, swingTween ) : swing;
-			machine.AddTransition( rest, first, trigger, fade );
+			var swingStart = swingTween > 0 ? WeaponTween.Before( graph, machine, Clip.Load( $"{model}/{name}.anim" ), swing, swingTween ) : swing;
+			machine.AddTransition( rest, swingStart, trigger, fade );
 			machine.AddTransition( swing, rest, machine.Completed( swing ), fade );
 		}
 		return graph.Create( machine.Build(), Path );
