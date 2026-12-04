@@ -113,9 +113,7 @@ public sealed class SuperGrenadeLauncher : Weapon
 		var rotation = Rotation.LookAt( direction );
 		var muzzle = eye + rotation * Offset;
 		var player = Holder as PlayerController;
-		var center = player is null ? Attacker.WorldPosition : player.WorldTransform.PointToWorld( Vector3.Up * player.CurrentHeight * 0.5f );
-		var obstruction = Scene.Trace.Ray( center, muzzle ).IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger" ).Run();
-		if ( (obstruction.Hit || obstruction.StartedSolid) && (obstruction.Body is null || obstruction.Body.BodyType == PhysicsBodyType.Static) )
+		if ( !HasProjectileClearance( muzzle ) )
 		{
 			Refund();
 			return;
@@ -126,7 +124,7 @@ public sealed class SuperGrenadeLauncher : Weapon
 		var hit = BulletTrace( new Ray( eye, direction ), TraceDistance, 0 ).Run();
 		// The original range trace returns a zero hit position on a miss.
 		var target = hit.Hit ? hit.EndPosition : Vector3.Zero;
-		float charge = ((target - center).Length / DistancePerSecond).Clamp( ChargeRange.x, ChargeRange.y );
+		float charge = ((target - HolderCenter).Length / DistancePerSecond).Clamp( ChargeRange.x, ChargeRange.y );
 		float radius = player?.BodyRadius ?? 0;
 		var velocity = player?.Velocity ?? Vector3.Zero;
 		for ( int i = 0; i < count; ++i )

@@ -37,9 +37,7 @@ public sealed class CatLauncher : Weapon
 		var rotation = Rotation.LookAt( aim.Forward );
 		var origin = aim.Position + rotation * Offset;
 		var player = Holder as PlayerController;
-		var center = player is null ? Attacker.WorldPosition : player.WorldTransform.PointToWorld( Vector3.Up * player.CurrentHeight * 0.5f );
-		var hit = Scene.Trace.Ray( center, origin ).IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger" ).Run();
-		if ( (hit.Hit || hit.StartedSolid) && (hit.Body is null || hit.Body.BodyType == PhysicsBodyType.Static) ) return;
+		if ( !HasProjectileClearance( origin ) ) return;
 		float radius = player?.BodyRadius ?? 0;
 		var cat = (Mode == FireMode.CatNado ? CatNado : Projectile).Clone( origin + aim.Forward * radius + Vector3.Up * (radius * 0.5f), rotation );
 		if ( Mode == FireMode.CatNado ) cat.GetComponent<DervishCat>().Launch();

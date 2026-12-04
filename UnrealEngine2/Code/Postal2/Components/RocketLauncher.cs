@@ -60,9 +60,7 @@ public abstract class RocketLauncher : Weapon
 	{
 		var rotation = Rotation.LookAt( direction );
 		var position = AimRay.Position + rotation * Offset;
-		var center = Holder is PlayerController player ? player.WorldTransform.PointToWorld( Vector3.Up * player.CurrentHeight * 0.5f ) : Attacker.WorldPosition;
-		var hit = Scene.Trace.Ray( center, position ).IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger" ).Run();
-		if ( (hit.Hit || hit.StartedSolid) && (hit.Body is null || hit.Body.BodyType == PhysicsBodyType.Static) ) return false;
+		if ( !HasProjectileClearance( position ) ) return false;
 
 		var rocket = prefab.Clone( position, rotation );
 		var flight = rocket.GetComponent<Rocket>();

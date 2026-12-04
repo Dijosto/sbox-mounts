@@ -96,7 +96,7 @@ public sealed class GrenadeWeapon : Weapon
 		}
 		redraw = mode.Duration - mode.Release;
 		var position = AimRay.Position + Rotation.LookAt( direction ) * mode.Offset;
-		if ( !HasThrowClearance( position ) || !TakePrimaryAmmo() ) return;
+		if ( !HasProjectileClearance( position ) || !TakePrimaryAmmo() ) return;
 		var projectile = mode.Projectile.Clone( position, Rotation.LookAt( direction ) );
 		var grenade = projectile.GetComponent<Grenade>();
 		grenade.Launch( direction, Holder is PlayerController player ? player.Velocity : Vector3.Zero,

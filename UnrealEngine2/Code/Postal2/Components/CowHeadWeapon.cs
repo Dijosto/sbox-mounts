@@ -11,7 +11,7 @@ public sealed class CowHeadWeapon : ThrowableWeapon
 	protected override bool ReleaseImmediately => false;
 	protected override float SpeedScale( ThrowMode mode, bool alternate ) => alternate ? 1 : 1 + Game.Random.Float( 0, ThrowVariation );
 
-	protected override bool CanReleaseAt( Vector3 position ) => HasThrowClearance( position );
+	protected override bool CanReleaseAt( Vector3 position ) => HasProjectileClearance( position );
 
 	protected override void LaunchProjectile( GameObject projectile, Vector3 direction, bool alternate )
 	{

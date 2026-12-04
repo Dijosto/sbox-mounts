@@ -62,11 +62,9 @@ public sealed class GrenadeLauncher : CatWeapon
 		nextLaunch = PrimaryDelay;
 		var rotation = Rotation.LookAt( aim );
 		var origin = AimRay.Position + rotation * Offset;
-		var center = Holder is PlayerController player ? player.WorldTransform.PointToWorld( Vector3.Up * player.CurrentHeight * 0.5f ) : Attacker.WorldPosition;
-		var hit = Scene.Trace.Ray( center, origin ).IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger" ).Run();
 		bool cat = CatAttached;
 		if ( cat ) CatShotsLeft = 0;
-		if ( (hit.Hit || hit.StartedSolid) && (hit.Body is null || hit.Body.BodyType == PhysicsBodyType.Static) ) return;
+		if ( !HasProjectileClearance( origin ) ) return;
 		if ( !TakePrimaryAmmo() ) return;
 		if ( Ammo1 == 0 ) nextLaunch = EmptyCycle;
 		if ( cat )

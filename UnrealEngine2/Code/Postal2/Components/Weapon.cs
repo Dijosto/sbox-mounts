@@ -15,12 +15,13 @@ public abstract class Weapon : BaseCombatWeapon
 	// A proxy's third-person camera belongs to the local viewer. Use the remote holder's eyes.
 	public override Ray AimRay => Holder is PlayerController { IsProxy: true } player ? player.EyeTransform.ForwardRay : base.AimRay;
 
-	protected bool HasThrowClearance( Vector3 position )
+	protected Vector3 HolderCenter => Holder is PlayerController player
+		? player.WorldTransform.PointToWorld( Vector3.Up * (player.CurrentHeight * 0.5f) )
+		: Attacker.WorldPosition;
+
+	protected bool HasProjectileClearance( Vector3 position )
 	{
-		var center = Holder is PlayerController player
-			? player.WorldTransform.PointToWorld( Vector3.Up * (player.CurrentHeight * 0.5f) )
-			: Attacker.WorldPosition;
-		var trace = Scene.Trace.Ray( position, center ).IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger" ).Run();
+		var trace = Scene.Trace.Ray( position, HolderCenter ).IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger" ).Run();
 		return !(trace.Hit || trace.StartedSolid) || trace.Body is { BodyType: not PhysicsBodyType.Static };
 	}
 

@@ -33,7 +33,7 @@ public abstract class MatchWeapon : Weapon
 		if ( !IsActive || !(direction.LengthSquared is > 0.99f and < 1.01f) ) return;
 		var rotation = Rotation.LookAt( direction );
 		var origin = AimRay.Position + rotation * Offset;
-		if ( !HasThrowClearance( origin ) ) return;
+		if ( !HasProjectileClearance( origin ) ) return;
 		var match = Projectile.Clone( origin, rotation );
 		match.GetComponent<ThrownMatch>().Launch( Attacker );
 		match.NetworkSpawn();

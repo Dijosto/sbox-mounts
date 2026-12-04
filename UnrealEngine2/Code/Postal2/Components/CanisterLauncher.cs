@@ -65,9 +65,7 @@ public abstract class CanisterLauncher : Weapon
 		var rotation = Rotation.LookAt( direction );
 		var muzzle = AimRay.Position + rotation * Offset;
 		var player = Holder as PlayerController;
-		var center = player is null ? Attacker.WorldPosition : player.WorldTransform.PointToWorld( Vector3.Up * player.CurrentHeight * 0.5f );
-		var hit = Scene.Trace.Ray( center, muzzle ).IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger" ).Run();
-		if ( (hit.Hit || hit.StartedSolid) && (hit.Body is null || hit.Body.BodyType == PhysicsBodyType.Static) ) return;
+		if ( !HasProjectileClearance( muzzle ) ) return;
 		if ( !TakePrimaryAmmo() ) return;
 		var round = (alternate ? AlternateCanister ?? Canister : Canister).Clone( muzzle, rotation );
 		Launch( round, direction, player?.Velocity ?? Vector3.Zero, alternate );

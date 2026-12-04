@@ -55,9 +55,7 @@ public sealed partial class BoxLauncher : Weapon
 		var aim = AimRay;
 		var rotation = Rotation.LookAt( aim.Forward );
 		var muzzle = aim.Position + rotation * Offset;
-		var center = player is null ? Attacker.WorldPosition : player.WorldTransform.PointToWorld( Vector3.Up * player.CurrentHeight * 0.5f );
-		var hit = Scene.Trace.Ray( center, muzzle ).IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger" ).Run();
-		if ( (hit.Hit || hit.StartedSolid) && (hit.Body is null || hit.Body.BodyType == PhysicsBodyType.Static) ) return;
+		if ( !HasProjectileClearance( muzzle ) ) return;
 		if ( !TakePrimaryAmmo() ) return;
 		var box = Box.Clone( muzzle, rotation );
 		if ( nextColor.a > 0 )
