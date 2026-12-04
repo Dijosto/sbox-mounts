@@ -326,6 +326,7 @@ internal sealed partial class WeaponCatalog
 			if ( firearms.TryGetValue( key, out var firearm ) )
 			{
 				var data = firearm.Data;
+				data.UsesDualFireClip = key == "Inventory/ShotGunWeapon";
 				data.DualWield = DerivesFrom( key, "Postal2Game/P2DualWieldWeapon" )
 					&& Inherited( key, e => e.DisableDualWielding ) != true
 					&& string.IsNullOrEmpty( Inherited( key, e => e.LeftWeaponClass ) );
@@ -346,6 +347,7 @@ internal sealed partial class WeaponCatalog
 					context.Add( ResourceType.AnimationGraph, $"animations/weapons/{firearm.Id}_cat.ag", ViewGraph( data.CatModel ) );
 				WeaponViewGraph ViewGraph( string modelPath ) => new( modelPath, data.IdleSpeed, data.DrawSpeed, actions )
 				{
+					DualFire = data.UsesDualFireClip,
 					ZoomSpeed = data.ZoomSpeed, FireTween = usesFireTween ? Firearm.FireTweenDuration : 0, DeployBlend = usesFireTween ? 0 : 0.05f,
 					AlternateTween = data.AlternatePellets > 0 ? Firearm.FireTweenDuration : 0, ReloadTween = data.ReloadTween
 				};

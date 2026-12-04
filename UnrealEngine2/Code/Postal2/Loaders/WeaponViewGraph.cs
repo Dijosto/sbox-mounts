@@ -24,6 +24,7 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 	public float ZoomSpeed { get; init; }
 	public (float WaitSpeed, float WaitVariation, float CatchSpeed)? ReturningBlade { get; init; }
 	public float FireTween { get; init; }
+	public bool DualFire { get; init; }
 	public float AlternateTween { get; init; }
 	public float ReloadTween { get; init; }
 	public float DeployBlend { get; init; } = 0.05f;
@@ -46,6 +47,7 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 		var gestures = Gestures?.Clips.Select( name => (name, trigger: builder.BoolParameter( name )) ).ToArray();
 		var gestureSpeed = Gestures?.Variation > 0 ? builder.FloatParameter( "gesture_speed", 1, 1 + Gestures.Variation / System.Math.Min( Gestures.PrimarySpeed, Gestures.SecondarySpeed ) ) : default;
 		var refireElapsed = FireTween > 0 ? builder.FloatParameter( "refire_elapsed", 0, FireTween ) : default;
+		var dual = DualFire && Host.HasSequence( model, "DualFire" ) ? builder.BoolParameter( "dual_wield" ) : default;
 		var machine = builder.StateMachine();
 		GraphBuilder.Node Play( string name, float speed, bool loop = false, GraphBuilder.Node restart = default ) =>
 			builder.Clip( Clip.Load( $"{model}/{name}.anim" ), new() { Speed = speed, Looping = loop, ResetTime = restart, SampleRootMotion = false } );
@@ -109,11 +111,12 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 		}
 		else if ( attacks is not null )
 		{
-			var shoot = Play( "Shoot1", attacks.ShootSpeed, restart: FireTween > 0 ? default : attack );
-			if ( attacks.ShootSpeedVariation > 0 ) shoot = builder.SpeedScale( shoot, builder.Add( extraSpeed, 1f ) );
-			// On refire, hold the last recoil pose while blending into the next shot.
-			if ( FireTween > 0 ) shoot = builder.SpeedScale( shoot, builder.Cached( builder.Switch( attack, 0f, 1f ), cacheOnInit: false ) );
-			AddClipAction( "Shoot1", shoot, attack, FireTween );
+			if ( dual is not null )
+			{
+				AddShot( "Shoot1", builder.And( attack, builder.Not( dual ) ) );
+				AddShot( "DualFire", builder.And( attack, dual ) );
+			}
+			else AddShot( "Shoot1", attack );
 			if ( attacks.AlternateSpeed > 0 )
 				AddClipAction( "Shoot2", Play( "Shoot2", attacks.AlternateSpeed, restart: AlternateTween > 0 ? default : alternate ), alternate, AlternateTween );
 			if ( attacks.ReloadSpeed > 0 && Host.HasSequence( model, "Reload" ) )
@@ -121,11 +124,20 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 		}
 		return builder.Create( machine.Build(), Path );
 
+		void AddShot( string name, GraphBuilder.Node trigger )
+		{
+			var shoot = Play( name, attacks.ShootSpeed, restart: FireTween > 0 ? default : trigger );
+			if ( attacks.ShootSpeedVariation > 0 ) shoot = builder.SpeedScale( shoot, builder.Add( extraSpeed, 1f ) );
+			// On refire, hold the last recoil pose while blending into the next shot.
+			if ( FireTween > 0 ) shoot = builder.SpeedScale( shoot, builder.Cached( builder.Switch( trigger, 0f, 1f ), cacheOnInit: false ) );
+			AddClipAction( name, shoot, trigger, FireTween );
+		}
+
 		void AddClipAction( string clip, GraphBuilder.Node pose, GraphBuilder.Node trigger, float duration )
 		{
 			var firing = machine.AddState( pose );
 			if ( duration <= 0 ) { AddAction( firing, trigger ); return; }
-			var blendDuration = clip == "Shoot1" ? builder.Add( builder.Negate( refireElapsed ), duration ) : default;
+			var blendDuration = clip is "Shoot1" or "DualFire" ? builder.Add( builder.Negate( refireElapsed ), duration ) : default;
 			var first = WeaponTween.Before( builder, machine, Clip.Load( $"{model}/{clip}.anim" ), firing, duration, blendDuration );
 			var blend = new GraphBuilder.TransitionSettings { Duration = duration, DurationOverride = blendDuration };
 			machine.AddTransition( idleState, first, trigger, blend );

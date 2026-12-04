@@ -12,6 +12,7 @@ internal sealed class FirearmData
 	public string Ammo;
 	public bool CanDrop = true;
 	public bool DualWield;
+	public bool UsesDualFireClip;
 	public bool KeepMuzzleFlash;
 	public string CatModel, CatFlash;
 	public string CatBone;

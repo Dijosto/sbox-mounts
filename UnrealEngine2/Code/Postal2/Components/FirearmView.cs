@@ -22,6 +22,8 @@ public class FirearmView : BaseWeaponModel, Component.IAnimationEvent
 
 	public override void OnAttack( Vector3? hitPoint = null, Vector3? origin = null )
 	{
+		if ( GetComponentInParent<DualFirearm>() is { } weapon )
+			Renderer.Animation.Parameters.TrySet( "dual_wield", weapon.Powered );
 		base.OnAttack( hitPoint, origin );
 		if ( Cat.IsValid() ) Cat.Animation.Parameters.TryTrigger( "b_attack" );
 		PlayMuzzleFlash();

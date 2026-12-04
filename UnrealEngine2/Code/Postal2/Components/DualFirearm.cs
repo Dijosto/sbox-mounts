@@ -4,7 +4,9 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public sealed class DualFirearm : Firearm
 {
-	bool Powered => Inventory?.GetComponent<CaffeinergyEffect>() is { Active: true };
+	internal bool Powered => Inventory?.GetComponent<CaffeinergyEffect>() is { Active: true };
+	[Property] public float DualFireTime { get; set; }
+	protected override float CurrentFireTime => DualFireTime > 0 && Powered ? DualFireTime : base.CurrentFireTime;
 	bool firingLeft;
 	TimeUntil nextHeldLeftShot;
 	FirearmView leftView;
@@ -24,7 +26,8 @@ public sealed class DualFirearm : Firearm
 		if ( !Powered || !TakePrimaryAmmo() ) return;
 		float extra = Game.Random.Float( 0, ShootSpeedVariation );
 		if ( HeldFireClipTime > 0 ) nextHeldLeftShot = FireTweenDuration + HeldFireClipTime / (1 + extra);
-		SetNextSecondaryFire( FireAnimationTime > 0 ? FireTweenDuration + FireAnimationTime / (1 + extra) : PrimaryDelay );
+		var clipTime = CurrentFireTime;
+		SetNextSecondaryFire( clipTime > 0 ? FireTweenDuration + clipTime / (1 + extra) : PrimaryDelay );
 		firingLeft = true;
 		try { FireVolley( Ballistics.Pellets, suppressEvents: true ); }
 		finally { firingLeft = false; }

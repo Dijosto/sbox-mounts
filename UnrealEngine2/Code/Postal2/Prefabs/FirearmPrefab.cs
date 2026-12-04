@@ -77,7 +77,13 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 				revolver.ExecutionKillGain = data.ExecutionKillGain;
 				weapon = revolver;
 			}
-			else if ( data.DualWield ) weapon = root.AddComponent<DualFirearm>();
+			else if ( data.DualWield )
+			{
+				var dual = root.AddComponent<DualFirearm>();
+				if ( data.UsesDualFireClip && Host.HasSequence( $"{mount}/{data.ViewModel}", "DualFire" ) )
+					dual.DualFireTime = Clip.Load( $"{mount}/{data.ViewModel}/DualFire.anim" ).Duration / data.ShootSpeed;
+				weapon = dual;
+			}
 			else weapon = root.AddComponent<Firearm>();
 			weapon.CanDrop = data.CanDrop;
 			weapon.PickupRenderer = renderer;
