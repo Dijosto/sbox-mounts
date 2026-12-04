@@ -1034,6 +1034,9 @@ internal sealed partial class WeaponCatalog
 
 		var rotation = Inherited( weapon, e => e.WorldRotation ) ?? Rotation.Identity;
 		var scale = (Inherited( attachment, e => e.Scale3D ) ?? Vector3.One) * (Inherited( attachment, e => e.Scale ) ?? 1);
+		// This world mesh has its grip above and to one side of its origin.
+		if ( weapon == "PLInventory/PL_DildoWeapon" )
+			offset -= rotation * (new Vector3( 4.2f, 1.5f, 3.5f ) * scale);
 		var transform = new Transform( offset, rotation, scale );
 		var skins = Inherited( attachment, e => e.Skins );
 		string flash = Inherited( attachment, e => e.WorldFlash );
