@@ -13,6 +13,7 @@ internal sealed partial class WeaponCatalog
 		bool NeedsDefaults( KeyValuePair<string, Entry> pair )
 		{
 			if ( pair.Value.Export.Size == 0 ) return false;
+			if ( pair.Value.Parent == "Postal2Game/xCatSilencer" ) return true;
 			if ( pair.Key is "PLInventory/DualWieldInv" or "PLInventory/DualWieldPickup" ) return true;
 			if ( pair.Key.Equals( "Inventory/CatInv", StringComparison.OrdinalIgnoreCase ) || pair.Key == "Inventory/CatPickup" ) return true;
 			if ( pair.Key is "Postal2Game/BloodMachineGunSplat" or "BaseFX/BulletHitPack" or "BaseFX/Splat" or "FX/PistolBulletSplat" or "FX/MachineGunBulletSplat" or "FX/ShotGunBulletSplat"
@@ -394,6 +395,7 @@ internal sealed partial class WeaponCatalog
 				case "GroundSpeed" when tag.Type == 4: entry.GroundSpeed = reader.ReadSingle(); break;
 				case "AccelRate" when tag.Type == 4: entry.AccelRate = reader.ReadSingle(); break;
 				case "Thrown" when tag.Type == 5: entry.ThrownSound = Reference(); break;
+				case "CatSilencerClass": entry.CatSilencerClass = Reference(); break;
 				case "CatRocketClass": entry.CatRocketClass = Reference(); break;
 				case "MaxBounces" when tag.Type == 2: entry.MaxBounces = reader.ReadInt32(); break;
 				case "CatOffset": entry.WorldCatOffset = reader.ReadVector(); break;

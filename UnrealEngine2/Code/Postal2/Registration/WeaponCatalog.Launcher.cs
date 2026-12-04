@@ -34,11 +34,28 @@ internal sealed partial class WeaponCatalog
 		var burnout = RocketPuff( context, "burnout", 1.3f );
 		context.Add( ResourceType.PrefabFile, projectile, new RocketPrefab( rocket.Model, rocket.ProjectileRadius.Value * unit, flight, blast,
 			ejectSound, motorSound, smoke, fire, eject, burnout ) );
+		bool rider = Inherited( key, e => e.AttachCat ) == true;
+		string riderSound = null, riderBounce = null;
+		string[] riderSkin = null;
+		if ( rider )
+		{
+			riderSound = assets.RegisterWeaponSound( context, "AnimalSounds/Cat/CatScream_loop1", true );
+			riderBounce = assets.RegisterWeaponSound( context, "WeaponSounds/flesh_explode" );
+			riderSkin = [ $"materials/{Inherited( key, e => e.CatSkin )}.vmat" ];
+			context.Add( ResourceType.PrefabFile, LauncherSetup.RiderPath( projectile ), new RocketPrefab( rocket.Mesh, rocket.ProjectileRadius.Value * unit, flight, blast,
+				ejectSound, motorSound, smoke, fire, eject, burnout, riderSkin, riderSound: riderSound ) { AttackGraph = "animations/projectiles/cat.ag" } );
+		}
 		var bounceSmoke = RocketPuff( context, "bounce", 1 );
 		var sparks = assets.RegisterSpriteEffect( context, "FX/SparkHitProjectile" );
 		var bounceSound = assets.RegisterWeaponSound( context, rocket.BounceSound );
 		RegisterSeeker( context, seekerClass, seekerPath, blast, smoke );
 		RegisterSeeker( context, seekerClass + "Trad", traditionalPath, blast, smoke );
+
+		if ( rider )
+		{
+			RegisterSeeker( context, seekerClass, LauncherSetup.RiderPath( seekerPath ), blast, smoke, riderSkin, true );
+			RegisterSeeker( context, seekerClass + "Trad", LauncherSetup.RiderPath( traditionalPath ), blast, smoke, riderSkin, true );
+		}
 
 		if ( classes.TryGetValue( "AWPStuff/NukeProjectile", out var nuke ) )
 		{
@@ -50,22 +67,23 @@ internal sealed partial class WeaponCatalog
 			RegisterSeeker( context, seekerClass, "entities/projectiles/AWPStuff/NukeSeekingProjectile.prefab", nukeBlast, trail, classes["AWPStuff/NukeSeekingProjectile"].Skins );
 		}
 
-		void RegisterSeeker( MountContext mount, string key, string path, string explosion, string trail, string[] skins = null )
+		void RegisterSeeker( MountContext mount, string key, string path, string explosion, string trail, string[] skins = null, bool cat = false )
 		{
 			var seeker = classes[key];
-			mount.Add( ResourceType.PrefabFile, path, new RocketPrefab( rocket.Model, Inherited( key, e => e.ProjectileRadius ).Value * unit,
+			mount.Add( ResourceType.PrefabFile, path, new RocketPrefab( cat ? rocket.Mesh : rocket.Model, Inherited( key, e => e.ProjectileRadius ).Value * unit,
 				flight with { Boost = Inherited( key, e => e.BlastOffSpeed ).Value * unit, Thrust = Inherited( key, e => e.Thrust ).Value * unit, MaxSpeed = seeker.ProjectileMaxSpeed.Value * unit },
 				explosion, ejectSound, motorSound, trail, fire, eject, burnout, skins ?? Inherited( key, e => e.Skins ),
 				new( seeker.SeekRadius.Value * unit, seeker.SeekInterval.Value, seeker.SeekTurn.Value, seeker.SeekThrust.Value * unit, seeker.SeekGravity.Value * unit ),
 				new( seeker.BounceLimit.Value, seeker.Rebound.Value, seeker.MinimumBounceSpeed.Value * unit, seeker.BounceInterval.Value,
-					seeker.RecoveryDamping ?? 0, (seeker.JumpSpeed ?? 0) * unit ), bounceSmoke, sparks, bounceSound ) );
+					seeker.RecoveryDamping ?? 0, (seeker.JumpSpeed ?? 0) * unit ), bounceSmoke, sparks, cat ? riderBounce : bounceSound, cat ? riderSound : null )
+				{ AttackGraph = cat ? "animations/projectiles/cat.ag" : null } );
 		}
 		var setup = new LauncherSetup( mesh, projectile, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ) ?? 0,
 			(int)classes[key].InitialFuel.Value, classes[key].FuelRate.Value, classes[key].ChargeModifier.Value,
 			drawSpeed, Inherited( key, e => e.ChargeSpeed ).Value, Inherited( key, e => e.PrimarySpeed ).Value, Inherited( key, e => e.FireOffset ).Value,
 			assets.RegisterWeaponSound( context, classes[key].StartSound ), seekerPath, traditionalPath,
 			assets.RegisterWeaponSound( context, classes[key].TraditionalSound ), assets.RegisterWeaponSound( context, classes[key].ModernSound ),
-			classes[key].SeekerSound, classes[key].SeekerFuelMultiplier.Value, Inherited( key, e => e.TraceDistance ).Value, ReadReticle( files ) );
+			classes[key].SeekerSound, classes[key].SeekerFuelMultiplier.Value, Inherited( key, e => e.TraceDistance ).Value, ReadReticle( files ), rider );
 		context.Add( ResourceType.AnimationGraph, graph, new LauncherGraph( mesh, idleSpeed, drawSpeed,
 			Inherited( key, e => e.ChargeSpeed ).Value, Inherited( key, e => e.PrimarySpeed ).Value ) );
 		return setup;

@@ -29,7 +29,7 @@ internal sealed partial class WeaponCatalog
 		public string[] Skins, BloodSkins, ChainSkins, HandBloodSkins;
 		public int? BloodSlot, WorldBloodSlot, HandBloodSlot;
 		public string[] CatSkins;
-		public string CatRocketClass, CatGrenadeClass, ThrownSound;
+		public string CatSilencerClass, CatRocketClass, CatGrenadeClass, ThrownSound;
 		public float? GroundSpeed, AccelRate;
 		public int? MaxBounces;
 		public string[] BloodSprites;
@@ -843,12 +843,12 @@ internal sealed partial class WeaponCatalog
 					assets.RegisterFlash( context, data, key, Inherited( key, e => e.FlashClass ) );
 					var gunView = new FirearmViewPrefab( data, graph );
 					viewPrefab = gunView;
-					if ( (setup is SelectFireSetup or GrenadeLauncherSetup) && Inherited( key, e => e.AttachCat ) == true )
+					if ( (setup is SelectFireSetup or GrenadeLauncherSetup or LauncherSetup) && Inherited( key, e => e.AttachCat ) == true )
 					{
 						data.AttachCat = true;
 						RegisterSilencer( context, data, key, key );
 						silencer = data.Silencer;
-						data.KeepMuzzleFlash = setup is GrenadeLauncherSetup;
+						data.KeepMuzzleFlash = setup is GrenadeLauncherSetup or LauncherSetup;
 					}
 				}
 				else if ( setup is ShockerSetup )
@@ -907,9 +907,10 @@ internal sealed partial class WeaponCatalog
 
 		void RegisterSilencer( MountContext context, FirearmData data, string key, string id )
 		{
-			var silencer = data.Silencer = new( $"models/{Inherited( "Postal2Game/xCatSilencer", e => e.Mesh )}.vmdl",
-				$"animations/weapons/{id}_cat_world.ag", Inherited( key, e => e.CatSkin ), id, Inherited( key, e => e.CatShots ).Value, Inherited( key, e => e.CatAttachSound ), Inherited( key, e => e.CatFireSound ) );
-			context.Add( ResourceType.AnimationGraph, silencer.GraphPath, new CatSilencerGraph( silencer.ModelPath, Inherited( key, e => e.CatIdle ), Inherited( key, e => e.CatFire ) ) );
+			var attachment = Inherited( key, e => e.CatSilencerClass ) ?? "Postal2Game/xCatSilencer";
+			var silencer = data.Silencer = new( $"models/{Inherited( attachment, e => e.Mesh )}.vmdl",
+				$"animations/weapons/{id}_cat_world.ag", Inherited( key, e => e.CatSkin ), id, System.Math.Max( 1, Inherited( key, e => e.CatShots ) ?? 0 ), Inherited( key, e => e.CatAttachSound ), Inherited( key, e => e.CatFireSound ) );
+			context.Add( ResourceType.AnimationGraph, silencer.GraphPath, key == "Inventory/LauncherWeapon" ? new Base.LoopingClipGraph( silencer.ModelPath, Inherited( key, e => e.CatIdle ) ) : new CatSilencerGraph( silencer.ModelPath, Inherited( key, e => e.CatIdle ), Inherited( key, e => e.CatFire ) ) );
 			var catOffset = Inherited( key, e => e.CatOffset ) ?? Vector3.Zero;
 			data.CatPlacement = new( catOffset.WithY( -catOffset.y ) * Units.InchesPerUnit, Inherited( key, e => e.CatRotation ) ?? Rotation.Identity, Inherited( key, e => e.CatScale ) ?? 1 );
 			data.CatFlash = assets.RegisterViewEffect( context, Inherited( key, e => e.BloodFlashClass ) );

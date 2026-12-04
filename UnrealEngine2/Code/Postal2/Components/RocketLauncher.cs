@@ -2,7 +2,7 @@ using Sandbox;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public abstract class RocketLauncher : Weapon
+public abstract class RocketLauncher : CatWeapon
 {
 	[Property] public Vector3 Offset { get; set; }
 

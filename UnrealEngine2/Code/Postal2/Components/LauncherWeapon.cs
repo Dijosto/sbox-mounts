@@ -5,6 +5,9 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public sealed class LauncherWeapon : RocketLauncher
 {
+	[Property] public GameObject CatProjectile { get; set; }
+	[Property] public GameObject CatSeeker { get; set; }
+	[Property] public GameObject TraditionalCatSeeker { get; set; }
 	[Property] public GameObject Projectile { get; set; }
 	[Property] public SoundPointComponent FuelingSound { get; set; }
 	[Sync( SyncFlags.FromHost )] bool fueling { get; set; }
@@ -36,6 +39,7 @@ public sealed class LauncherWeapon : RocketLauncher
 	}
 
 	readonly Charge left = new(), right = new();
+	protected override bool CanAttachCat => right.Spent == 0 && right.Cooldown <= 0;
 	bool traditional, secondaryDown;
 	int taps;
 
@@ -184,8 +188,12 @@ public sealed class LauncherWeapon : RocketLauncher
 		}
 		if ( remaining > 0 ) return;
 		var prefab = shot.Seeking ? (!offhand && traditional ? TraditionalSeeker : Seeker) : Projectile;
+		bool rider = !offhand && CatAttached;
+		if ( rider )
+			prefab = shot.Seeking ? (traditional ? TraditionalCatSeeker : CatSeeker) : CatProjectile;
 		if ( !LaunchRocket( prefab, AimRay.Forward, shot.Duration * ChargeModifier * (shot.Seeking ? SeekerFuelMultiplier : 1), offhand, shot.Lock ) )
 			Attacker.GetComponent<BaseInventoryComponent>()?.GiveAmmo( PrimaryAmmoType, shot.Spent );
+		else if ( rider ) CatShotsLeft = 0;
 		Reset( shot );
 	}
 

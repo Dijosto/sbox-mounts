@@ -10,6 +10,7 @@ public abstract class CatWeapon : Weapon
 	[Property] public int CatCapacity { get; set; }
 	[Sync( SyncFlags.FromHost ), Change( nameof( OnCatChanged ) )] public int CatShotsLeft { get; protected set; }
 	public bool CatAttached => CatShotsLeft > 0;
+	protected virtual bool CanAttachCat => true;
 
 	protected override void OnControl()
 	{
@@ -24,7 +25,7 @@ public abstract class CatWeapon : Weapon
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	private void AttachCat()
 	{
-		if ( CatAttached || !CatViewPrefab.IsValid() || !IsActive || IsReloading || !base.HasPrimaryAmmo() ) return;
+		if ( !CanAttachCat || CatAttached || !CatViewPrefab.IsValid() || !IsActive || IsReloading || !base.HasPrimaryAmmo() ) return;
 		if ( CatCapacity <= 0 || !CatPickup.TakeOne( Inventory ) ) return;
 		CatShotsLeft = CatCapacity;
 		PlayCatAttachSound();

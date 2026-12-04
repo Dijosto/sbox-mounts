@@ -4,8 +4,10 @@ using Sandbox.Animation;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed record LauncherSetup( string Mesh, string Projectile, string Ammo, int Reserve, int InitialCost, float FuelRate,
-	float ChargeModifier, float Draw, float Prep, float Fire, Vector3 Offset, string FuelingSound, string Seeker, string TraditionalSeeker, string TraditionalSound, string ModernSound, string SeekerSound, int SeekerFuelMultiplier, float TraceDistance, WeaponCatalog.Reticle Reticle ) : WeaponSetup
+	float ChargeModifier, float Draw, float Prep, float Fire, Vector3 Offset, string FuelingSound, string Seeker, string TraditionalSeeker, string TraditionalSound, string ModernSound, string SeekerSound, int SeekerFuelMultiplier, float TraceDistance, WeaponCatalog.Reticle Reticle, bool CatRider ) : WeaponSetup
 {
+	internal static string RiderPath( string projectile ) => System.IO.Path.ChangeExtension( projectile, null ) + "_cat.prefab";
+
 	public override LauncherWeapon Create( GameObject root, string mount )
 	{
 		var path = $"mount://{mount}";
@@ -14,6 +16,13 @@ internal sealed record LauncherSetup( string Mesh, string Projectile, string Amm
 		weapon.Projectile = GameObject.GetPrefab( $"{path}/{Projectile}" );
 		weapon.Seeker = GameObject.GetPrefab( $"{path}/{Seeker}" );
 		weapon.TraditionalSeeker = GameObject.GetPrefab( $"{path}/{TraditionalSeeker}" );
+		if ( CatRider )
+		{
+			GameObject Rider( string prefab ) => GameObject.GetPrefab( $"{path}/{RiderPath( prefab )}" );
+			weapon.CatProjectile = Rider( Projectile );
+			weapon.CatSeeker = Rider( Seeker );
+			weapon.TraditionalCatSeeker = Rider( TraditionalSeeker );
+		}
 		weapon.TraditionalSound = GameResource.Load<SoundEvent>( $"{path}/{TraditionalSound}" );
 		weapon.ModernSound = GameResource.Load<SoundEvent>( $"{path}/{ModernSound}" );
 		weapon.SeekerSoundPath = $"{path}/sounds/{SeekerSound}.vsnd";

@@ -3,7 +3,7 @@ using Sandbox;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal class RocketPrefab( string mesh, float radius, Rocket.FlightSettings flight, string blast, string ejectSound, string motorSound,
-	string smoke, string fire, string ejectPuff, string burnoutPuff, string[] skins = null, SeekingRocket.Guidance? guidance = null, SeekingRocket.ReboundSettings rebound = default, string bounceSmoke = null, string sparks = null, string bounceSound = null ) : Base.WorldModelPrefab( $"models/{mesh}.vmdl", skins )
+	string smoke, string fire, string ejectPuff, string burnoutPuff, string[] skins = null, SeekingRocket.Guidance? guidance = null, SeekingRocket.ReboundSettings rebound = default, string bounceSmoke = null, string sparks = null, string bounceSound = null, string riderSound = null ) : Base.WorldModelPrefab( $"models/{mesh}.vmdl", skins, skinned: riderSound is not null )
 {
 	protected virtual Rocket CreateRocket( GameObject root ) => root.AddComponent<Rocket>();
 
@@ -29,6 +29,10 @@ internal class RocketPrefab( string mesh, float radius, Rocket.FlightSettings fl
 			rocket = seeker;
 		}
 		else rocket = CreateRocket( root );
+		if ( riderSound is not null )
+		{
+			Sound( riderSound ).Enabled = true;
+		}
 		rocket.Flight = flight;
 		rocket.ExplosionPrefab = GameObject.GetPrefab( $"mount://{Host.Ident}/{blast}" );
 		rocket.EjectSound = Sound( ejectSound );
