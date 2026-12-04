@@ -12,8 +12,8 @@ public abstract class Weapon : BaseCombatWeapon
 	internal const float FireTweenDuration = 0.05f;
 	[Property] public bool CanDrop { get; set; } = true;
 	[Property] public Vector3 ViewOffset { get; set; }
-	[Property] public SoundFile SelectSound { get; set; }
-	[Property] public SoundFile HolsterSound { get; set; }
+	[Property] public string SelectSoundPath { get; set; }
+	[Property] public string HolsterSoundPath { get; set; }
 	[Property] public ModelRenderer PickupRenderer { get; set; }
 
 	// A proxy's third-person camera belongs to the local viewer. Use the remote holder's eyes.
@@ -130,14 +130,19 @@ public abstract class Weapon : BaseCombatWeapon
 
 	protected override void OnEquipped()
 	{
-		PlayHolderSound( SelectSound );
+		PlayEquipSound( SelectSoundPath );
 		base.OnEquipped();
 	}
 
 	protected override void OnHolstered()
 	{
-		PlayHolderSound( HolsterSound );
+		PlayEquipSound( HolsterSoundPath );
 		base.OnHolstered();
+	}
+
+	void PlayEquipSound( string path )
+	{
+		if ( !Application.IsHeadless && path is not null ) PlayHolderSound( SoundFile.Load( path ) );
 	}
 
 	protected void PlayHolderSound( SoundFile sample )
