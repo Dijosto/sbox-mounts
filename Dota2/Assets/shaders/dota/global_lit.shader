@@ -2,7 +2,10 @@ import sbox.surface.v1;
 
 [VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" ),
 	ShaderFlagIf( "alphatest", "AlphaTest" ),
-	ShaderFlagIf( "translucent", "Translucent || AdditiveBlend" )]
+	ShaderFlagIf( "translucent", "Translucent || AdditiveBlend" ),
+	ShaderFlagIf( "DoNotCastShadows", "DoNotCastShadows" ),
+	ShaderFlagIf( "overlay", "Overlay" ),
+	ShaderFlagIf( "renderbackfaces", "RenderBackfaces" )]
 public struct GlobalLit : ISurface
 {
 	[Srgb, Opacity] Texture2D Color;
@@ -26,6 +29,8 @@ public struct GlobalLit : ISurface
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
 	[Feature, Blend( BlendMode.Additive )] bool AdditiveBlend;
 	[Feature, TwoSided] bool RenderBackfaces;
+	[Feature] bool DoNotCastShadows;
+	[Feature] bool Overlay;
 	float2 TexCoordScale = float2( 1, 1 );
 	float2 TexCoordOffset;
 	float2 ScrollUvDirection = float2( 0, 1 );
