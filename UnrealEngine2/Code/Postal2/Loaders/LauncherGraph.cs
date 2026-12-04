@@ -14,6 +14,7 @@ internal sealed class LauncherGraph( string mesh, float idleSpeed, float drawSpe
 		var alternate = graph.BoolParameter( "b_attack2" );
 		var released = graph.BoolParameter( "release_charge" );
 		var chargePlayback = graph.FloatParameter( "charge_playback", 0, 1 );
+		var extra = fireVariation > 0 ? graph.FloatParameter( "fire_speed_extra", 0, fireVariation / fireSpeed ) : null;
 		var charging = graph.Compare( chargePlayback, GraphBuilder.FloatComparison.GreaterThanEqual, 1f );
 		var machine = graph.StateMachine();
 		var fade = new GraphBuilder.TransitionSettings { Duration = 0.05f };
@@ -21,7 +22,7 @@ internal sealed class LauncherGraph( string mesh, float idleSpeed, float drawSpe
 		var draw = State( "Load", drawSpeed );
 		var fireClip = Clip.Load( $"{path}/Shoot1.anim" );
 		var pose = graph.Clip( fireClip, new() { Speed = fireSpeed, Looping = false, SampleRootMotion = false } );
-		if ( fireVariation > 0 ) pose = graph.SpeedScale( pose, graph.Add( graph.FloatParameter( "fire_speed_extra", 0, fireVariation / fireSpeed ), 1f ) );
+		if ( extra is not null ) pose = graph.SpeedScale( pose, graph.Add( extra, 1f ) );
 		var playing = machine.AddState( pose );
 		var fire = directPrimary ? WeaponTween.Before( graph, machine, fireClip, playing, Weapon.FireTweenDuration ) : playing;
 		machine.AddTransition( idle, draw, deploy, fade );
