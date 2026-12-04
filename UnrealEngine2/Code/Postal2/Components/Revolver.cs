@@ -17,6 +17,9 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 	[Sync] bool marking { get; set; }
 	[Sync( SyncFlags.FromHost )] NetList<BaseNpc> marks { get; set; } = new();
 	TimeUntil? nextExecution;
+	BaseNpc aimTarget;
+	Vector3 aimStart;
+	TimeUntil aimEnd;
 
 	public override bool CanPrimaryAttack() => !marking && marks.Count == 0 && base.CanPrimaryAttack();
 	public override bool CanSecondaryAttack() => !marking && marks.Count == 0 && ExecutionLevel >= ExecutionCost && HasPrimaryAmmo() && base.CanSecondaryAttack();
@@ -31,7 +34,16 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		if ( !Networking.IsHost || !IsActive || Holder is not PlayerController player ) return;
+		if ( !IsActive || Holder is not PlayerController player ) return;
+		if ( !IsProxy && aimTarget.IsValid() )
+		{
+			var head = BaseNpc.CalculateEyePosition( aimTarget.GameObject );
+			float fraction = (1 - (float)aimEnd / ExecutionAimTime).Clamp( 0, 1 );
+			var look = Vector3.Lerp( aimStart, head, fraction ) - player.EyePosition;
+			if ( look.LengthSquared > 0 ) player.EyeAngles = Rotation.LookAt( look ).Angles();
+			if ( aimEnd <= 0 ) aimTarget = null;
+		}
+		if ( !Networking.IsHost ) return;
 		if ( marking )
 		{
 			if ( ExecutionLevel < ExecutionCost || marks.Count >= Ammo1 ) return;
@@ -44,11 +56,20 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 			return;
 		}
 		if ( marks.Count == 0 ) return;
-		nextExecution ??= ExecutionAimTime;
+		if ( nextExecution is null )
+		{
+			nextExecution = ExecutionAimTime;
+			AimAtMark( player.EyePosition + player.EyeTransform.Rotation.Forward * (256 * Units.InchesPerUnit), marks[marks.Count - 1] );
+		}
 		if ( nextExecution.Value > 0 ) return;
 		var target = marks[marks.Count - 1];
 		marks.RemoveAt( marks.Count - 1 );
 		nextExecution = marks.Count > 0 ? (TimeUntil)ExecutionAimTime : null;
+		if ( marks.Count > 0 )
+		{
+			var start = target.IsValid() ? BaseNpc.CalculateEyePosition( target.GameObject ) : player.EyePosition + player.EyeTransform.Rotation.Forward * (256 * Units.InchesPerUnit);
+			AimAtMark( start, marks[marks.Count - 1] );
+		}
 		if ( !target.IsValid() || target.Health <= 0 || !TakePrimaryAmmo() ) return;
 		var origin = AimRay.Position;
 		var direction = (BaseNpc.CalculateEyePosition( target.GameObject ) - origin).Normal;
@@ -57,6 +78,14 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 		ShootBullet( shot, damage, Ballistics.Force, ["bullet", "execution"] );
 		PlayExecution( new ShotEffect( shot.EndPosition, shot.Hit, shot.Normal, shot.GameObject, shot.Surface, origin, NoEvents: true ), CatAttached );
 		if ( CatAttached ) ConsumeCatShot( alternate: true );
+	}
+
+	[Rpc.Owner( NetFlags.HostOnly )]
+	void AimAtMark( Vector3 start, BaseNpc target )
+	{
+		aimStart = start;
+		aimTarget = target;
+		aimEnd = ExecutionAimTime;
 	}
 
 	SceneTraceResult ExecutionTrace( Ray ray, float range ) => Scene.Trace.Ray( ray, range )
@@ -81,6 +110,7 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 	{
 		if ( !IsProxy ) marking = false;
 		if ( Networking.IsHost ) marks.Clear();
+		aimTarget = null;
 		nextExecution = null;
 		base.OnHolstered();
 	}
