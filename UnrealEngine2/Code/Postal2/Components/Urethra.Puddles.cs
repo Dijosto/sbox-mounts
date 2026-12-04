@@ -14,7 +14,7 @@ public sealed partial class Urethra
 
 	void UpdatePuddle( SceneTraceResult hit, Vector3 velocity, bool burning )
 	{
-		if ( burning || !hit.Hit || hit.Normal.z < 0.99999f )
+		if ( burning || !hit.Hit || hit.Normal.z < 0.99999f || hit.Body?.BodyType != PhysicsBodyType.Static )
 		{
 			ReleasePuddle();
 			return;
