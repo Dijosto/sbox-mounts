@@ -50,15 +50,6 @@ public abstract class WindupMeleeWeapon : BloodMeleeWeapon
 		renderer.Animation.Parameters.TryTrigger( alternate ? "prep_throw" : "prep_swing" );
 	}
 
-	protected override void Think()
-	{
-		base.Think();
-		if ( windup is not { } remaining || remaining > 0 ) return;
-		if ( Holder is PlayerController && Input.Down( throwing ? "attack2" : "attack1" ) ) return;
-		windup = null;
-		ReleaseSwing( throwing );
-	}
-
 	void ReleaseSwing( bool alternate )
 	{
 		if ( !alternate )
@@ -74,6 +65,11 @@ public abstract class WindupMeleeWeapon : BloodMeleeWeapon
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
+		if ( windup is { } remaining && remaining <= 0 && (Holder is not PlayerController || !Input.Down( throwing ? "attack2" : "attack1" )) )
+		{
+			windup = null;
+			ReleaseSwing( throwing );
+		}
 		if ( release is not { } time || time > 0 ) return;
 		release = null;
 		if ( IsHeld ) Launch( AimRay.Forward );
