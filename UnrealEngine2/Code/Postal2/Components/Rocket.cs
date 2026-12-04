@@ -84,7 +84,7 @@ public class Rocket : Component, Component.ICollisionListener
 		var pawn = player.IsValid() ? player.GameObject : other.GetComponentInParent<BaseNpc>()?.GameObject;
 		var rocket = other.GetComponentInParent<Rocket>();
 		if ( rocket.IsValid() && rocket.Attacker == Attacker ) return;
-		bool wall = collision.Other.Body?.BodyType == PhysicsBodyType.Static;
+		bool wall = !pawn.IsValid() && collision.Other.Body?.BodyType == PhysicsBodyType.Static;
 		if ( wall && phase != Phase.Tumbling && Bounce( collision ) )
 		{
 			phase = Phase.Flying;
