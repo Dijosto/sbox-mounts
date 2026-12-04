@@ -83,7 +83,7 @@ public abstract class WindupMeleeWeapon : BloodMeleeWeapon
 		var pickup = GameObject.GetPrefab( source );
 		if ( !pickup.IsValid() ) return;
 		float radius = Holder is PlayerController player ? player.BodyRadius : ThrowRadius;
-		var projectile = new GameObject( true, $"Thrown {DisplayName}" ) { WorldPosition = AimRay.Position + direction * radius };
+		var projectile = new GameObject( true, $"Thrown {DisplayName}" ) { WorldPosition = ThrowOrigin( direction, radius ) };
 		var renderer = projectile.AddComponent<ModelRenderer>();
 		renderer.Model = FlightModel;
 		CreateProjectile( projectile ).Launch( this, Attacker, pickup, direction );

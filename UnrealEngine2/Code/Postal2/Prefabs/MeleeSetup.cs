@@ -10,6 +10,7 @@ internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float 
 {
 	public (string Smoke, string Dirt, string Sparks, bool SoundAtContact, bool StaticOnly, bool StaticDirt)? WallImpact { get; init; }
 	public float TraceAccuracy { get; init; }
+	public Vector3 ThrowOffset { get; init; }
 	public bool Machete { get; init; }
 	public string BladeProjectile { get; init; }
 	public string CatchSound { get; init; }
@@ -123,6 +124,7 @@ internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float 
 		weapon.ImpactSoundPath = SamplePath( ImpactSound );
 		weapon.BodySoundPath = SamplePath( BodySound ) ?? weapon.ImpactSoundPath;
 		weapon.AlternateBodySoundPath = SamplePath( StabSound ) ?? weapon.BodySoundPath;
+		weapon.ThrowOffset = ThrowOffset.WithY( -ThrowOffset.y ) * Units.InchesPerUnit;
 		return weapon;
 
 		GameObject Effect( string path ) => path is null ? null : GameObject.GetPrefab( $"mount://{mount}/{path}" );

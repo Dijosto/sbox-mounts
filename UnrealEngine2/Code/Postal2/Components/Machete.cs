@@ -53,7 +53,7 @@ public sealed class Machete : BloodMeleeWeapon
 	{
 		if ( !IsActive || BladeAway || !Projectile.IsValid() || !(direction.LengthSquared is > 0.99f and < 1.01f) ) return;
 		if ( GameObject.PrefabInstanceSource is not { Length: > 0 } source ) return;
-		var root = Projectile.Clone( AimRay.Position + direction * (Holder is PlayerController player ? player.BodyRadius : 0) );
+		var root = Projectile.Clone( ThrowOrigin( direction, Holder is PlayerController player ? player.BodyRadius : 0 ) );
 		var blade = root.GetComponent<ThrownMachete>();
 		blade.Weapon = this;
 		blade.Launch( Attacker, direction, GameObject.GetPrefab( source ) );

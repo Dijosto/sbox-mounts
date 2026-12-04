@@ -471,6 +471,7 @@ internal sealed partial class WeaponCatalog
 					key == "AWPStuff/BaseballBatWeapon" ? Inherited( ammo, e => e.ImpactSound ) : Inherited( ammo, e => e.StabSound ) )
 					{
 						Fists = punches,
+						ThrowOffset = Inherited( key, e => e.FireOffset ) ?? Vector3.Zero,
 						TraceAccuracy = sledge ? 0 : Inherited( key, e => e.TraceAccuracy ) ?? 0,
 						MultiplayerDamage = scythe || machete || shears || baton || sledge ? Inherited( ammo, e => e.MultiplayerDamage ) : null
 					};

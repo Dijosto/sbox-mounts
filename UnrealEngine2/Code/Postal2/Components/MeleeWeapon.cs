@@ -16,6 +16,13 @@ public class MeleeWeapon : Weapon
 	[Property] public float? MultiplayerDamage { get; set; }
 	[Property] public float PrimaryContact { get; set; }
 	[Property] public float SecondaryContact { get; set; }
+	[Property] public Vector3 ThrowOffset { get; set; }
+
+	protected Vector3 ThrowOrigin( Vector3 direction, float radius )
+	{
+		var rotation = Holder is PlayerController player ? player.EyeTransform.Rotation : Rotation.LookAt( direction );
+		return AimRay.Position + rotation * ThrowOffset + direction * radius;
+	}
 	[Property] public float SpeedVariation { get; set; }
 	public record struct WallEffects( GameObject Smoke, GameObject Dirt, GameObject Sparks, bool SoundAtContact, float SparkChance = 0.15f, bool StaticOnly = false, bool StaticDirt = false );
 	[Property] public WallEffects WallImpact { get; set; }
