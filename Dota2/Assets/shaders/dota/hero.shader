@@ -1,4 +1,5 @@
 import sbox.surface.v1;
+#include "sbox/classes/light.slangh"
 
 [VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" )]
 public struct Hero : ISurface
@@ -70,7 +71,7 @@ public struct Hero : ISurface
 		return scale * float2( dot( uv, float2( axis.x, -axis.y ) ), dot( uv, axis.yx ) ) + 0.5 + offset;
 	}
 
-	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
+	void ReadSurface( SurfaceInput i, inout SurfaceOutput o, out float3 specularTint, out float2 ramp )
 	{
 		float2 uv = TransformUv( i.Uv, TexCoordScale, TexCoordRotation, TexCoordOffset );
 		float4 color = i.Sample( Color, uv );
@@ -92,16 +93,10 @@ public struct Hero : ISurface
 		float exponent = SpecularExponent * max( masks2.a, SpecularExponentBlendToFull );
 		o.Roughness = pow( 2.0 / ( 2.0 + max( 0.0, exponent ) ), 0.25 );
 		o.SpecularScale = SpecularScale * max( masks2.r, SpecularBlendToFull ) * warp.b;
-		o.SpecularTint = lerp( color.rgb, SpecularColor, max( masks2.b, ReflectionsTintByBaseBlendToNone ) );
+		specularTint = lerp( color.rgb, SpecularColor, max( masks2.b, ReflectionsTintByBaseBlendToNone ) );
 		o.Metalness = max( masks1.b, MetalnessBlendToFull );
-		if ( DiffuseWarp )
-		{
-			float mask = saturate( max( masks1.g, DiffuseWarpBlendToFull ) );
-			o.DiffuseRamp = DiffuseWarpMap;
-			o.DiffuseRampRow = MaskSelectsWarpRow ? mask : warp.g;
-			o.DiffuseRampBlend = MaskSelectsWarpRow ? 1.0 : mask;
-			o.DiffuseRampShadowsAfter = ShadowsAfterWarp;
-		}
+		float mask = saturate( max( masks1.g, DiffuseWarpBlendToFull ) );
+		ramp = MaskSelectsWarpRow ? float2( mask, 1 ) : float2( warp.g, mask );
 		float glow = max( masks1.a, SelfIllumBlendToFull );
 		o.Albedo = albedo;
 		o.DiffuseScale = 1.0 - glow;
@@ -109,7 +104,7 @@ public struct Hero : ISurface
 		if ( HasCubeMap )
 		{
 			float3 reflected = reflect( -i.View, o.Normal );
-			float3 weight = o.SpecularTint * o.SpecularScale;
+			float3 weight = specularTint * o.SpecularScale;
 			if ( MaskCubeMapByMetalness ) weight = o.Metalness;
 			if ( MaskCubeMapBySeparateMask ) weight = i.Sample( CubeMapSeparateMask, uv ).g;
 			o.Emission += i.Sample( CubeMap, reflected ).rgb * CubeMapScalar * weight;
@@ -122,5 +117,42 @@ public struct Hero : ISurface
 		o.AlphaTestReference = AlphaTestReference;
 		o.Coverage = Cutout && alpha < AlphaTestReference ? 0.0 : 1.0;
 		o.Additive = Additive;
+	}
+
+	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
+	{
+		float3 tint;
+		float2 ramp;
+		ReadSurface( i, o, tint, ramp );
+	}
+
+	public float4 Shade<L : ISurfaceLighting>( SurfaceInput i, L lighting, inout SurfaceOutput o )
+	{
+		float3 tint;
+		float2 ramp;
+		ReadSurface( i, o, tint, ramp );
+		o = lighting.ApplyDecals( o );
+		float3 specular = lerp( 0.04, o.Albedo, o.Metalness ) * tint * o.SpecularScale;
+		SurfaceLight lit = lighting.LightMaterialWithSpecular( o, specular );
+		if ( DiffuseWarp && ramp.y > 0 )
+		{
+			float3 warped = 0;
+			uint count = Light::CountAll( i.ScreenPosition );
+			for ( uint k = 0; k < count; k++ )
+			{
+				Light light = Light::From( i.Position, i.ScreenPosition, k, i.Uv2, i.FaceNormal );
+				if ( !light.LightData.IsDiffuseEnabled() ) continue;
+				float x = saturate( dot( o.Normal, light.Direction ) * 0.5 + 0.5 );
+				if ( !ShadowsAfterWarp ) x *= light.Visibility;
+				float3 response = i.SampleLevel( DiffuseWarpMap, float2( x, ramp.x ), 0, g_WarpSampler ).rgb;
+				if ( ShadowsAfterWarp ) response *= light.Visibility;
+				warped += response * light.Color * light.Attenuation;
+			}
+			lit.Diffuse = lerp( lit.Diffuse, warped, ramp.y );
+		}
+		lit.DiffuseColor *= o.DiffuseScale;
+		float3 color = lit.Color( o );
+		if ( lighting.FogEnabled() ) color = lighting.VolumetricFog( lighting.Fog( color ) );
+		return float4( color, o.Opacity );
 	}
 };
