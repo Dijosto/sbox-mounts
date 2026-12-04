@@ -20,6 +20,8 @@ public sealed class Urethra : Weapon
 	[Property] public float Quantity { get; set; }
 	[Property] public Vector3 Acceleration { get; set; }
 	[Property] public float DripInterval { get; set; }
+	[Property] public GameObject SteamPrefab { get; set; }
+	Steam steam;
 	FluidArc arc;
 	GameObject splashObject;
 	ParticleEffect splash;
@@ -92,8 +94,16 @@ public sealed class Urethra : Weapon
 		var hit = arc.Trace( trace, start, velocity, Acceleration, DripInterval, Time.Delta );
 		if ( Networking.IsHost && hit.Hit )
 		{
-			foreach ( var trail in Scene.GetAllComponents<FuelTrail>() )
-				if ( trail.Cool( hit.HitPosition, 10 * Quantity * Time.Delta ) ) break;
+			if ( HitsFire( hit.HitPosition ) )
+			{
+				if ( !steam.IsValid() || steam.Finishing )
+				{
+					steam = SteamPrefab.Clone( hit.HitPosition ).GetComponent<Steam>();
+					steam.Refresh( hit.HitPosition );
+					steam.GameObject.NetworkSpawn();
+				}
+				else steam.Refresh( hit.HitPosition );
+			}
 		}
 		if ( Application.IsDedicatedServer ) return;
 		var up = Rotation.LookAt( aim.Forward ).Up;
@@ -122,6 +132,15 @@ public sealed class Urethra : Weapon
 			splash.InitialVelocity = new() { X = new( normal.x - speed, normal.x + speed ), Y = new( normal.y - speed, normal.y + speed ), Z = new( normal.z - speed, normal.z + speed ) };
 		}
 		if ( splashEmitter.IsValid() ) splashEmitter.Enabled = hit.Hit;
+	}
+
+	bool HitsFire( Vector3 point )
+	{
+		foreach ( var trail in Scene.GetAllComponents<FuelTrail>() )
+			if ( trail.Cool( point, 10 * Quantity * Time.Delta ) ) return true;
+		foreach ( var puddle in Scene.GetAllComponents<GroundFire>() )
+			if ( puddle.ContainsFire( point ) ) return true;
+		return false;
 	}
 
 	void StopStream()

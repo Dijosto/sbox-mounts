@@ -27,6 +27,15 @@ public sealed class GroundFire : Component
 	readonly HashSet<IDamageable> victims = new();
 	float BurnAge => age - SpreadDirections.Length * CheckTime;
 
+	internal bool ContainsFire( Vector3 point )
+	{
+		float elapsed = BurnAge;
+		if ( elapsed < 0 || elapsed >= Lifetime ) return false;
+		float reach = radius * (elapsed / GrowthTime).Clamp( 0, 1 ) + 10 * Units.InchesPerUnit;
+		var offset = point - WorldPosition;
+		return System.MathF.Abs( offset.z ) <= reach && offset.WithZ( 0 ).LengthSquared < reach * reach;
+	}
+
 	internal void Ignite( GameObject owner )
 	{
 		attacker = owner;
