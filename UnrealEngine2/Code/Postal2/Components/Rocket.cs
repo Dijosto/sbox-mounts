@@ -9,6 +9,7 @@ public class Rocket : Component, Component.ICollisionListener
 		Vector3 FallAcceleration, float DefaultFuel, float FallTime );
 	[Property] public FlightSettings Flight { get; set; }
 	[Property] public GameObject ExplosionPrefab { get; set; }
+	[Property] public SoundEvent ImpactSound { get; set; }
 	[Property] public SoundPointComponent EjectSound { get; set; }
 	[Property] public SoundPointComponent MotorSound { get; set; }
 	[Property] public GameObject Smoke { get; set; }
@@ -95,7 +96,9 @@ public class Rocket : Component, Component.ICollisionListener
 
 		phase = Phase.Idle;
 		var blast = ExplosionPrefab.Clone( wall ? WorldPosition : collision.Contact.Point );
-		blast.GetComponent<Explosion>().Ignite( Attacker, pawn.IsValid(), false );
+		var explosion = blast.GetComponent<Explosion>();
+		explosion.ImpactSound = ImpactSound;
+		explosion.Ignite( Attacker, pawn.IsValid(), false );
 		blast.NetworkSpawn();
 		GameObject.Destroy();
 	}

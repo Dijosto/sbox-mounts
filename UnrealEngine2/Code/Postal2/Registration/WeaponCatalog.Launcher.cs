@@ -35,15 +35,17 @@ internal sealed partial class WeaponCatalog
 		context.Add( ResourceType.PrefabFile, projectile, new RocketPrefab( rocket.Model, rocket.ProjectileRadius.Value * unit, flight, blast,
 			ejectSound, motorSound, smoke, fire, eject, burnout ) );
 		bool rider = Inherited( key, e => e.AttachCat ) == true;
-		string riderSound = null, riderBounce = null;
+		string riderSound = null, riderBounce = null, riderImpact = null;
 		string[] riderSkin = null;
 		if ( rider )
 		{
 			riderSound = assets.RegisterWeaponSound( context, "AnimalSounds/Cat/CatScream_loop1", true );
 			riderBounce = assets.RegisterWeaponSound( context, "WeaponSounds/flesh_explode" );
+			riderImpact = "sounds/effects/meatexplosion.sound";
+			context.Add( ResourceType.GameResource, riderImpact, new WeaponSound( $"sounds/{classes["BaseFX/MeatExplosion"].BlastAirSound}.vsnd", pitch: new RangedFloat( 0.96f, 1.04f ) ) );
 			riderSkin = [ $"materials/{Inherited( key, e => e.CatSkin )}.vmat" ];
 			context.Add( ResourceType.PrefabFile, LauncherSetup.RiderPath( projectile ), new RocketPrefab( rocket.Mesh, rocket.ProjectileRadius.Value * unit, flight, blast,
-				ejectSound, motorSound, smoke, fire, eject, burnout, riderSkin, riderSound: riderSound ) { AttackGraph = "animations/projectiles/cat.ag" } );
+				ejectSound, motorSound, smoke, fire, eject, burnout, riderSkin, riderSound: riderSound ) { AttackGraph = "animations/projectiles/cat.ag", ImpactSound = riderImpact } );
 		}
 		var bounceSmoke = RocketPuff( context, "bounce", 1 );
 		var sparks = assets.RegisterSpriteEffect( context, "FX/SparkHitProjectile" );
@@ -76,7 +78,7 @@ internal sealed partial class WeaponCatalog
 				new( seeker.SeekRadius.Value * unit, seeker.SeekInterval.Value, seeker.SeekTurn.Value, seeker.SeekThrust.Value * unit, seeker.SeekGravity.Value * unit ),
 				new( seeker.BounceLimit.Value, seeker.Rebound.Value, seeker.MinimumBounceSpeed.Value * unit, seeker.BounceInterval.Value,
 					seeker.RecoveryDamping ?? 0, (seeker.JumpSpeed ?? 0) * unit ), bounceSmoke, sparks, cat ? riderBounce : bounceSound, cat ? riderSound : null )
-				{ AttackGraph = cat ? "animations/projectiles/cat.ag" : null } );
+				{ AttackGraph = cat ? "animations/projectiles/cat.ag" : null, ImpactSound = cat ? riderImpact : null } );
 		}
 		var setup = new LauncherSetup( mesh, projectile, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ) ?? 0,
 			(int)classes[key].InitialFuel.Value, classes[key].FuelRate.Value, classes[key].ChargeModifier.Value,

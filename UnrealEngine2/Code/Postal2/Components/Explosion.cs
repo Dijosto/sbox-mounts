@@ -13,6 +13,7 @@ public class Explosion : Component
 	[Property] public string GroundSoundPath { get; set; }
 	public enum Impact : byte { Air, Ground, Pawn }
 	[Sync( SyncFlags.FromHost )] Impact Hit { get; set; }
+	[Sync( SyncFlags.FromHost )] internal SoundEvent ImpactSound { get; set; }
 	TimeUntil? damageTime;
 
 	internal void Ignite( GameObject attacker, bool hitPawn, bool ground )
@@ -31,6 +32,7 @@ public class Explosion : Component
 	protected override void OnStart()
 	{
 		if ( Application.IsDedicatedServer ) return;
+		if ( ImpactSound is not null ) Sound.Play( ImpactSound, WorldPosition );
 		foreach ( var layer in Layers ) layer.Clone( WorldPosition );
 		if ( Hit != Impact.Air )
 			foreach ( var layer in Hit == Impact.Ground ? GroundLayers : PawnLayers ) layer.Clone( WorldPosition );

@@ -6,6 +6,7 @@ internal class RocketPrefab( string mesh, float radius, Rocket.FlightSettings fl
 	string smoke, string fire, string ejectPuff, string burnoutPuff, string[] skins = null, SeekingRocket.Guidance? guidance = null, SeekingRocket.ReboundSettings rebound = default, string bounceSmoke = null, string sparks = null, string bounceSound = null, string riderSound = null ) : Base.WorldModelPrefab( $"models/{mesh}.vmdl", skins, skinned: riderSound is not null )
 {
 	protected virtual Rocket CreateRocket( GameObject root ) => root.AddComponent<Rocket>();
+	internal string ImpactSound { get; init; }
 
 	protected override void Configure( GameObject root, ModelRenderer renderer )
 	{
@@ -32,6 +33,7 @@ internal class RocketPrefab( string mesh, float radius, Rocket.FlightSettings fl
 		if ( riderSound is not null )
 		{
 			Sound( riderSound ).Enabled = true;
+			rocket.ImpactSound = GameResource.Load<SoundEvent>( $"mount://{Host.Ident}/{ImpactSound}" );
 		}
 		rocket.Flight = flight;
 		rocket.ExplosionPrefab = GameObject.GetPrefab( $"mount://{Host.Ident}/{blast}" );
