@@ -70,7 +70,6 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 			weapon.ViewOffset = data.ViewOffset;
 			weapon.DisplayName = data.Title;
 			weapon.ShootSpeedVariation = data.ShootSpeedVariation / data.ShootSpeed;
-			weapon.WaitForFireAnimation = delay is null && data.FireRate <= 0;
 			weapon.ViewModelPrefab = view;
 			data.Silencer?.Apply( weapon, Host.Ident );
 			weapon.WorldModelPrefab = world;
@@ -86,6 +85,7 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 			if ( delay.HasValue ) weapon.HeldFireClipTime = clipTime;
 			// The machine gun can refire on animation completion or its fire-rate timer, whichever comes first.
 			weapon.PrimaryDelay = delay ?? (data.FireRate > 0 ? System.Math.Min( 1 / data.FireRate, Firearm.FireTweenDuration + clipTime ) : clipTime);
+			if ( delay is null && (data.FireRate <= 0 || Firearm.FireTweenDuration + clipTime <= 1 / data.FireRate) ) weapon.FireAnimationTime = clipTime;
 			weapon.AttackSound = GameResource.Load<SoundEvent>( $"{mount}/sounds/weapons/{id}_fire.sound" );
 			weapon.DeployTime = draw.Duration / data.DrawSpeed;
 			// The trace offsets each axis by half the accuracy value times 1,000 at full range.

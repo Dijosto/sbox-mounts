@@ -32,7 +32,7 @@ public partial class Firearm : CatWeapon
 	protected override bool WantsPrimaryAttack() => base.WantsPrimaryAttack()
 		&& (HeldFireClipTime <= 0 || nextHeldShot <= 0 || Input.Pressed( "attack1" ));
 
-	[Property] public bool WaitForFireAnimation { get; set; }
+	[Property] public float FireAnimationTime { get; set; }
 
 	protected override void OnShootImpact( in ShotEffect shot )
 	{
@@ -96,9 +96,9 @@ public partial class Firearm : CatWeapon
 	protected float SetFireAnimationSpeed()
 	{
 		float extra = ShootSpeedVariation > 0 ? Game.Random.Float( 0, ShootSpeedVariation ) : 0;
-		if ( WaitForFireAnimation )
+		if ( FireAnimationTime > 0 )
 		{
-			float delay = FireTweenDuration + PrimaryDelay / (1 + extra);
+			float delay = FireTweenDuration + FireAnimationTime / (1 + extra);
 			// A held trigger refires when recoil ends, even if that falls between input ticks.
 			if ( recoilEnd is { } end && Holder is PlayerController && Input.Down( "attack1" ) && !Input.Pressed( "attack1" ) )
 			{
