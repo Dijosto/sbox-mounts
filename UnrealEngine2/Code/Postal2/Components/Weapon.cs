@@ -122,7 +122,7 @@ public abstract class Weapon : BaseCombatWeapon
 		var offset = ViewOffset;
 		if ( aspect > 1.8f ) offset.z -= 2 * Units.InchesPerUnit;
 		ViewModel.WorldScale = scale;
-		ViewModel.WorldPosition += view.Rotation * (offset * scale);
+		ViewModel.WorldPosition += view.Rotation * (offset * (90f / fov) * scale);
 	}
 
 	protected BaseWeaponModel LeftView { get; private set; }
