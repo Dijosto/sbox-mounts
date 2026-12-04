@@ -5,6 +5,7 @@ import sbox.surface.v1;
 
 [VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" ),
 	ShaderFlagIf( "alphatest", "Cutout || EnableDissolve" ),
+	ShaderFlagIf( "DoNotCastShadows", "DoNotCastShadows" ),
 	ShaderFlagIf( "translucent", "Translucent || Additive || EnableCloak" ),
 	ShaderFlagIf( "bWantsFBCopyTexture", "EnableCloak" )]
 public struct Hero : ISurface
@@ -54,6 +55,7 @@ public struct Hero : ISurface
 	[Feature, ParameterKey( "Translucent" ), Blend( BlendMode.Alpha )] bool Translucent;
 	[Feature, ParameterKey( "AdditiveBlend" ), Blend( BlendMode.Additive )] bool Additive;
 	[Feature, ParameterKey( "RenderBackfaces" ), TwoSided] bool Backfaces;
+	[Feature] bool DoNotCastShadows;
 
 	[Feature, Blend( BlendMode.Alpha )] bool EnableCloak;
 	[Engine( EngineResource.FrameBufferCopy )] Texture2D CloakBackground;
