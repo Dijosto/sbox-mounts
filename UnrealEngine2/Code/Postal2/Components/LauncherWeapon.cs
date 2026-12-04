@@ -193,7 +193,11 @@ public sealed class LauncherWeapon : RocketLauncher
 			prefab = shot.Seeking ? (traditional ? TraditionalCatSeeker : CatSeeker) : CatProjectile;
 		if ( !LaunchRocket( prefab, AimRay.Forward, shot.Duration * ChargeModifier * (shot.Seeking ? SeekerFuelMultiplier : 1), offhand, shot.Lock ) )
 			Attacker.GetComponent<BaseInventoryComponent>()?.GiveAmmo( PrimaryAmmoType, shot.Spent );
-		else if ( rider ) CatShotsLeft = 0;
+		else if ( rider )
+		{
+			CatShotsLeft = 0;
+			PlayCatSound();
+		}
 		Reset( shot );
 	}
 

@@ -28,11 +28,11 @@ public abstract class CatWeapon : Weapon
 		if ( !CanAttachCat || CatAttached || !CatViewPrefab.IsValid() || !IsActive || IsReloading || !base.HasPrimaryAmmo() ) return;
 		if ( CatCapacity <= 0 || !CatPickup.TakeOne( Inventory ) ) return;
 		CatShotsLeft = CatCapacity;
-		PlayCatAttachSound();
+		PlayCatSound();
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	private void PlayCatAttachSound() => PlayHolderSound( CatAttachSoundPath );
+	protected void PlayCatSound() => PlayHolderSound( CatAttachSoundPath );
 
 	protected virtual void OnCatChanged( int previous, int current )
 	{
