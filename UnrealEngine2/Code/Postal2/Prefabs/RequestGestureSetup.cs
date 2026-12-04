@@ -38,7 +38,7 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 			var photo = root.AddComponent<LostDogPhoto>();
 			photo.EndDelay = delay;
 			photo.AskTime = AskTime.Value;
-			photo.Reactions = new[] { 1, 2, 3, 4, 5, 7, 9, 6, 8 }.Select( i => SoundFile.Load( $"mount://{mount}/sounds/PL-Dialog/MondayA/Dude-DogReaction{i}.vsnd" ) ).ToArray();
+			photo.ReactionPaths = new[] { 1, 2, 3, 4, 5, 7, 9, 6, 8 }.Select( i => $"mount://{mount}/sounds/PL-Dialog/MondayA/Dude-DogReaction{i}.vsnd" ).ToArray();
 			weapon = photo;
 		}
 		else if ( Can is { } can )
@@ -46,8 +46,8 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 			var collection = root.AddComponent<DonationCan>();
 			collection.Amount = can.Amount;
 			collection.LowerDuration = endDuration;
-			collection.SingleCoin = GameResource.Load<SoundEvent>( $"mount://{mount}/{can.SingleCoin}" );
-			collection.MultipleCoins = GameResource.Load<SoundEvent>( $"mount://{mount}/{can.MultipleCoins}" );
+			collection.SingleCoinPath = $"mount://{mount}/{can.SingleCoin}";
+			collection.MultipleCoinsPath = $"mount://{mount}/{can.MultipleCoins}";
 			collection.Thanks = new[] { "Dude-5WhatTheHell", "Dude-5StillNextToNothing", "Dude-5ThanksALotCheapskate",
 				"Dude-5AnotherStingyDonation", "CoreyDude-2HeyEinstein", "CoreyDude-2PlanIsntWorkingAce", "CoreyDude-2NotGettingThrough" }
 				.Select( name => Speech( $"PL-Dialog/WednesdayA/{name}" ) ).ToArray();

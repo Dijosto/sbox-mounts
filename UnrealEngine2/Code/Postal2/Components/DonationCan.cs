@@ -8,8 +8,8 @@ public sealed class DonationCan : BystanderRequest
 {
 	[Property] public float LowerDuration { get; set; }
 	[Property] public Vector2 Amount { get; set; }
-	[Property] public SoundEvent SingleCoin { get; set; }
-	[Property] public SoundEvent MultipleCoins { get; set; }
+	[Property] public string SingleCoinPath { get; set; }
+	[Property] public string MultipleCoinsPath { get; set; }
 	[Property] public SpeechLine[] Thanks { get; set; }
 	[Sync( SyncFlags.FromHost )] public int Collected { get; private set; }
 
@@ -85,7 +85,7 @@ public sealed class DonationCan : BystanderRequest
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	void Deposit( int amount )
 	{
-		if ( !Application.IsDedicatedServer ) Sound.Play( amount >= 100 ? MultipleCoins : SingleCoin, Holder?.GameObject.WorldPosition ?? WorldPosition );
+		if ( !Application.IsDedicatedServer ) Sound.Play( GameResource.Load<SoundEvent>( amount >= 100 ? MultipleCoinsPath : SingleCoinPath ), Holder?.GameObject.WorldPosition ?? WorldPosition );
 	}
 
 	void Finish()

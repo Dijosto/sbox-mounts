@@ -9,7 +9,7 @@ public sealed class LostDogPhoto : BystanderRequest
 {
 	[Property] public float AskTime { get; set; }
 	[Property] public Vector2 EndDelay { get; set; }
-	[Property] public SoundFile[] Reactions { get; set; }
+	[Property] public string[] ReactionPaths { get; set; }
 
 	readonly Dictionary<Guid, bool> answered = new();
 	int responses;
@@ -58,7 +58,7 @@ public sealed class LostDogPhoto : BystanderRequest
 		{
 			next = PrimaryDelay - AskTime;
 			// The last two replies are reserved for asking the same bystander again.
-			Lower( repeat ? Game.Random.Int( Reactions.Length - 2, Reactions.Length - 1 )
+			Lower( repeat ? Game.Random.Int( ReactionPaths.Length - 2, ReactionPaths.Length - 1 )
 				: responses == 0 ? 6 : Math.Min( responses - 1, 6 ) );
 			waiting = lowering = false;
 			return;
@@ -93,7 +93,7 @@ public sealed class LostDogPhoto : BystanderRequest
 		if ( !IsProxy ) SetNextFire( PrimaryDelay - AskTime );
 		if ( Application.IsDedicatedServer ) return;
 		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "wait_for_reply", false );
-		PlayAt( Reactions[reaction], AimRay.Position );
+		PlayAt( SoundFile.Load( ReactionPaths[reaction] ), AimRay.Position );
 	}
 
 	protected override void OnHolstered()
