@@ -117,10 +117,14 @@ public abstract partial class GameMount
 			}
 			if ( !name.EndsWith( ".anim", StringComparison.OrdinalIgnoreCase ) ) return null;
 			type = ResourceType.AnimationClip;
-			return new AnimationResource( name[..^5] );
+			// A qualified clip uses a linked MeshAnimation on this mesh's skeleton.
+			int separator = name.LastIndexOf( '/' );
+			if ( separator < 0 ) return new AnimationResource( name[..^5] );
+			return Host.TryResolve( Host.animations, package, name[..separator], out var set )
+				? new AnimationResource( name[(separator + 1)..^5], set ) : null;
 		}
 
-		sealed class AnimationResource( string sequence = null ) : ResourceLoader<GameMount>
+		sealed class AnimationResource( string sequence = null, AnimationSet set = null ) : ResourceLoader<GameMount>
 		{
 			protected override object Load()
 			{
@@ -129,7 +133,7 @@ public abstract partial class GameMount
 				if ( sequence is not null )
 				{
 					var skeleton = Skeleton.Load( $"{parent.Path}/{SkeletonName}" );
-					return parent.animation?.Load( Host, sequence, Path, skeleton, parent.space );
+					return (set ?? parent.animation)?.Load( Host, sequence, Path, skeleton, parent.space );
 				}
 				var builder = new SkeletonBuilder();
 				foreach ( var bone in model.Bones.AllBones )
