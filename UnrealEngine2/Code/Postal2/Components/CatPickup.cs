@@ -19,8 +19,8 @@ public sealed class CatPickup : BaseInventoryItem
 
 	protected override bool OnAdding( BaseInventoryComponent inventory )
 	{
-		if ( Inventory is not null ) return Inventory != inventory;
-		var stack = inventory.Items.OfType<CatPickup>().FirstOrDefault();
+		if ( Slot >= 0 && Inventory is not null ) return Inventory != inventory;
+		var stack = inventory.Items.OfType<CatPickup>().FirstOrDefault( item => item != this );
 		if ( stack is null ) return true;
 		stack.Count += Count;
 		GameObject.Destroy();
