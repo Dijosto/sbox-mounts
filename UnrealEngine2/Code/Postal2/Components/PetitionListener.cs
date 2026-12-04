@@ -26,7 +26,7 @@ public sealed class PetitionListener : Component
 
 	int Agree()
 	{
-		// An interrupted offer can be asked about again until the handoff starts.
+		// An interrupted offer can be retried until the item records the exchange.
 		Requests = 0;
 		return 0;
 	}

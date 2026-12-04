@@ -87,7 +87,6 @@ public sealed class PetitionClipboard : BystanderRequest
 				next = Replies[reply].Duration * (reply == 0 ? 0.5f : 1);
 				break;
 			case Stage.Accepted:
-				respondent.Requests = -1;
 				Sign();
 				stage = Stage.Signing;
 				next = WriteTime;
@@ -98,6 +97,7 @@ public sealed class PetitionClipboard : BystanderRequest
 				next = SignTime - WriteTime;
 				break;
 			case Stage.Written:
+				if ( respondent.IsValid() ) respondent.Requests = -1;
 				Signatures++;
 				PlayCue( true );
 				ResetConversation();
