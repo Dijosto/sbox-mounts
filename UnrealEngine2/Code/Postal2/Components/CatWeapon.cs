@@ -4,6 +4,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public abstract class CatWeapon : Weapon
 {
+	[Property] public GameObject CatPickupPrefab { get; set; }
 	[Property] public GameObject CatViewPrefab { get; set; }
 	[Property] public string CatAttachSoundPath { get; set; }
 	[Property] public int CatCapacity { get; set; }
@@ -39,6 +40,20 @@ public abstract class CatWeapon : Weapon
 		if ( !ViewModel.IsValid() ) return;
 		DestroyViewModel();
 		CreateViewModel();
+	}
+
+	protected override bool OnDrop()
+	{
+		if ( !base.OnDrop() ) return false;
+		if ( CatAttached && CatPickupPrefab.IsValid() )
+		{
+			CatShotsLeft = 0;
+			var pickup = CatPickupPrefab.Clone( WorldPosition, WorldRotation );
+			if ( pickup.GetComponent<Rigidbody>() is { } body && GetComponent<Rigidbody>() is { } weaponBody )
+				body.Velocity = weaponBody.Velocity;
+			pickup.NetworkSpawn();
+		}
+		return true;
 	}
 
 	protected override void CreateWorldModel()

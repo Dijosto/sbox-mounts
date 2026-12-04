@@ -10,6 +10,7 @@ internal sealed record CatSilencer( string ModelPath, string GraphPath, string S
 	public void Apply( CatWeapon weapon, string mount )
 	{
 		weapon.CatViewPrefab = GameObject.GetPrefab( $"mount://{mount}/{ViewPath}" );
+		weapon.CatPickupPrefab = GameObject.GetPrefab( $"mount://{mount}/entities/items/cat.prefab" );
 		weapon.CatCapacity = Shots;
 		if ( !string.IsNullOrEmpty( AttachSound ) ) weapon.CatAttachSoundPath = $"mount://{mount}/sounds/{AttachSound}.vsnd";
 		if ( weapon is Firearm gun )
