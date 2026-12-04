@@ -6,6 +6,7 @@ import sbox.surface.v1;
 [VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" ),
 	ShaderFlagIf( "alphatest", "Cutout || EnableDissolve" ),
 	ShaderFlagIf( "DoNotCastShadows", "DoNotCastShadows" ),
+	ShaderFlagIf( "renderbackfaces", "Backfaces" ),
 	ShaderFlagIf( "translucent", "Translucent || Additive || EnableCloak" ),
 	ShaderFlagIf( "bWantsFBCopyTexture", "EnableCloak" )]
 public struct Hero : ISurface
