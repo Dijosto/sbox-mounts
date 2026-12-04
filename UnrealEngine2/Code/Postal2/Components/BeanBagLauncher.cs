@@ -48,8 +48,11 @@ public sealed class BeanBagLauncher : Firearm
 	void Launch( Vector3 direction )
 	{
 		if ( !IsHeld || !IsActive || !(direction.LengthSquared is > 0.99f and < 1.01f) ) return;
-		float moving = Holder is PlayerController player ? Vector3.Dot( player.Velocity, direction ) : 0;
-		var bag = new GameObject( true, "Bean bag" ) { WorldPosition = AimRay.Position, WorldRotation = Rotation.LookAt( -direction ) };
+		var player = Holder as PlayerController;
+		float moving = player.IsValid() ? Vector3.Dot( player.Velocity, direction ) : 0;
+		// The host may receive the release before the player's new eye rotation.
+		var origin = player.IsValid() ? player.EyeTransform.Position + Rotation.LookAt( direction ) * FireOffset : AimRay.Position;
+		var bag = new GameObject( true, "Bean bag" ) { WorldPosition = origin, WorldRotation = Rotation.LookAt( -direction ) };
 		var visual = new GameObject( bag, true, "Model" ) { LocalScale = BagScale };
 		visual.AddComponent<ModelRenderer>().Model = BagModel;
 		bag.AddComponent<BeanBag>().Launch( this, Attacker, direction * (Speed + 0.4f * System.MathF.Max( moving, 0 )) + Vector3.Up * TossZ );
