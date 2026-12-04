@@ -7,6 +7,7 @@ public sealed class GrenadeWeapon : Weapon
 	public record struct ThrowMode( GameObject Projectile, Vector3 Offset, float Release, float Duration );
 	[Property] public ThrowMode Throw { get; set; }
 	[Property] public ThrowMode DropMode { get; set; }
+	[Property] public bool ImmediateNetworkDrop { get; set; }
 	[Property] public float Preparation { get; set; }
 	[Property] public SoundPointComponent ChargeSound { get; set; }
 	[Property] public float FuseTime { get; set; }
@@ -22,7 +23,7 @@ public sealed class GrenadeWeapon : Weapon
 	float ChargeLimit => ChargeDuration > 0.8f ? ChargeDuration : float.PositiveInfinity;
 
 	public override bool CanPrimaryAttack() => windup is null && release is null && base.CanPrimaryAttack();
-	public override bool CanSecondaryAttack() => windup is null && release is null && !Networking.IsActive && HasPrimaryAmmo() && base.CanSecondaryAttack();
+	public override bool CanSecondaryAttack() => windup is null && release is null && HasPrimaryAmmo() && base.CanSecondaryAttack();
 
 	public override void PrimaryAttack()
 	{
@@ -60,7 +61,7 @@ public sealed class GrenadeWeapon : Weapon
 	{
 		dropping = drop;
 		var mode = drop ? DropMode : Throw;
-		release = mode.Release;
+		release = drop && ImmediateNetworkDrop && Networking.IsActive ? 0 : mode.Release;
 		SetNextFire( mode.Duration );
 		if ( drop )
 		{
@@ -83,7 +84,7 @@ public sealed class GrenadeWeapon : Weapon
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void Launch( Vector3 direction, bool drop, float heldTime )
 	{
-		if ( !IsActive || drop && Networking.IsActive || !(direction.LengthSquared is > 0.99f and < 1.01f) || !float.IsFinite( heldTime ) || heldTime < 0 ) return;
+		if ( !IsActive || !(direction.LengthSquared is > 0.99f and < 1.01f) || !float.IsFinite( heldTime ) || heldTime < 0 ) return;
 		var mode = drop ? DropMode : Throw;
 		if ( !drop && FuseTime > 0 && heldTime > FuseTime )
 		{

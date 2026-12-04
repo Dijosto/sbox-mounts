@@ -4,7 +4,7 @@ using Sandbox.Animation;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed record GrenadeSetup( string Mesh, string ThrownProjectile, string DroppedProjectile, string Ammo, int Reserve, float Draw, float Prep, float Charge, float Modifier,
-	float Primary, float Alternate, float Reload, Vector3 FireOffset, Vector3 AltOffset, string ThrowSound, string ReleaseNotify, bool CookFuse, string ChargeSound )
+	float Primary, float Alternate, float Reload, Vector3 FireOffset, Vector3 AltOffset, string ThrowSound, string ReleaseNotify, bool CookFuse, bool ImmediateNetworkDrop, string ChargeSound )
  : WeaponSetup
 {
 	public override GrenadeWeapon Create( GameObject root, string mount )
@@ -31,6 +31,7 @@ internal sealed record GrenadeSetup( string Mesh, string ThrownProjectile, strin
 			weapon.ChargeSound.SoundOverride = true;
 		}
 		weapon.Throw = Mode( ThrownProjectile, "Shoot1", Primary, FireOffset );
+		weapon.ImmediateNetworkDrop = ImmediateNetworkDrop;
 		weapon.DropMode = Mode( DroppedProjectile, "Shoot2", Alternate, AltOffset );
 		if ( CookFuse ) weapon.FuseTime = weapon.Throw.Projectile.GetComponent<Grenade>().Fuse;
 		return weapon;

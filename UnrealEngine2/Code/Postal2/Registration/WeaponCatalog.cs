@@ -548,7 +548,7 @@ internal sealed partial class WeaponCatalog
 						Inherited( key, e => e.ChargeIntroSpeed ).Value, Inherited( key, e => e.ChargeSpeed ).Value, Inherited( key, e => e.ChargeModifier ).Value,
 						Inherited( key, e => e.PrimarySpeed ).Value, Inherited( key, e => e.AlternateSpeed ).Value, Inherited( key, e => e.ReloadSpeed ).Value,
 						Inherited( key, e => e.FireOffset ).Value, Inherited( key, e => e.AltFireOffset ).Value, assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ),
-						molotov ? "Notify_ThrowMolotov" : dynamite ? "Notify_ThrowDynamite" : "Notify_ThrowGrenade", dynamite, assets.RegisterWeaponSound( context, Inherited( key, e => e.FuseSound ) ) );
+						molotov ? "Notify_ThrowMolotov" : dynamite ? "Notify_ThrowDynamite" : "Notify_ThrowGrenade", dynamite, key is "Inventory/GrenadeWeapon" or "AWInventory/AWGrenadeWeapon" || flashbang, assets.RegisterWeaponSound( context, Inherited( key, e => e.FuseSound ) ) );
 				}
 				if ( smg || key == "EDStuff/GSelectWeapon" || DerivesFrom( key, "EDStuff/GSelectWeapon" ) )
 				{
