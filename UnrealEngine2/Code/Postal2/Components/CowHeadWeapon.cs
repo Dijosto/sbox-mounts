@@ -11,14 +11,7 @@ public sealed class CowHeadWeapon : ThrowableWeapon
 	protected override bool ReleaseImmediately => false;
 	protected override float SpeedScale( ThrowMode mode, bool alternate ) => alternate ? 1 : 1 + Game.Random.Float( 0, ThrowVariation );
 
-	protected override bool CanReleaseAt( Vector3 position )
-	{
-		var center = Holder is PlayerController player
-			? player.WorldTransform.PointToWorld( Vector3.Up * (player.CurrentHeight * 0.5f) )
-			: Attacker.WorldPosition;
-		var trace = Scene.Trace.Ray( center, position ).IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger" ).Run();
-		return !(trace.Hit || trace.StartedSolid) || trace.Body is { BodyType: not PhysicsBodyType.Static };
-	}
+	protected override bool CanReleaseAt( Vector3 position ) => HasThrowClearance( position );
 
 	protected override void LaunchProjectile( GameObject projectile, Vector3 direction, bool alternate )
 	{

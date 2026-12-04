@@ -96,8 +96,7 @@ public sealed class GrenadeWeapon : Weapon
 		}
 		redraw = mode.Duration - mode.Release;
 		var position = AimRay.Position + Rotation.LookAt( direction ) * mode.Offset;
-		var hit = Scene.Trace.Ray( Attacker.WorldPosition, position ).IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger" ).Run();
-		if ( hit.Hit && (hit.Body is null || hit.Body.BodyType == PhysicsBodyType.Static) || !TakePrimaryAmmo() ) return;
+		if ( !HasThrowClearance( position ) || !TakePrimaryAmmo() ) return;
 		var projectile = mode.Projectile.Clone( position, Rotation.LookAt( direction ) );
 		var grenade = projectile.GetComponent<Grenade>();
 		grenade.Launch( direction, Holder is PlayerController player ? player.Velocity : Vector3.Zero,
