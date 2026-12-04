@@ -39,6 +39,8 @@ public struct Hero : ISurface
 	float DetailBlendToFull;
 	float SpecularExponent = 32;
 	float SpecularScale = 1;
+	float3 SpecularColor = 1;
+	float ReflectionsTintByBaseBlendToNone;
 	float SpecularBlendToFull;
 	float SpecularExponentBlendToFull;
 	float MetalnessBlendToFull;
@@ -76,9 +78,10 @@ public struct Hero : ISurface
 		o.Normal = TransformNormal( normalTs, i.Normal, i.TangentU, i.TangentV );
 		float facing = saturate( dot( o.Normal, i.View ) );
 		float3 warp = i.Sample( FresnelWarp, float2( facing, 0.5 ), g_WarpSampler ).rgb;
-		float exponent = SpecularExponent * lerp( masks2.a, 1.0, SpecularExponentBlendToFull );
+		float exponent = SpecularExponent * max( masks2.a, SpecularExponentBlendToFull );
 		o.Roughness = pow( 2.0 / ( 2.0 + max( 0.0, exponent ) ), 0.25 );
-		o.SpecularScale = SpecularScale * lerp( masks2.r, 1.0, SpecularBlendToFull ) * warp.b;
+		o.SpecularScale = SpecularScale * max( masks2.r, SpecularBlendToFull ) * warp.b;
+		o.SpecularTint = lerp( color.rgb, SpecularColor, max( masks2.b, ReflectionsTintByBaseBlendToNone ) );
 		o.Metalness = max( masks1.b, MetalnessBlendToFull );
 		float glow = max( masks1.a, SelfIllumBlendToFull );
 		o.Albedo = albedo;
