@@ -8,4 +8,11 @@ public sealed class AlyxMount : Source2BaseMount
 	public override string Title => "Half-Life: Alyx";
 	public override long? SteamAppId => 546560;
 	protected override string PackagePath => "game/hlvr/pak01_dir.vpk";
+
+	protected override string ResolveShader( string shader ) => shader switch
+	{
+		"vr_standard.vfx" or "vr_simple.vfx" or "vr_complex.vfx" => "shaders/standard.shader",
+		"vr_glass.vfx" or "vr_glass_markable.vfx" => "shaders/glass.shader",
+		_ => base.ResolveShader( shader )
+	};
 }
