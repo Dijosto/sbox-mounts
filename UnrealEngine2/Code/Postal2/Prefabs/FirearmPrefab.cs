@@ -82,6 +82,7 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 				weapon.ReloadTime = data.ReloadTween + Clip.Load( $"{mount}/{data.ViewModel}/Reload.anim" ).Duration / data.ReloadSpeed;
 			}
 			weapon.StartingAmmo = data.PickupAmmo;
+			weapon.MultiplayerPickupAmmo = data.MultiplayerPickupAmmo;
 			float clipTime = Clip.Load( $"{mount}/{data.ViewModel}/Shoot1.anim" ).Duration / data.ShootSpeed;
 			if ( delay.HasValue ) weapon.HeldFireClipTime = clipTime;
 			// The machine gun can refire on animation completion or its fire-rate timer, whichever comes first.

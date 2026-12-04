@@ -127,7 +127,7 @@ internal sealed partial class WeaponCatalog
 		public Dictionary<string, Base.WeaponViewPrefab.NotifyCue> NotifySounds;
 		public float? FirePitchStart, FirePitchRand;
 		public int? MaxAmmo;
-		public int? AmmoGiveCount, PickupAmmoCount;
+		public int? AmmoGiveCount, MultiplayerAmmoGiveCount, PickupAmmoCount;
 		public bool? ReloadablePickup;
 		public float? Damage, AltDamage, StabDamage, Momentum, DisplayFov;
 		public float? RightSpeedVariation, PlayerPunchScale;
@@ -347,6 +347,7 @@ internal sealed partial class WeaponCatalog
 				data.PickupSkins = Inherited( pickup, e => e.Skins );
 				// A fresh reloadable pickup supplies its shells in the magazine.
 				data.PickupAmmo = Inherited( pickup, e => e.ReloadablePickup ) == true ? 0 : Inherited( pickup, e => e.AmmoGiveCount ) ?? 0;
+				data.MultiplayerPickupAmmo = Inherited( pickup, e => e.MultiplayerAmmoGiveCount );
 				string ammo = Inherited( key, e => e.Ammo );
 				if ( data.ScopeCorner is not null )
 				{
@@ -873,6 +874,7 @@ internal sealed partial class WeaponCatalog
 				CanDrop = Inherited( key, e => e.CanDrop ) ?? true,
 				HoldBone = Inherited( key, e => e.CensorBarScale ).HasValue ? "pelvis" : null,
 				Setup = setup,
+				MultiplayerPickupAmmo = Inherited( visuals, e => e.MultiplayerAmmoGiveCount ),
 				Silencer = silencer,
 				Slot = WeaponSlot( key, Inherited( key, e => e.Group ) ?? 1 )
 			};

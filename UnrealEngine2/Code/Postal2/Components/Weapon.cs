@@ -15,6 +15,15 @@ public abstract class Weapon : BaseCombatWeapon
 	// A proxy's third-person camera belongs to the local viewer. Use the remote holder's eyes.
 	public override Ray AimRay => Holder is PlayerController { IsProxy: true } player ? player.EyeTransform.ForwardRay : base.AimRay;
 
+	[Property] public int? MultiplayerPickupAmmo { get; set; }
+
+	protected override bool OnAdding( BaseInventoryComponent inventory )
+	{
+		if ( Networking.IsActive && !UsesClips && PrimaryAmmoType is not null && MultiplayerPickupAmmo is int count )
+			StartingAmmo = count;
+		return base.OnAdding( inventory );
+	}
+
 	protected Vector3 HolderCenter => Holder is PlayerController player
 		? player.WorldTransform.PointToWorld( Vector3.Up * (player.CurrentHeight * 0.5f) )
 		: Attacker.WorldPosition;

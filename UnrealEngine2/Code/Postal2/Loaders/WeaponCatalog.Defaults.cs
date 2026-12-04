@@ -336,6 +336,7 @@ internal sealed partial class WeaponCatalog
 				case "NonLethalDamageBoost": entry.PlayerPunchScale = reader.ReadSingle(); break;
 				case "MaxAmmo": entry.MaxAmmo = reader.ReadInt32(); break;
 				case "PickupAmmoCount": entry.PickupAmmoCount = reader.ReadInt32(); break;
+				case "MPAmmoGiveCount": entry.MultiplayerAmmoGiveCount = reader.ReadInt32(); break;
 				case "AmmoGiveCount": entry.AmmoGiveCount = reader.ReadInt32(); break;
 				case "bReloadableWeaponPickup": entry.ReloadablePickup = tag.BoolValue; break;
 				case "DamageAmount" when tag.Type == 4: entry.Damage = reader.ReadSingle(); break;

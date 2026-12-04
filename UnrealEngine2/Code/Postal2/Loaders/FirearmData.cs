@@ -19,6 +19,7 @@ internal sealed class FirearmData
 	public bool AttachCat;
 	public bool SupportsCat => CatModel is not null || AttachCat;
 	public int PickupAmmo, ClipSize;
+	public int? MultiplayerPickupAmmo;
 	public float Damage, Momentum, Accuracy, DrawSpeed, ReloadSpeed = 1, FireRate;
 	public float? SinglePlayerAccuracy;
 	public float ShootSpeed = 1, ShootSpeedVariation, IdleSpeed = 0.5f;
