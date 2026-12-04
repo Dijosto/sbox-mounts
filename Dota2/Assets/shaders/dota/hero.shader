@@ -76,32 +76,36 @@ public struct Hero : ISurface
 	float OpacityScale = 1;
 
 	// Scale each texture axis after rotating about the centre of the tile.
-	static float2 TransformUv( float2 uv, float2 scale, float rotation, float2 offset )
+	static SurfaceInput TransformUv( SurfaceInput i, float2 scale, float rotation, float2 offset )
 	{
 		float angle = radians( rotation );
-		float2 axis = float2( cos( angle ), sin( angle ) );
-		uv -= 0.5;
-		return scale * float2( dot( uv, float2( axis.x, -axis.y ) ), dot( uv, axis.yx ) ) + 0.5 + offset;
+		float sine, cosine;
+		sincos( angle, sine, cosine );
+		float2x2 basis = float2x2( scale.x * cosine, -scale.x * sine, scale.y * sine, scale.y * cosine );
+		i.Uv = mul( basis, i.Uv - 0.5 ) + 0.5 + offset;
+		i.UvDdx = mul( basis, i.UvDdx );
+		i.UvDdy = mul( basis, i.UvDdy );
+		return i;
 	}
 
-	float4 SampleColor( SurfaceInput i, float2 uv )
+	float4 SampleColor( SurfaceInput i )
 	{
-		return ClampColorTexture ? i.Sample( Color, uv, g_ColorClampSampler ) : i.Sample( Color, uv );
+		return ClampColorTexture ? i.Sample( Color, i.Uv, g_ColorClampSampler ) : i.Sample( Color, i.Uv );
 	}
 
 	void ReadSurface( SurfaceInput i, inout SurfaceOutput o, out float3 specularTint, out float2 ramp )
 	{
-		float2 uv = TransformUv( i.Uv, TexCoordScale, TexCoordRotation, TexCoordOffset );
-		float4 color = SampleColor( i, uv );
-		float4 masks1 = HasMasks1 ? i.Sample( Masks1, uv ) : float4( 0, 0, 0, 0 );
-		float4 masks2 = HasMasks2 ? i.Sample( Masks2, uv ) : float4( 0, 0, 0, 0 );
+		SurfaceInput baseInput = TransformUv( i, TexCoordScale, TexCoordRotation, TexCoordOffset );
+		float4 color = SampleColor( baseInput );
+		float4 masks1 = HasMasks1 ? baseInput.Sample( Masks1, baseInput.Uv ) : float4( 0, 0, 0, 0 );
+		float4 masks2 = HasMasks2 ? baseInput.Sample( Masks2, baseInput.Uv ) : float4( 0, 0, 0, 0 );
 		float3 albedo = color.rgb;
 		float glow = max( masks1.a, SelfIllumBlendToFull );
 		if ( DetailMode > 0 )
 		{
 			float weight = max( masks1.r, DetailBlendToFull ) * DetailBlendFactor;
-			float2 detailUv = TransformUv( i.Uv, DetailTexCoordScale, DetailTexCoordRotation, DetailTexCoordOffset );
-			float4 detail = i.Sample( Detail, detailUv );
+			SurfaceInput detailInput = TransformUv( i, DetailTexCoordScale, DetailTexCoordRotation, DetailTexCoordOffset );
+			float4 detail = detailInput.Sample( Detail, detailInput.Uv );
 			float3 tinted = Detail1ColorTint * detail.rgb;
 			if ( DetailMode == 1 || DetailMode == 2 )
 				albedo += tinted * weight;
@@ -111,16 +115,16 @@ public struct Hero : ISurface
 		}
 		if ( Detail2Mode > 0 )
 		{
-			float2 detailUv = TransformUv( i.Uv, Detail2TexCoordScale, 0, Detail2TexCoordOffset );
-			float4 detail = i.Sample( Detail2, detailUv );
+			SurfaceInput detailInput = TransformUv( i, Detail2TexCoordScale, 0, Detail2TexCoordOffset );
+			float4 detail = detailInput.Sample( Detail2, detailInput.Uv );
 			float coverage = detail.a * Detail2BlendFactor;
 			albedo += Detail2ColorTint * detail.rgb * ( Detail2Mode == 1 ? coverage : Detail2BlendFactor );
 			if ( Detail2Mode == 2 ) glow = saturate( glow + coverage );
 		}
 		albedo *= i.VertexTint.rgb;
 
-		float2 normalUv = SeparateNormalTransform ? TransformUv( i.Uv, NormalTexCoordScale, NormalTexCoordRotation, NormalTexCoordOffset ) : uv;
-		float3 normalTs = ComputeNormalFromRGTexture( i.Sample( Normal, normalUv ).ag );
+		SurfaceInput normalInput = SeparateNormalTransform ? TransformUv( i, NormalTexCoordScale, NormalTexCoordRotation, NormalTexCoordOffset ) : baseInput;
+		float3 normalTs = ComputeNormalFromRGTexture( normalInput.Sample( Normal, normalInput.Uv ).ag );
 		o.Normal = TransformNormal( normalTs, i.Normal, i.TangentU, i.TangentV );
 		float facing = saturate( dot( o.Normal, i.View ) );
 		float3 warp = i.SampleLevel( FresnelWarp, float2( facing, 0.5 ), 0, g_WarpSampler ).rgb;
@@ -139,12 +143,12 @@ public struct Hero : ISurface
 			float3 reflected = reflect( -i.View, o.Normal );
 			float3 weight = specularTint * o.SpecularScale;
 			if ( MaskCubeMapByMetalness ) weight = o.Metalness;
-			if ( MaskCubeMapBySeparateMask ) weight = i.Sample( CubeMapSeparateMask, uv ).g;
+			if ( MaskCubeMapBySeparateMask ) weight = baseInput.Sample( CubeMapSeparateMask, baseInput.Uv ).g;
 			o.Emission += i.Sample( CubeMap, reflected ).rgb * CubeMapScalar * weight;
 		}
 		float alpha = color.a;
 		if ( SeparateAlphaTransform )
-			alpha = SampleColor( i, TransformUv( i.Uv, AlphaTexCoordScale, AlphaTexCoordRotation, AlphaTexCoordOffset ) ).a;
+			alpha = SampleColor( TransformUv( i, AlphaTexCoordScale, AlphaTexCoordRotation, AlphaTexCoordOffset ) ).a;
 		if ( HasAlphaAnglePower && AlphaAnglePower > 0 )
 			alpha *= pow( saturate( abs( dot( g_vCameraDirWs, o.Normal ) ) ), AlphaAnglePower );
 		alpha *= lerp( 1.0, warp.b, FresnelModulatesAlpha );
