@@ -283,6 +283,7 @@ internal sealed partial class WeaponCatalog
 				case "VelDampenThink": entry.RecoveryDamping = reader.ReadSingle(); break;
 				case "JumpstartMag": entry.JumpSpeed = reader.ReadSingle(); break;
 				case "BouncingSound":
+				case "BounceSound" when tag.Type == 5:
 				case "RocketBounce": entry.BounceSound = Reference(); break;
 				case "BounceMax" when tag.Type == 1: entry.BounceLimit = reader.ReadByte(); break;
 				case "Velocity" when tag.Type == 10: entry.Velocity = reader.ReadVector(); break;
