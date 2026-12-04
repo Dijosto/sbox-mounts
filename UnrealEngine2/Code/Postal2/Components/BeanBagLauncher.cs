@@ -14,8 +14,8 @@ public sealed class BeanBagLauncher : Firearm
 	[Property] public float ImpactDamage { get; set; }
 	[Property] public float MultiplayerDamage { get; set; }
 	[Property] public float ImpactForce { get; set; }
-	[Property] public SoundFile BodySound { get; set; }
-	[Property] public SoundFile WallSound { get; set; }
+	[Property] public string BodySoundPath { get; set; }
+	[Property] public string WallSoundPath { get; set; }
 	[Property] public GameObject ImpactPuff { get; set; }
 	[Property] public float ReleaseTime { get; set; }
 

@@ -19,8 +19,8 @@ internal sealed record BeanBagSetup( string Mesh, float Scale, float Speed, floa
 		launcher.ImpactDamage = Damage;
 		launcher.MultiplayerDamage = MultiplayerDamage;
 		launcher.ImpactForce = Momentum * Units.InchesPerUnit;
-		launcher.BodySound = SoundFile.Load( $"{mount}/sounds/{BodySound}.vsnd" );
-		launcher.WallSound = SoundFile.Load( $"{mount}/sounds/{WallSound}.vsnd" );
+		launcher.BodySoundPath = $"{mount}/sounds/{BodySound}.vsnd";
+		launcher.WallSoundPath = $"{mount}/sounds/{WallSound}.vsnd";
 		launcher.ImpactPuff = GameObject.GetPrefab( $"{mount}/{ImpactPath}" );
 		var clip = Clip.Load( $"{mount}/{data.ViewModel}/Shoot1.anim" );
 		launcher.ReleaseTime = Base.AnimationNotify.TimeOf( clip, "Notify_ThrowBag" ) / data.ShootSpeed;

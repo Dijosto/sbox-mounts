@@ -10,7 +10,7 @@ public sealed class BeanBag : Component
 	Vector3 velocity, acceleration;
 	float radius, damage, force;
 	TimeUntil expiry;
-	SoundFile bodySound, wallSound;
+	string bodySound, wallSound;
 	[Property] public GameObject ImpactPuff { get; set; }
 
 	internal void Launch( BeanBagLauncher weapon, GameObject shooter, Vector3 initialVelocity )
@@ -23,8 +23,8 @@ public sealed class BeanBag : Component
 		damage = Networking.IsActive ? weapon.MultiplayerDamage : weapon.ImpactDamage;
 		force = weapon.ImpactForce;
 		expiry = weapon.Lifetime;
-		bodySound = weapon.BodySound;
-		wallSound = weapon.WallSound;
+		bodySound = weapon.BodySoundPath;
+		wallSound = weapon.WallSoundPath;
 		ImpactPuff = weapon.ImpactPuff;
 	}
 
@@ -48,11 +48,11 @@ public sealed class BeanBag : Component
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void Impact( Vector3 position, SoundFile sample, float pitch )
+	void Impact( Vector3 position, string soundPath, float pitch )
 	{
 		if ( Application.IsDedicatedServer ) return;
 		if ( ImpactPuff.IsValid() ) ImpactPuff.Clone( position );
-		if ( sample is null ) return;
+		if ( SoundFile.Load( soundPath ) is not { } sample ) return;
 		var handle = Sound.PlayFile( sample, 1, pitch );
 		if ( handle.IsValid() ) handle.Position = position;
 	}
