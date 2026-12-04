@@ -12,6 +12,9 @@ public sealed class CounterStrikeMount : Source2BaseMount
 	protected override string PackagePath => "game/csgo/pak01_dir.vpk";
 	protected override IReadOnlyList<string> FallbackPackagePaths => ["game/core/pak01_dir.vpk"];
 
+	protected override bool CreateMapObject( Sandbox.GameObject go, Sandbox.MapLoader.ObjectEntry entity ) =>
+		entity.TypeName == "light_barn" && BarnLight.TryCreate( go, entity );
+
 	protected override Sandbox.Material GetPostProcessingMaterial( string profilePath )
 	{
 		var grade = Sandbox.Texture.Load( profilePath + "/color_correction.vtex", false );
