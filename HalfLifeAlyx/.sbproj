@@ -1,0 +1,9 @@
+{
+  "Title": "Half-Life: Alyx",
+  "Type": "mount",
+  "Org": "local",
+  "Ident": "hlalyx",
+  "Schema": 1,
+  "PackageReferences": [],
+  "Mounts": []
+}
