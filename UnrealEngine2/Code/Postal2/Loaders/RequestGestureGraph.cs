@@ -12,13 +12,14 @@ internal sealed class RequestGestureGraph( RequestGestureSetup gesture, string i
 		var machine = graph.StateMachine();
 		var fade = new GraphBuilder.TransitionSettings { Duration = Weapon.FireTweenDuration };
 		var extra = gesture.Variation > 0 ? graph.FloatParameter( "gesture_speed", 1, 1 + gesture.Variation / gesture.Speed ) : default;
+		var lowerSpeed = gesture.Can is not null && gesture.Variation > 0 ? graph.FloatParameter( "lower_speed", 1, 1 + gesture.Variation / gesture.Speed ) : extra;
 		var deploy = graph.BoolParameter( "b_deploy" );
 		var attack = graph.BoolParameter( "b_attack" );
 		var accepted = gesture.Petition is null ? default : graph.BoolParameter( "sign" );
 		var waiting = gesture.PhotoEndDelay.HasValue || gesture.Can is not null ? graph.BoolParameter( "wait_for_reply" ) : default;
 		var rest = State( idle, idleSpeed, loop: true );
 		var draw = State( gesture.Draw, gesture.DrawSpeed );
-		var begin = State( gesture.Begin, gesture.Speed, variable: true );
+		var begin = State( gesture.Begin, gesture.Speed, scale: extra );
 		machine.AddTransition( rest, draw, deploy, fade );
 		machine.AddTransition( draw, rest, machine.Completed( draw ), fade );
 		var request = First( gesture.Begin, begin );
@@ -26,7 +27,7 @@ internal sealed class RequestGestureGraph( RequestGestureSetup gesture, string i
 		if ( gesture.End is null ) machine.AddTransition( begin, rest, machine.Completed( begin ), fade );
 		else
 		{
-			var end = State( gesture.End, gesture.Speed, variable: true );
+			var end = State( gesture.End, gesture.Speed, scale: lowerSpeed );
 			var lower = gesture.AskTime is float time
 				? machine.TimeCondition( begin, new() { Type = GraphBuilder.StateMachineBuilder.TimeComparisonType.TimeInState,
 					Comparison = GraphBuilder.StateMachineBuilder.TimeComparison.GreaterThanEqual, Value = time - Weapon.FireTweenDuration } )
@@ -55,10 +56,10 @@ internal sealed class RequestGestureGraph( RequestGestureSetup gesture, string i
 		GraphBuilder.StateMachineBuilder.State First( string name, GraphBuilder.StateMachineBuilder.State playing ) =>
 			WeaponTween.Before( graph, machine, Clip.Load( $"{path}/{name}.anim" ), playing, Weapon.FireTweenDuration );
 
-		GraphBuilder.StateMachineBuilder.State State( string clip, float speed, bool variable = false, bool loop = false )
+		GraphBuilder.StateMachineBuilder.State State( string clip, float speed, GraphBuilder.Node scale = default, bool loop = false )
 		{
 			var pose = graph.Clip( Clip.Load( $"{path}/{clip}.anim" ), new() { Speed = speed, Looping = loop, SampleRootMotion = false } );
-			return machine.AddState( variable && extra != default ? graph.SpeedScale( pose, extra ) : pose );
+			return machine.AddState( scale != default ? graph.SpeedScale( pose, scale ) : pose );
 		}
 	}
 }

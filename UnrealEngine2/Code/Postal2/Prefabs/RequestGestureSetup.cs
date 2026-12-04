@@ -28,6 +28,7 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 				: ((Base.GameMount)Sandbox.Mounting.Directory.Get( mount )).ReadSampleDuration( path );
 			return new( sample, duration );
 		}
+		float endDuration = End is null ? 0 : Seconds( End ) / Speed;
 		RequestGesture weapon;
 		if ( Petition is { } data )
 		{
@@ -54,6 +55,7 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 		{
 			var collection = root.AddComponent<DonationCan>();
 			collection.Amount = can.Amount;
+			collection.LowerDuration = endDuration;
 			collection.SingleCoin = GameResource.Load<SoundEvent>( $"mount://{mount}/{can.SingleCoin}" );
 			collection.MultipleCoins = GameResource.Load<SoundEvent>( $"mount://{mount}/{can.MultipleCoins}" );
 			collection.Thanks = new[] { "Dude-5WhatTheHell", "Dude-5StillNextToNothing", "Dude-5ThanksALotCheapskate",
@@ -77,7 +79,6 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 		}
 		weapon.UsesAmmo = false;
 		weapon.DeployTime = Seconds( Draw ) / DrawSpeed;
-		float endDuration = End is null ? 0 : Seconds( End ) / Speed;
 		weapon.GestureDuration = Seconds( Begin ) / Speed + endDuration;
 		weapon.PrimaryDelay = AskTime is float time ? time + Weapon.FireTweenDuration + endDuration : 0;
 		weapon.SpeedVariation = Variation / Speed;

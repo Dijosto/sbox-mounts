@@ -6,6 +6,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public sealed class DonationCan : BystanderRequest
 {
+	[Property] public float LowerDuration { get; set; }
 	[Property] public Vector2 Amount { get; set; }
 	[Property] public SoundEvent SingleCoin { get; set; }
 	[Property] public SoundEvent MultipleCoins { get; set; }
@@ -39,16 +40,18 @@ public sealed class DonationCan : BystanderRequest
 		}
 		int line = Math.Clamp( attempts, 0, 2 ) * 4 + Game.Random.Int( 0, 3 );
 		float speed = 1 + Game.Random.Float( SpeedVariation );
-		next = MathF.Max( Lines[line].Duration + 1, 2 * FireTweenDuration + GestureDuration / speed );
-		Show( line, speed, stage == Stage.Asked );
+		float lowerSpeed = 1 + Game.Random.Float( SpeedVariation );
+		next = MathF.Max( Lines[line].Duration + 1, 2 * FireTweenDuration + (GestureDuration - LowerDuration) / speed + LowerDuration / lowerSpeed );
+		Show( line, speed, lowerSpeed, next, stage == Stage.Asked );
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void Show( int line, float speed, bool wait )
+	void Show( int line, float speed, float lowerSpeed, float delay, bool wait )
 	{
 		waiting = wait;
-		SetNextFire( MathF.Max( Lines[line].Duration + 1, 2 * FireTweenDuration + GestureDuration / speed ) );
+		SetNextFire( delay );
 		if ( Application.IsDedicatedServer ) return;
+		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "lower_speed", lowerSpeed );
 		WeaponModel?.Renderer?.Animation.Parameters.TrySet( "wait_for_reply", wait );
 		PlayRequest( line, speed );
 	}
