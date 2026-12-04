@@ -24,6 +24,7 @@ internal sealed class FirearmData
 	public float Damage, Momentum, Accuracy, DrawSpeed, ReloadSpeed = 1, FireRate;
 	public float? SinglePlayerAccuracy;
 	public float ShootSpeed = 1, ShootSpeedVariation, IdleSpeed = 0.5f;
+	public int MaximumExecutionLevel, ExecutionKillGain;
 	public int ShotCount = 1, ShotAmmoUse = 1;
 	public int AlternatePellets, AlternateAmmo;
 	public float AlternateSpeed = 1;
@@ -89,6 +90,8 @@ internal sealed class FirearmData
 					break;
 				case "ItemName": data.Title = r.ReadName(); break;
 				case "ReloadCount": data.ClipSize = r.ReadByte(); break;
+				case "MaxExecutionLevel": data.MaximumExecutionLevel = r.ReadInt32(); break;
+				case "ExecutionKillGain": data.ExecutionKillGain = r.ReadInt32(); break;
 				case "ShotAmmoUse": data.ShotAmmoUse = r.ReadInt32(); break;
 				case "ShotCountMaxForNotify": data.ShotCount = r.ReadInt32(); break;
 				case "AltShotCountMaxForNotify": data.AlternatePellets = r.ReadInt32(); break;

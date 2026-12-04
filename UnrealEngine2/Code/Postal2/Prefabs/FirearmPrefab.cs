@@ -63,6 +63,13 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 				rifle.AimDeviation = new Vector3( data.Accuracy, data.ScopedAccuracy, data.BotAccuracy ) * (1000 / data.TraceDistance);
 				weapon = rifle;
 			}
+			else if ( data.MaximumExecutionLevel > 0 )
+			{
+				var revolver = root.AddComponent<Revolver>();
+				revolver.MaximumExecutionLevel = data.MaximumExecutionLevel;
+				revolver.ExecutionKillGain = data.ExecutionKillGain;
+				weapon = revolver;
+			}
 			else weapon = root.AddComponent<Firearm>();
 			weapon.CanDrop = data.CanDrop;
 			weapon.PickupRenderer = renderer;
