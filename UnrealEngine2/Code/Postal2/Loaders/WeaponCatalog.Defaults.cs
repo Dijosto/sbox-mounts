@@ -340,6 +340,8 @@ internal sealed partial class WeaponCatalog
 				case "bReloadableWeaponPickup": entry.ReloadablePickup = tag.BoolValue; break;
 				case "DamageAmount" when tag.Type == 4: entry.Damage = reader.ReadSingle(); break;
 				case "DamageAmountMP" when tag.Type == 4: entry.MultiplayerDamage = reader.ReadSingle(); break;
+				case "StabHit": entry.BackstabSound = Reference(); break;
+				case "StabDamageAmount" when tag.Type == 4: entry.StabDamage = reader.ReadSingle(); break;
 				case "AltDamageAmount" when tag.Type == 4: entry.AltDamage = reader.ReadSingle(); break;
 				case "OverrideHUDIcon": entry.Icon = Reference(); break;
 				case "Texture": entry.Texture = Reference(); break;

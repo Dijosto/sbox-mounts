@@ -14,7 +14,7 @@ internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float 
 	public string BladeProjectile { get; init; }
 	public string CatchSound { get; init; }
 	public bool AimDirectedSwings { get; init; }
-	public float? AlternateSlashDamage { get; init; }
+	public (float Slash, float Backstab, string Sound)? Knife { get; init; }
 	public float PrepVariation { get; init; }
 	public MeleeThrowSetup Throw { get; init; }
 	public float? SwingPrepSpeed { get; init; }
@@ -48,10 +48,12 @@ internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float 
 				windup.PrepTime = Clip.Load( $"mount://{mount}/models/{Mesh}.vmdl/{prep}.anim" ).Duration / prepSpeed;
 				bloody = windup;
 			}
-			else if ( AlternateSlashDamage is float slash )
+			else if ( Knife is { } attacks )
 			{
 				var knife = root.AddComponent<Bali>();
-				knife.AlternateDamage = slash;
+				knife.AlternateDamage = attacks.Slash;
+				knife.BackstabDamage = attacks.Backstab;
+				knife.BackstabSound = Sample( attacks.Sound );
 				bloody = knife;
 			}
 			else if ( ChargedDamage is float charged )

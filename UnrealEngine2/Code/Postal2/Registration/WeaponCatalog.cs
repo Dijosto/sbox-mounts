@@ -123,13 +123,13 @@ internal sealed partial class WeaponCatalog
 		public float? IdleSpeed, DrawSpeed, AltIdleSpeed;
 		public float? PrimarySpeedMP, AlternateSpeedMP;
 		public float? PrimarySpeed, SpeedVariation, AlternateSpeed, PlayerReach, NpcReach;
-		public string ImpactSound, BodySound, StabSound, SignHitBody;
+		public string ImpactSound, BodySound, StabSound, BackstabSound, SignHitBody;
 		public Dictionary<string, Base.WeaponViewPrefab.NotifyCue> NotifySounds;
 		public float? FirePitchStart, FirePitchRand;
 		public int? MaxAmmo;
 		public int? AmmoGiveCount, PickupAmmoCount;
 		public bool? ReloadablePickup;
-		public float? Damage, AltDamage, Momentum, DisplayFov;
+		public float? Damage, AltDamage, StabDamage, Momentum, DisplayFov;
 		public float? RightSpeedVariation, PlayerPunchScale;
 		public float? ChargeIntroSpeed, ChargeSpeed, ReleaseFrame, ChargedDamage;
 		public float? ChargeModifier, ChargeDistanceRatio, MinAimCharge, MaxAimCharge;
@@ -497,7 +497,7 @@ internal sealed partial class WeaponCatalog
 				};
 				if ( bali ) melee = melee with
 				{
-					AlternateSlashDamage = Inherited( ammo, e => e.AltDamage ).Value,
+					Knife = (Inherited( ammo, e => e.AltDamage ).Value, Inherited( ammo, e => e.StabDamage ).Value, Inherited( ammo, e => e.BackstabSound )),
 					Attacks = attacks with { Swings = [new( "Shoot1Down1" ), new( "Shoot1Down2" ), new( "Shoot1Right" ), new( "Shoot1Left" ), new( "Shoot1", true ), new( "Shoot1Left", true )] }
 				};
 				if ( kick ) melee = melee with

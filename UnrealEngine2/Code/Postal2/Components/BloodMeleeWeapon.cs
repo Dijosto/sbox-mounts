@@ -13,8 +13,13 @@ public class BloodMeleeWeapon : MeleeWeapon
 
 	protected override void Hit( SceneTraceResult hit )
 	{
-		if ( BloodStage < BloodStages && AdvancesBloodStage( hit ) ) BloodStage++;
+		AdvanceBloodStage( hit );
 		base.Hit( hit );
+	}
+
+	protected void AdvanceBloodStage( SceneTraceResult hit )
+	{
+		if ( BloodStage < BloodStages && AdvancesBloodStage( hit ) ) BloodStage++;
 	}
 
 	protected virtual bool AdvancesBloodStage( SceneTraceResult hit ) => IsFlesh( hit.Surface );
