@@ -21,7 +21,8 @@ public abstract partial class BystanderRequest : RequestGesture
 			foreach ( var npc in Scene.GetAllComponents<BaseNpc>() )
 			{
 				float distance = npc.EyePosition.Distance( hit.EndPosition );
-				if ( distance >= closest || !PaysAttention( npc, ray ) ) continue;
+				if ( distance >= closest || npc.Health <= 0 || npc.GameObject == Attacker ) continue;
+				if ( (npc.EyePosition - ray.Position).Normal.Dot( forward ) <= 0.2f || !CanSee( npc, ray.Position ) ) continue;
 				listener = npc;
 				closest = distance;
 			}
@@ -33,8 +34,12 @@ public abstract partial class BystanderRequest : RequestGesture
 	{
 		if ( !npc.IsValid() || npc.Health <= 0 || npc.GameObject == Attacker ) return false;
 		var delta = npc.EyePosition - ray.Position;
-		if ( delta.Length > 600 * Units.InchesPerUnit || delta.Normal.Dot( ray.Forward ) <= 0.2f ) return false;
-		return !Scene.Trace.Ray( ray.Position, npc.EyePosition ).IgnoreGameObjectHierarchy( Attacker )
+		return delta.Length <= 600 * Units.InchesPerUnit && delta.Normal.Dot( ray.Forward ) > 0.5f && CanSee( npc, ray.Position );
+	}
+
+	bool CanSee( BaseNpc npc, Vector3 from )
+	{
+		return !Scene.Trace.Ray( from, npc.EyePosition ).IgnoreGameObjectHierarchy( Attacker )
 			.IgnoreGameObjectHierarchy( npc.GameObject ).WithoutTags( "trigger" ).Run().Hit;
 	}
 }
