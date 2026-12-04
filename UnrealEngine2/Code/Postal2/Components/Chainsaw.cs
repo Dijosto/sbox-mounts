@@ -59,13 +59,15 @@ public class Chainsaw : BloodMeleeWeapon
 			if ( starting is null && NextPrimaryFire <= 0 ) motorState = MotorState.Idle;
 			return;
 		}
+		float cuttingTime = Time.Delta;
 		if ( BladeSpeed < 1 && SpinUp > 0 )
 		{
 			// The original blade loses speed in its global tick before the spin-up state accelerates it.
 			BladeSpeed = BladeSpeed.Approach( 0, Time.Delta / SpinDown ).Approach( 1, Time.Delta / SpinUp );
+			// Reaching full speed ends spin-up. The cutting loop starts on the next tick.
+			cuttingTime *= BladeSpeed < 1 ? BladeSpeed : 0;
 		}
 		if ( BladeSpeed >= 1 ) motorState = MotorState.Cutting;
-		float cuttingTime = Time.Delta * BladeSpeed;
 		fuel -= cuttingTime * FuelRate;
 		if ( fuel < 0 && TakePrimaryAmmo() ) fuel++;
 		hitTime += cuttingTime;
