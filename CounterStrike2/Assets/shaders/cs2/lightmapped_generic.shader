@@ -20,6 +20,27 @@ public struct LightmappedGeneric : ISurface
 	float2 Layer2DetailScale = 4;
 	float4 Layer1DetailTintAndBlend = 1;
 	float4 Layer2DetailTintAndBlend = 1;
+	[Feature, ParameterKey( "Texturetransforms" )] bool TextureTransforms;
+	float2 Layer1TexCoordScale = 1;
+	float2 Layer1TexCoordCenter = 0.5;
+	float2 Layer1TexCoordOffset;
+	float Layer1TexCoordRotation;
+	float2 Layer1NormalTexCoordScale = 1;
+	float2 Layer1NormalTexCoordCenter = 0.5;
+	float2 Layer1NormalTexCoordOffset;
+	float Layer1NormalTexCoordRotation;
+	float2 Layer2TexCoordScale = 1;
+	float2 Layer2TexCoordCenter = 0.5;
+	float2 Layer2TexCoordOffset;
+	float Layer2TexCoordRotation;
+	float2 Layer2NormalTexCoordScale = 1;
+	float2 Layer2NormalTexCoordCenter = 0.5;
+	float2 Layer2NormalTexCoordOffset;
+	float Layer2NormalTexCoordRotation;
+	float2 BlendModulateTexCoordScale = 1;
+	float2 BlendModulateTexCoordCenter = 0.5;
+	float2 BlendModulateTexCoordOffset;
+	float BlendModulateTexCoordRotation;
 	[Feature] bool Layers;
 	[Feature, Range( 0, 3 )] int FancyBlending;
 	[Feature, AlphaTest] bool AlphaTest;
@@ -40,12 +61,24 @@ public struct LightmappedGeneric : ISurface
 	float BevelBlendSharpness = 2;
 	float BevelBlendStrength;
 
+	static float2 TransformUv( float2 uv, float2 scale, float2 center, float2 offset, float rotation )
+	{
+		float sine, cosine;
+		sincos( radians( rotation ), sine, cosine );
+		float2 scaled = ( uv - center ) * scale;
+		// The compiled secondary transform adds the X pivot term in its second row.
+		return center + offset + float2( cosine * scaled.x - sine * scaled.y,
+			sine * ( uv.x + center.x ) * scale.x + cosine * scaled.y );
+	}
+
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		float2 uv = i.Uv;
+		uv = TextureTransforms ? TransformUv( uv, Layer1TexCoordScale, Layer1TexCoordCenter, Layer1TexCoordOffset, Layer1TexCoordRotation ) : uv;
+		float2 normalUv = TextureTransforms ? TransformUv( uv, Layer1NormalTexCoordScale, Layer1NormalTexCoordCenter, Layer1NormalTexCoordOffset, Layer1NormalTexCoordRotation ) : uv;
 		float4 color = i.Sample( Color, uv );
 		color.rgb *= Layer1Tint;
-		float3 normalRoughness = i.Sample( Layer1NormalRoughness, uv ).rgb;
+		float3 normalRoughness = i.Sample( Layer1NormalRoughness, normalUv ).rgb;
 		float ao = i.Sample( Layer1AmbientOcclusion, uv ).r;
 		float weight = 0;
 		float3 bevelContribution = 0;
@@ -55,7 +88,8 @@ public struct LightmappedGeneric : ISurface
 			weight = paint;
 			if ( FancyBlending > 0 )
 			{
-				float4 modulation = i.Sample( BlendModulation, uv );
+				float2 maskUv = TextureTransforms ? TransformUv( uv, BlendModulateTexCoordScale, BlendModulateTexCoordCenter, BlendModulateTexCoordOffset, BlendModulateTexCoordRotation ) : uv;
+				float4 modulation = i.Sample( BlendModulation, maskUv );
 				float mask = FancyBlending == 3 ? modulation.a : modulation.g;
 				weight = LayerWeight( paint, mask, FancyBlending == 1 ? modulation.r : BlendSoftness );
 				if ( FancyBlending > 1 )
@@ -70,11 +104,13 @@ public struct LightmappedGeneric : ISurface
 					bevelContribution = face * ( orientation * amount * rsqrt( max( dot( face, face ), 1e-20 ) ) );
 				}
 			}
-			float4 second = i.Sample( Layer2Color, uv );
+			float2 layer2Uv = TextureTransforms ? TransformUv( uv, Layer2TexCoordScale, Layer2TexCoordCenter, Layer2TexCoordOffset, Layer2TexCoordRotation ) : uv;
+			float2 normal2Uv = TextureTransforms ? TransformUv( uv, Layer2NormalTexCoordScale, Layer2NormalTexCoordCenter, Layer2NormalTexCoordOffset, Layer2NormalTexCoordRotation ) : uv;
+			float4 second = i.Sample( Layer2Color, layer2Uv );
 			second.rgb *= Layer2Tint;
 			color = lerp( color, second, weight );
-			normalRoughness = lerp( normalRoughness, i.Sample( Layer2NormalRoughness, uv ).rgb, weight );
-			ao = lerp( ao, i.Sample( Layer2AmbientOcclusion, uv ).r, weight );
+			normalRoughness = lerp( normalRoughness, i.Sample( Layer2NormalRoughness, normal2Uv ).rgb, weight );
+			ao = lerp( ao, i.Sample( Layer2AmbientOcclusion, layer2Uv ).r, weight );
 		}
 
 		if ( DetailMode > 0 )
