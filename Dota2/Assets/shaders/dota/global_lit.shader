@@ -48,6 +48,8 @@ public struct GlobalLit : ISurface
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
 		float2 uv = i.Uv * TexCoordScale + TexCoordOffset;
+		i.UvDdx *= TexCoordScale;
+		i.UvDdy *= TexCoordScale;
 		float2 colorUv = uv;
 		float2 scroll = float2( 0, 1 );
 		if ( ScrollUv != 0 )
