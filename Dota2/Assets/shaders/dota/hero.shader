@@ -2,7 +2,7 @@ import sbox.surface.v1;
 #include "sbox/classes/light.slangh"
 #include "volume_texture.slangh"
 
-[VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" )]
+[VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" ), ShaderFlagIf( "bWantsFBCopyTexture", "EnableCloak" )]
 public struct Hero : ISurface
 {
 	[Srgb, Opacity] Texture2D Color;
@@ -47,6 +47,14 @@ public struct Hero : ISurface
 	[Feature, ParameterKey( "Translucent" ), Blend( BlendMode.Alpha )] bool Translucent;
 	[Feature, ParameterKey( "AdditiveBlend" ), Blend( BlendMode.Additive )] bool Additive;
 	[Feature, ParameterKey( "RenderBackfaces" ), TwoSided] bool Backfaces;
+
+	[Feature, Blend( BlendMode.Alpha )] bool EnableCloak;
+	[Engine( EngineResource.FrameBufferCopy )] Texture2D CloakBackground;
+	float MaterialCloakFactor;
+	float CloakIntensity = 0.85;
+	float CloakRefractAmount = 0.1;
+	float CloakBlurAmount = 0.005;
+	float3 CloakColorTint = float3( 1, 1, 1 );
 
 	float2 TexCoordScale = float2( 1, 1 );
 	float2 TexCoordOffset;
@@ -181,6 +189,33 @@ public struct Hero : ISurface
 		ReadSurface( i, o, tint, ramp );
 	}
 
+	float3 ApplyMaterialCloak( SurfaceInput i, float3 normal, float3 color )
+	{
+		float factor = saturate( MaterialCloakFactor );
+		float facing = saturate( dot( normal, i.View ) );
+		float weight = CloakIntensity * ( 1 - smoothstep( 0.4, 0.425, 1 - factor * ( facing + 1.35 ) ) );
+		if ( weight <= 0 ) return color;
+
+		float2 offset = Vector3WsToVs( normal ).xy * ( ( 1 - factor ) * CloakRefractAmount );
+		float2 uv = saturate( i.ScreenUv + offset ) * i.FrameBufferUvScale;
+		float3 background = CloakBackground.SampleLevel( g_WarpSampler, uv, 0 ).rgb;
+		if ( CloakBlurAmount > 0 )
+		{
+			static const float2 taps[8] = {
+				float2( -0.0876, 0.9703 ), float2( 0.4802, 0.5651 ),
+				float2( 0.1851, 0.1580 ), float2( -0.2616, -0.0617 ),
+				float2( -0.5477, -0.6603 ), float2( -0.5325, 0.0711 ),
+				float2( -0.0751, -0.8954 ), float2( 0.6384, 0.4054 )
+			};
+			for ( int tap = 0; tap < 8; tap++ )
+				background += CloakBackground.SampleLevel( g_WarpSampler, uv + taps[tap] * CloakBlurAmount, 0 ).rgb;
+			background /= 9;
+		}
+		float brightness = lerp( 0.8 + 0.4 * ( 1 - facing ), 1, factor * factor );
+		float3 tint = lerp( CloakColorTint, 1, saturate( ( factor - 0.75 ) * 4 ) );
+		return lerp( color, background * brightness * tint, weight );
+	}
+
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput i, L lighting, inout SurfaceOutput o )
 	{
 		float3 tint;
@@ -222,6 +257,7 @@ public struct Hero : ISurface
 		lit.Specular *= o.DiffuseScale;
 		lit.IndirectSpecular *= o.DiffuseScale;
 		float3 color = lit.Color( o ) * OverbrightFactor;
+		if ( EnableCloak ) color = ApplyMaterialCloak( i, o.Normal, color );
 		if ( ColorTintAffectsLighting ) color *= i.VertexTint.rgb;
 		if ( lighting.FogEnabled() ) color = lighting.VolumetricFog( lighting.Fog( color ) );
 		return float4( color, o.Opacity );
