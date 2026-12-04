@@ -14,6 +14,7 @@ public struct Hero : ISurface
 	Texture2D Masks2;
 	Texture2D FresnelWarp;
 	[Srgb] MaterialTexture3D ColorWarp3D;
+	[Srgb] MaterialTexture3D ColorWarp3DFromCode;
 	[Srgb] MaterialTexture3D FresnelColorWarp3D;
 	[ParameterKey( "SpecularWarp" )] Texture2D SpecularWarpMap;
 	[ParameterKey( "DiffuseWarp" )] Texture2D DiffuseWarpMap;
@@ -35,8 +36,10 @@ public struct Hero : ISurface
 	[Feature] bool MaskCubeMapByMetalness;
 	[Feature] bool MaskCubeMapBySeparateMask;
 	[Feature] bool ColorWarp;
+	[Feature] bool UseStatusEffectsProxy;
 	[Feature] bool FresnelColorWarp;
 	float ColorWarpBlendFactor;
+	float ColorWarpBlendFactorFromCode;
 	[Feature] bool DiffuseWarp;
 	[Feature] bool SpecularWarp;
 	[ParameterKey( "DiffuseWarpApplyShadowsAfterWarp" )] bool ShadowsAfterWarp;
@@ -149,7 +152,10 @@ public struct Hero : ISurface
 		o.Normal = TransformNormal( normalTs, i.Normal, i.TangentU, i.TangentV );
 		float facing = saturate( dot( o.Normal, i.View ) );
 		float3 warp = i.SampleLevel( FresnelWarp, float2( facing, 0.5 ), 0, g_WarpSampler ).rgb;
-		if ( ColorWarp ) albedo = ColorWarp3D.Remap( albedo, ColorWarpBlendFactor, g_WarpSampler );
+		if ( UseStatusEffectsProxy && ColorWarp3DFromCode.Slot > 1 && ColorWarpBlendFactorFromCode > 0 )
+			albedo = ColorWarp3DFromCode.Remap( albedo, ColorWarpBlendFactorFromCode, g_WarpSampler );
+		else if ( ColorWarp )
+			albedo = ColorWarp3D.Remap( albedo, ColorWarpBlendFactor, g_WarpSampler );
 		if ( FresnelColorWarp ) albedo = FresnelColorWarp3D.Remap( albedo, warp.g * masks1.g, g_WarpSampler );
 		float3 litAlbedo = ColorTintAffectsLighting ? albedo : albedo * i.VertexTint.rgb;
 		ramp.z = max( masks2.a, SpecularExponentBlendToFull );
@@ -179,7 +185,7 @@ public struct Hero : ISurface
 		if ( HasAlphaAnglePower && AlphaAnglePower > 0 )
 			alpha *= pow( saturate( abs( dot( g_vCameraDirWs, o.Normal ) ) ), AlphaAnglePower );
 		alpha *= lerp( 1.0, warp.b, FresnelModulatesAlpha );
-		o.Opacity = i.VertexTint.a * ( Cutout || Translucent ? alpha : 1.0 ) * OpacityScale;
+		o.Opacity = i.VertexTint.a * ( Cutout || Translucent || EnableCloak ? alpha : 1.0 ) * OpacityScale;
 		o.AlphaTestReference = AlphaTestReference;
 		o.Coverage = Cutout && alpha < AlphaTestReference ? 0.0 : 1.0;
 		o.Additive = Additive;
@@ -195,7 +201,7 @@ public struct Hero : ISurface
 	float3 ApplyMaterialCloak( SurfaceInput i, float3 normal, float3 color )
 	{
 		float factor = saturate( MaterialCloakFactor );
-		float facing = saturate( dot( normal, i.View ) );
+		float facing = saturate( dot( i.Normal, i.View ) );
 		float weight = CloakIntensity * ( 1 - smoothstep( 0.4, 0.425, 1 - factor * ( facing + 1.35 ) ) );
 		if ( weight <= 0 ) return color;
 
