@@ -3,7 +3,7 @@ using Sandbox.Npcs;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed class Revolver : Firearm, Component.IDamageable.IEvents
+public sealed class Revolver : DualFirearm, Component.IDamageable.IEvents
 {
 	[Property] public int MaximumExecutionLevel { get; set; }
 	[Property] public int ExecutionKillGain { get; set; }
@@ -23,8 +23,13 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 	TimeUntil? aimEnd;
 
 	public override bool CanPrimaryAttack() => !marking && marks.Count == 0 && base.CanPrimaryAttack();
-	public override bool CanSecondaryAttack() => !marking && marks.Count == 0 && ExecutionLevel >= ExecutionCost && HasPrimaryAmmo() && base.CanSecondaryAttack();
-	public override void SecondaryAttack() => marking = true;
+	protected override bool CanUseSingleWeaponAlternate => ExecutionLevel >= ExecutionCost;
+	public override bool CanSecondaryAttack() => !marking && marks.Count == 0 && base.CanSecondaryAttack();
+	public override void SecondaryAttack()
+	{
+		if ( Powered ) base.SecondaryAttack();
+		else marking = true;
+	}
 
 	protected override void Think()
 	{

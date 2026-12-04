@@ -11,11 +11,13 @@ public class DualFirearm : Firearm
 	TimeUntil nextHeldLeftShot;
 	protected FirearmView LeftView { get; private set; }
 	protected virtual int LeftShotCost => 1;
+	protected virtual bool CanUseSingleWeaponAlternate => false;
 
 	protected override string PrimaryTrigger => Powered ? "attack2" : base.PrimaryTrigger;
-	protected override bool WantsSecondaryAttack() => Powered && Input.Down( "attack1" )
-		&& (nextHeldLeftShot <= 0 || Input.Pressed( "attack1" ));
-	public override bool CanSecondaryAttack() => Powered && base.CanSecondaryAttack();
+	protected override bool WantsSecondaryAttack() => Powered
+		? Input.Down( "attack1" ) && (nextHeldLeftShot <= 0 || Input.Pressed( "attack1" ))
+		: CanUseSingleWeaponAlternate && base.WantsSecondaryAttack();
+	public override bool CanSecondaryAttack() => (Powered || CanUseSingleWeaponAlternate) && base.CanSecondaryAttack();
 	public override bool HasSecondaryAmmo() => HasPrimaryAmmo();
 
 	public override Ray AimRay => firingLeft && Holder is PlayerController player
