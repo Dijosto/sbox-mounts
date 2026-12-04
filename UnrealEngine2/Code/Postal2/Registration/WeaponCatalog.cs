@@ -123,7 +123,7 @@ internal sealed partial class WeaponCatalog
 		public float? IdleSpeed, DrawSpeed, AltIdleSpeed;
 		public float? PrimarySpeedMP, AlternateSpeedMP;
 		public float? PrimarySpeed, SpeedVariation, AlternateSpeed, PlayerReach, NpcReach;
-		public string ImpactSound, BodySound, StabSound;
+		public string ImpactSound, BodySound, StabSound, SignHitBody;
 		public Dictionary<string, Base.WeaponViewPrefab.NotifyCue> NotifySounds;
 		public float? FirePitchStart, FirePitchRand;
 		public int? MaxAmmo;
@@ -443,7 +443,8 @@ internal sealed partial class WeaponCatalog
 				}
 				melee = new( viewMesh, attacks, Inherited( key, e => e.DrawSpeed ).Value, Inherited( key, e => e.PlayerReach ).Value, Inherited( key, e => e.NpcReach ).Value,
 					fists ? 0 : Inherited( ammo, e => e.Damage ).Value, shovel, !bali && !baton,
-					Inherited( ammo, e => e.ImpactSound ), Inherited( ammo, e => e.BodySound ), Inherited( ammo, e => e.StabSound ) )
+					Inherited( ammo, e => e.ImpactSound ), sign ? Inherited( ammo, e => e.SignHitBody ) : Inherited( ammo, e => e.BodySound ),
+					key == "AWPStuff/BaseballBatWeapon" ? Inherited( ammo, e => e.ImpactSound ) : Inherited( ammo, e => e.StabSound ) )
 					{
 						Fists = punches,
 						TraceAccuracy = sledge ? 0 : Inherited( key, e => e.TraceAccuracy ) ?? 0,

@@ -323,8 +323,8 @@ internal sealed partial class WeaponCatalog
 				case "SledgeHitBody":
 				case "MacheteHitBody":
 				case "BatSmash":
-				case "SignHitBody":
 				case "ShovelHitBody": entry.BodySound = Reference(); break;
+				case "SignHitBody": entry.SignHitBody = Reference(); break;
 				case "SignStab":
 				case "ShovelStab": entry.StabSound = Reference(); break;
 				case "PunchSounds": entry.PunchSounds = reader.ReadArray( tag, Reference ); break;

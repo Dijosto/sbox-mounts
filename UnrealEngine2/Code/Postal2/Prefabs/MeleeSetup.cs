@@ -119,7 +119,7 @@ internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float 
 		if ( WallImpact is { } fx ) weapon.WallImpact = new( Effect( fx.Smoke ), Effect( fx.Dirt ), Effect( fx.Sparks ), fx.SoundAtContact, StaticOnly: fx.StaticOnly, StaticDirt: fx.StaticDirt );
 		weapon.ImpactSound = Sample( ImpactSound );
 		weapon.BodySound = Sample( BodySound ) ?? weapon.ImpactSound;
-		weapon.AlternateBodySound = Sample( StabSound ) ?? weapon.ImpactSound;
+		weapon.AlternateBodySound = Sample( StabSound ) ?? weapon.BodySound;
 		return weapon;
 
 		GameObject Effect( string path ) => path is null ? null : GameObject.GetPrefab( $"mount://{mount}/{path}" );
