@@ -25,7 +25,9 @@ internal sealed class FirearmData
 	public float? SinglePlayerAccuracy;
 	public float ShootSpeed = 1, ShootSpeedVariation, IdleSpeed = 0.5f;
 	public Color ExecutionBarColor;
-	public int MaximumExecutionLevel, ExecutionKillGain;
+	public int MaximumExecutionLevel, ExecutionKillGain, ExecutionCost;
+	public float ExecutionAimTime;
+	public string ExecutionReticle;
 	public int ShotCount = 1, ShotAmmoUse = 1;
 	public int AlternatePellets, AlternateAmmo;
 	public float AlternateSpeed = 1;
@@ -91,6 +93,9 @@ internal sealed class FirearmData
 					break;
 				case "ItemName": data.Title = r.ReadName(); break;
 				case "ReloadCount": data.ClipSize = r.ReadByte(); break;
+				case "ExecutionCost": data.ExecutionCost = r.ReadInt32(); break;
+				case "ExecutionAimTime": data.ExecutionAimTime = r.ReadSingle(); break;
+				case "ExecutionReticle": data.ExecutionReticle = PathFor( r.ReadIndex(), "textures", ".vtex" ); break;
 				case "ExecutionBarColor":
 					uint argb = r.ReadUInt32();
 					data.ExecutionBarColor = new Color32( (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb, (byte)(argb >> 24) );

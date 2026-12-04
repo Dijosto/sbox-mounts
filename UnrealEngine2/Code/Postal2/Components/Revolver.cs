@@ -10,10 +10,82 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 	[Property] public Color ExecutionBarColor { get; set; }
 	[Sync( SyncFlags.FromHost )] public int ExecutionLevel { get; private set; }
 
+	[Property] public int ExecutionCost { get; set; }
+	[Property] public float ExecutionAimTime { get; set; }
+	[Property] public Texture ExecutionReticle { get; set; }
+	[Sync] bool marking { get; set; }
+	[Sync( SyncFlags.FromHost )] NetList<BaseNpc> marks { get; set; } = new();
+	TimeUntil? nextExecution;
+
+	public override bool CanPrimaryAttack() => !marking && marks.Count == 0 && base.CanPrimaryAttack();
+	public override bool CanSecondaryAttack() => !marking && marks.Count == 0 && ExecutionLevel >= ExecutionCost && HasPrimaryAmmo() && base.CanSecondaryAttack();
+	public override void SecondaryAttack() => marking = true;
+
+	protected override void Think()
+	{
+		base.Think();
+		if ( marking && !Input.Down( "attack2" ) ) marking = false;
+	}
+
+	protected override void OnUpdate()
+	{
+		base.OnUpdate();
+		if ( !Networking.IsHost || !IsActive || Holder is not PlayerController player ) return;
+		if ( marking )
+		{
+			if ( ExecutionLevel < ExecutionCost || marks.Count >= Ammo1 ) return;
+			var eye = player.EyeTransform;
+			var hit = ExecutionTrace( new Ray( eye.Position, eye.Rotation.Forward ), 8192 * Units.InchesPerUnit );
+			var npc = hit.GameObject?.GetComponentInParent<BaseNpc>();
+			if ( npc is not { Health: > 0 } || marks.Contains( npc ) ) return;
+			marks.Add( npc );
+			ExecutionLevel -= ExecutionCost;
+			return;
+		}
+		if ( marks.Count == 0 ) return;
+		nextExecution ??= ExecutionAimTime;
+		if ( nextExecution.Value > 0 ) return;
+		var target = marks[marks.Count - 1];
+		marks.RemoveAt( marks.Count - 1 );
+		nextExecution = marks.Count > 0 ? (TimeUntil)ExecutionAimTime : null;
+		if ( !target.IsValid() || target.Health <= 0 || !TakePrimaryAmmo() ) return;
+		var origin = AimRay.Position;
+		var direction = (BaseNpc.CalculateEyePosition( target.GameObject ) - origin).Normal;
+		var shot = ExecutionTrace( new Ray( origin, direction ), Ballistics.Range );
+		var damage = shot.GameObject?.GetComponentInParent<BaseNpc>() == target ? System.Math.Max( Ballistics.Damage, target.Health ) : Ballistics.Damage;
+		ShootBullet( shot, damage, Ballistics.Force, ["bullet", "execution"] );
+		PlayExecution( new ShotEffect( shot.EndPosition, shot.Hit, shot.Normal, shot.GameObject, shot.Surface, origin ) );
+	}
+
+	SceneTraceResult ExecutionTrace( Ray ray, float range ) => Scene.Trace.Ray( ray, range )
+		.IgnoreGameObjectHierarchy( Attacker ).WithoutTags( "trigger", "playerclip" ).UseHitboxes().Run();
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void PlayExecution( ShotEffect shot ) => OnShootEffects( shot );
+
+	protected override void OnHolstered()
+	{
+		if ( !IsProxy ) marking = false;
+		if ( Networking.IsHost ) marks.Clear();
+		nextExecution = null;
+		base.OnHolstered();
+	}
+
 	public override void DrawHud( Painter painter, Vector2 crosshair )
 	{
 		base.DrawHud( painter, crosshair );
 		var bounds = painter.Bounds;
+		if ( ExecutionReticle is { IsError: false } && Scene.Camera is { } camera )
+		{
+			float scale = bounds.Height / 768;
+			foreach ( var target in marks )
+			{
+				if ( !target.IsValid() ) continue;
+				var point = camera.PointToScreenPixels( BaseNpc.CalculateEyePosition( target.GameObject ), out var behind );
+				if ( !behind ) painter.Texture( ExecutionReticle, new Rect( point - Vector2.One * (32 * scale),
+					new Vector2( ExecutionReticle.Width, ExecutionReticle.Height ) * scale ), Color.White.WithAlpha( 200f / 255 ) );
+			}
+		}
 		var width = bounds.Width / 8;
 		var bar = new Rect( bounds.Center.x - width / 2, bounds.Top + bounds.Height * (8f / 9), width, bounds.Height / 40 );
 		using var scope = painter.Scope();
@@ -29,7 +101,7 @@ public sealed class Revolver : Firearm, Component.IDamageable.IEvents
 
 	void Component.IDamageable.IEvents.OnDied( Component.IDamageable.DeathEvent death )
 	{
-		if ( death.DamageInfo.Weapon != GameObject ) return;
+		if ( death.DamageInfo.Weapon != GameObject || death.DamageInfo.Tags.Has( "execution" ) ) return;
 		if ( death.Victim.GetComponent<BaseNpc>() is null && death.Victim.GetComponent<PlayerController>() is null ) return;
 		ExecutionLevel = System.Math.Min( MaximumExecutionLevel, ExecutionLevel + ExecutionKillGain );
 	}
