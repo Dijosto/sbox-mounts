@@ -17,10 +17,17 @@ public sealed class PetitionListener : Component
 		{
 			Requests = -1;
 			var armed = npc.GetComponentInChildren<BaseInventoryComponent>()?.ActiveItem is BaseCombatWeapon;
-			return armed && stance is Disposition.Friendly or Disposition.Neutral ? 0 : 2;
+			return armed && stance is Disposition.Friendly or Disposition.Neutral ? Agree() : 2;
 		}
-		if ( stance == Disposition.Friendly ) return 0;
+		if ( stance == Disposition.Friendly ) return Agree();
 		if ( stance != Disposition.Neutral ) return 2;
-		return Game.Random.Int( 1, 3 ) <= Requests ? 0 : 1;
+		return Game.Random.Int( 1, 3 ) <= Requests ? Agree() : 1;
+	}
+
+	int Agree()
+	{
+		// An interrupted offer can be asked about again until the handoff starts.
+		Requests = 0;
+		return 0;
 	}
 }
