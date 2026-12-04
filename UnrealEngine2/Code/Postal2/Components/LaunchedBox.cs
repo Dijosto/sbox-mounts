@@ -82,6 +82,19 @@ public sealed class LaunchedBox : Component
 			if ( !hit.Hit || !hit.GameObject.IsValid() ) return;
 			var pawn = hit.GameObject.GetComponentInParent<BaseNpc>()?.GameObject ?? hit.GameObject.GetComponentInParent<PlayerController>()?.GameObject;
 			bool wall = !pawn.IsValid() && (hit.Body is null || hit.Body.BodyType == PhysicsBodyType.Static);
+			if ( wall )
+			{
+				if ( hit.GameObject.GetComponentInParent<IDamageable>() is { } target )
+				{
+					var damage = new DamageInfo( 10, owner, GameObject )
+					{
+						Origin = hit.StartPosition, Position = hit.HitPosition, Shape = hit.Shape,
+						Impulse = -hit.Normal * Momentum, Tags = ["blunt"]
+					};
+					if ( !target.OnTraceAttack( damage ) ) target.OnDamage( damage );
+				}
+				break;
+			}
 			if ( pawn.IsValid() )
 			{
 				var pelvis = pawn.GetComponentInChildren<SkinnedModelRenderer>()?.GetBoneObject( "MALE01 pelvis" );
@@ -89,10 +102,9 @@ public sealed class LaunchedBox : Component
 				if ( pelvis.IsValid() ) LocalPosition = Vector3.Zero;
 				attached = true;
 			}
-			if ( wall || pawn.IsValid() || !hit.StartedSolid )
-				BaseCombatWeapon.ShootBullet( hit, wall ? 10 : Damage, pawn.IsValid() ? 2 * Momentum : Momentum, owner, GameObject, ["blunt"], hitboxTags: false );
+			if ( pawn.IsValid() || !hit.StartedSolid )
+				BaseCombatWeapon.ShootBullet( hit, Damage, pawn.IsValid() ? 2 * Momentum : Momentum, owner, GameObject, ["blunt"], hitboxTags: false );
 			if ( attached ) return;
-			if ( wall ) break;
 			// A movable prop receives a touch as the box passes through it.
 			trace = trace.IgnoreGameObjectHierarchy( hit.GameObject );
 		}
