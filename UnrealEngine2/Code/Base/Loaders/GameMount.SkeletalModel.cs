@@ -62,6 +62,7 @@ public abstract partial class GameMount
 			string owner = System.IO.Path.GetFileNameWithoutExtension( file );
 			if ( source.Animation != 0 ) Host.TryResolve( Host.animations, package, package.ObjectPath( source.Animation, owner ), out animation );
 			var materials = new Material[source.Textures.Length];
+			SetLodDistances( builder, source, space.UnitsToInches );
 			for ( int i = 0; i < source.Levels.Length; i++ )
 			{
 				var level = source.Levels[i];
@@ -99,6 +100,23 @@ public abstract partial class GameMount
 				rigid.Build( builder, partBone, bind, part.Skins );
 			}
 			return builder.Create();
+		}
+
+		static void SetLodDistances( ModelBuilder builder, UnrealSkeletalMesh source, float unitsToInches )
+		{
+			if ( source.Levels.Length < 2 ) return;
+			// UE2 normalizes detail at a 640-pixel viewport. s&box uses 50 / projected half-unit width.
+			float complexity = 0.25f + 0.75f * source.Levels[0].SoftWedges / 250f;
+			float scale = (100f / 640f) * 420f * unitsToInches * source.LodModelScale;
+			int lod = 1;
+			for ( ; lod < source.Levels.Length; lod++ )
+			{
+				float factor = source.Levels[lod - 1].DistanceFactor;
+				if ( source.LodStrength <= 0 || factor <= 0 ) break;
+				builder.WithLodDistance( lod, scale / (complexity * source.LodStrength * factor) );
+			}
+			// The renderer tests unused slots too. Zero skips them during automatic selection.
+			for ( ; lod < 8; lod++ ) builder.WithLodDistance( lod, 0 );
 		}
 
 		static SkinVertex[] DecodeVertices( Lod level, UnrealSkeletalMesh source, Rotation basis, float unitsToInches )

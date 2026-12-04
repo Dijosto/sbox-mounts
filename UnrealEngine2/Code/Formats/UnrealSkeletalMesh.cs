@@ -2,7 +2,7 @@ using System.IO;
 
 namespace UnrealEngine2.Formats;
 
-internal sealed record UnrealSkeletalMesh( Vector3 Scale, Vector3 Origin, (int Pitch, int Yaw, int Roll) Rotation,
+internal sealed record UnrealSkeletalMesh( Vector3 Scale, Vector3 Origin, (int Pitch, int Yaw, int Roll) Rotation, float LodModelScale, float LodStrength,
 	int[] Textures, int[] MaterialSlots, UnrealSkeletalMesh.Bone[] Bones, int Animation, UnrealSkeletalMesh.Attachment[] Attachments, UnrealSkeletalMesh.Lod[] Levels )
 {
 	internal readonly record struct Bone( string Name, int Parent, Vector3 Position, Rotation Rotation );
@@ -28,7 +28,10 @@ internal sealed record UnrealSkeletalMesh( Vector3 Scale, Vector3 Origin, (int P
 		r.SkipArray( 2 );
 		r.SkipArray( 10 );
 		var materials = r.ReadArray( 8, () => { r.ReadUInt32(); return r.ReadInt32(); } );
-		r.Skip( 24 ); // Progressive LOD settings.
+		float lodModelScale = r.ReadSingle();
+		r.Skip( 4 ); // Progressive mesh hysteresis.
+		float lodStrength = r.ReadSingle();
+		r.Skip( 12 ); // Minimum vertices, morph rate and depth offset.
 		r.SkipArray( 12 );
 		var bones = r.ReadArray( 57, ReadBone );
 		int animation = r.ReadIndex();
@@ -50,7 +53,7 @@ internal sealed record UnrealSkeletalMesh( Vector3 Scale, Vector3 Origin, (int P
 		} );
 		if ( frame != aliases.Length ) throw new InvalidDataException( "Missing attachment frame." );
 		var levels = r.ReadArray( 1, ReadLevel );
-		return new( scale, origin, rotation, textures, materials, bones, animation, attachments, levels );
+		return new( scale, origin, rotation, lodModelScale, lodStrength, textures, materials, bones, animation, attachments, levels );
 
 		Bone ReadBone()
 		{
