@@ -72,7 +72,7 @@ public sealed class Rifle : Firearm
 		Input.MouseWheel = default;
 		if ( next == zoom ) return;
 		zoom = next;
-		if ( ZoomSound is not null ) Sound.PlayFile( ZoomSound );
+		PlayHolderSound( ZoomSound );
 	}
 
 	protected override void OnCatChanged( int previous, int current )

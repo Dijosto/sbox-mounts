@@ -30,7 +30,7 @@ public abstract class CatWeapon : Weapon
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	private void PlayCatAttachSound() => PlayEquipSound( CatAttachSound );
+	private void PlayCatAttachSound() => PlayHolderSound( CatAttachSound );
 
 	protected virtual void OnCatChanged( int previous, int current )
 	{

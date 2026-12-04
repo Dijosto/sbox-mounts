@@ -60,17 +60,17 @@ public abstract class Weapon : BaseCombatWeapon
 
 	protected override void OnEquipped()
 	{
-		PlayEquipSound( SelectSound );
+		PlayHolderSound( SelectSound );
 		base.OnEquipped();
 	}
 
 	protected override void OnHolstered()
 	{
-		PlayEquipSound( HolsterSound );
+		PlayHolderSound( HolsterSound );
 		base.OnHolstered();
 	}
 
-	protected void PlayEquipSound( SoundFile sample )
+	protected void PlayHolderSound( SoundFile sample )
 	{
 		if ( Application.IsDedicatedServer || sample is null ) return;
 		var handle = Sound.PlayFile( sample );
