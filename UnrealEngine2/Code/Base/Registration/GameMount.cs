@@ -61,7 +61,7 @@ public abstract partial class GameMount : BaseGameMount
 		{
 			using var stream = files.OpenRead( path );
 			var package = new UnrealPackage( stream );
-			if ( root.Length != 0 ) packageRoots.Add( package, root );
+			bool hasAssets = false;
 			string name = System.IO.Path.GetFileNameWithoutExtension( path );
 			string editionOwner = root.Length == 0 ? name : $"{root}/{name}";
 			string sounds = null, editionSounds = null, models = null, editionModels = null, textures = null;
@@ -155,9 +155,11 @@ public abstract partial class GameMount : BaseGameMount
 						break;
 					default:
 						ignoredClasses.Add( type );
-						break;
+						continue;
 				}
+				hasAssets = true;
 			}
+			if ( hasAssets && root.Length != 0 ) packageRoots.Add( package, root );
 		}
 	}
 
