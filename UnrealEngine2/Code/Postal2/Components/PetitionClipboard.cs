@@ -13,7 +13,7 @@ public sealed class PetitionClipboard : BystanderRequest
 	[Property] public float SignTime { get; set; }
 	[Property] public float WriteTime { get; set; }
 	[Property] public int Capacity { get; set; }
-	[Property] public SoundFile Writing { get; set; }
+	[Property] public SoundEvent Writing { get; set; }
 	[Property] public SpeechLine Thanks { get; set; }
 	[Property] public SpeechLine[] Replies { get; set; }
 	[Sync( SyncFlags.FromHost )] public int Signatures { get; private set; }
@@ -126,7 +126,11 @@ public sealed class PetitionClipboard : BystanderRequest
 	void Sign() => WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "sign" );
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void PlayCue( bool thanks ) => PlayAt( thanks ? Thanks.Sound : Writing, AimRay.Position );
+	void PlayCue( bool thanks )
+	{
+		if ( thanks ) PlayAt( Thanks.Sound, AimRay.Position );
+		else if ( !Application.IsDedicatedServer ) Sound.Play( Writing, Holder?.GameObject.WorldPosition ?? WorldPosition );
+	}
 
 	void ResetConversation()
 	{

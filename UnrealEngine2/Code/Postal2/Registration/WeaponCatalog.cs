@@ -560,9 +560,9 @@ internal sealed partial class WeaponCatalog
 					if ( clipboard )
 					{
 						var source = classes[key];
-						gesture = gesture with { Petition = new( source.WritingSound, Inherited( source.Ammo, e => e.MaxAmmo ).Value ) };
+						gesture = gesture with { Petition = new( assets.RegisterWeaponSound( context, source.WritingSound ), Inherited( source.Ammo, e => e.MaxAmmo ).Value ) };
 					}
-					if ( !clipboard && !photo ) gesture = gesture with { Can = new( classes[key].Donation, classes[key].SingleCoin, classes[key].MultipleCoins ) };
+					if ( !clipboard && !photo ) gesture = gesture with { Can = new( classes[key].Donation, assets.RegisterWeaponSound( context, classes[key].SingleCoin ), assets.RegisterWeaponSound( context, classes[key].MultipleCoins ) ) };
 					gesture = gesture with { Offset = Inherited( key, e => e.FireOffset ) ?? Vector3.Zero,
 						Reach = Inherited( key, e => e.TraceDistance ).Value, Radius = Inherited( key, e => e.AskRadius ).Value, PhotoEndDelay = classes[key].PhotoEndDelay };
 					context.Add( ResourceType.AnimationGraph, graph, new RequestGestureGraph( gesture, idle, idleSpeed ) );

@@ -36,7 +36,7 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 			board.SignTime = Weapon.FireTweenDuration + clip.Duration / Speed;
 			board.WriteTime = Weapon.FireTweenDuration + Base.AnimationNotify.TimeOf( clip, "Notify_PetitionSigned" ) / Speed;
 			board.Capacity = data.Capacity;
-			board.Writing = Sample( data.WritingSound );
+			board.Writing = GameResource.Load<SoundEvent>( $"mount://{mount}/{data.WritingSound}" );
 			board.Thanks = Speech( "DudeDialog/dude_thanks2" );
 			board.Replies = new[] { "wm_signpetition", "wm_imsorry", "wm_dontsignpetition", "wm_buzzoffcreep" }
 				.Select( name => Speech( $"WMaleDialog/{name}" ) ).ToArray();
@@ -54,8 +54,8 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 		{
 			var collection = root.AddComponent<DonationCan>();
 			collection.Amount = can.Amount;
-			collection.SingleCoin = Sample( can.SingleCoin );
-			collection.MultipleCoins = Sample( can.MultipleCoins );
+			collection.SingleCoin = GameResource.Load<SoundEvent>( $"mount://{mount}/{can.SingleCoin}" );
+			collection.MultipleCoins = GameResource.Load<SoundEvent>( $"mount://{mount}/{can.MultipleCoins}" );
 			collection.Thanks = new[] { "Dude-5WhatTheHell", "Dude-5StillNextToNothing", "Dude-5ThanksALotCheapskate",
 				"Dude-5AnotherStingyDonation", "CoreyDude-2HeyEinstein", "CoreyDude-2PlanIsntWorkingAce", "CoreyDude-2NotGettingThrough" }
 				.Select( name => Speech( $"PL-Dialog/WednesdayA/{name}" ) ).ToArray();

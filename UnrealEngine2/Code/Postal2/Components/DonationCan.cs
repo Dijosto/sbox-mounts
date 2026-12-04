@@ -7,8 +7,8 @@ namespace UnrealEngine2.Postal2.Weapons;
 public sealed class DonationCan : BystanderRequest
 {
 	[Property] public Vector2 Amount { get; set; }
-	[Property] public SoundFile SingleCoin { get; set; }
-	[Property] public SoundFile MultipleCoins { get; set; }
+	[Property] public SoundEvent SingleCoin { get; set; }
+	[Property] public SoundEvent MultipleCoins { get; set; }
 	[Property] public SpeechLine[] Thanks { get; set; }
 	[Sync( SyncFlags.FromHost )] public int Collected { get; private set; }
 
@@ -79,7 +79,10 @@ public sealed class DonationCan : BystanderRequest
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void Deposit( int amount ) => PlayAt( amount >= 100 ? MultipleCoins : SingleCoin, AimRay.Position );
+	void Deposit( int amount )
+	{
+		if ( !Application.IsDedicatedServer ) Sound.Play( amount >= 100 ? MultipleCoins : SingleCoin, Holder?.GameObject.WorldPosition ?? WorldPosition );
+	}
 
 	void Finish()
 	{
