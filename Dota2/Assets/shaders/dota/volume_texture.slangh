@@ -1,0 +1,12 @@
+public struct MaterialTexture3D
+{
+	public uint Slot;
+
+	public float3 Remap( float3 color, float weight, SamplerState filtering )
+	{
+		if ( Slot <= 1 || weight == 0 ) return color;
+		float3 uvw = pow( max( color, 0 ), 0.4545 );
+		float3 mapped = Bindless::GetTexture3D( Slot ).SampleLevel( filtering, uvw, 0 ).rgb;
+		return lerp( color, mapped, weight );
+	}
+};

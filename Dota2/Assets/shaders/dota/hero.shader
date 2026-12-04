@@ -1,5 +1,6 @@
 import sbox.surface.v1;
 #include "sbox/classes/light.slangh"
+#include "volume_texture.slangh"
 
 [VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" )]
 public struct Hero : ISurface
@@ -9,6 +10,8 @@ public struct Hero : ISurface
 	Texture2D Masks1;
 	Texture2D Masks2;
 	Texture2D FresnelWarp;
+	[Srgb] MaterialTexture3D ColorWarp3D;
+	[Srgb] MaterialTexture3D FresnelColorWarp3D;
 	[ParameterKey( "SpecularWarp" )] Texture2D SpecularWarpMap;
 	[ParameterKey( "DiffuseWarp" )] Texture2D DiffuseWarpMap;
 	[Srgb] TextureCube CubeMap;
@@ -28,6 +31,9 @@ public struct Hero : ISurface
 	[Feature, ParameterKey( "SpecularCubeMap" )] bool HasCubeMap;
 	[Feature] bool MaskCubeMapByMetalness;
 	[Feature] bool MaskCubeMapBySeparateMask;
+	[Feature] bool ColorWarp;
+	[Feature] bool FresnelColorWarp;
+	float ColorWarpBlendFactor;
 	[Feature] bool DiffuseWarp;
 	[Feature] bool SpecularWarp;
 	[ParameterKey( "DiffuseWarpApplyShadowsAfterWarp" )] bool ShadowsAfterWarp;
@@ -126,13 +132,15 @@ public struct Hero : ISurface
 			albedo += Detail2ColorTint * detail.rgb * ( Detail2Mode == 1 ? coverage : Detail2BlendFactor );
 			if ( Detail2Mode == 2 ) glow = saturate( glow + coverage );
 		}
-		float3 litAlbedo = ColorTintAffectsLighting ? albedo : albedo * i.VertexTint.rgb;
 
 		SurfaceInput normalInput = SeparateNormalTransform ? TransformUv( i, NormalTexCoordScale, NormalTexCoordRotation, NormalTexCoordOffset ) : baseInput;
 		float3 normalTs = ComputeNormalFromRGTexture( normalInput.Sample( Normal, normalInput.Uv ).ag );
 		o.Normal = TransformNormal( normalTs, i.Normal, i.TangentU, i.TangentV );
 		float facing = saturate( dot( o.Normal, i.View ) );
 		float3 warp = i.SampleLevel( FresnelWarp, float2( facing, 0.5 ), 0, g_WarpSampler ).rgb;
+		if ( ColorWarp ) albedo = ColorWarp3D.Remap( albedo, ColorWarpBlendFactor, g_WarpSampler );
+		if ( FresnelColorWarp ) albedo = FresnelColorWarp3D.Remap( albedo, warp.g * masks1.g, g_WarpSampler );
+		float3 litAlbedo = ColorTintAffectsLighting ? albedo : albedo * i.VertexTint.rgb;
 		ramp.z = max( masks2.a, SpecularExponentBlendToFull );
 		float exponent = SpecularExponent * ramp.z;
 		o.Roughness = pow( 2.0 / ( 2.0 + max( 0.0, exponent ) ), 0.25 );
