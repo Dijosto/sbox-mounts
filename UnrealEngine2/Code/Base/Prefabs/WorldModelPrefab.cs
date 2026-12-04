@@ -23,10 +23,10 @@ internal class WorldModelPrefab( string modelPath, string[] skins, Transform? pl
 			renderer.Model = model;
 			if ( renderer is SkinnedModelRenderer animated )
 			{
-				visual.AddComponent<AnimationSounds>();
-				if ( AttackGraph is not null )
+				animated.UseAnimGraph = AttackGraph is not null;
+				if ( animated.UseAnimGraph )
 				{
-					animated.UseAnimGraph = true;
+					visual.AddComponent<AnimationSounds>();
 					animated.Animation.Graph = Sandbox.Animation.Graph.Load( $"mount://{Host.Ident}/{AttackGraph}" );
 					root.AddComponent<BaseWeaponModel>().Renderer = animated;
 				}
