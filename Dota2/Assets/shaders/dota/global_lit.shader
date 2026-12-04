@@ -19,18 +19,20 @@ public struct GlobalLit : ISurface
 	[Feature, ParameterKey( "AOMap" )] bool UseAO;
 	[Feature, Range( 0, 2 )] int ScrollUv;
 	[Feature] bool ModulateSpecularByAlpha;
+	[Feature, ParameterKey( "AlphaAnglePower" )] bool HasAlphaAnglePower;
 	[Feature, AlphaTest] bool AlphaTest;
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
 	[Feature, Blend( BlendMode.Additive )] bool AdditiveBlend;
 	[Feature, TwoSided] bool RenderBackfaces;
 	float2 TexCoordScale = float2( 1, 1 );
 	float2 TexCoordOffset;
-	float2 ScrollUvDirection;
-	float ScrollUvSpeed;
+	float2 ScrollUvDirection = float2( 0, 1 );
+	float ScrollUvSpeed = 1;
 	float3 ColorTint = float3( 1, 1, 1 );
 	float BumpStrength = 1;
 	float SpecularIntensity = 1;
-	float AlphaTestReference = 0.5;
+	float AlphaTestReference = 0.7;
+	float AlphaAnglePower = 1;
 	float OpacityScale = 1;
 
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
@@ -63,6 +65,8 @@ public struct GlobalLit : ISurface
 		if ( UseAO ) o.AmbientOcclusion = i.Sample( AOMap, uv ).r;
 		float alpha = Translucent && ScrollUv != 0 ? scroll.g : color.a;
 		o.Opacity = ( Translucent || AlphaTest ? alpha : 1.0 ) * OpacityScale * i.VertexTint.a;
+		if ( HasAlphaAnglePower && AlphaAnglePower > 0 )
+			o.Opacity *= pow( saturate( abs( dot( i.CameraDirection, o.Normal ) ) ), AlphaAnglePower );
 		o.AlphaTestReference = AlphaTestReference;
 		o.Coverage = AlphaTest && alpha < AlphaTestReference ? 0 : 1;
 		o.Unlit = Fullbright || ( Translucent && !AllowLightingOnTranslucent );
