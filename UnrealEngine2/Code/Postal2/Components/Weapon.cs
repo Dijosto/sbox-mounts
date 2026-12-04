@@ -24,6 +24,18 @@ public abstract class Weapon : BaseCombatWeapon
 		return base.OnAdding( inventory );
 	}
 
+	protected override void OnAdded( BaseInventoryComponent inventory )
+	{
+		if ( UsesAmmo && PrimaryAmmoType is not null && inventory.GetAmmo( PrimaryAmmoType ) != int.MaxValue )
+		{
+			// A fresh pickup contributes its loose rounds even when another weapon has stocked this pool.
+			inventory.GiveAmmo( PrimaryAmmoType, StartingAmmo );
+			StartingAmmo = 0;
+			MultiplayerPickupAmmo = null;
+		}
+		base.OnAdded( inventory );
+	}
+
 	protected Vector3 HolderCenter => Holder is PlayerController player
 		? player.WorldTransform.PointToWorld( Vector3.Up * (player.CurrentHeight * 0.5f) )
 		: Attacker.WorldPosition;
