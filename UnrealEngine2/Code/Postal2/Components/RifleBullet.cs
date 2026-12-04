@@ -52,7 +52,7 @@ public sealed class RifleBullet : Component
 			// The rifle passes its projectile velocity as the hit momentum.
 			BaseCombatWeapon.ShootBullet( hit, damage, speed, attacker, rifle.IsValid() ? rifle.GameObject : null, ["bullet"] );
 		}
-		if ( rifle.IsValid() ) rifle.ProjectileImpact( new( hit.EndPosition, true, hit.Normal, target, hit.Surface, NoEvents: true ) );
+		if ( rifle.IsValid() ) rifle.ProjectileImpact( new( hit.EndPosition, true, hit.Normal, target, hit.Surface, hit.StartPosition, NoEvents: true ) );
 		if ( stops ) GameObject.Destroy();
 	}
 }
