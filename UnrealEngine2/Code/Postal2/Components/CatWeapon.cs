@@ -32,7 +32,7 @@ public abstract class CatWeapon : Weapon
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	private void PlayCatAttachSound() => PlayEquipSound( CatAttachSound );
 
-	private void OnCatChanged( int previous, int current )
+	protected virtual void OnCatChanged( int previous, int current )
 	{
 		if ( (previous > 0) == (current > 0) ) return;
 		UpdateWorldCat();

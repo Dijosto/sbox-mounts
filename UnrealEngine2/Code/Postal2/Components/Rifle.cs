@@ -23,7 +23,7 @@ public sealed class Rifle : Firearm
 		SetFireAnimationSpeed();
 		var ray = AimRay;
 		var axes = Rotation.LookAt( ray.Forward );
-		float spread = Holder is PlayerController ? zoom > 0 ? AimDeviation.y : AimDeviation.x : AimDeviation.z;
+		float spread = Holder is PlayerController ? (zoom > 0 || CatAttached) ? AimDeviation.y : AimDeviation.x : AimDeviation.z;
 		var direction = ray.Forward + (axes.Right * Game.Random.Float( -0.5f, 0.5f ) + axes.Up * Game.Random.Float( -0.5f, 0.5f )) * spread;
 		Launch( direction.Normal );
 		TimeSinceShoot = 0;
@@ -73,6 +73,16 @@ public sealed class Rifle : Firearm
 		if ( next == zoom ) return;
 		zoom = next;
 		if ( ZoomSound is not null ) Sound.PlayFile( ZoomSound );
+	}
+
+	protected override void OnCatChanged( int previous, int current )
+	{
+		if ( previous > 0 && current == 0 )
+		{
+			entering = false;
+			zoom = 0;
+		}
+		base.OnCatChanged( previous, current );
 	}
 
 	protected override void CreateViewModel()
