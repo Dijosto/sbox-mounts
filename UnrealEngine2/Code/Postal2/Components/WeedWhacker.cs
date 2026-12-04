@@ -36,6 +36,9 @@ public sealed class WeedWhacker : Chainsaw
 			sound.Position = Networking.IsActive ? WorldPosition : position;
 	}
 
+	protected override void RotateBlade( float speed ) =>
+		angle = (angle + (45 + (1800 - 45) * speed) * Time.Delta) % 360;
+
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
@@ -49,7 +52,6 @@ public sealed class WeedWhacker : Chainsaw
 			rest = blade.LocalRotation;
 			blade.Flags |= GameObjectFlags.ProceduralBone;
 		}
-		angle = (angle + (45 + (1800 - 45) * BladeSpeed) * Time.Delta) % 360;
 		blade.LocalRotation = rest * Rotation.FromYaw( angle );
 	}
 }

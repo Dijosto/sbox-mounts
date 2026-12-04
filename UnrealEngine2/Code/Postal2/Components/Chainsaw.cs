@@ -53,9 +53,11 @@ public class Chainsaw : BloodMeleeWeapon
 			cycle = NextCut() + delay;
 			if ( SpinUp > 0 ) PlayMotorSound( true );
 		}
+		float coasting = SpinDown > 0 ? BladeSpeed.Approach( 0, Time.Delta / SpinDown ) : BladeSpeed;
+		if ( SpinDown > 0 ) RotateBlade( coasting );
 		if ( cycle is not { } remaining )
 		{
-			if ( SpinDown > 0 ) BladeSpeed = BladeSpeed.Approach( 0, Time.Delta / SpinDown );
+			BladeSpeed = coasting;
 			if ( starting is null && NextPrimaryFire <= 0 ) motorState = MotorState.Idle;
 			return;
 		}
@@ -64,6 +66,7 @@ public class Chainsaw : BloodMeleeWeapon
 		bool clipEnded = remaining <= 0.000001f;
 		if ( clipEnded && released )
 		{
+			BladeSpeed = coasting;
 			EndCut( remaining );
 			return;
 		}
@@ -71,7 +74,7 @@ public class Chainsaw : BloodMeleeWeapon
 		if ( BladeSpeed < 1 && SpinUp > 0 )
 		{
 			// The original blade loses speed in its global tick before the spin-up state accelerates it.
-			BladeSpeed = BladeSpeed.Approach( 0, Time.Delta / SpinDown ).Approach( 1, Time.Delta / SpinUp );
+			BladeSpeed = coasting.Approach( 1, Time.Delta / SpinUp );
 			// Reaching full speed ends spin-up. The cutting loop starts on the next tick.
 			cuttingTime *= BladeSpeed < 1 ? BladeSpeed : 0;
 		}
@@ -98,6 +101,8 @@ public class Chainsaw : BloodMeleeWeapon
 	}
 
 	float NextCut() => FireTweenDuration + CutDuration / (1 + (SpinUp > 0 && BladeSpeed < 1 ? 0 : Game.Random.Float( 0, SpeedVariation )));
+
+	protected virtual void RotateBlade( float speed ) { }
 
 	void EndCut( float carry )
 	{
