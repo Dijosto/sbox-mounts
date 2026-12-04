@@ -45,6 +45,7 @@ public struct LightmappedGeneric : ISurface
 	[Feature] bool Layers;
 	[Feature, Range( 0, 3 )] int FancyBlending;
 	[Feature, AlphaTest] bool AlphaTest;
+	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
 	float AlphaTestReference = 0.5;
 	float OpacityScale = 1;
