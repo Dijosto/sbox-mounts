@@ -33,6 +33,8 @@ public struct Hero : ISurface
 	[ParameterKey( "DiffuseWarpApplyShadowsAfterWarp" )] bool ShadowsAfterWarp;
 	[ParameterKey( "DiffuseWarpMaskSelectsWarpTopOrBottom" )] bool MaskSelectsWarpRow;
 	float DiffuseWarpBlendToFull;
+	[Feature, ParameterKey( "TintSelfIlum" )] bool TintSelfIllum;
+	[Feature] bool ColorTintAffectsLighting;
 	[Feature] bool SeparateNormalTransform;
 	[Feature] bool SeparateAlphaTransform;
 	[Feature, ParameterKey( "AlphaTest" ), AlphaTest] bool Cutout;
@@ -123,7 +125,7 @@ public struct Hero : ISurface
 			albedo += Detail2ColorTint * detail.rgb * ( Detail2Mode == 1 ? coverage : Detail2BlendFactor );
 			if ( Detail2Mode == 2 ) glow = saturate( glow + coverage );
 		}
-		albedo *= i.VertexTint.rgb;
+		float3 litAlbedo = ColorTintAffectsLighting ? albedo : albedo * i.VertexTint.rgb;
 
 		SurfaceInput normalInput = SeparateNormalTransform ? TransformUv( i, NormalTexCoordScale, NormalTexCoordRotation, NormalTexCoordOffset ) : baseInput;
 		float3 normalTs = ComputeNormalFromRGTexture( normalInput.Sample( Normal, normalInput.Uv ).ag );
@@ -138,9 +140,10 @@ public struct Hero : ISurface
 		specularTint = lerp( color.rgb, SpecularColor, max( masks2.b, ReflectionsTintByBaseBlendToNone ) );
 		float mask = saturate( max( masks1.g, DiffuseWarpBlendToFull ) );
 		ramp.xy = MaskSelectsWarpRow ? float2( mask, 1 ) : float2( warp.g, mask );
-		o.Albedo = albedo;
+		o.Albedo = litAlbedo;
+		glow = saturate( glow );
 		o.DiffuseScale = 1.0 - glow;
-		o.Emission = albedo * glow + RimLightColor * ( warp.r * max( masks2.g, EnvMapBlendToFull ) * RimLightScale );
+		o.Emission = RimLightColor * ( warp.r * max( masks2.g, EnvMapBlendToFull ) * RimLightScale );
 		if ( HasCubeMap )
 		{
 			float3 reflected = reflect( -i.View, o.Normal );
@@ -149,6 +152,7 @@ public struct Hero : ISurface
 			if ( MaskCubeMapBySeparateMask ) weight = baseInput.Sample( CubeMapSeparateMask, baseInput.Uv ).g;
 			o.Emission += i.Sample( CubeMap, reflected ).rgb * CubeMapScalar * weight;
 		}
+		o.Emission = lerp( o.Emission, TintSelfIllum ? litAlbedo : albedo, glow );
 		float alpha = color.a;
 		if ( SeparateAlphaTransform )
 			alpha = SampleColor( TransformUv( i, AlphaTexCoordScale, AlphaTexCoordRotation, AlphaTexCoordOffset ) ).a;
@@ -205,7 +209,10 @@ public struct Hero : ISurface
 			if ( SpecularWarp ) lit.Specular = warpedSpecular * tint * o.SpecularScale;
 		}
 		lit.DiffuseColor *= o.DiffuseScale;
+		lit.Specular *= o.DiffuseScale;
+		lit.IndirectSpecular *= o.DiffuseScale;
 		float3 color = lit.Color( o ) * OverbrightFactor;
+		if ( ColorTintAffectsLighting ) color *= i.VertexTint.rgb;
 		if ( lighting.FogEnabled() ) color = lighting.VolumetricFog( lighting.Fog( color ) );
 		return float4( color, o.Opacity );
 	}
