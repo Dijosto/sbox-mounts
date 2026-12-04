@@ -83,6 +83,7 @@ public struct Hero : ISurface
 	float2 AlphaTexCoordScale = float2( 1, 1 );
 	float2 AlphaTexCoordOffset;
 	float AlphaTexCoordRotation;
+	float DiffuseModulationAmount = 1;
 	float FresnelModulatesAlpha;
 	float AlphaAnglePower = 1;
 	float AmbientScale = 1;
@@ -171,7 +172,7 @@ public struct Hero : ISurface
 		else if ( ColorWarp )
 			albedo = ColorWarp3D.Remap( albedo, ColorWarpBlendFactor, g_WarpSampler );
 		if ( FresnelColorWarp ) albedo = FresnelColorWarp3D.Remap( albedo, warp.g * masks1.g, g_WarpSampler );
-		float3 litAlbedo = ColorTintAffectsLighting ? albedo : albedo * i.VertexTint.rgb;
+		float3 litAlbedo = ColorTintAffectsLighting ? albedo : albedo * lerp( 1.0, i.VertexTint.rgb, DiffuseModulationAmount );
 		ramp.z = max( masks2.a, SpecularExponentBlendToFull );
 		float exponent = SpecularExponent * ramp.z;
 		o.Roughness = pow( 2.0 / ( 2.0 + max( 0.0, exponent ) ), 0.25 );
@@ -297,7 +298,7 @@ public struct Hero : ISurface
 		lit.IndirectSpecular *= lightScale;
 		float3 color = lit.Color( o ) * OverbrightFactor;
 		if ( EnableCloak ) color = ApplyMaterialCloak( i, o.Normal, color );
-		if ( ColorTintAffectsLighting ) color *= i.VertexTint.rgb;
+		if ( ColorTintAffectsLighting ) color *= lerp( 1.0, i.VertexTint.rgb, DiffuseModulationAmount );
 		color = lerp( color, DissolveEdgeColor, dissolveEdge );
 		color = lerp( color, GlowColor, GlowAmount );
 		if ( lighting.FogEnabled() ) color = lighting.VolumetricFog( lighting.Fog( color ) );
