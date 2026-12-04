@@ -24,7 +24,7 @@ public abstract class CatWeapon : Weapon
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	private void AttachCat()
 	{
-		if ( CatAttached || !CatViewPrefab.IsValid() || !IsActive || IsReloading || !HasPrimaryAmmo() ) return;
+		if ( CatAttached || !CatViewPrefab.IsValid() || !IsActive || IsReloading || !base.HasPrimaryAmmo() ) return;
 		if ( CatCapacity <= 0 || !CatPickup.TakeOne( Inventory ) ) return;
 		CatShotsLeft = CatCapacity;
 		PlayCatAttachSound();

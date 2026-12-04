@@ -19,7 +19,8 @@ public partial class Firearm
 		int cost = alternate && CatShotsLeft >= AlternateCatShotCost ? AlternateCatShotCost : 1;
 		PlayCatShot( CatAttached ? CatCapacity - CatShotsLeft + cost : 0, alternate );
 		if ( !CatAttached ) return;
-		CatShotsLeft = HasPrimaryAmmo() || (UsesClips && Ammo1 > 0) ? CatShotsLeft - cost : 0;
+		// A single remaining shell keeps the silencer even on guns that fire two at a time.
+		CatShotsLeft = Ammo1 > 0 || Clip1 > 0 ? CatShotsLeft - cost : 0;
 		if ( CatAttached ) return;
 
 		var aim = AimRay;
