@@ -165,6 +165,12 @@ public abstract partial class GameMount : BaseGameMount
 
 	private protected virtual void RegisterScriptPackage( MountContext context, string name, string path, Stream stream, UnrealPackage package ) { }
 
+	protected void AddBitmaps( MountContext context, string folder, params string[] roots )
+	{
+		foreach ( var (_, file) in FindContent( folder, "*.bmp", roots ) )
+			context.Add( ResourceType.Texture, $"textures/{System.IO.Path.ChangeExtension( file, null )}", new BitmapFile( file ) );
+	}
+
 	protected void AddMusic( MountContext context, string folder, params string[] roots )
 	{
 		var names = new HashSet<string>( StringComparer.OrdinalIgnoreCase );

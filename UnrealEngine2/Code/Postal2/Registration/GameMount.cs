@@ -21,6 +21,8 @@ public sealed class GameMount : Base.GameMount
 		foreach ( var (folder, pattern) in new[] { ("Textures", "*.utx"), ("Sounds", "*.uax"), ("Animations", "*.ukx"), ("StaticMeshes", "*.usx"), ("System", "*.u") } )
 			AddPackages( context, folder, pattern, roots );
 		AddMusic( context, "Music", roots );
+		AddBitmaps( context, "System", roots );
+		AddBitmaps( context, "System/EditorRes", roots );
 		catalog.Register( context, GameFiles );
 		FirearmPitch = catalog.FirearmPitch;
 		catalog = null;

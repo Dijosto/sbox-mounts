@@ -7,6 +7,18 @@ namespace UnrealEngine2.Base;
 
 public abstract partial class GameMount
 {
+	sealed class BitmapFile( string file ) : ResourceLoader<GameMount>
+	{
+		protected override object Load()
+		{
+			using var stream = Host.files.OpenRead( file );
+			var data = new byte[checked((int)stream.Length)];
+			stream.ReadExactly( data );
+			using var bitmap = Bitmap.CreateFromBytes( data );
+			return bitmap?.ToTexture();
+		}
+	}
+
 	static ImageFormat PixelFormat( TextureFormat format ) => format switch
 	{
 		TextureFormat.Dxt1 => ImageFormat.DXT1,
