@@ -1,4 +1,5 @@
 using Sandbox;
+using System.Linq;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
@@ -16,22 +17,38 @@ public abstract class Weapon : BaseCombatWeapon
 	public override Ray AimRay => Holder is PlayerController { IsProxy: true } player ? player.EyeTransform.ForwardRay : base.AimRay;
 
 	[Property] public int? MultiplayerPickupAmmo { get; set; }
+	[Property] public bool MagazineOnlyPickup { get; set; }
+	[Sync( SyncFlags.FromHost )] int? droppedReserve { get; set; }
+
+	int PickupRounds => droppedReserve ?? (Networking.IsActive ? MultiplayerPickupAmmo ?? StartingAmmo : StartingAmmo);
 
 	protected override bool OnAdding( BaseInventoryComponent inventory )
 	{
-		if ( Networking.IsActive && !UsesClips && PrimaryAmmoType is not null && MultiplayerPickupAmmo is int count )
-			StartingAmmo = count;
-		return base.OnAdding( inventory );
+		if ( !MagazineOnlyPickup )
+		{
+			if ( PrimaryAmmoType is not null ) StartingAmmo = PickupRounds;
+			return base.OnAdding( inventory );
+		}
+
+		// A duplicate reloadable donates the pickup's loose rounds, independently of its magazine.
+		if ( !inventory.Items.Any( item => item != this && item.GetType() == GetType() && item.GameObject.PrefabInstanceSource == GameObject.PrefabInstanceSource ) )
+			return true;
+		if ( inventory.GetAmmo( PrimaryAmmoType ) < MaxReserveAmmo )
+		{
+			inventory.GiveAmmo( PrimaryAmmoType, PickupRounds );
+			GameObject.Destroy();
+		}
+		return false;
 	}
 
 	protected override void OnAdded( BaseInventoryComponent inventory )
 	{
 		if ( UsesAmmo && PrimaryAmmoType is not null && inventory.GetAmmo( PrimaryAmmoType ) != int.MaxValue )
 		{
-			// A fresh pickup contributes its loose rounds even when another weapon has stocked this pool.
-			inventory.GiveAmmo( PrimaryAmmoType, StartingAmmo );
+			if ( !MagazineOnlyPickup || droppedReserve.HasValue )
+				inventory.GiveAmmo( PrimaryAmmoType, PickupRounds );
+			droppedReserve = 0;
 			StartingAmmo = 0;
-			MultiplayerPickupAmmo = null;
 		}
 		base.OnAdded( inventory );
 	}
@@ -91,7 +108,22 @@ public abstract class Weapon : BaseCombatWeapon
 		ViewModel.WorldPosition += view.Rotation * (offset * scale);
 	}
 
-	protected override bool OnDrop() => CanDrop && base.OnDrop();
+	protected override bool OnDrop()
+	{
+		var inventory = Inventory;
+		bool playerDrop = Holder is PlayerController;
+		if ( !CanDrop || !base.OnDrop() ) return false;
+		if ( !playerDrop || PrimaryAmmoType is null || !UsesAmmo ) return true;
+
+		// The last weapon using a pool takes the remaining rounds with it.
+		int rounds = inventory.GetAmmo( PrimaryAmmoType );
+		if ( rounds != int.MaxValue && !inventory.Items.OfType<BaseCombatWeapon>().Any( weapon => weapon.PrimaryAmmoType == PrimaryAmmoType ) )
+		{
+			droppedReserve = rounds;
+			inventory.SetAmmo( PrimaryAmmoType, 0 );
+		}
+		return true;
+	}
 
 	protected override void OnEquipped()
 	{

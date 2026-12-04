@@ -22,6 +22,7 @@ internal sealed class InventoryPrefab( string title, string mesh, string[] skins
 	public EquipSounds EquipSounds { get; init; }
 	public string Icon { get; init; }
 	public int? MultiplayerPickupAmmo { get; init; }
+	public bool MagazineOnlyPickup { get; init; }
 	public int Slot { get; init; }
 	public bool CanDrop { get; init; } = true;
 	public CatSilencer Silencer { get; init; }
@@ -40,6 +41,7 @@ internal sealed class InventoryPrefab( string title, string mesh, string[] skins
 			var weapon = Setup?.Create( root, Host.Ident ) ?? root.AddComponent<InventoryWeapon>();
 			if ( weapon is CatWeapon catWeapon ) Silencer?.Apply( catWeapon, Host.Ident );
 			weapon.MultiplayerPickupAmmo = MultiplayerPickupAmmo;
+			weapon.MagazineOnlyPickup = MagazineOnlyPickup;
 			weapon.CanDrop = CanDrop;
 			weapon.DisplayName = title;
 			EquipSounds.Apply( weapon, Host.Ident );

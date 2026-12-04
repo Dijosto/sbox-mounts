@@ -347,7 +347,8 @@ internal sealed partial class WeaponCatalog
 				data.PickupModel = $"models/{Inherited( pickup, e => e.Model )}.vmdl";
 				data.PickupSkins = Inherited( pickup, e => e.Skins );
 				// A fresh reloadable pickup supplies its shells in the magazine.
-				data.PickupAmmo = Inherited( pickup, e => e.ReloadablePickup ) == true ? 0 : Inherited( pickup, e => e.AmmoGiveCount ) ?? 0;
+				data.MagazineOnlyPickup = Inherited( pickup, e => e.ReloadablePickup ) == true;
+				data.PickupAmmo = Inherited( pickup, e => e.AmmoGiveCount ) ?? 0;
 				data.MultiplayerPickupAmmo = Inherited( pickup, e => e.MultiplayerAmmoGiveCount );
 				string ammo = Inherited( key, e => e.Ammo );
 				if ( data.ScopeCorner is not null )
@@ -563,7 +564,7 @@ internal sealed partial class WeaponCatalog
 					string shot = Inherited( key, e => e.FireSound ), sound = $"sounds/weapons/{key}_fire.sound";
 					context.Add( ResourceType.GameResource, sound, new WeaponSound( $"sounds/{shot}.vsnd", smg ? 0.5f : 1 ) );
 					setup = new SelectFireSetup( viewMesh, semi, auto, mode == 2, switchSpeed, reloadSpeed, drawSpeed, ammoPath, Inherited( key, e => e.ReloadCount ) ?? 0,
-						Inherited( visuals, e => e.ReloadablePickup ) == true ? 0 : Inherited( visuals, e => e.AmmoGiveCount ) ?? 0,
+						Inherited( visuals, e => e.AmmoGiveCount ) ?? 0,
 						Inherited( ammo, e => smg ? e.AltDamage : e.Damage ).Value, Inherited( ammo, e => e.Momentum ).Value,
 						Inherited( key, e => e.TraceDistance ).Value, Inherited( key, e => e.FireOffset ) ?? Vector3.Zero, smg ? WeaponHolds.Rifle : WeaponHolds.Pistol, sound, cycle );
 				}
@@ -876,6 +877,7 @@ internal sealed partial class WeaponCatalog
 				HoldBone = Inherited( key, e => e.CensorBarScale ).HasValue ? "pelvis" : null,
 				Setup = setup,
 				MultiplayerPickupAmmo = Inherited( visuals, e => e.MultiplayerAmmoGiveCount ),
+				MagazineOnlyPickup = Inherited( visuals, e => e.ReloadablePickup ) == true,
 				Silencer = silencer,
 				Slot = WeaponSlot( key, Inherited( key, e => e.Group ) ?? 1 )
 			};
