@@ -61,6 +61,7 @@ public struct Hero : ISurface
 	float AlphaTexCoordRotation;
 	float FresnelModulatesAlpha;
 	float AlphaAnglePower = 1;
+	float AmbientScale = 1;
 	float OverbrightFactor = 1;
 	float EnvMapBlendToFull;
 	float DetailBlendFactor = 1;
@@ -208,6 +209,7 @@ public struct Hero : ISurface
 			if ( warpDiffuse ) lit.Diffuse = lerp( lit.Diffuse, warpedDiffuse, ramp.y );
 			if ( SpecularWarp ) lit.Specular = warpedSpecular * tint * o.SpecularScale;
 		}
+		lit.IndirectDiffuse *= AmbientScale;
 		lit.DiffuseColor *= o.DiffuseScale;
 		lit.Specular *= o.DiffuseScale;
 		lit.IndirectSpecular *= o.DiffuseScale;
