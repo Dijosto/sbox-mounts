@@ -1,0 +1,9 @@
+{
+  "Title": "Dota 2",
+  "Type": "mount",
+  "Org": "local",
+  "Ident": "dota2",
+  "Schema": 1,
+  "PackageReferences": [],
+  "Mounts": []
+}
