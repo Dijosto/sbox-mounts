@@ -64,9 +64,10 @@ internal sealed record RequestGestureSetup( string Mesh, string Draw, string Beg
 		else weapon = root.AddComponent<RequestGesture>();
 		if ( weapon is BystanderRequest request )
 		{
-			if ( Petition is not null || Can is not null )
-				request.Replies = new[] { "wm_signpetition", "wm_imsorry", "wm_dontsignpetition", "wm_buzzoffcreep" }
-					.Select( name => Speech( $"WMaleDialog/{name}" ) ).ToArray();
+			string[] replies = request is LostDogPhoto
+				? ["wm_christ", "wm_shit", "wm_holyshit", "wm_thehorror", "wm_itshorrible", "wm_sweetlordno", "wm_ghasp"]
+				: ["wm_signpetition", "wm_imsorry", "wm_dontsignpetition", "wm_buzzoffcreep"];
+			request.Replies = replies.Select( name => Speech( $"WMaleDialog/{name}" ) ).ToArray();
 			var handsWeapon = GameObject.GetPrefab( $"mount://{mount}/entities/weapons/Inventory/HandsWeapon.prefab" );
 			if ( request is PetitionClipboard clipboard ) clipboard.HandsWeapon = handsWeapon;
 			var hands = handsWeapon.GetComponent<Hands>();

@@ -70,14 +70,20 @@ public sealed class LostDogPhoto : BystanderRequest
 			return;
 		}
 
-		if ( listening && !answered[listener.Id] )
+		check = Game.Random.Float( EndDelay.x, EndDelay.y );
+		if ( listening )
 		{
-			answered[listener.Id] = true;
-			responses++;
+			int reply = Game.Random.Int( 0, Replies.Length - 1 );
+			PlayReply( reply, listener );
+			check += Replies[reply].Duration;
+			if ( !answered[listener.Id] )
+			{
+				answered[listener.Id] = true;
+				responses++;
+			}
 		}
 		listener = null;
 		lowering = true;
-		check = Game.Random.Float( EndDelay.x, EndDelay.y );
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
