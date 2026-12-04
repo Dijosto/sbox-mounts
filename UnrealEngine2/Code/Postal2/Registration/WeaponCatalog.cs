@@ -312,13 +312,13 @@ internal sealed partial class WeaponCatalog
 				data.ReloadSpeed = Inherited( key, e => e.ReloadSpeed ) ?? data.ReloadSpeed;
 				if ( key == "EDStuff/BetaShotgunWeapon" ) data.ReloadTween = Weapon.FireTweenDuration;
 				var actions = new AttackAnimations( data.ShootSpeed, data.ShootSpeedVariation, data.AlternatePellets > 0 ? data.AlternateSpeed : 0, data.ReloadSpeed );
-				bool pistol = key == "Inventory/PistolWeapon";
+				bool usesFireTween = key is "Inventory/PistolWeapon" or "Inventory/ShotGunWeapon" or "Inventory/MachineGunWeapon";
 				context.Add( ResourceType.AnimationGraph, $"animations/weapons/{firearm.Id}.ag", ViewGraph( data.ViewModel ) );
 				if ( data.CatModel is not null )
 					context.Add( ResourceType.AnimationGraph, $"animations/weapons/{firearm.Id}_cat.ag", ViewGraph( data.CatModel ) );
 				WeaponViewGraph ViewGraph( string modelPath ) => new( modelPath, data.IdleSpeed, data.DrawSpeed, actions )
 				{
-					ZoomSpeed = data.ZoomSpeed, FireTween = pistol ? Firearm.FireTweenDuration : 0, DeployBlend = pistol ? 0 : 0.05f,
+					ZoomSpeed = data.ZoomSpeed, FireTween = usesFireTween ? Firearm.FireTweenDuration : 0, DeployBlend = usesFireTween ? 0 : 0.05f,
 					AlternateTween = data.AlternatePellets > 0 ? Firearm.FireTweenDuration : 0, ReloadTween = data.ReloadTween
 				};
 				data.EquipSounds = EquipSounds( key );
