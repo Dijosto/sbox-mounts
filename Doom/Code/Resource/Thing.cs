@@ -62,13 +62,24 @@ public sealed class ThingPrefabLoader( WadStack stack, ThingType type, SpriteFra
 					go.AddComponent<DoomTeleportDestination>();
 					break;
 
+				case ThingCategory.Health or ThingCategory.Armor:
+					{
+						var pickup = go.AddComponent<DoomPickup>();
+						if ( !pickup.Configure( type.Id ) )
+						{
+							pickup.Destroy();
+							break;
+						}
+
+						AddPickupTrigger( go, scale );
+						pickup.PickupSound = LoadSound( type.Id is 2013 or 83 ? "DSGETPOW" : "DSITEMUP" );
+						go.NetworkMode = NetworkMode.Object;
+						break;
+					}
+
 				case ThingCategory.Key:
 					{
-						// Vanilla pickups touch when the hulls overlap: the key's 20 radius plus the player's 16.
-						var trigger = go.AddComponent<BoxCollider>();
-						trigger.IsTrigger = true;
-						trigger.Scale = new Vector3( 72, 72, 56 ) * scale;
-						trigger.Center = new Vector3( 0, 0, 28 ) * scale;
+						AddPickupTrigger( go, scale );
 
 						var key = go.AddComponent<DoomKeycard>();
 						key.Key = DoomKeycard.KeyFor( type.Id );
@@ -170,6 +181,15 @@ public sealed class ThingPrefabLoader( WadStack stack, ThingType type, SpriteFra
 
 		return _prefab = builder.Create()
 			?? throw new InvalidOperationException( $"{Path}: could not create the thing prefab." );
+	}
+
+	/// <summary>Vanilla pickups touch when the hulls overlap: the item's 20 radius plus the player's 16.</summary>
+	private static void AddPickupTrigger( GameObject go, float scale )
+	{
+		var trigger = go.AddComponent<BoxCollider>();
+		trigger.IsTrigger = true;
+		trigger.Scale = new Vector3( 72, 72, 56 ) * scale;
+		trigger.Center = new Vector3( 0, 0, 28 ) * scale;
 	}
 
 	/// <summary>A monster: NPC brain and layers, a collision hull, and the sprite animator.</summary>

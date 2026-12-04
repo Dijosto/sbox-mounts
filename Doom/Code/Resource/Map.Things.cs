@@ -24,9 +24,7 @@ partial class MapLoader
 
 		// temp, these are all useless atm
 		if ( type.Category
-			is ThingCategory.Health
-			or ThingCategory.Armor
-			or ThingCategory.Powerup
+			is ThingCategory.Powerup
 			or ThingCategory.Weapon
 			or ThingCategory.Ammo )
 			return false;
