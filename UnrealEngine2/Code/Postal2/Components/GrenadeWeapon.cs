@@ -18,6 +18,9 @@ public sealed class GrenadeWeapon : Weapon
 	float chargeTime;
 	bool dropping;
 
+	// Stock ignores charge-animation completion in the first 0.8 seconds. Short clips keep charging until release.
+	float ChargeLimit => ChargeDuration > 0.8f ? ChargeDuration : float.PositiveInfinity;
+
 	public override bool CanPrimaryAttack() => windup is null && release is null && base.CanPrimaryAttack();
 	public override bool CanSecondaryAttack() => windup is null && release is null && !Networking.IsActive && HasPrimaryAmmo() && base.CanSecondaryAttack();
 
@@ -31,7 +34,7 @@ public sealed class GrenadeWeapon : Weapon
 	{
 		if ( windup is not { } remaining || remaining > 0 ) return;
 		bool holding = Holder is PlayerController && Input.Down( "attack1" );
-		chargingSound = ChargeSound.IsValid() && holding && -(float)remaining < ChargeDuration;
+		chargingSound = ChargeSound.IsValid() && holding && -(float)remaining < ChargeLimit;
 		if ( holding ) return;
 		chargeTime = -(float)remaining;
 		windup = null;
@@ -80,7 +83,7 @@ public sealed class GrenadeWeapon : Weapon
 		var projectile = mode.Projectile.Clone( position, Rotation.LookAt( direction ) );
 		var grenade = projectile.GetComponent<Grenade>();
 		grenade.Launch( direction, Holder is PlayerController player ? player.Velocity : Vector3.Zero,
-			drop ? 0 : System.MathF.Min( heldTime, ChargeDuration ) * ChargeModifier, Attacker, CookFuse && !drop ? heldTime : 0 );
+			drop ? 0 : System.MathF.Min( heldTime, ChargeLimit ) * ChargeModifier, Attacker, CookFuse && !drop ? heldTime : 0 );
 		projectile.NetworkSpawn();
 	}
 
