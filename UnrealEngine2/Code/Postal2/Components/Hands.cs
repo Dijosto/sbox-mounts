@@ -17,7 +17,7 @@ public sealed class Hands : Weapon
 	void Play( Gesture gesture )
 	{
 		float speed = 1 + Game.Random.Float( 0, gesture.SpeedVariation );
-		SetNextFire( gesture.Duration / speed );
+		SetNextFire( FireTweenDuration + gesture.Duration / speed );
 		if ( WeaponModel?.Renderer is { } renderer )
 		{
 			if ( gesture.SpeedVariation > 0 ) renderer.Animation.Parameters.TrySet( "gesture_speed", speed );

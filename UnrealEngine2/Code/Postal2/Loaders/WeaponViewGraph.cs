@@ -90,9 +90,12 @@ internal sealed class WeaponViewGraph( string modelPath, float idleSpeed, float 
 		{
 			foreach ( var (name, trigger) in gestures )
 			{
-				var pose = Play( name, Gestures.Speed( name ), restart: trigger );
+				var pose = Play( name, Gestures.Speed( name ) );
 				if ( Gestures.Variation > 0 ) pose = builder.SpeedScale( pose, gestureSpeed );
-				AddAction( machine.AddState( pose ), trigger );
+				var playing = machine.AddState( pose );
+				var first = WeaponTween.Before( builder, machine, Clip.Load( $"{model}/{name}.anim" ), playing, Weapon.FireTweenDuration );
+				machine.AddTransition( idleState, first, trigger, fade );
+				machine.AddTransition( playing, idleState, machine.Completed( playing ), fade );
 			}
 		}
 		if ( swings is not null )

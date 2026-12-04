@@ -25,7 +25,7 @@ public abstract partial class BystanderRequest
 
 	public override void SecondaryAttack()
 	{
-		SetNextFire( Finger.Duration / (1 + Finger.SpeedVariation) );
+		SetNextFire( FireTweenDuration + Finger.Duration / (1 + Finger.SpeedVariation) );
 		FlipOff();
 	}
 
@@ -34,7 +34,7 @@ public abstract partial class BystanderRequest
 	{
 		if ( !IsActive || !IsHeld || InConversation || next > 0 ) return;
 		float speed = 1 + Game.Random.Float( Finger.SpeedVariation );
-		next = MathF.Max( Finger.Duration / speed, Insult.Duration + 0.5f );
+		next = MathF.Max( FireTweenDuration + Finger.Duration / speed, Insult.Duration + 0.5f );
 		ShowFinger( speed );
 	}
 
@@ -52,6 +52,6 @@ public abstract partial class BystanderRequest
 		var parameters = hand.GetComponent<BaseWeaponModel>().Renderer.Animation.Parameters;
 		if ( Finger.SpeedVariation > 0 ) parameters.TrySet( "gesture_speed", speed );
 		parameters.TryTrigger( Finger.Clip );
-		handTime = Finger.Duration / speed;
+		handTime = FireTweenDuration + Finger.Duration / speed;
 	}
 }
