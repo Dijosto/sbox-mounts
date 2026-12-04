@@ -3,6 +3,7 @@ using Sandbox.Mounting;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnrealEngine2.Formats;
 
 namespace UnrealEngine2.Base;
@@ -29,49 +30,38 @@ public abstract partial class GameMount : BaseGameMount
 		IsInstalled = files is not null;
 	}
 
-	IEnumerable<(string Path, string Overlay)> FindContent( string folder, string pattern, string contentRoot )
-	{
-		string overlayFolder = $"{contentRoot}/{folder}";
-		var overlays = contentRoot is null ? null : new HashSet<string>( files.FindFile( overlayFolder, pattern ), StringComparer.OrdinalIgnoreCase );
-		foreach ( var file in files.FindFile( folder, pattern ) )
+	IEnumerable<IGrouping<string, string>> FindContent( string folder, string pattern, string[] roots ) =>
+		roots.Prepend( "" ).SelectMany( root =>
 		{
-			string overlay = null;
-			if ( overlays is not null && overlays.TryGetValue( file, out var match ) )
-			{
-				overlay = $"{overlayFolder}/{match}";
-				overlays.Remove( match );
-			}
-			yield return ($"{folder}/{file}", overlay);
-		}
-		if ( overlays is not null )
-			foreach ( var file in overlays ) yield return ($"{overlayFolder}/{file}", null);
-	}
+			var directory = root.Length == 0 ? folder : $"{root}/{folder}";
+			return files.FindFile( directory, pattern ).Select( name => $"{directory}/{name}" );
+		} ).GroupBy( System.IO.Path.GetFileName, StringComparer.OrdinalIgnoreCase );
 
-	protected void AddPackages( MountContext context, string folder, string pattern, string contentRoot = null )
+	protected void AddPackages( MountContext context, string folder, string pattern, params string[] roots )
 	{
-		foreach ( var (path, overlay) in FindContent( folder, pattern, contentRoot ) )
+		foreach ( var group in FindContent( folder, pattern, roots ) )
 		{
-			if ( overlay is not null && pattern != "*.u" )
+			var names = group.Count() > 1 ? new HashSet<string>( StringComparer.OrdinalIgnoreCase ) : null;
+			bool first = true;
+			foreach ( var path in group )
 			{
-				var names = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
-				Register( context, path, names );
-				Register( context, overlay, names );
+				Register( context, path, names, first );
+				first = false;
 			}
-			else Register( context, path, null );
 		}
 
-		void Register( MountContext context, string path, HashSet<string> names )
+		void Register( MountContext context, string path, HashSet<string> names, bool first )
 		{
 			using var stream = files.OpenRead( path );
 			var package = new UnrealPackage( stream );
 			string name = System.IO.Path.GetFileNameWithoutExtension( path );
 			string sounds = null, models = null, textures = null;
-			if ( pattern == "*.u" ) RegisterScriptPackage( context, name, path, stream, package );
+			if ( first && pattern == "*.u" ) RegisterScriptPackage( context, name, path, stream, package );
 			foreach ( var export in package.Exports )
 			{
 				if ( export.Size == 0 ) continue;
-				if ( names is not null && !names.Add( package.ObjectPath( export.Object ) ) ) continue;
 				var type = package.ClassName( export );
+				if ( names is not null && !names.Add( package.ObjectPath( export.Object, type ) ) ) continue;
 				switch ( type )
 				{
 					case "Sound":
@@ -154,9 +144,9 @@ public abstract partial class GameMount : BaseGameMount
 
 	private protected virtual void RegisterScriptPackage( MountContext context, string name, string path, Stream stream, UnrealPackage package ) { }
 
-	protected void AddMusic( MountContext context, string folder, string contentRoot = null )
+	protected void AddMusic( MountContext context, string folder, params string[] roots )
 	{
-		foreach ( var (track, _) in FindContent( folder, "*.ogg", contentRoot ) )
-			context.Add( ResourceType.Sound, $"music/{System.IO.Path.GetFileNameWithoutExtension( track )}", new Music( track ) );
+		foreach ( var group in FindContent( folder, "*.ogg", roots ) )
+			context.Add( ResourceType.Sound, $"music/{System.IO.Path.GetFileNameWithoutExtension( group.Key )}", new Music( group.First() ) );
 	}
 }

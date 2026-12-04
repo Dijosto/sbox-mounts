@@ -1,6 +1,7 @@
 using Sandbox;
 using Sandbox.Mounting;
 using System.Threading.Tasks;
+using System.Linq;
 
 namespace UnrealEngine2.Postal2;
 
@@ -16,10 +17,10 @@ public sealed class GameMount : Base.GameMount
 	protected override Task Mount( MountContext context )
 	{
 		catalog = new();
-		bool paradiseLost = GameFiles.DirectoryExists( "Paradise Lost" );
+		var roots = new[] { "Paradise Lost", "ShareThePain" }.Where( GameFiles.DirectoryExists ).ToArray();
 		foreach ( var (folder, pattern) in new[] { ("Textures", "*.utx"), ("Sounds", "*.uax"), ("Animations", "*.ukx"), ("StaticMeshes", "*.usx"), ("System", "*.u") } )
-			AddPackages( context, folder, pattern, paradiseLost ? "Paradise Lost" : null );
-		AddMusic( context, "Music", paradiseLost ? "Paradise Lost" : null );
+			AddPackages( context, folder, pattern, roots );
+		AddMusic( context, "Music", roots );
 		catalog.Register( context, GameFiles );
 		FirearmPitch = catalog.FirearmPitch;
 		catalog = null;
