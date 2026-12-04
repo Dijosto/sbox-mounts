@@ -621,7 +621,7 @@ internal sealed partial class WeaponCatalog
 						Inherited( "FX/FireMatch", e => e.FadeTime ).Value, Inherited( "FX/FireMatch", e => e.WaitAfterFadeTime ).Value, match.Light ) );
 					var speed = Inherited( key, e => e.PrimarySpeed ).Value;
 					setup = new MatchboxSetup( mesh, projectile, Inherited( key, e => e.FireOffset ).Value, drawSpeed, speed );
-					context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed, new( speed, 0, 0 ) ) );
+					context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed, new( speed, 0, 0 ) ) { FireTween = Weapon.FireTweenDuration } );
 				}
 				else if ( key == "Inventory/UrethraWeapon" )
 				{
@@ -657,7 +657,7 @@ internal sealed partial class WeaponCatalog
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ),
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.LoopSound ), true ), assets.RegisterWeaponSound( context, Inherited( key, e => e.EndSound ) ) );
 					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, Inherited( key, e => e.PrimarySpeed ).Value,
-						end, alt, new( "Shoot1Prep", "Shoot1", "Shoot1End", ["Shoot2"] ) ) );
+						end, alt, new( "Shoot1Prep", "Shoot1", "Shoot1End", ["Shoot2"] ), swingTween: Weapon.FireTweenDuration ) );
 				}
 				else if ( key is "Inventory/HandsWeapon" or "PLInventory/PLHandsWeapon" )
 				{

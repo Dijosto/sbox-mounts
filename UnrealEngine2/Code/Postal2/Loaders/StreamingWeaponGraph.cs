@@ -6,7 +6,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed record StreamClips( string Start, string Cut, string End, string[] Swings );
 
-internal sealed class StreamingWeaponGraph( string mesh, float idle, float draw, float prep, float cut, float end, float alternate, StreamClips clips ) : ResourceLoader<GameMount>
+internal sealed class StreamingWeaponGraph( string mesh, float idle, float draw, float prep, float cut, float end, float alternate, StreamClips clips, float swingTween = 0 ) : ResourceLoader<GameMount>
 {
 	protected override object Load()
 	{
@@ -33,7 +33,8 @@ internal sealed class StreamingWeaponGraph( string mesh, float idle, float draw,
 		foreach ( var (name, trigger) in swings )
 		{
 			var swing = State( name, alternate );
-			machine.AddTransition( rest, swing, trigger, fade );
+			var first = swingTween > 0 ? WeaponTween.Before( graph, machine, Clip.Load( $"{model}/{name}.anim" ), swing, swingTween ) : swing;
+			machine.AddTransition( rest, first, trigger, fade );
 			machine.AddTransition( swing, rest, machine.Completed( swing ), fade );
 		}
 		return graph.Create( machine.Build(), Path );

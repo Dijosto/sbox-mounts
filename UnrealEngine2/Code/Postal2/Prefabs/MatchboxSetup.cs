@@ -18,8 +18,8 @@ internal sealed record MatchboxSetup( string Mesh, string Projectile, Vector3 Of
 		var model = $"mount://{mount}/{Mesh}";
 		var strike = Clip.Load( $"{model}/{clip}.anim" );
 		weapon.DeployTime = Clip.Load( $"{model}/Load.anim" ).Duration / Draw;
-		weapon.StrikeDuration = strike.Duration / Speed;
-		weapon.Release = Base.AnimationNotify.TimeOf( strike, "Notify_LightMatch" ) / Speed;
+		weapon.StrikeDuration = Weapon.FireTweenDuration + strike.Duration / Speed;
+		weapon.Release = Weapon.FireTweenDuration + Base.AnimationNotify.TimeOf( strike, "Notify_LightMatch" ) / Speed;
 		weapon.Offset = Offset.WithY( -Offset.y ) * Units.InchesPerUnit;
 		weapon.Projectile = GameObject.GetPrefab( $"mount://{mount}/{Projectile}" );
 	}
