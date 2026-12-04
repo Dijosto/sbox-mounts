@@ -2,7 +2,7 @@ using Sandbox;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed class Pistol : Firearm
+public sealed class DualFirearm : Firearm
 {
 	bool Powered => Inventory?.GetComponent<CaffeinergyEffect>() is { Active: true };
 	bool firingLeft;
@@ -23,8 +23,8 @@ public sealed class Pistol : Firearm
 	{
 		if ( !Powered || !TakePrimaryAmmo() ) return;
 		float extra = Game.Random.Float( 0, ShootSpeedVariation );
-		nextHeldLeftShot = FireTweenDuration + HeldFireClipTime / (1 + extra);
-		SetNextSecondaryFire( PrimaryDelay );
+		if ( HeldFireClipTime > 0 ) nextHeldLeftShot = FireTweenDuration + HeldFireClipTime / (1 + extra);
+		SetNextSecondaryFire( FireAnimationTime > 0 ? FireTweenDuration + FireAnimationTime / (1 + extra) : PrimaryDelay );
 		firingLeft = true;
 		try { FireVolley( Ballistics.Pellets, suppressEvents: true ); }
 		finally { firingLeft = false; }

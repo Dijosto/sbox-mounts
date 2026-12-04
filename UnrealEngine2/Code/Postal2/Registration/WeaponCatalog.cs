@@ -140,6 +140,8 @@ internal sealed partial class WeaponCatalog
 		public string[] PunchSounds;
 		public string Title, Inventory, Model, Attachment, Pickup;
 		public string DrinkSound;
+		public bool? DisableDualWielding;
+		public string LeftWeaponClass;
 		public string ViewAttachment, ViewAttachmentBone;
 	}
 
@@ -324,6 +326,9 @@ internal sealed partial class WeaponCatalog
 			if ( firearms.TryGetValue( key, out var firearm ) )
 			{
 				var data = firearm.Data;
+				data.DualWield = DerivesFrom( key, "Postal2Game/P2DualWieldWeapon" )
+					&& Inherited( key, e => e.DisableDualWielding ) != true
+					&& string.IsNullOrEmpty( Inherited( key, e => e.LeftWeaponClass ) );
 				data.CanDrop = Inherited( key, e => e.CanDrop ) ?? true;
 				data.ViewOffset = ViewOffset( key );
 				data.FireOffset = Inherited( key, e => e.FireOffset ) ?? Vector3.Zero;

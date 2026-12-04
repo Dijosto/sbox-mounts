@@ -11,6 +11,7 @@ internal sealed class FirearmData
 	public string[] Skins, PickupSkins;
 	public string Ammo;
 	public bool CanDrop = true;
+	public bool DualWield;
 	public bool KeepMuzzleFlash;
 	public string CatModel, CatFlash;
 	public string CatBone;

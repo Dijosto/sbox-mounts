@@ -77,7 +77,7 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 				revolver.ExecutionKillGain = data.ExecutionKillGain;
 				weapon = revolver;
 			}
-			else if ( id == "pistol" ) weapon = root.AddComponent<Pistol>();
+			else if ( data.DualWield ) weapon = root.AddComponent<DualFirearm>();
 			else weapon = root.AddComponent<Firearm>();
 			weapon.CanDrop = data.CanDrop;
 			weapon.PickupRenderer = renderer;

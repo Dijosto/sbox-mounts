@@ -104,7 +104,7 @@ public partial class Firearm : CatWeapon
 			float delay = FireTweenDuration + FireAnimationTime / (1 + extra);
 			float elapsed = 0;
 			// A held trigger refires when recoil ends, even if that falls between input ticks.
-			if ( recoilEnd is { } end && Holder is PlayerController && Input.Down( "attack1" ) && !Input.Pressed( "attack1" ) )
+			if ( recoilEnd is { } end && Holder is PlayerController && Input.Down( PrimaryTrigger ) && !Input.Pressed( PrimaryTrigger ) )
 			{
 				float remaining = end;
 				if ( remaining < 0 && remaining >= -Time.Delta && remaining > -delay ) elapsed = -remaining;
