@@ -13,6 +13,7 @@ public sealed class CounterStrikeMount : Source2BaseMount
 	protected override string ResolveShader( string shader ) => shader switch
 	{
 		"csgo_black_unlit.vfx" or "csgo_unlitgeneric.vfx" => "shaders/unlit.shader",
+		"csgo_foliage.vfx" => "shaders/cs2/foliage.shader",
 		"csgo_glass.vfx" => "shaders/glass.shader",
 		"sky.vfx" => "shaders/sky.shader",
 		"csgo_simple_2way_blend.vfx" => "shaders/cs2/simple_2way_blend.shader",
