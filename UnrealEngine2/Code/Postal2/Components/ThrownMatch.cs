@@ -9,7 +9,7 @@ public sealed class ThrownMatch : Component
 	[Property] public float Lifetime { get; set; }
 	[Property] public float Radius { get; set; }
 	Vector3 velocity;
-	GameObject thrower, lastProjectile;
+	GameObject thrower, lastProjectile, lastActor;
 	[Sync( SyncFlags.FromHost )] TimeUntil expires { get; set; }
 	[Sync( SyncFlags.FromHost )] bool burning { get; set; }
 	[Property] public float FadeTime { get; set; }
@@ -96,6 +96,14 @@ public sealed class ThrownMatch : Component
 		var trace = Scene.Trace.Ray( WorldPosition, WorldPosition + velocity * Time.Delta ).Radius( Radius )
 			.IgnoreGameObjectHierarchy( thrower ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" );
 		var hit = trace.Run();
+		// A touch fires once on entry. Keep falling through the same actor until the sweep clears it.
+		if ( lastActor.IsValid() && hit.Hit && lastActor.IsDescendant( hit.GameObject ) )
+		{
+			trace = trace.IgnoreGameObjectHierarchy( lastActor );
+			hit = trace.Run();
+		}
+		else
+			lastActor = null;
 		// Touch projectiles along the sweep while still testing solid geometry behind them.
 		GameObject touching = null;
 		while ( hit.Hit && hit.GameObject.GetComponentInParent<Grenade>() is { } grenade )
@@ -112,6 +120,14 @@ public sealed class ThrownMatch : Component
 		{
 			burning = true;
 			expires = FullLifetime;
+		}
+		var actor = hit.GameObject.GetComponentInParent<Prop>()?.GameObject ?? hit.GameObject.GetComponentInParent<Sandbox.Npcs.BaseNpc>()?.GameObject ??
+			hit.GameObject.GetComponentInParent<PlayerController>()?.GameObject;
+		if ( actor.IsValid() )
+		{
+			lastActor = actor;
+			velocity = new Vector3( -0.15f * velocity.x, -0.15f * velocity.y, velocity.z );
+			return;
 		}
 		velocity = Vector3.Reflect( velocity, hit.Normal ) * 0.15f;
 		settled = velocity.Length < 60 * Units.InchesPerUnit && hit.Normal.z > 0.7f;
