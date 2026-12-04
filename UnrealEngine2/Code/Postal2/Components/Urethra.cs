@@ -87,7 +87,7 @@ public sealed class Urethra : Weapon
 		var aim = AimRay;
 		var motion = Holder is PlayerController player ? player.Velocity : Vector3.Zero;
 		var velocity = FluidPour.Velocity( aim.Forward, motion, Speed, Lift );
-		var start = Holder.GameObject.WorldPosition;
+		var start = HolderCenter;
 		arc ??= new FluidArc( ArcSamples, start );
 		var trace = Scene.Trace.IgnoreGameObjectHierarchy( Holder.GameObject ).WithoutTags( "trigger" );
 		var hit = arc.Trace( trace, start, velocity, Acceleration, DripInterval, Time.Delta );
