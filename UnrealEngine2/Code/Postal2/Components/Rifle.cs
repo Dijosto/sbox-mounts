@@ -43,7 +43,7 @@ public sealed class Rifle : Firearm
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	internal void ProjectileImpact( ShotEffect shot ) => OnShootEffects( shot );
 
-	public override bool CanSecondaryAttack() => !entering && (zoom == 0 || Fade <= 100f / 255) && HasPrimaryAmmo()
+	public override bool CanSecondaryAttack() => !entering && (zoom == 0 ? HasPrimaryAmmo() : Fade <= 100f / 255)
 		&& Holder is PlayerController { IsOnGround: true } && base.CanSecondaryAttack();
 	float Fade => (1 - (float)scopeEntered / 1.4f).Clamp( 0, 1 );
 
