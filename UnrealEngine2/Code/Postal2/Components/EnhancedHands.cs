@@ -20,7 +20,7 @@ public sealed class EnhancedHands : Hands
 	Sandbox.Physics.ControlJoint joint;
 	Vector3 throwDirection;
 	TimeSince chargeTime;
-	TimeUntil throwEnd;
+	float pushRemaining;
 	bool charging;
 
 	public override void PrimaryAttack()
@@ -64,16 +64,20 @@ public sealed class EnhancedHands : Hands
 					if ( ThrowSound is not null ) Sound.Play( ThrowSound, AimRay.Position );
 					thrown = held;
 					throwDirection = AimRay.Forward;
-					throwEnd = ThrowDuration;
+					pushRemaining = ThrowDuration;
 					float charge = ((float)chargeTime).Clamp( 0, 1 );
 					thrown.ApplyImpulse( throwDirection * ThrowStrength * (charge > 0 ? 2 * charge : 1) );
 					Release();
 				}
 			}
 		}
-		if ( thrown.IsValid() && throwEnd > 0 )
-			thrown.ApplyForce( throwDirection * ThrowForce );
-		else thrown = null;
+		if ( thrown.IsValid() )
+		{
+			// Retail checks the elapsed time at the end of each step before pushing.
+			pushRemaining -= Time.Delta;
+			if ( pushRemaining > 0 ) thrown.ApplyForce( throwDirection * ThrowForce );
+			else thrown = null;
+		}
 	}
 
 	public override void DrawHud( Painter painter, Vector2 crosshair )
