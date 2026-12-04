@@ -1,4 +1,5 @@
 using Sandbox.Mounting;
+using System.Collections.Generic;
 
 namespace Dota2;
 
@@ -9,6 +10,7 @@ public sealed class DotaMount : Source2BaseMount
 	public override long? SteamAppId => 570;
 	protected override string MapDirectory => "game/dota/maps";
 	protected override string PackagePath => "game/dota/pak01_dir.vpk";
+	protected override IReadOnlyList<string> FallbackPackagePaths => ["game/core/pak01_dir.vpk"];
 
 	protected override string ResolveShader( string shader ) => shader switch
 	{
