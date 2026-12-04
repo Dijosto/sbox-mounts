@@ -66,8 +66,10 @@ public abstract partial class GameMount : BaseGameMount
 			string editionOwner = root.Length == 0 ? name : $"{root}/{name}";
 			string sounds = null, editionSounds = null, models = null, editionModels = null, textures = null;
 			if ( first && pattern == "*.u" ) RegisterScriptPackage( context, name, path, stream, package );
-			foreach ( var export in package.Exports )
+			Dictionary<int, UnrealPackage.Export> meshPhysics = null;
+			for ( int i = 0; i < package.Exports.Length; i++ )
 			{
+				var export = package.Exports[i];
 				if ( export.Size == 0 ) continue;
 				var type = package.ClassName( export );
 				// Script metadata can outnumber the assets in overlapping packages.
@@ -135,10 +137,16 @@ public abstract partial class GameMount : BaseGameMount
 					case "StaticMesh":
 					case "VertMesh":
 					case "SkeletalMesh":
+						UnrealPackage.Export physics = default;
+						if ( type == "StaticMesh" )
+						{
+							meshPhysics ??= package.Exports.Where( e => e.Size > 0 && package.ClassName( e ) == "KMeshProps" ).ToDictionary( e => e.Object.Outer );
+							meshPhysics.TryGetValue( i + 1, out physics );
+						}
 						string folder = duplicate ? (editionModels ??= $"models/{editionOwner}") : (models ??= $"models/{name}");
 						context.Add( ResourceType.Model, package.ObjectPath( export.Object, folder ), type switch
 						{
-							"StaticMesh" => new StaticModel( path, package, export ),
+							"StaticMesh" => new StaticModel( path, package, export, physics ),
 							"VertMesh" => new VertexModel( path, package, export ),
 							_ => new SkeletalModel( path, package, export )
 						} );

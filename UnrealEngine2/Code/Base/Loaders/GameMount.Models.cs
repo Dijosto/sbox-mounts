@@ -11,7 +11,7 @@ public abstract partial class GameMount
 	protected abstract float UnitsToInches { get; }
 	static Vector3 ToEngine( Vector3 v ) => new( v.x, -v.y, v.z );
 
-	sealed class StaticModel( string file, UnrealPackage package, UnrealPackage.Export export ) : ResourceLoader<GameMount>
+	sealed class StaticModel( string file, UnrealPackage package, UnrealPackage.Export export, UnrealPackage.Export physics ) : ResourceLoader<GameMount>
 	{
 		protected override object Load()
 		{
@@ -67,10 +67,12 @@ public abstract partial class GameMount
 				mesh.Bounds = bounds;
 				builder.AddMesh( mesh );
 			}
+			bool hasShapes = physics.Size > 0 && AddPhysics( builder, UnrealMeshPhysics.Read( stream, package, physics ), scale );
 			if ( source.CollisionIndices.Length > 0 )
 			{
 				var positions = Array.ConvertAll( vertices, v => v.Position );
-				builder.AddCollisionMesh( positions, source.CollisionIndices );
+				if ( hasShapes ) builder.AddTraceMesh( positions, source.CollisionIndices );
+				else builder.AddCollisionMesh( positions, source.CollisionIndices );
 			}
 			return builder.Create();
 		}
