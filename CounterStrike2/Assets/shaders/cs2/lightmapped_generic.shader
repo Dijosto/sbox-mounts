@@ -1,5 +1,6 @@
 import sbox.surface.v1;
 #include "blend.slangh"
+#include "texture_coordinates.slangh"
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), ShaderFlag( "SupportsLightmapping" )]
 public struct LightmappedGeneric : ISurface
@@ -61,21 +62,11 @@ public struct LightmappedGeneric : ISurface
 	float BevelBlendSharpness = 2;
 	float BevelBlendStrength;
 
-	static float2 TransformUv( float2 uv, float2 scale, float2 center, float2 offset, float rotation )
-	{
-		float sine, cosine;
-		sincos( radians( rotation ), sine, cosine );
-		float2 scaled = ( uv - center ) * scale;
-		// The compiled secondary transform adds the X pivot term in its second row.
-		return center + offset + float2( cosine * scaled.x - sine * scaled.y,
-			sine * ( uv.x + center.x ) * scale.x + cosine * scaled.y );
-	}
-
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		float2 uv = i.Uv;
-		uv = TextureTransforms ? TransformUv( uv, Layer1TexCoordScale, Layer1TexCoordCenter, Layer1TexCoordOffset, Layer1TexCoordRotation ) : uv;
-		float2 normalUv = TextureTransforms ? TransformUv( uv, Layer1NormalTexCoordScale, Layer1NormalTexCoordCenter, Layer1NormalTexCoordOffset, Layer1NormalTexCoordRotation ) : uv;
+		uv = TextureTransforms ? SecondaryTextureUv( uv, Layer1TexCoordScale, Layer1TexCoordCenter, Layer1TexCoordOffset, Layer1TexCoordRotation ) : uv;
+		float2 normalUv = TextureTransforms ? SecondaryTextureUv( uv, Layer1NormalTexCoordScale, Layer1NormalTexCoordCenter, Layer1NormalTexCoordOffset, Layer1NormalTexCoordRotation ) : uv;
 		float4 color = i.Sample( Color, uv );
 		color.rgb *= Layer1Tint;
 		float3 normalRoughness = i.Sample( Layer1NormalRoughness, normalUv ).rgb;
@@ -88,7 +79,7 @@ public struct LightmappedGeneric : ISurface
 			weight = paint;
 			if ( FancyBlending > 0 )
 			{
-				float2 maskUv = TextureTransforms ? TransformUv( uv, BlendModulateTexCoordScale, BlendModulateTexCoordCenter, BlendModulateTexCoordOffset, BlendModulateTexCoordRotation ) : uv;
+				float2 maskUv = TextureTransforms ? SecondaryTextureUv( uv, BlendModulateTexCoordScale, BlendModulateTexCoordCenter, BlendModulateTexCoordOffset, BlendModulateTexCoordRotation ) : uv;
 				float4 modulation = i.Sample( BlendModulation, maskUv );
 				float mask = FancyBlending == 3 ? modulation.a : modulation.g;
 				weight = LayerWeight( paint, mask, FancyBlending == 1 ? modulation.r : BlendSoftness );
@@ -104,8 +95,8 @@ public struct LightmappedGeneric : ISurface
 					bevelContribution = face * ( orientation * amount * rsqrt( max( dot( face, face ), 1e-20 ) ) );
 				}
 			}
-			float2 layer2Uv = TextureTransforms ? TransformUv( uv, Layer2TexCoordScale, Layer2TexCoordCenter, Layer2TexCoordOffset, Layer2TexCoordRotation ) : uv;
-			float2 normal2Uv = TextureTransforms ? TransformUv( uv, Layer2NormalTexCoordScale, Layer2NormalTexCoordCenter, Layer2NormalTexCoordOffset, Layer2NormalTexCoordRotation ) : uv;
+			float2 layer2Uv = TextureTransforms ? SecondaryTextureUv( uv, Layer2TexCoordScale, Layer2TexCoordCenter, Layer2TexCoordOffset, Layer2TexCoordRotation ) : uv;
+			float2 normal2Uv = TextureTransforms ? SecondaryTextureUv( uv, Layer2NormalTexCoordScale, Layer2NormalTexCoordCenter, Layer2NormalTexCoordOffset, Layer2NormalTexCoordRotation ) : uv;
 			float4 second = i.Sample( Layer2Color, layer2Uv );
 			second.rgb *= Layer2Tint;
 			color = lerp( color, second, weight );
