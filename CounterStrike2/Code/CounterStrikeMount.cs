@@ -7,6 +7,7 @@ public sealed class CounterStrikeMount : Source2BaseMount
 	public override string Ident => "cs2";
 	public override string Title => "Counter-Strike 2";
 	public override long? SteamAppId => 730;
+	protected override string MapDirectory => "game/csgo/maps";
 	protected override string PackagePath => "game/csgo/pak01_dir.vpk";
 
 	protected override string ResolveShader( string shader ) => shader switch
