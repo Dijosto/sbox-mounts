@@ -39,6 +39,7 @@ public abstract partial class GameMount : BaseGameMount
 
 	protected void AddPackages( MountContext context, string folder, string pattern, params string[] roots )
 	{
+		var ignoredClasses = new HashSet<string>();
 		foreach ( var group in FindContent( folder, pattern, roots ) )
 		{
 			var names = group.Count() > 1 ? new HashSet<string>( StringComparer.OrdinalIgnoreCase ) : null;
@@ -61,7 +62,8 @@ public abstract partial class GameMount : BaseGameMount
 			{
 				if ( export.Size == 0 ) continue;
 				var type = package.ClassName( export );
-				if ( names is not null && !names.Add( package.ObjectPath( export.Object, type ) ) ) continue;
+				// Script metadata can outnumber the assets in overlapping packages.
+				if ( names is not null && (ignoredClasses.Contains( type ) || !names.Add( package.ObjectPath( export.Object, type ) )) ) continue;
 				switch ( type )
 				{
 					case "Sound":
@@ -136,6 +138,9 @@ public abstract partial class GameMount : BaseGameMount
 					case "AnimNotify_Trigger":
 					case "AnimNotify_Sound":
 						notifies.Add( package.ObjectPath( export.Object, name ), new( path, package, export ) );
+						break;
+					default:
+						ignoredClasses.Add( type );
 						break;
 				}
 			}
