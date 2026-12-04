@@ -614,7 +614,7 @@ internal sealed partial class WeaponCatalog
 						saw = saw with { WeedMesh = classes[key].WeedMesh, WeedSound = classes[key].WeedSound, WeedEffect = path };
 					}
 					setup = saw;
-					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, saw.Prep, saw.Cut, saw.End, saw.Alternate, saw.Animations ) );
+					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, saw.Prep, saw.Cut, saw.End, saw.Alternate, saw.Animations, swingTween: Weapon.FireTweenDuration ) );
 				}
 				else if ( key == "Inventory/MatchesWeapon" )
 				{

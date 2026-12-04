@@ -50,7 +50,8 @@ internal sealed record ChainsawSetup( string Mesh, string Ammo, int Reserve, flo
 		weapon.SecondarySwings = Animations.Swings.Select( name =>
 		{
 			var clip = ClipFor( name );
-			return new MeleeWeapon.SwingAnimation( name, clip.Duration / Alternate, Base.AnimationNotify.TimeOf( clip, "Notify_AltFireHit" ) / Alternate, 0 );
+			var contact = Base.AnimationNotify.TimeOf( clip, "Notify_AltFireHit" ) / Alternate;
+			return new MeleeWeapon.SwingAnimation( name, Weapon.FireTweenDuration + clip.Duration / Alternate, Weapon.FireTweenDuration + contact, 0 );
 		} ).ToArray();
 		weapon.FuelRate = Rate;
 		weapon.HitInterval = Interval;
