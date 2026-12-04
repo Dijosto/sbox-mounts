@@ -9,6 +9,7 @@ public sealed class EnhancedHands : Hands
 	[Property] public float Reach { get; set; }
 	[Property] public float HoldDistance { get; set; }
 	[Property] public float ThrowStrength { get; set; }
+	[Property] public float ThrowForce { get; set; }
 	[Property] public float ThrowDuration { get; set; }
 
 	[Property] public Color ChargeColor { get; set; }
@@ -37,7 +38,7 @@ public sealed class EnhancedHands : Hands
 		var physics = body.PhysicsBody;
 		anchor = new PhysicsBody( physics.World ) { BodyType = PhysicsBodyType.Keyframed, Position = physics.MassCenter };
 		joint = PhysicsJoint.CreateControl( new PhysicsPoint( anchor ), new PhysicsPoint( physics, physics.LocalMassCenter ) );
-		joint.LinearSpring = new PhysicsSpring( 12, 1, physics.Mass * ThrowStrength );
+		joint.LinearSpring = new PhysicsSpring( 12, 1 );
 	}
 
 	public override bool CanSecondaryAttack() => Networking.IsActive ? base.CanSecondaryAttack() : held.IsValid() && !charging;
@@ -71,7 +72,7 @@ public sealed class EnhancedHands : Hands
 			}
 		}
 		if ( thrown.IsValid() && throwEnd > 0 )
-			thrown.ApplyForce( throwDirection * ThrowStrength * thrown.PhysicsBody.Mass );
+			thrown.ApplyForce( throwDirection * ThrowForce );
 		else thrown = null;
 	}
 
