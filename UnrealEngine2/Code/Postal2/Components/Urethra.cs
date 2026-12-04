@@ -3,7 +3,7 @@ using System.Linq;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public sealed class Urethra : Weapon
+public sealed partial class Urethra : Weapon
 {
 	[Property] public float PrepareTime { get; set; }
 	[Property] public float CycleTime { get; set; }
@@ -92,9 +92,11 @@ public sealed class Urethra : Weapon
 		arc ??= new FluidArc( ArcSamples, start );
 		var trace = Scene.Trace.IgnoreGameObjectHierarchy( Holder.GameObject ).WithoutTags( "trigger" );
 		var hit = arc.Trace( trace, start, velocity, Acceleration, DripInterval, Time.Delta );
-		if ( Networking.IsHost && hit.Hit )
+		if ( Networking.IsHost )
 		{
-			if ( HitsFire( hit.HitPosition ) )
+			bool burning = hit.Hit && HitsFire( hit.HitPosition );
+			UpdatePuddle( hit, motion, burning );
+			if ( burning )
 			{
 				if ( !steam.IsValid() || steam.Finishing )
 				{
@@ -145,6 +147,7 @@ public sealed class Urethra : Weapon
 
 	void StopStream()
 	{
+		ReleasePuddle();
 		arc = null;
 		if ( !stream.IsValid() ) return;
 		foreach ( var emitter in stream.GetComponentsInChildren<ParticleEmitter>() ) emitter.Enabled = false;

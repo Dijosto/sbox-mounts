@@ -61,7 +61,8 @@ internal sealed partial class WeaponCatalog
 		public string[] Ricochets, WallSounds;
 		public float? SparkChance, DirtChance, WallSoundChance, RicochetChance, Lifetime;
 		public int? ProjectorDepth;
-		public float? FluidRadius;
+		public float? FluidRadius, PuddleRate, PuddleDelay, MaxPuddleRadius;
+		public string PuddleClass;
 		public int? ArcSamples;
 		public Rotation? PourRotation;
 		public float? FireHealth, FluidQuantity;
@@ -616,6 +617,10 @@ internal sealed partial class WeaponCatalog
 				else if ( key == "Inventory/UrethraWeapon" )
 				{
 					const string feeder = "FX/UrinePourFeeder";
+					var puddle = Inherited( feeder, e => e.PuddleClass );
+					var puddlePath = $"entities/fluids/{puddle}.prefab";
+					context.Add( ResourceType.PrefabFile, puddlePath, new FluidPuddlePrefab( assets.RegisterSpriteEffect( context, puddle, true ),
+						Inherited( puddle, e => e.FluidRadius ).Value, Inherited( puddle, e => e.MaxPuddleRadius ).Value ) );
 					const string steam = "FX/SteamEmitter";
 					const string steamPath = "entities/fluids/FX/SteamEmitter.prefab";
 					context.Add( ResourceType.PrefabFile, steamPath, new SteamPrefab( assets.RegisterSpriteEffect( context, steam, true ),
@@ -626,7 +631,9 @@ internal sealed partial class WeaponCatalog
 						drawSpeed, prep, fire, end, Inherited( key, e => e.FuelRate ).Value, Inherited( key, e => e.RechargeRate ).Value,
 						Inherited( key, e => e.FireOffset ).Value.z, Inherited( feeder, e => e.PourSpeed ).Value, Inherited( feeder, e => e.PourLift ).Value,
 						Inherited( feeder, e => e.PourVariance ) ?? 0, assets.RegisterLineEffect( context, feeder, "StripEmitter", true ),
-						assets.RegisterSpriteEffect( context, Inherited( feeder, e => e.SplashClass ), true ), steamPath, Inherited( feeder, e => e.FluidQuantity ).Value, Inherited( feeder, e => e.ArcSamples ).Value, Inherited( feeder, e => e.DripInterval ).Value,
+						assets.RegisterSpriteEffect( context, Inherited( feeder, e => e.SplashClass ), true ), steamPath, puddlePath,
+						Inherited( feeder, e => e.PuddleRate ).Value, Inherited( feeder, e => e.PuddleDelay ).Value, Inherited( feeder, e => e.FluidRadius ).Value,
+						Inherited( feeder, e => e.FluidQuantity ).Value, Inherited( feeder, e => e.ArcSamples ).Value, Inherited( feeder, e => e.DripInterval ).Value,
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ), assets.RegisterWeaponSound( context, Inherited( key, e => e.LoopSound ), true ),
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.EndSound ) ) );
 					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, fire, end, 0, new( "Shoot1Prep", "Shoot1", "Shoot1End", [] ) ) );
