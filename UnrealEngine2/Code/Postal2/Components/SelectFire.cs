@@ -12,6 +12,7 @@ public class SelectFire : Firearm
 	[Property] public Vector2 SpreadAngles { get; set; }
 	[Sync, Change( nameof( OnModeChanged ) )] public bool Switched { get; private set; }
 	bool Automatic => StartsAutomatic ^ Switched;
+	bool switching;
 
 	public override bool HasSecondaryAmmo() => true;
 	public override bool CanSecondaryAttack() => NextPrimaryFire <= 0 && base.CanSecondaryAttack();
@@ -21,8 +22,22 @@ public class SelectFire : Firearm
 	public override void SecondaryAttack()
 	{
 		SetNextFire( Automatic ? SwitchTimes.y : SwitchTimes.x );
-		Switched = !Switched;
+		switching = true;
 		WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "b_switch" );
+	}
+
+	protected override void Think()
+	{
+		base.Think();
+		if ( !switching || NextPrimaryFire > 0 ) return;
+		switching = false;
+		Switched = !Switched;
+	}
+
+	protected override void OnHolstered()
+	{
+		switching = false;
+		base.OnHolstered();
 	}
 
 	void OnModeChanged( bool before, bool after ) => ApplyMode();

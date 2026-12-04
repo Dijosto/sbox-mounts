@@ -21,6 +21,7 @@ internal sealed class SelectFireGraph( string mesh, ModeClips semi, ModeClips au
 		var manual = builder.Not( automatic );
 		var machine = builder.StateMachine();
 		var fade = new GraphBuilder.TransitionSettings { Duration = 0.05f };
+		var cut = new GraphBuilder.TransitionSettings { Duration = 0 };
 		GraphBuilder.Node ClipNode( string name, float speed, bool loop ) =>
 			builder.Clip( Clip.Load( $"{model}/{name}.anim" ), new() { Speed = speed, Looping = loop, SampleRootMotion = false } );
 		GraphBuilder.StateMachineBuilder.State State( string first, string second, float firstSpeed, float secondSpeed, bool loop = false ) =>
@@ -32,7 +33,6 @@ internal sealed class SelectFireGraph( string mesh, ModeClips semi, ModeClips au
 			var prep = machine.AddState( ClipNode( cycle.Prep, cycle.PrepSpeed, false ) );
 			var loop = machine.AddState( ClipNode( cycle.Loop, cycle.LoopSpeed, true ) );
 			var end = machine.AddState( ClipNode( cycle.End, cycle.EndSpeed, false ) );
-			var cut = new GraphBuilder.TransitionSettings { Duration = 0 };
 			machine.AddTransition( idle, prep, cycling, cut );
 			machine.AddTransition( prep, loop, builder.StateCompletedCondition( prep, 0, default ), cut );
 			machine.AddTransition( loop, end, builder.Not( cycling ), cut );
@@ -41,8 +41,9 @@ internal sealed class SelectFireGraph( string mesh, ModeClips semi, ModeClips au
 		Action( State( semi.Draw, auto.Draw, drawSpeed, drawSpeed ), deployTrigger );
 		Action( State( semi.Shoot, auto.Shoot, semi.FireSpeed, auto.FireSpeed ), attackTrigger );
 		Action( State( semi.Reload, auto.Reload, reloadSpeed, reloadSpeed ), reloadTrigger );
-		// The parameter already holds the destination mode when the switch clip starts.
-		Action( State( auto.Switch, semi.Switch, switchSpeed, switchSpeed ), switchTrigger );
+		var changeMode = State( semi.Switch, auto.Switch, switchSpeed, switchSpeed );
+		machine.AddTransition( idle, changeMode, switchTrigger, cut );
+		machine.AddTransition( changeMode, idle, builder.StateCompletedCondition( changeMode, 0, default ), fade );
 		return builder.Create( machine.Build(), Path );
 
 		void Action( GraphBuilder.StateMachineBuilder.State state, GraphBuilder.Node trigger )
