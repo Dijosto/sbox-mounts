@@ -49,14 +49,22 @@ public class Chainsaw : BloodMeleeWeapon
 		if ( starting is { } delay && delay <= 0 )
 		{
 			starting = null;
-			cycle = SpinUp > 0 ? CutDuration : NextCut() + delay;
 			BladeSpeed = SpinUp > 0 ? 0 : 1;
+			cycle = NextCut() + delay;
 			if ( SpinUp > 0 ) PlayMotorSound( true );
 		}
 		if ( cycle is not { } remaining )
 		{
 			if ( SpinDown > 0 ) BladeSpeed = BladeSpeed.Approach( 0, Time.Delta / SpinDown );
 			if ( starting is null && NextPrimaryFire <= 0 ) motorState = MotorState.Idle;
+			return;
+		}
+		bool released = !Input.Down( "attack1" ) || !HasPrimaryAmmo();
+		// At a clip boundary the animation can end the stream before the blade ticks.
+		bool clipEnded = remaining <= 0.000001f;
+		if ( clipEnded && released )
+		{
+			EndCut( remaining );
 			return;
 		}
 		float cuttingTime = Time.Delta;
@@ -76,24 +84,29 @@ public class Chainsaw : BloodMeleeWeapon
 			hitTime -= HitInterval;
 			Strike();
 		}
-		if ( SpinUp <= 0 && remaining > 0 ) return;
+		if ( SpinUp <= 0 && !clipEnded ) return;
 		// Animation-driven cycles carry any unused frame time into the next clip.
 		float carry = SpinUp > 0 ? 0 : (float)remaining;
 		if ( Input.Down( "attack1" ) && HasPrimaryAmmo() )
 		{
-			if ( SpinUp <= 0 ) cycle = NextCut() + carry;
+			if ( clipEnded ) cycle = NextCut() + remaining;
 		}
 		else
 		{
-			cycle = null;
-			motorState = MotorState.Silent;
-			PlayMotorSound( false );
-			WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "end_cut" );
-			SetNextFire( EndDuration + carry );
+			EndCut( carry );
 		}
 	}
 
-	float NextCut() => FireTweenDuration + CutDuration / (1 + Game.Random.Float( 0, SpeedVariation ));
+	float NextCut() => FireTweenDuration + CutDuration / (1 + (SpinUp > 0 && BladeSpeed < 1 ? 0 : Game.Random.Float( 0, SpeedVariation )));
+
+	void EndCut( float carry )
+	{
+		cycle = null;
+		motorState = MotorState.Silent;
+		PlayMotorSound( false );
+		WeaponModel?.Renderer?.Animation.Parameters.TryTrigger( "end_cut" );
+		SetNextFire( EndDuration + carry );
+	}
 
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
 	void PlayMotorSound( bool start )
