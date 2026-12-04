@@ -437,6 +437,8 @@ internal sealed partial class WeaponCatalog
 				var projectile = classes["AWInventory/MacheteProjectile"];
 				context.Add( ResourceType.PrefabFile, "entities/projectiles/machete.prefab", new MacheteProjectilePrefab(
 					projectile.Model, assets.RegisterSpriteEffect( context, projectile.WakeClass, true ), projectile.FlightSound, projectile.FlightSoundInterval.Value,
+					assets.RegisterSpriteEffect( context, "FX/SparkHitScissors" ), assets.RegisterSpriteEffect( context, "FX/SparkHitProjectile" ),
+					assets.RegisterSpriteEffect( context, "FX/SmokeHitPuffGeneric" ), Inherited( "AWInventory/MacheteProjectile", e => e.ImpactSound ),
 					new( projectile.ProjectileSpeed.Value * Units.InchesPerUnit, projectile.ProjectileMaxSpeed.Value * Units.InchesPerUnit,
 						projectile.Spin.Value * (360f / 65536), projectile.ProjectileRadius.Value * Units.InchesPerUnit,
 						projectile.FlightInterval.Value, projectile.FlightIntervals.Value, projectile.SeekInterval.Value, projectile.ReturnAcceleration.Value * Units.InchesPerUnit,

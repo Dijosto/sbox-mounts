@@ -11,6 +11,11 @@ public sealed class ThrownMachete : Component
 	public record struct HitSettings( float Damage, float MultiplayerDamage, float Momentum );
 	[Property] public HitSettings Impact { get; set; }
 
+	[Property] public GameObject BounceEffect { get; set; }
+	[Property] public GameObject StickEffect { get; set; }
+	[Property] public GameObject SmokeEffect { get; set; }
+	[Property] public SoundFile WallSound { get; set; }
+
 	GameObject thrower, pickup, lastPawn;
 	internal Machete Weapon { get; set; }
 	PlayerController player;
@@ -78,6 +83,7 @@ public sealed class ThrownMachete : Component
 			lastPawn = null;
 			if ( !damageable && ++bounces >= Flight.BounceLimit )
 			{
+				PlayWallImpact( hit.HitPosition, hit.Normal, true, true );
 				if ( pickup.IsValid() )
 				{
 					var item = pickup.Clone( WorldPosition );
@@ -95,9 +101,21 @@ public sealed class ThrownMachete : Component
 				float nextInterval = 0.2f + (System.MathF.Max( 0, System.MathF.Floor( (elapsed - 0.2f) / Flight.FlightInterval ) ) + 1) * Flight.FlightInterval;
 				returnTime = !damageable && System.MathF.Abs( hit.Normal.z ) > 0.5f ? System.MathF.Min( returnTime, nextInterval ) : elapsed;
 			}
+			PlayWallImpact( hit.HitPosition, hit.Normal, false, damageable );
 			velocity = Vector3.Reflect( velocity, hit.Normal );
 			WorldRotation = Rotation.LookAt( -velocity );
 		}
 		WorldRotation = Rotation.FromYaw( Flight.Spin * dt ) * WorldRotation;
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void PlayWallImpact( Vector3 position, Vector3 normal, bool landed, bool playSound )
+	{
+		if ( Application.IsDedicatedServer ) return;
+		var rotation = Rotation.LookAt( normal );
+		(landed ? StickEffect : BounceEffect)?.Clone( position, rotation );
+		if ( landed ) SmokeEffect?.Clone( position, rotation );
+		if ( playSound && WallSound is not null && Sound.PlayFile( WallSound, pitch: landed ? Game.Random.Float( 0.96f, 1.04f ) : 1 ) is { } sound && sound.IsValid() )
+			sound.Position = position;
 	}
 }
