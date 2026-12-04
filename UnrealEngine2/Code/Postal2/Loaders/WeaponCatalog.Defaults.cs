@@ -335,6 +335,7 @@ internal sealed partial class WeaponCatalog
 				case "DamageDownward": entry.Downward = reader.ReadInt32(); break;
 				case "NonLethalDamageBoost": entry.PlayerPunchScale = reader.ReadSingle(); break;
 				case "MaxAmmo": entry.MaxAmmo = reader.ReadInt32(); break;
+				case "MaxAmmoMP": entry.MaxAmmoMP = reader.ReadInt32(); break;
 				case "PickupAmmoCount": entry.PickupAmmoCount = reader.ReadInt32(); break;
 				case "MPAmmoGiveCount": entry.MultiplayerAmmoGiveCount = reader.ReadInt32(); break;
 				case "AmmoGiveCount": entry.AmmoGiveCount = reader.ReadInt32(); break;

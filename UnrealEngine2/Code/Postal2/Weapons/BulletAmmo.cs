@@ -2,7 +2,7 @@ using Sandbox;
 
 namespace UnrealEngine2.Postal2;
 
-public sealed class BulletAmmo : BaseAmmoResource
+public sealed class BulletAmmo : WeaponAmmo
 {
 	public readonly record struct Chances( float Dirt, float Spark, float WallSound, float Ricochet );
 	[Property] public GameObject PropSparks { get; set; }

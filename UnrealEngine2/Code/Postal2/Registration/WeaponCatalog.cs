@@ -127,6 +127,7 @@ internal sealed partial class WeaponCatalog
 		public Dictionary<string, Base.WeaponViewPrefab.NotifyCue> NotifySounds;
 		public float? FirePitchStart, FirePitchRand;
 		public int? MaxAmmo;
+		public int? MaxAmmoMP;
 		public int? AmmoGiveCount, MultiplayerAmmoGiveCount, PickupAmmoCount;
 		public bool? ReloadablePickup;
 		public float? Damage, AltDamage, StabDamage, Momentum, DisplayFov;
@@ -906,7 +907,8 @@ internal sealed partial class WeaponCatalog
 				_ => null
 			};
 			context.Add( ResourceType.GameResource, path, new Ammo( Inherited( ammo, e => e.Title ) ?? fallbackTitle,
-				Inherited( ammo, e => e.MaxAmmo ).Value, pack is null ? null : assets.RegisterBulletHits( context, pack, ammo ) ) );
+				Inherited( ammo, e => e.MaxAmmo ).Value, Inherited( ammo, e => e.MaxAmmoMP ) ?? 0,
+				pack is null ? null : assets.RegisterBulletHits( context, pack, ammo ) ) );
 			return path;
 		}
 		ThrowableSetup RegisterThrowable( MountContext context, string key, string mesh, string pickup, string title )
