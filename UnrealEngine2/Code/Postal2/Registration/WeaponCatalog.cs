@@ -926,7 +926,8 @@ internal sealed partial class WeaponCatalog
 		var safe = Inherited( key, e => e.SafeBounceSpeed );
 		var flight = new Grenade.FlightSettings( armed, Inherited( key, e => e.ProjectileSpeed ).Value * Units.InchesPerUnit,
 			Inherited( key, e => e.ProjectileMaxSpeed ).Value * Units.InchesPerUnit, Inherited( key, e => armed ? e.MinChargeTime : e.MinTossTime ).Value,
-			Inherited( key, e => e.UpRatio ).Value, Inherited( key, e => e.Spin ).Value * (MathF.Tau / 65536) );
+			Inherited( key, e => e.UpRatio ).Value, Inherited( key, e => e.Spin ).Value * (MathF.Tau / 65536),
+			-Inherited( key, e => e.Acceleration ).Value.z * Units.InchesPerUnit );
 		string sound = null;
 		if ( flightEffect is not null && Inherited( key, e => e.FuseSound ) is { } fuseSound )
 		{

@@ -5,7 +5,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 public class Grenade : Component, Component.ICollisionListener
 {
-	public record struct FlightSettings( bool Armed, float Speed, float MaxSpeed, float MinimumCharge, float UpRatio, float Spin );
+	public record struct FlightSettings( bool Armed, float Speed, float MaxSpeed, float MinimumCharge, float UpRatio, float Spin, float FallAcceleration );
 	[Property] public FlightSettings Flight { get; set; }
 	[Property] public bool ExplodeOnTouch { get; set; } = true;
 	[Property] public float WallBreakSpeed { get; set; } = -1;
@@ -49,6 +49,8 @@ public class Grenade : Component, Component.ICollisionListener
 	void SetVelocity( Vector3 velocity, bool upright )
 	{
 		var body = GetComponent<Rigidbody>();
+		if ( Scene.PhysicsWorld.Gravity.Length is > 0 and var gravity )
+			body.GravityScale = Flight.FallAcceleration / gravity;
 		body.Velocity = velocity;
 		float SpinRate() => Game.Random.Float( -Flight.Spin, Flight.Spin );
 		if ( upright ) WorldRotation = Rotation.Identity;
