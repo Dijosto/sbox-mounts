@@ -13,6 +13,24 @@ public sealed class GrenadeLauncher : CatWeapon
 	[Property] public float OwnerVelocityScale { get; set; }
 	[Property] public float EmptyCycle { get; set; }
 	TimeUntil nextLaunch;
+	TimeUntil? reloadGesture;
+
+	protected override void OnUpdate()
+	{
+		base.OnUpdate();
+		if ( reloadGesture is not { } due || due > 0 ) return;
+		reloadGesture = null;
+		if ( IsActive && HasPrimaryAmmo() ) PlayReloadGesture();
+	}
+
+	protected override void OnHolstered()
+	{
+		reloadGesture = null;
+		base.OnHolstered();
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void PlayReloadGesture() => PostWeaponEvent( WeaponEvents.Reload );
 
 	public override bool CanSecondaryAttack() => HasPrimaryAmmo() && base.CanSecondaryAttack();
 	public override void PrimaryAttack() => FireRound( true );
@@ -30,6 +48,8 @@ public sealed class GrenadeLauncher : CatWeapon
 	void Launch( Vector3 aim, bool impact )
 	{
 		if ( !IsActive || nextLaunch > 0 || !(aim.LengthSquared is > 0.99f and < 1.01f) ) return;
+		// Shoot1's skip-reload notify cues the holder when another shell is available.
+		reloadGesture = EmptyCycle;
 		var rotation = Rotation.LookAt( aim );
 		var origin = AimRay.Position + rotation * Offset;
 		var center = Holder is PlayerController player ? player.WorldTransform.PointToWorld( Vector3.Up * player.CurrentHeight * 0.5f ) : Attacker.WorldPosition;
