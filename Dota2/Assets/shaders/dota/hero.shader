@@ -9,6 +9,7 @@ public struct Hero : ISurface
 	Texture2D Masks1;
 	Texture2D Masks2;
 	Texture2D FresnelWarp;
+	[ParameterKey( "SpecularWarp" )] Texture2D SpecularWarpMap;
 	[ParameterKey( "DiffuseWarp" )] Texture2D DiffuseWarpMap;
 	[Srgb] TextureCube CubeMap;
 	Texture2D CubeMapSeparateMask;
@@ -28,6 +29,7 @@ public struct Hero : ISurface
 	[Feature] bool MaskCubeMapByMetalness;
 	[Feature] bool MaskCubeMapBySeparateMask;
 	[Feature] bool DiffuseWarp;
+	[Feature] bool SpecularWarp;
 	[ParameterKey( "DiffuseWarpApplyShadowsAfterWarp" )] bool ShadowsAfterWarp;
 	[ParameterKey( "DiffuseWarpMaskSelectsWarpTopOrBottom" )] bool MaskSelectsWarpRow;
 	float DiffuseWarpBlendToFull;
@@ -93,7 +95,7 @@ public struct Hero : ISurface
 		return ClampColorTexture ? i.Sample( Color, i.Uv, g_ColorClampSampler ) : i.Sample( Color, i.Uv );
 	}
 
-	void ReadSurface( SurfaceInput i, inout SurfaceOutput o, out float3 specularTint, out float2 ramp )
+	void ReadSurface( SurfaceInput i, inout SurfaceOutput o, out float3 specularTint, out float3 ramp )
 	{
 		SurfaceInput baseInput = TransformUv( i, TexCoordScale, TexCoordRotation, TexCoordOffset );
 		float4 color = SampleColor( baseInput );
@@ -128,13 +130,14 @@ public struct Hero : ISurface
 		o.Normal = TransformNormal( normalTs, i.Normal, i.TangentU, i.TangentV );
 		float facing = saturate( dot( o.Normal, i.View ) );
 		float3 warp = i.SampleLevel( FresnelWarp, float2( facing, 0.5 ), 0, g_WarpSampler ).rgb;
-		float exponent = SpecularExponent * max( masks2.a, SpecularExponentBlendToFull );
+		ramp.z = max( masks2.a, SpecularExponentBlendToFull );
+		float exponent = SpecularExponent * ramp.z;
 		o.Roughness = pow( 2.0 / ( 2.0 + max( 0.0, exponent ) ), 0.25 );
-		o.SpecularScale = SpecularScale * max( masks2.r, SpecularBlendToFull ) * warp.b;
-		specularTint = lerp( color.rgb, SpecularColor, max( masks2.b, ReflectionsTintByBaseBlendToNone ) );
 		o.Metalness = max( masks1.b, MetalnessBlendToFull );
+		o.SpecularScale = SpecularScale * max( masks2.r, SpecularBlendToFull ) * ( SpecularWarp ? max( warp.b, o.Metalness ) : warp.b );
+		specularTint = lerp( color.rgb, SpecularColor, max( masks2.b, ReflectionsTintByBaseBlendToNone ) );
 		float mask = saturate( max( masks1.g, DiffuseWarpBlendToFull ) );
-		ramp = MaskSelectsWarpRow ? float2( mask, 1 ) : float2( warp.g, mask );
+		ramp.xy = MaskSelectsWarpRow ? float2( mask, 1 ) : float2( warp.g, mask );
 		o.Albedo = albedo;
 		o.DiffuseScale = 1.0 - glow;
 		o.Emission = albedo * glow + RimLightColor * ( warp.r * max( masks2.g, EnvMapBlendToFull ) * RimLightScale );
@@ -161,33 +164,45 @@ public struct Hero : ISurface
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
 		float3 tint;
-		float2 ramp;
+		float3 ramp;
 		ReadSurface( i, o, tint, ramp );
 	}
 
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput i, L lighting, inout SurfaceOutput o )
 	{
 		float3 tint;
-		float2 ramp;
+		float3 ramp;
 		ReadSurface( i, o, tint, ramp );
 		o = lighting.ApplyDecals( o );
 		float3 specular = lerp( 0.04, o.Albedo, o.Metalness ) * tint * o.SpecularScale;
 		SurfaceLight lit = lighting.LightMaterialWithSpecular( o, specular );
-		if ( DiffuseWarp && ramp.y > 0 )
+		bool warpDiffuse = DiffuseWarp && ramp.y > 0;
+		if ( warpDiffuse || SpecularWarp )
 		{
-			float3 warped = 0;
+			float3 warpedDiffuse = 0;
+			float3 warpedSpecular = 0;
+			float3 reflected = reflect( -i.View, o.Normal );
 			uint count = Light::CountAll( i.ScreenPosition );
 			for ( uint k = 0; k < count; k++ )
 			{
 				Light light = Light::From( i.Position, i.ScreenPosition, k, i.Uv2, i.FaceNormal );
-				if ( !light.LightData.IsDiffuseEnabled() ) continue;
-				float x = saturate( dot( o.Normal, light.Direction ) * 0.5 + 0.5 );
-				if ( !ShadowsAfterWarp ) x *= light.Visibility;
-				float3 response = i.SampleLevel( DiffuseWarpMap, float2( x, ramp.x ), 0, g_WarpSampler ).rgb;
-				if ( ShadowsAfterWarp ) response *= light.Visibility;
-				warped += response * light.Color * light.Attenuation;
+				if ( warpDiffuse && light.LightData.IsDiffuseEnabled() )
+				{
+					float x = saturate( dot( o.Normal, light.Direction ) * 0.5 + 0.5 );
+					if ( !ShadowsAfterWarp ) x *= light.Visibility;
+					float3 response = i.SampleLevel( DiffuseWarpMap, float2( x, ramp.x ), 0, g_WarpSampler ).rgb;
+					if ( ShadowsAfterWarp ) response *= light.Visibility;
+					warpedDiffuse += response * light.Color * light.Attenuation;
+				}
+				if ( SpecularWarp && light.LightData.IsSpecularEnabled() )
+				{
+					float x = saturate( dot( reflected, light.Direction ) );
+					float3 response = i.SampleLevel( SpecularWarpMap, float2( x, ramp.z ), 0, g_WarpSampler ).rgb;
+					warpedSpecular += response * light.Color * ( light.Visibility * light.Attenuation );
+				}
 			}
-			lit.Diffuse = lerp( lit.Diffuse, warped, ramp.y );
+			if ( warpDiffuse ) lit.Diffuse = lerp( lit.Diffuse, warpedDiffuse, ramp.y );
+			if ( SpecularWarp ) lit.Specular = warpedSpecular * tint * o.SpecularScale;
 		}
 		lit.DiffuseColor *= o.DiffuseScale;
 		float3 color = lit.Color( o ) * OverbrightFactor;
