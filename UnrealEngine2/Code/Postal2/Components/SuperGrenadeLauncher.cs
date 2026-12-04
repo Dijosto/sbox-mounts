@@ -67,7 +67,7 @@ public sealed class SuperGrenadeLauncher : Weapon
 	void LoadRounds()
 	{
 		if ( !feeding || loading is not { } elapsed ) return;
-		int wanted = 1 + (int)(Math.Min( elapsed, MaxLoadTime ) * LoadRate);
+		int wanted = (int)Math.Ceiling( Math.Min( elapsed, MaxLoadTime ) * LoadRate );
 		int count = Math.Min( Ammo1, wanted - loaded );
 		if ( count > 0 && TakePrimaryAmmo( count ) ) loaded += count;
 		feeding = Ammo1 > 0 && elapsed < MaxLoadTime;
