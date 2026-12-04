@@ -29,7 +29,6 @@ public sealed class LauncherWeapon : RocketLauncher
 	float charge;
 	TimeUntil? release;
 	TimeUntil nextCharge;
-	Vector3 direction;
 
 	public override bool CanPrimaryAttack() => heldInput is null && base.CanPrimaryAttack();
 	public override bool CanSecondaryAttack() => heldInput is null && HasPrimaryAmmo() && base.CanSecondaryAttack();
@@ -83,7 +82,7 @@ public sealed class LauncherWeapon : RocketLauncher
 		(WeaponModel as FirearmView)?.PlayMuzzleFlash();
 		PostWeaponEvent( WeaponEvents.Attack );
 		SetNextFire( PrimaryDelay );
-		Release( AimRay.Forward );
+		Release();
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
@@ -121,13 +120,12 @@ public sealed class LauncherWeapon : RocketLauncher
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
-	void Release( Vector3 aim )
+	void Release()
 	{
-		if ( !IsActive || spent == 0 || release.HasValue || !(aim.LengthSquared is > 0.99f and < 1.01f) ) return;
+		if ( !IsActive || spent == 0 || release.HasValue ) return;
 		Fuel();
 		fueling = false;
-		direction = aim;
-		if ( seeking ) Track( aim );
+		if ( seeking ) Track( AimRay.Forward );
 		ShowLock = false;
 		nextCharge = PrimaryDelay;
 		release = ReleaseDelay;
@@ -148,7 +146,7 @@ public sealed class LauncherWeapon : RocketLauncher
 		}
 		if ( remaining > 0 ) return;
 		var prefab = seeking ? (traditional ? TraditionalSeeker : Seeker) : Projectile;
-		if ( !LaunchRocket( prefab, direction, charge * ChargeModifier * (seeking ? SeekerFuelMultiplier : 1) ) )
+		if ( !LaunchRocket( prefab, AimRay.Forward, charge * ChargeModifier * (seeking ? SeekerFuelMultiplier : 1) ) )
 			Attacker.GetComponent<BaseInventoryComponent>()?.GiveAmmo( PrimaryAmmoType, spent );
 		release = null;
 		spent = 0;
