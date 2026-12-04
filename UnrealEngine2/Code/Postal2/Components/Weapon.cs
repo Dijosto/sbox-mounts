@@ -12,7 +12,8 @@ public abstract class Weapon : BaseCombatWeapon
 	[Property] public SoundFile HolsterSound { get; set; }
 	[Property] public ModelRenderer PickupRenderer { get; set; }
 
-	protected Ray ReleaseAim => Holder is PlayerController { IsProxy: true } player ? player.EyeTransform.ForwardRay : AimRay;
+	// A proxy's third-person camera belongs to the local viewer. Use the remote holder's eyes.
+	public override Ray AimRay => Holder is PlayerController { IsProxy: true } player ? player.EyeTransform.ForwardRay : base.AimRay;
 
 	protected float StartTimedShot( float speedVariation )
 	{

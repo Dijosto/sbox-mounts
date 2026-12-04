@@ -107,7 +107,7 @@ public sealed class SuperGrenadeLauncher : Weapon
 		LoadRounds();
 		if ( shot is not { } delay || delay > 0 ) return;
 		shot = null;
-		var aim = ReleaseAim;
+		var aim = AimRay;
 		var eye = aim.Position;
 		var direction = aim.Forward;
 		var rotation = Rotation.LookAt( direction );
