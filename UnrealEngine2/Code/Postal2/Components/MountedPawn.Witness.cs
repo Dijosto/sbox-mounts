@@ -71,7 +71,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				inspect.Weapon = weapon;
 				observation = inspect;
 			}
-			else if ( FarFirearm is null ) return;
+			else if ( !HasViolentWeapon ) return;
 			else if ( weapon is Weapons.CowHeadWeapon head )
 			{
 				var watch = GetSchedule<WatchCowHeadSchedule>();
