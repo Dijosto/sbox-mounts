@@ -49,7 +49,7 @@ public abstract partial class UnityGameMount
 	/// </summary>
 	sealed class ModelLoader( UnityAsset root ) : ResourceLoader<UnityGameMount>
 	{
-		protected override object Load() => new ModelWriter( Host ).Write( Path, UnityHierarchy.FromGameObject( root ) );
+		protected override object Load() => new ModelWriter( Host ).Write( Path, UnityHierarchy.FromGameObject( root ), prop: true );
 	}
 
 	/// <summary>
@@ -61,24 +61,48 @@ public abstract partial class UnityGameMount
 		/// <summary>
 		/// Makes a model of the objects marked as included, or of them all. Returns null if they draw nothing.
 		/// A model that isn't animated has no bones: its meshes are left in their resting pose.
-		/// A solid one can be stood on and hit: its meshes are its collision too.
+		/// A solid one can be stood on and hit: its meshes are its collision too. A prop is something to pick up
+		/// and throw: it collides as the hull around its meshes.
 		/// </summary>
-		public Model Write( string name, UnityHierarchy hierarchy, bool[] included = null, bool animate = true, bool solid = false )
+		public Model Write( string name, UnityHierarchy hierarchy, bool[] included = null, bool animate = true, bool solid = false, bool prop = false )
 		{
 			var parts = FindParts( hierarchy, included, out bool animated );
 			if ( parts.Count == 0 ) return null;
 
 			var builder = Model.Builder.WithName( name );
 			var bones = animated && animate ? AddBones( builder, hierarchy, parts ) : null;
-			if ( solid ) (solidVertices, solidIndices) = ([], []);
+			if ( solid || prop ) (solidVertices, solidIndices) = ([], []);
 			foreach ( var part in parts ) AddPart( builder, hierarchy, part, bones );
 			if ( bones is not null ) AddAnimations( builder, hierarchy, bones, included );
-			if ( solidIndices is { Count: > 0 } )
+			if ( prop ) AddHull( builder );
+			else if ( solidIndices is { Count: > 0 } )
 			{
 				builder.AddCollisionMesh( solidVertices, solidIndices );
 				builder.AddTraceMesh( solidVertices, solidIndices );
 			}
 			return builder.Create();
+		}
+
+		// A hull is made around this many of a prop's vertices at most, and is never thinner than this.
+		const int MostHullVertices = 256;
+		const float ThinnestHull = 1;
+
+		void AddHull( ModelBuilder builder )
+		{
+			if ( solidVertices.Count == 0 ) return;
+			var bounds = BBox.FromPositionAndSize( solidVertices[0] );
+			int stride = Math.Max( solidVertices.Count / MostHullVertices, 1 );
+			var hull = new List<Vector3>();
+			for ( int i = 0; i < solidVertices.Count; i++ )
+			{
+				bounds = bounds.AddPoint( solidVertices[i] );
+				if ( i % stride == 0 ) hull.Add( solidVertices[i] );
+			}
+
+			// Something flat has no hull to speak of: it collides as a thin box.
+			var size = bounds.Size;
+			if ( MathF.Min( size.x, MathF.Min( size.y, size.z ) ) < ThinnestHull ) builder.AddCollisionBox( Vector3.Max( size, ThinnestHull ) / 2, bounds.Center );
+			else builder.AddCollisionHull( hull );
 		}
 
 		List<Vector3> solidVertices;
