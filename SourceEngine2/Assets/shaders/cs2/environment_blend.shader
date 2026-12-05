@@ -232,22 +232,39 @@ public struct EnvironmentBlend : ISurface
 		return axis == 0 ? float3( 0, n.x, n.y ) : axis == 1 ? float3( -n.x, 0, n.y ) : float3( -n.x, -n.y, 0 );
 	}
 
-	float3 SampleLayerNormal( SurfaceInput<Varyings> i, MaterialTexture2D texture, float2 uv, int uvSet, float2 scale, Projection p )
+	struct LayerSurface
 	{
-		if ( uvSet != 0 ) return i.Sample( texture, uv ).rgb;
-		float3 sample = SamplePlane( i, texture, p.first, scale ).rgb;
-		float3 perturbation = PlaneNormal( sample.rg, p.first );
-		float roughness = sample.b;
-		if ( p.blend > 0 )
+		float3 normal;
+		float roughness;
+	};
+
+	LayerSurface SampleLayerSurface( SurfaceInput<Varyings> i, MaterialTexture2D texture, float2 uv, int uvSet, float2 scale,
+		Projection p, float normalContrast, float roughnessContrast, float roughnessBrightness )
+	{
+		LayerSurface surface;
+		if ( uvSet != 0 )
 		{
-			sample = SamplePlane( i, texture, p.second, scale ).rgb;
-			perturbation = lerp( perturbation, PlaneNormal( sample.rg, p.second ), p.blend );
-			roughness = lerp( roughness, sample.b, p.blend );
+			float3 sample = i.Sample( texture, uv ).rgb;
+			surface.normal = i.NormalFromHemiOctahedron( sample.rg );
+			surface.roughness = sample.b;
 		}
-		float3 world = normalize( i.Normal + perturbation );
-		float3 tangent = float3( dot( world, normalize( i.TangentU ) ), -dot( world, normalize( i.TangentV ) ), dot( world, i.Normal ) );
-		tangent /= max( dot( abs( tangent ), 1.0 ), 0.000001 );
-		return float3( 0.5 * (1.00392163 + float2( tangent.x + tangent.y, tangent.x - tangent.y )), roughness );
+		else
+		{
+			float3 sample = SamplePlane( i, texture, p.first, scale ).rgb;
+			float3 perturbation = PlaneNormal( sample.rg, p.first );
+			surface.roughness = sample.b;
+			if ( p.blend > 0 )
+			{
+				sample = SamplePlane( i, texture, p.second, scale ).rgb;
+				perturbation = lerp( perturbation, PlaneNormal( sample.rg, p.second ), p.blend );
+				surface.roughness = lerp( surface.roughness, sample.b, p.blend );
+			}
+			surface.normal = normalize( i.Normal + perturbation );
+		}
+		if ( normalContrast != 1 )
+			surface.normal = normalize( lerp( i.Normal, surface.normal, normalContrast ) );
+		surface.roughness = saturate( ( ( surface.roughness - 0.5 ) * roughnessContrast + 0.5 ) * roughnessBrightness );
+		return surface;
 	}
 
 	static float3 BlendLayerNormal( float3 geometric, float3 base, float3 layer, float weight, float combine, float replace )
@@ -346,12 +363,6 @@ public struct EnvironmentBlend : ISurface
 		return saturate( ( ( mask - 0.5 ) * contrast + 0.5 ) * brightness );
 	}
 
-	static float3 UnpackNormalRoughness( float3 packed, float normalContrast, float roughnessContrast, float roughnessBrightness )
-	{
-		return float3( ( packed.rg - 0.5 ) * normalContrast + 0.5,
-			saturate( ( ( packed.b - 0.5 ) * roughnessContrast + 0.5 ) * roughnessBrightness ) );
-	}
-
 	bool FogEnabled = true;
 
 	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<Varyings> i )
@@ -373,10 +384,11 @@ public struct EnvironmentBlend : ISurface
 		float softness = clamp( BlendSoftness2 + paint.w, 0.0001, 1 );
 		float2 zero = float2( HeightMapZeroPoint1, HeightMapZeroPoint2 );
 		float2 heights = float2( h1.r, h2.r ) - zero;
-		float3 baseNormal = UnpackNormalRoughness( SampleLayerNormal( i, Normal1, uv1, UVSet1, TexCoordScale1, projection ), TextureNormalContrast1, TextureRoughnessContrast1, TextureRoughnessBrightness1 );
+		LayerSurface baseSurface = SampleLayerSurface( i, Normal1, uv1, UVSet1, TexCoordScale1, projection,
+			TextureNormalContrast1, TextureRoughnessContrast1, TextureRoughnessBrightness1 );
 		float layer2 = saturate( paint.x * 1.1 - 0.05 );
 		if ( DirectionalLayer2 )
-			layer2 *= FacingMask( FacingDirection2, lerp( i.Normal, i.NormalFromHemiOctahedron( baseNormal.rg ), FacingDirectionMaskNormalMapStrength2 ), FacingDirectionMaskSpread2, FacingDirectionMaskSoftness2 );
+			layer2 *= FacingMask( FacingDirection2, lerp( i.Normal, baseSurface.normal, FacingDirectionMaskNormalMapStrength2 ), FacingDirectionMaskSpread2, FacingDirectionMaskSoftness2 );
 		float2 levels;
 		float w = Weight( layer2, softness, heights, float2( HeightMapScale1, HeightMapScale2 ), zero, MaskWithHeight2, levels );
 		float mask1 = TintMask( h1.g, TintMaskContrast1, TintMaskBrightness1 );
@@ -386,25 +398,26 @@ public struct EnvironmentBlend : ISurface
 		color1.rgb = ApplyModelTint( color1.rgb, modelTint, mask1, ModelTint1 ? ModelTintAmount : 0 );
 		float4 color2 = EnvironmentColor( SampleLayer( i, Color2, uv2, UVSet2, TexCoordScale2, projection ), TextureColorTint2, mask2, AverageColor2, TextureColorContrast2, TextureColorBrightness2, TextureColorSaturation2, ColorCorrectionMode2 );
 		color2.rgb = ApplyModelTint( color2.rgb, modelTint, mask2, ModelTint2 ? ModelTintAmount : 0 );
-		float3 secondNormal = UnpackNormalRoughness( SampleLayerNormal( i, Normal2, uv2, UVSet2, TexCoordScale2, projection ), TextureNormalContrast2, TextureRoughnessContrast2, TextureRoughnessBrightness2 );
+		LayerSurface secondSurface = SampleLayerSurface( i, Normal2, uv2, UVSet2, TexCoordScale2, projection,
+			TextureNormalContrast2, TextureRoughnessContrast2, TextureRoughnessBrightness2 );
 		if ( Layer2Border )
 		{
 			float2 edgeLevels = levels + BorderSoftness2 * float2( heights.x, -heights.y - 1 );
 			float edge = BorderCoverage( edgeLevels, layer2, BorderSpread2, BorderOffset2, softness + BorderSoftness2 );
 			if ( BorderTintMask2 ) edge *= lerp( mask1, mask2, w );
 			float2 amount = edge * saturate( BorderLayerAmount2 * lerp( 1.0, 2 * h2.r, MaskWithHeight2 ) );
-			ApplyBorder( color1, color2, baseNormal.b, secondNormal.b, amount, BorderTint2, BorderMode2, UseBorderRoughness2, BorderRoughness2 );
+			ApplyBorder( color1, color2, baseSurface.roughness, secondSurface.roughness, amount, BorderTint2, BorderMode2, UseBorderRoughness2, BorderRoughness2 );
 		}
 		float4 color = BlendLayerColor( color1, color2, w, ColorOverlay2, ColorReplace2 );
 		float overlay = 0;
 		if ( UseSharedOverlay ) overlay = lerp( OverlayStrength( 1, mask1 ), OverlayStrength( 2, mask2 ), w );
 		float replace2 = NormalReplace2 * (SignedHeightScale ? 1 : saturate( levels.y + zero.y - levels.x ));
-		float3 normal = BlendLayerNormal( i.Normal, i.NormalFromHemiOctahedron( baseNormal.rg ),
-			i.NormalFromHemiOctahedron( secondNormal.rg ), w, NormalCombine2, replace2 );
+		float3 normal = BlendLayerNormal( i.Normal, baseSurface.normal,
+			secondSurface.normal, w, NormalCombine2, replace2 );
 		float ao1 = EnvironmentOcclusion( AlphaTest ? h1.b : color1.a, AmbientOcclusionLevels1 );
 		float ao2 = EnvironmentOcclusion( AlphaTest ? h2.b : color2.a, AmbientOcclusionLevels2 );
-		float3 channels = BlendSurfaceChannels( float3( ao1, baseNormal.b, Metalness1 ? h1.a : 0 ),
-			float3( ao2, secondNormal.b, Metalness2 ? h2.a : 0 ), w,
+		float3 channels = BlendSurfaceChannels( float3( ao1, baseSurface.roughness, Metalness1 ? h1.a : 0 ),
+			float3( ao2, secondSurface.roughness, Metalness2 ? h2.a : 0 ), w,
 			float3( AOCombine2, RoughnessCombine2, MetalnessCombine2 ), float3( AOReplace2, RoughnessReplace2, MetalnessReplace2 ) );
 		if ( ThirdLayer )
 		{
@@ -418,7 +431,8 @@ public struct EnvironmentBlend : ISurface
 			float mask3 = TintMask( h3.g, TintMaskContrast3, TintMaskBrightness3 );
 			float4 color3 = EnvironmentColor( SampleLayer( i, Color3, uv3, UVSet3, TexCoordScale3, projection ), TextureColorTint3, mask3, AverageColor3, TextureColorContrast3, TextureColorBrightness3, TextureColorSaturation3, ColorCorrectionMode3 );
 			color3.rgb = ApplyModelTint( color3.rgb, modelTint, mask3, ModelTint3 ? ModelTintAmount : 0 );
-			float3 normal3 = UnpackNormalRoughness( SampleLayerNormal( i, Normal3, uv3, UVSet3, TexCoordScale3, projection ), TextureNormalContrast3, TextureRoughnessContrast3, TextureRoughnessBrightness3 );
+			LayerSurface thirdSurface = SampleLayerSurface( i, Normal3, uv3, UVSet3, TexCoordScale3, projection,
+				TextureNormalContrast3, TextureRoughnessContrast3, TextureRoughnessBrightness3 );
 			float w3;
 			float replace3 = NormalReplace3;
 			if ( SignedHeightScale )
@@ -449,14 +463,14 @@ public struct EnvironmentBlend : ISurface
 					float edge = BorderCoverage( float2( lowerEdge, upperEdge ), layer3, BorderSpread3, BorderOffset3, softness3 + BorderSoftness3 );
 					if ( BorderTintMask3 ) edge *= lerp( lerp( mask1, mask2, w ), mask3, w3 );
 					float2 amount = edge * saturate( BorderLayerAmount3 * heightMask );
-					ApplyBorder( color, color3, channels.y, normal3.b, amount, BorderTint3, BorderMode3, UseBorderRoughness3, BorderRoughness3 );
+					ApplyBorder( color, color3, channels.y, thirdSurface.roughness, amount, BorderTint3, BorderMode3, UseBorderRoughness3, BorderRoughness3 );
 				}
 			}
 			color = BlendLayerColor( color, color3, w3, ColorOverlay3, ColorReplace3 );
 			if ( UseSharedOverlay ) overlay = lerp( overlay, OverlayStrength( 3, mask3 ), w3 );
-			normal = BlendLayerNormal( i.Normal, normal, i.NormalFromHemiOctahedron( normal3.rg ), w3, NormalCombine3, replace3 );
+			normal = BlendLayerNormal( i.Normal, normal, thirdSurface.normal, w3, NormalCombine3, replace3 );
 			channels = BlendSurfaceChannels( channels, float3( EnvironmentOcclusion( AlphaTest ? h3.b : color3.a, AmbientOcclusionLevels3 ),
-				normal3.b, Metalness3 ? h3.a : 0 ), w3,
+				thirdSurface.roughness, Metalness3 ? h3.a : 0 ), w3,
 				float3( AOCombine3, RoughnessCombine3, MetalnessCombine3 ), float3( AOReplace3, RoughnessReplace3, MetalnessReplace3 ) );
 		}
 
