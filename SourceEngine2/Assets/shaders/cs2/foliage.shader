@@ -6,7 +6,8 @@ public struct FoliagePaint
 	public float4 Color : COLOR0;
 }
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.Color ), ShaderFlag( "NeedsLightProbe" )]
+[VertexLayout( VertexLayout.Common ), Stream( Stream.Color ), ShaderFlag( "NeedsLightProbe" ),
+	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct Foliage : ISurface
 {
 	typealias Varyings = FoliagePaint;
@@ -18,12 +19,15 @@ public struct Foliage : ISurface
 	[Srgb] Texture2D TransmissiveColor;
 	[Feature, AlphaTest] bool AlphaTest;
 	[Feature, TwoSided] bool RenderBackfaces;
+	[Feature] bool DoNotCastShadows;
 	[Feature] bool DontFlipBackfaceNormals;
 	[Feature, ParameterKey( "TintMask" )] bool UseTintMask;
 	[Feature, ParameterKey( "TransmissiveBackfaceNdotl" )] bool Backlight;
 	[Feature] bool UseAlbedoForTransmissive;
 	[Color] float3 ColorTint = 1;
 	float ModelTintAmount = 1;
+	float TextureRoughnessBrightness = 1;
+	float TextureRoughnessContrast = 1;
 	float AlphaTestReference = 0.5;
 	float AlphaBoostDistance = 20000;
 	float AlphaBoostStrength = 3;
@@ -53,7 +57,7 @@ public struct Foliage : ISurface
 		o.Normal = i.NormalFromHemiOctahedron( packed.rg );
 		if ( DontFlipBackfaceNormals && !i.FrontFace )
 			o.Normal = reflect( o.Normal, i.Normal );
-		o.Roughness = packed.b;
+		o.Roughness = saturate( ( ( packed.b - 0.5 ) * TextureRoughnessContrast + 0.5 ) * TextureRoughnessBrightness );
 		float vertexAo = pow( clamp( i.Varyings.Color.a, 0.001, 1.0 ), VertexAmbientOcclusionPower );
 		o.AmbientOcclusion = i.Sample( AmbientOcclusion, i.Uv ).r * lerp( 1.0, vertexAo, VertexAmbientOcclusionAmount );
 		o.AmbientOcclusionDirectDiffuse = 0;
