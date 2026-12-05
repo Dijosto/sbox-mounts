@@ -29,6 +29,10 @@ public struct EnvironmentBlend : ISurface
 	float OverlayTexCoordRotation;
 	float OverlayBrightnessContrast = 1;
 	float OverlayDarknessContrast = 1;
+	float ColorOverlay2;
+	float ColorReplace2 = 1;
+	float ColorOverlay3;
+	float ColorReplace3 = 1;
 	Texture2D Normal1;
 	Texture2D Normal2;
 	Texture2D Normal3;
@@ -183,6 +187,18 @@ public struct EnvironmentBlend : ISurface
 		return saturate( 0.5 + facing / max( 2 * softness, 0.00001 ) );
 	}
 
+	static float4 BlendLayerColor( float4 base, float4 layer, float weight, float overlay, float replace )
+	{
+		float3 rgb = base.rgb;
+		if ( weight > 0.05 )
+		{
+			if ( overlay != 0 )
+				rgb *= lerp( 1.0, 2 * SrgbLinearToGamma( layer.rgb ), weight * overlay );
+			rgb = lerp( rgb, layer.rgb, weight * replace );
+		}
+		return float4( rgb, lerp( base.a, layer.a, weight ) );
+	}
+
 	float Weight( float paint, float softness, float2 heights, float2 scale, float2 zero, float maskWithHeight, out float2 levels )
 	{
 		float2 span = SignedHeightScale ? abs( scale + softness * sign( scale ) ) : scale + softness;
@@ -287,7 +303,7 @@ public struct EnvironmentBlend : ISurface
 			float2 amount = edge * saturate( BorderLayerAmount2 * lerp( 1.0, 2 * h2.r, MaskWithHeight2 ) );
 			ApplyBorder( color1, color2, baseNormal, secondNormal, amount, BorderTint2, BorderMode2, UseBorderRoughness2, BorderRoughness2 );
 		}
-		float4 color = lerp( color1, color2, w );
+		float4 color = BlendLayerColor( color1, color2, w, ColorOverlay2, ColorReplace2 );
 		float overlay = 0;
 		if ( UseSharedOverlay ) overlay = lerp( OverlayStrength( 1, mask1 ), OverlayStrength( 2, mask2 ), w );
 		float3 normal = lerp( baseNormal, secondNormal, w );
@@ -337,7 +353,7 @@ public struct EnvironmentBlend : ISurface
 					ApplyBorder( color, color3, normal, normal3, amount, BorderTint3, BorderMode3, UseBorderRoughness3, BorderRoughness3 );
 				}
 			}
-			color = lerp( color, color3, w3 );
+			color = BlendLayerColor( color, color3, w3, ColorOverlay3, ColorReplace3 );
 			if ( UseSharedOverlay ) overlay = lerp( overlay, OverlayStrength( 3, mask3 ), w3 );
 			normal = lerp( normal, normal3, w3 );
 			metal = lerp( metal, Metalness3 ? h3.a : 0, w3 );
