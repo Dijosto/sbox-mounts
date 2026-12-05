@@ -94,6 +94,7 @@ public abstract partial class UnityGameMount : BaseGameMount
 			ClassId.Texture2D => (ResourceType.Texture, (ResourceLoader)new TextureLoader( asset )),
 			ClassId.Material => (ResourceType.Material, new MaterialLoader( asset )),
 			ClassId.GameObject => (ResourceType.Model, new ModelLoader( asset )),
+			ClassId.AudioClip => (ResourceType.Sound, new SoundLoader( asset )),
 			_ => (ResourceType.None, null)
 		};
 		if ( loader is null || !registered.Add( $"{type}:{path}" ) ) return;
