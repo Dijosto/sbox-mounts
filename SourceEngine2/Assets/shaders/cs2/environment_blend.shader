@@ -403,7 +403,7 @@ public struct EnvironmentBlend : ISurface
 		float2 LayerAmount;
 	}
 
-	// Both blend modes perturb the base layer before the next normal map is combined.
+	// The authored strength already includes the net scale of the material expression (0.01) and shader (100).
 	float3 BevelNormal( LayerBevel bevel, float3 position, float3 geometry, float3 normal, float2 levels, float2 heights,
 		float difference, float paint, float weight, float scale, float softness )
 	{
@@ -420,7 +420,7 @@ public struct EnvironmentBlend : ISurface
 			float exponent = 1 + 10 * bevel.Curve * bevel.Curve;
 			displacement = bevel.Curve > 0 ? pow( t, exponent ) : 1 - pow( 1 - t, exponent );
 			amount = ( 1 - smoothstep( width - feather, width + feather, abs( edge ) ) )
-				* saturate( 1 - 0.01 * feather / bevel.Spread ) * lerp( bevel.LayerAmount.x, bevel.LayerAmount.y, weight ) * bevel.Strength * 100;
+				* saturate( 1 - 0.01 * feather / bevel.Spread ) * lerp( bevel.LayerAmount.x, bevel.LayerAmount.y, weight ) * bevel.Strength;
 		}
 		else
 		{
@@ -430,7 +430,7 @@ public struct EnvironmentBlend : ISurface
 			float exponent = max( 0.2, bevel.Curve * 2 );
 			float rise = pow( smoothstep( 0, 0.5, t ), exponent );
 			float fall = pow( 1 - smoothstep( 0.5, 1, t ), exponent );
-			displacement = ( rise + 1 - fall ) * bevel.Strength * 100;
+			displacement = ( rise + 1 - fall ) * bevel.Strength;
 			float fade = saturate( paint * 10 ) * saturate( ( 1 - paint ) * 10 );
 			amount = rise * fall * smoothstep( 0, max( bevel.Softness, 0.000001 ), paint ) * fade
 				* lerp( 1.0, bevel.LayerAmount.x, weight ) * lerp( bevel.LayerAmount.y, 1.0, weight );
