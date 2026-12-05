@@ -59,11 +59,11 @@ public struct LayeredParallax : ISurface
 		float2 slope = float2( dot( i.View, i.TangentU ), dot( i.View, i.TangentV ) )
 			* ( pow( facing, 0.7 ) / ( 1024 * max( facing, 1e-6 ) ) );
 		float2 bump = normal.xy;
-		float4 middle = i.SampleLevel( Layer1Color, i.Uv + slope * Layer1Offset + bump * Layer1RefractionAmount,
-			i.MipLevel( Layer1Color ) + lerp( Layer1RoughnessBlurMin, Layer1RoughnessBlurMax, packed.b ), filtering );
+		float4 middle = SampleLayer( i, Layer1Color, i.Uv + slope * Layer1Offset + bump * Layer1RefractionAmount,
+			lerp( Layer1RoughnessBlurMin, Layer1RoughnessBlurMax, packed.b ), filtering );
 		float backBlur = lerp( Layer2RoughnessBlurMin, Layer2RoughnessBlurMax, packed.b );
-		float3 back = i.SampleLevel( Layer2Color, i.Uv + slope * Layer2Offset + bump * Layer2RefractionAmount,
-			i.MipLevel( Layer2Color ) + backBlur, filtering ).rgb;
+		float3 back = SampleLayer( i, Layer2Color, i.Uv + slope * Layer2Offset + bump * Layer2RefractionAmount,
+			backBlur, filtering ).rgb;
 
 		float frontMask = i.Sample( Layer0Mask, i.Uv, filtering ).r;
 		float tintMask = UseTintMask ? i.Sample( TintMask, i.Uv, filtering ).r : 1;
@@ -71,7 +71,7 @@ public struct LayeredParallax : ISurface
 		o.Albedo = lerp( lerp( back, middle.rgb, middle.a ), front.rgb, frontMask ) * tint;
 		float3 backEmission = back * Layer2EmissiveTint * Layer2EmissiveLevel * pow( saturate( facing ), Layer2EmissiveFresnel );
 		if ( SecondLayerCubemap )
-			backEmission *= i.SampleLevel( Layer2Cubemap, -i.View + float3( bump * Layer2RefractionAmount, 0 ), backBlur ).rgb;
+			backEmission *= i.SampleLevel( Layer2Cubemap, -i.View + float3( bump * Layer2RefractionAmount, 0 ), backBlur, filtering ).rgb;
 		o.Emission = tint * (1 - frontMask) * lerp( backEmission, middle.rgb * Layer1EmissiveTint * Layer1EmissiveLevel, middle.a );
 		o.Metalness = ( MetalnessTexture ? front.a : Metalness ) * frontMask;
 		o.AmbientOcclusion = i.Sample( AmbientOcclusion, i.Uv, OcclusionSampler ).r;
@@ -80,5 +80,15 @@ public struct LayeredParallax : ISurface
 			o.BackfaceTransmission = true;
 			o.Transmission = o.Albedo * i.Sample( TransmissiveMask, i.Uv, filtering ).r;
 		}
+	}
+
+	float4 SampleLayer( SurfaceInput i, MaterialTexture2D layer, float2 uv, float bias, SamplerState filtering )
+	{
+		if ( kSampleWithGradients || i.Gradients )
+		{
+			float scale = exp2( bias );
+			return i.SampleGrad( layer, uv, i.UvDdx * scale, i.UvDdy * scale, filtering );
+		}
+		return layer.SampleBias( filtering, uv, bias );
 	}
 }
