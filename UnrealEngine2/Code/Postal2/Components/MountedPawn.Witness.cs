@@ -242,11 +242,11 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			if ( ShouldCancel() ) return;
 			var player = (PlayerController)Head.Holder;
 			Npc.Animation.SetLookTarget( player.GameObject );
-			AddTask( new WatchHeadTask( player, Head ) );
+			AddTask( new WatchHeadTask( player, this ) );
 		}
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
 
-		sealed class WatchHeadTask( PlayerController player, Weapons.CowHeadWeapon head ) : BaseTask
+		sealed class WatchHeadTask( PlayerController player, WatchCowHeadSchedule schedule ) : BaseTask
 		{
 			TimeUntil nextCheck;
 			bool aimed;
@@ -256,11 +256,16 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				if ( nextCheck > 0 ) return TaskResult.Running;
 				var pawn = (MountedPawn)Npc;
 				nextCheck = 2 - pawn.Reactivity;
-				if ( !pawn.HasLineOfSight( player.GameObject ) ) return TaskResult.Success;
-				if ( head.IsThrowing )
+				if ( !pawn.HasLineOfSight( player.GameObject ) )
+				{
+					if ( Game.Random.Float() < pawn.Curiosity )
+						schedule.AddTask( new MoveToTask( player.GameObject ) { Speed = pawn.Movement.WalkSpeed } );
+					return TaskResult.Success;
+				}
+				if ( schedule.Head.IsThrowing )
 				{
 					var warn = pawn.GetSchedule<PoliceWarningSchedule>();
-					warn.Weapon = head;
+					warn.Weapon = schedule.Head;
 					pawn.observation = warn;
 					return TaskResult.Success;
 				}
