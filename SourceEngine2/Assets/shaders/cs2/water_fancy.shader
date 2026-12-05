@@ -90,7 +90,7 @@ public struct FancyWater : ISurface
 		o.Roughness = saturate( 1 - Glossiness );
 		o.SpecularScale = Reflectance / 0.04;
 
-		float depth = clamp( dot( i.ScenePosition - i.Position, -i.View ) * 0.01, 0, WaterMaxDepth );
+		float depth = clamp( dot( i.ScenePosition - i.Position, i.CameraDirection ) * 0.01, 0, WaterMaxDepth );
 		float3 decay = exp( (WaterDecayColor - 1) * WaterDecayStrength * depth );
 		float fog = 1 - exp( -depth * WaterFogStrength );
 		float3 body = SrgbGammaToLinear( WaterFogColor ) * decay;
@@ -104,5 +104,15 @@ public struct FancyWater : ISurface
 			o.Emission = refracted * decay * (1 - fog) * (1 - foam) * (1 - debrisMask);
 		}
 		o.Opacity = 1;
+	}
+
+	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
+	{
+		i.ScenePosition = lighting.ScenePosition( i.ScreenPosition.xy );
+		Evaluate( i, o );
+		o = lighting.ApplyDecals( o );
+		float3 color = lighting.LightMaterial( o ).Color( o );
+		if ( lighting.FogEnabled() ) color = lighting.VolumetricFog( lighting.Fog( color ) );
+		return float4( color, o.Opacity );
 	}
 }
