@@ -18,6 +18,9 @@ public struct Effects : ISurface
 	[Feature] bool DoNotCastShadows;
 	[Feature, ParameterKey( "TintMask" )] bool UseTintMask;
 	[Srgb, Opacity] Texture2D Color;
+	[Sampler( Filter.Anisotropic, Address.Clamp )] SamplerState ColorClampSampler;
+	int TextureAddressModeU;
+	int TextureAddressModeV;
 	Texture2D TintMask;
 	Texture2D Mask1;
 	Texture2D Mask2;
@@ -52,7 +55,8 @@ public struct Effects : ISurface
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		float2 uv = i.Uv + TexCoordScrollSpeed * i.Time;
-		float4 color = i.Sample( Color, uv );
+		float4 color = TextureAddressModeU == 2 && TextureAddressModeV == 2
+			? i.Sample( Color, uv, ColorClampSampler ) : i.Sample( Color, uv );
 		float3 tint = SrgbGammaToLinear( ColorTint ) * i.VertexTint.rgb * i.Varyings.Color.rgb;
 		float tintWeight = UseTintMask ? i.Sample( TintMask, uv ).r : 1.0;
 		o.Albedo = color.rgb * lerp( 1.0, tint, tintWeight ) * ColorBoost;
