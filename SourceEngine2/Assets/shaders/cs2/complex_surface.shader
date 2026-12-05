@@ -6,7 +6,8 @@ public struct ComplexUvs
 	public float2 Primary;
 }
 
-[VertexLayout( VertexLayout.Standard ), Stream( Stream.SecondaryUv ), StreamWhen( Stream.VertexPaintTint, PaintVertexColors ), ShaderFlag( "NeedsLightProbe" ), DepthBias( 250, 0.5 )]
+[VertexLayout( VertexLayout.Standard ), Stream( Stream.SecondaryUv ), StreamWhen( Stream.VertexPaintTint, PaintVertexColors ),
+	ShaderFlag( "NeedsLightProbe" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" ), DepthBias( 250, 0.5 )]
 public struct ComplexSurface : ISurface
 {
 	typealias Varyings = ComplexUvs;
@@ -37,6 +38,8 @@ public struct ComplexSurface : ISurface
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
 	[Feature, Blend( BlendMode.Additive )] bool AdditiveBlend;
 	[Feature, TwoSided] bool RenderBackfaces;
+	[Feature] bool DontFlipBackfaceNormals;
+	[Feature] bool DoNotCastShadows;
 	[Feature, DepthBias, ParameterKey( "DepthBias" )] bool UseDepthBias;
 
 	bool UseSecondaryUvForTintMask;
@@ -136,6 +139,9 @@ public struct ComplexSurface : ISurface
 				o.Normal = BlendDetailNormal( o.Normal, i.Normal, detailNormal, weight * DetailNormalStrength );
 			}
 		}
+
+		if ( DontFlipBackfaceNormals && !i.FrontFace )
+			o.Normal = reflect( o.Normal, i.Normal );
 
 		if ( DecalTexture )
 		{
