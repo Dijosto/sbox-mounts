@@ -1,5 +1,6 @@
 import sbox.surface.v1;
 #include "surface_layers.slangh"
+#include "cubemap_fog.slangh"
 
 [VertexLayout( VertexLayout.Standard ), StreamWhen( Stream.VertexPaintTint, PaintVertexColors ), ShaderFlag( "NeedsLightProbe" )]
 public struct SimpleSurface : ISurface
@@ -20,6 +21,11 @@ public struct SimpleSurface : ISurface
 	float TexCoordRotation;
 	float2 TexCoordScrollSpeed;
 
+	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput i )
+	{
+		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, false ) : shaded;
+	}
+
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
 		float2 uv = RotateTextureUv( i.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation )
@@ -32,6 +38,6 @@ public struct SimpleSurface : ISurface
 		o.Metalness = MetalnessTexture ? color.a : Metalness;
 		o.AmbientOcclusion = i.Sample( AmbientOcclusion, uv ).r;
 		o.Opacity = i.VertexTint.a;
-		o.Fog = FogEnabled;
+		o.Fog = FogEnabled && !UsesMapCubemapFog();
 	}
 }
