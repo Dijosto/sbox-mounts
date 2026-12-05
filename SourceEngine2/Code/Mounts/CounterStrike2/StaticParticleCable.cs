@@ -68,7 +68,7 @@ internal static class StaticParticleCable
 		int vertex = 0, index = 0;
 		for ( int i = 0; i < spans.Length; i++ )
 			WriteSpan( points[i], points[i + 1], spans[i], slack, radius * (scales?[i] ?? 1), radius * (scales?[i + 1] ?? 1),
-				vertices, indices, ref vertex, ref index, ref bounds );
+				data.Transform.Scale, vertices, indices, ref vertex, ref index, ref bounds );
 
 		var mesh = new Mesh( Material.Load( $"mount://cs2/{materialPath}" ) ) { Bounds = bounds };
 		mesh.CreateVertexBuffer( vertices.Length, vertices );
@@ -82,7 +82,7 @@ internal static class StaticParticleCable
 	// A static span reaches equilibrium under gravity. Sample the catenary once at the
 	// authored particle spacing. No particle update or render-time mesh rebuild is needed.
 	static void WriteSpan( Vector3 start, Vector3 end, int segments, float slack, float r0, float r1,
-		Vertex[] vertices, int[] indices, ref int vertex, ref int index, ref BBox bounds )
+		Vector3 scale, Vertex[] vertices, int[] indices, ref int vertex, ref int index, ref BBox bounds )
 	{
 		var delta = end - start;
 		var length = delta.Length;
@@ -127,7 +127,10 @@ internal static class StaticParticleCable
 				var position = point + radius * normal;
 				bounds = bounds.AddPoint( position );
 				int v = vertex++;
-				vertices[v] = new Vertex( position, normal, tangent, new Vector4( i * 0.25f, (float)j / Sides, 0, 0 ) );
+				vertices[v] = new Vertex( position, normal, tangent, new Vector4( i * 0.25f, (float)j / Sides, 0, 0 ) )
+				{
+					TexCoord1 = new Vector4( radius * (scale * normal).Length, 0, 0, 0 )
+				};
 				if ( i == segments || j == Sides ) continue;
 				int next = v + Sides + 1;
 				indices[index++] = v;
