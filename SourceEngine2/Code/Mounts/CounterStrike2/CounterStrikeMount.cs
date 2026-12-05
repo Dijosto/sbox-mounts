@@ -13,6 +13,9 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 	protected override Sandbox.Material GetCubemapFogMaterial( Sandbox.MapLoader.ObjectEntry entity ) =>
 		entity.GetValue<int>( "cubemapfogsource" ) == 2 ? entity.GetResource<Sandbox.Material>( "cubemapfogskymaterial" ) : null;
 
+	protected override string GetCubemapFogSkyTarget( Sandbox.MapLoader.ObjectEntry entity ) =>
+		entity.GetValue<int>( "cubemapfogsource" ) == 1 ? entity.GetString( "cubemapfogskyentity" ) : null;
+
 	protected override string MapDirectory => "game/csgo/maps";
 	protected override string GetMapDependencyArchive( string mapName ) =>
 		$"game/csgo_community_addons/{mapName}/{mapName}_dir.vpk";
