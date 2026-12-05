@@ -96,7 +96,7 @@ public struct EnvironmentSurface : ISurface
 		color = EnvironmentColor( color, TextureColorTint1, tintMask, AverageColor1, TextureColorContrast1, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
 		float3 tint = SrgbGammaToLinear( i.VertexTint.rgb );
 		o.Albedo = ApplyModelTint( color.rgb, tint, tintMask, ModelTint1 ? ModelTintAmount : 0 ) * ColorTint;
-		o.Normal = i.NormalFromHemiOctahedron( normal.rg );
+		o.Normal = EnvironmentNormal( i, normal.rg, TexCoordRotation1 );
 		if ( MaterialReference && TextureNormalContrast1 != 1 )
 			o.Normal = normalize( lerp( i.Normal, o.Normal, TextureNormalContrast1 ) );
 		if ( DetailNormal && DetailTextureNormalContrast1 != 0 )

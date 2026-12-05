@@ -5,6 +5,16 @@ float2 RotateTextureUv( float2 uv, float degrees )
 	return float2( cosine * uv.x - sine * uv.y, sine * uv.x + cosine * uv.y );
 }
 
+// Texture rotation also rotates the decoded tangent-space direction, before the tangent Y flip.
+float3 EnvironmentNormal<V>( SurfaceInput<V> i, float2 texel, float degrees )
+{
+	if ( degrees == 0 ) return i.NormalFromHemiOctahedron( texel );
+	float2 xy = float2( texel.x + texel.y - 1.00392163, texel.x - texel.y );
+	float z = 1 - abs( xy.x ) - abs( xy.y );
+	xy = RotateTextureUv( xy, degrees );
+	return normalize( xy.x * normalize( i.TangentU ) - xy.y * normalize( i.TangentV ) + z * i.Normal );
+}
+
 float3 OverlayDetail( float3 albedo, float3 detail, float weight )
 {
 	detail *= 0.9961;
