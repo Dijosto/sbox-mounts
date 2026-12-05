@@ -6,7 +6,10 @@ import sbox.surface.v1;
 public struct BlendPaint
 {
 	public float4 Weights : TEXCOORD4;
+	public float3 ProjectionOffset;
 }
+
+static const float3 ProjectionScale = float3( -1, 1, -1 ) / 64;
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.SecondaryUv ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" )]
 public struct EnvironmentBlend : ISurface
@@ -170,29 +173,73 @@ public struct EnvironmentBlend : ISurface
 		return ColorOverlayTintMask == 0 || ColorOverlayTintMask == layer ? mask : 1;
 	}
 
-	static float2 ProjectOverlayUv( float3 p, int axis )
+	public void Vertex( inout WorldVertexInput v, inout Varyings paint )
+	{
+		// The camera-relative position has the same gradients as the absolute position used for sampling.
+		paint.ProjectionOffset = v.Position * ProjectionScale;
+	}
+
+	struct Projection
+	{
+		int first;
+		int second;
+		float blend;
+	}
+
+	static Projection Project( float3 normal )
+	{
+		float3 n = abs( normal );
+		Projection p;
+		p.first = n.x > n.y && n.x > n.z ? 0 : n.y > n.z ? 1 : 2;
+		int a = (p.first + 1) % 3, b = (p.first + 2) % 3;
+		p.second = n[a] > n[b] ? a : b;
+		float2 w = saturate( (float2( n[p.first], n[p.second] ) - 0.5773) * 2.365744 );
+		p.blend = w.y / max( w.x + w.y, 0.000001 );
+		return p;
+	}
+
+	static float2 PlaneUv( float3 p, int axis )
 	{
 		return axis == 0 ? p.yz : axis == 1 ? p.xz : p.xy;
 	}
 
-	float3 SampleOverlay( SurfaceInput<Varyings> i )
+	float4 SamplePlane( SurfaceInput<Varyings> i, MaterialTexture2D texture, int axis, float2 scale )
 	{
-		if ( ColorOverlayUVSet != 0 )
-		{
-			float2 uv = ColorOverlayUVSet == 2 ? i.Uv2 : i.Uv;
-			return i.Sample( SharedColorOverlay, LayerUv( uv, OverlayTexCoordScale, OverlayTexCoordCenter, OverlayTexCoordOffset, OverlayTexCoordRotation ) ).rgb;
-		}
+		return i.SampleGrad( texture, PlaneUv( i.Position * ProjectionScale, axis ) * scale,
+			PlaneUv( i.VaryingsDdx.ProjectionOffset, axis ) * scale, PlaneUv( i.VaryingsDdy.ProjectionOffset, axis ) * scale );
+	}
 
-		float3 n = abs( i.Normal );
-		int major = n.x > n.y && n.x > n.z ? 0 : n.y > n.z ? 1 : 2;
-		int a = ( major + 1 ) % 3, b = ( major + 2 ) % 3;
-		int middle = n[a] > n[b] ? a : b;
-		float2 weights = saturate( ( float2( n[major], n[middle] ) - 0.5773 ) * 2.365744 );
-		float3 p = i.Position * float3( -1, 1, -1 ) / 64;
-		float3 first = i.Sample( SharedColorOverlay, ProjectOverlayUv( p, major ) * OverlayTexCoordScale ).rgb;
-		if ( weights.y == 0 ) return first;
-		float3 second = i.Sample( SharedColorOverlay, ProjectOverlayUv( p, middle ) * OverlayTexCoordScale ).rgb;
-		return lerp( first, second, weights.y / ( weights.x + weights.y ) );
+	float4 SampleLayer( SurfaceInput<Varyings> i, MaterialTexture2D texture, float2 uv, int uvSet, float2 scale, Projection p )
+	{
+		if ( uvSet != 0 ) return i.Sample( texture, uv );
+		float4 first = SamplePlane( i, texture, p.first, scale );
+		if ( p.blend == 0 ) return first;
+		return lerp( first, SamplePlane( i, texture, p.second, scale ), p.blend );
+	}
+
+	static float3 PlaneNormal( float2 packed, int axis )
+	{
+		float2 xy = float2( packed.x + packed.y - 1.00392163, packed.x - packed.y );
+		float3 n = normalize( float3( xy, 1 - abs( xy.x ) - abs( xy.y ) ) );
+		return axis == 0 ? float3( 0, n.x, n.y ) : axis == 1 ? float3( -n.x, 0, n.y ) : float3( -n.x, -n.y, 0 );
+	}
+
+	float3 SampleLayerNormal( SurfaceInput<Varyings> i, MaterialTexture2D texture, float2 uv, int uvSet, float2 scale, Projection p )
+	{
+		if ( uvSet != 0 ) return i.Sample( texture, uv ).rgb;
+		float3 sample = SamplePlane( i, texture, p.first, scale ).rgb;
+		float3 perturbation = PlaneNormal( sample.rg, p.first );
+		float roughness = sample.b;
+		if ( p.blend > 0 )
+		{
+			sample = SamplePlane( i, texture, p.second, scale ).rgb;
+			perturbation = lerp( perturbation, PlaneNormal( sample.rg, p.second ), p.blend );
+			roughness = lerp( roughness, sample.b, p.blend );
+		}
+		float3 world = normalize( i.Normal + perturbation );
+		float3 tangent = float3( dot( world, normalize( i.TangentU ) ), -dot( world, normalize( i.TangentV ) ), dot( world, i.Normal ) );
+		tangent /= max( dot( abs( tangent ), 1.0 ), 0.000001 );
+		return float3( 0.5 * (1.00392163 + float2( tangent.x + tangent.y, tangent.x - tangent.y )), roughness );
 	}
 
 	static float FacingMask( float3 direction, float3 normal, float spread, float softness )
@@ -299,15 +346,18 @@ public struct EnvironmentBlend : ISurface
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
+		Projection projection = {};
+		if ( UVSet1 == 0 || UVSet2 == 0 || (ThirdLayer && UVSet3 == 0) || (UseSharedOverlay && ColorOverlayUVSet == 0) )
+			projection = Project( i.Normal );
 		float2 uv1 = LayerUv( UVSet1 == 2 ? i.Uv2 : i.Uv, TexCoordScale1, TexCoordCenter1, TexCoordOffset1, TexCoordRotation1 );
 		float2 uv2 = LayerUv( UVSet2 == 2 ? i.Uv2 : i.Uv, TexCoordScale2, TexCoordCenter2, TexCoordOffset2, TexCoordRotation2 );
-		float4 h1 = i.Sample( Height1, uv1 );
-		float4 h2 = i.Sample( Height2, uv2 );
+		float4 h1 = SampleLayer( i, Height1, uv1, UVSet1, TexCoordScale1, projection );
+		float4 h2 = SampleLayer( i, Height2, uv2, UVSet2, TexCoordScale2, projection );
 		float4 paint = i.Varyings.Weights;
 		float softness = clamp( BlendSoftness2 + paint.w, 0.0001, 1 );
 		float2 zero = float2( HeightMapZeroPoint1, HeightMapZeroPoint2 );
 		float2 heights = float2( h1.r, h2.r ) - zero;
-		float3 baseNormal = UnpackNormalRoughness( i.Sample( Normal1, uv1 ).rgb, TextureNormalContrast1, TextureRoughnessContrast1, TextureRoughnessBrightness1 );
+		float3 baseNormal = UnpackNormalRoughness( SampleLayerNormal( i, Normal1, uv1, UVSet1, TexCoordScale1, projection ), TextureNormalContrast1, TextureRoughnessContrast1, TextureRoughnessBrightness1 );
 		float layer2 = saturate( paint.x * 1.1 - 0.05 );
 		if ( DirectionalLayer2 )
 			layer2 *= FacingMask( FacingDirection2, lerp( i.Normal, i.NormalFromHemiOctahedron( baseNormal.rg ), FacingDirectionMaskNormalMapStrength2 ), FacingDirectionMaskSpread2, FacingDirectionMaskSoftness2 );
@@ -315,9 +365,9 @@ public struct EnvironmentBlend : ISurface
 		float w = Weight( layer2, softness, heights, float2( HeightMapScale1, HeightMapScale2 ), zero, MaskWithHeight2, levels );
 		float mask1 = TintMask( h1.g, TintMaskContrast1, TintMaskBrightness1 );
 		float mask2 = TintMask( h2.g, TintMaskContrast2, TintMaskBrightness2 );
-		float4 color1 = EnvironmentColor( i.Sample( Color1, uv1 ), TextureColorTint1, mask1, AverageColor1, TextureColorContrast1, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
-		float4 color2 = EnvironmentColor( i.Sample( Color2, uv2 ), TextureColorTint2, mask2, AverageColor2, TextureColorContrast2, TextureColorBrightness2, TextureColorSaturation2, ColorCorrectionMode2 );
-		float3 secondNormal = UnpackNormalRoughness( i.Sample( Normal2, uv2 ).rgb, TextureNormalContrast2, TextureRoughnessContrast2, TextureRoughnessBrightness2 );
+		float4 color1 = EnvironmentColor( SampleLayer( i, Color1, uv1, UVSet1, TexCoordScale1, projection ), TextureColorTint1, mask1, AverageColor1, TextureColorContrast1, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
+		float4 color2 = EnvironmentColor( SampleLayer( i, Color2, uv2, UVSet2, TexCoordScale2, projection ), TextureColorTint2, mask2, AverageColor2, TextureColorContrast2, TextureColorBrightness2, TextureColorSaturation2, ColorCorrectionMode2 );
+		float3 secondNormal = UnpackNormalRoughness( SampleLayerNormal( i, Normal2, uv2, UVSet2, TexCoordScale2, projection ), TextureNormalContrast2, TextureRoughnessContrast2, TextureRoughnessBrightness2 );
 		if ( Layer2Border )
 		{
 			float2 edgeLevels = levels + BorderSoftness2 * float2( heights.x, -heights.y - 1 );
@@ -339,15 +389,15 @@ public struct EnvironmentBlend : ISurface
 		if ( ThirdLayer )
 		{
 			float2 uv3 = LayerUv( UVSet3 == 2 ? i.Uv2 : i.Uv, TexCoordScale3, TexCoordCenter3, TexCoordOffset3, TexCoordRotation3 );
-			float4 h3 = i.Sample( Height3, uv3 );
+			float4 h3 = SampleLayer( i, Height3, uv3, UVSet3, TexCoordScale3, projection );
 			float layer3 = saturate( paint.y * 1.1 - 0.05 );
 			if ( DirectionalLayer3 )
 				layer3 *= FacingMask( FacingDirection3, lerp( i.Normal, i.NormalFromHemiOctahedron( normal.rg ), FacingDirectionMaskNormalMapStrength3 ), FacingDirectionMaskSpread3, FacingDirectionMaskSoftness3 );
 			float softness3 = clamp( BlendSoftness3 + paint.w, 0.0001, 1 );
 			float height3 = h3.r - HeightMapZeroPoint3;
 			float mask3 = TintMask( h3.g, TintMaskContrast3, TintMaskBrightness3 );
-			float4 color3 = EnvironmentColor( i.Sample( Color3, uv3 ), TextureColorTint3, mask3, AverageColor3, TextureColorContrast3, TextureColorBrightness3, TextureColorSaturation3, ColorCorrectionMode3 );
-			float3 normal3 = UnpackNormalRoughness( i.Sample( Normal3, uv3 ).rgb, TextureNormalContrast3, TextureRoughnessContrast3, TextureRoughnessBrightness3 );
+			float4 color3 = EnvironmentColor( SampleLayer( i, Color3, uv3, UVSet3, TexCoordScale3, projection ), TextureColorTint3, mask3, AverageColor3, TextureColorContrast3, TextureColorBrightness3, TextureColorSaturation3, ColorCorrectionMode3 );
+			float3 normal3 = UnpackNormalRoughness( SampleLayerNormal( i, Normal3, uv3, UVSet3, TexCoordScale3, projection ), TextureNormalContrast3, TextureRoughnessContrast3, TextureRoughnessBrightness3 );
 			float w3;
 			if ( SignedHeightScale )
 			{
@@ -390,7 +440,8 @@ public struct EnvironmentBlend : ISurface
 
 		if ( UseSharedOverlay && overlay > 0 )
 		{
-			float3 value = 2 * SampleOverlay( i ) - 1;
+			float2 uv = LayerUv( ColorOverlayUVSet == 2 ? i.Uv2 : i.Uv, OverlayTexCoordScale, OverlayTexCoordCenter, OverlayTexCoordOffset, OverlayTexCoordRotation );
+			float3 value = 2 * SampleLayer( i, SharedColorOverlay, uv, ColorOverlayUVSet, OverlayTexCoordScale, projection ).rgb - 1;
 			float3 light = ( 1 - pow( 1 - max( value, 0 ), OverlayBrightnessContrast ) ) * OverlayBrightnessContrast;
 			float3 dark = ( pow( 1 + min( value, 0 ), OverlayDarknessContrast ) - 1 ) * OverlayDarknessContrast;
 			color.rgb *= lerp( 1.0, max( 0, 1 + light + dark ), overlay );
