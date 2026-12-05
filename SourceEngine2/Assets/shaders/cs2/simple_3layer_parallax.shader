@@ -61,12 +61,12 @@ public struct LayeredParallax : ISurface
 		if ( SecondLayerCubemap )
 			backEmission *= i.SampleLevel( Layer2Cubemap, -i.View + float3( bump * Layer2RefractionAmount, 0 ), backBlur ).rgb;
 		o.Emission = tint * (1 - frontMask) * lerp( backEmission, middle.rgb * Layer1EmissiveTint * Layer1EmissiveLevel, middle.a );
-		o.Metalness = Metalness;
+		o.Metalness = Metalness * frontMask;
 		o.AmbientOcclusion = i.Sample( AmbientOcclusion, i.Uv ).r;
 		if ( TransmissiveBackfaceNdotl )
 		{
 			o.BackfaceTransmission = true;
-			o.Transmission = i.Sample( TransmissiveMask, i.Uv ).rgb;
+			o.Transmission = o.Albedo * i.Sample( TransmissiveMask, i.Uv ).r;
 		}
 	}
 }
