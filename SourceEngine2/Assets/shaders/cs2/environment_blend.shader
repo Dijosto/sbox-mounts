@@ -169,6 +169,12 @@ public struct EnvironmentBlend : ISurface
 	[Feature, ParameterKey( "BlendEffects_2" )] bool Layer2Border;
 	[Feature, ParameterKey( "BorderBlendMode_2" ), Range( 0, 3 )] int BorderMode2;
 	[Feature, ParameterKey( "BorderRoughness_2" )] bool UseBorderRoughness2;
+	float BevelSpread2 = 0.1;
+	float BevelSoftness2 = 0.1;
+	float BevelStrength2;
+	float BevelCurve2;
+	float BevelOffset2;
+	float2 BevelLayerAmount2 = 1;
 	float BorderSpread2 = 0.1;
 	float BorderSoftness2 = 0.1;
 	float BorderOffset2;
@@ -381,6 +387,45 @@ public struct EnvironmentBlend : ISurface
 		return edge * saturate( 1 - softness / spread * 0.01 ) * saturate( fade * lerp( 4, 1, saturate( softness * 0.5 ) ) );
 	}
 
+	// Both blend modes perturb the base layer before the next normal map is combined.
+	float3 BevelNormal2( float3 position, float3 geometry, float3 normal, float2 levels, float2 heights,
+		float difference, float paint, float weight, float scale, float softness )
+	{
+		if ( BevelStrength2 == 0 || !any( BevelLayerAmount2 != 0 ) ) return normal;
+		float displacement, amount;
+		if ( NewBlending )
+		{
+			float fade = saturate( paint * 5 ) * saturate( ( 1 - paint ) * 5 );
+			if ( fade == 0 || BevelSpread2 == 0 ) return normal;
+			float width = BevelSpread2 * ( 0.5 + 0.5 * scale ) * fade;
+			float feather = ( softness + BevelSoftness2 ) * fade;
+			float edge = difference + BevelOffset2;
+			float t = saturate( 0.5 + 0.5 * edge / ( width + feather ) );
+			float exponent = 1 + 10 * BevelCurve2 * BevelCurve2;
+			displacement = BevelCurve2 > 0 ? pow( t, exponent ) : 1 - pow( 1 - t, exponent );
+			amount = ( 1 - smoothstep( width - feather, width + feather, abs( edge ) ) )
+				* saturate( 1 - 0.01 * feather / BevelSpread2 ) * lerp( BevelLayerAmount2.x, BevelLayerAmount2.y, weight ) * BevelStrength2 * 100;
+		}
+		else
+		{
+			levels += float2( heights.x, -heights.y ) * BevelSoftness2 + float2( 0, BevelSpread2 );
+			float2 coverage = max( levels - max( levels.x, levels.y ) + softness + BevelSoftness2, 0 );
+			float t = coverage.y / ( coverage.x + coverage.y + 0.001 );
+			float exponent = max( 0.2, BevelCurve2 * 2 );
+			float rise = pow( smoothstep( 0, 0.5, t ), exponent );
+			float fall = pow( 1 - smoothstep( 0.5, 1, t ), exponent );
+			displacement = ( rise + 1 - fall ) * BevelStrength2 * 100;
+			float fade = saturate( paint * 10 ) * saturate( ( 1 - paint ) * 10 );
+			amount = rise * fall * smoothstep( 0, max( BevelSoftness2, 0.000001 ), paint ) * fade
+				* lerp( 1.0, BevelLayerAmount2.x, weight ) * lerp( BevelLayerAmount2.y, 1.0, weight );
+		}
+		float3 surface = position + geometry * displacement;
+		float3 face = cross( ddy( surface ), ddx( surface ) );
+		if ( dot( face, face ) == 0 ) return normal;
+		float3 bevel = normalize( lerp( geometry, normalize( face ), amount ) );
+		return normalize( normal + bevel - geometry );
+	}
+
 	static float BorderCoverage( float2 levels, float paint, float spread, float offset, float softness )
 	{
 		float fade = saturate( paint * 10 ) * saturate( ( 1 - paint ) * 10 );
@@ -476,6 +521,8 @@ public struct EnvironmentBlend : ISurface
 			TextureNormalContrast2, TextureRoughnessContrast2, TextureRoughnessBrightness2 );
 		if ( Layer2Border )
 		{
+			baseSurface.normal = BevelNormal2( i.PositionFromOrigin, i.Normal, baseSurface.normal, levels, heights,
+				difference2, layer2, w, max( abs( scale.x ), abs( scale.y ) ), softness );
 			float2 edgeLevels = levels + BorderSoftness2 * float2( heights.x, -heights.y - 1 );
 			float edge = NewBlending
 				? HeightBlendBorder( difference2, layer2, max( abs( scale.x ), abs( scale.y ) ), BorderSpread2, BorderOffset2, softness + BorderSoftness2 )
