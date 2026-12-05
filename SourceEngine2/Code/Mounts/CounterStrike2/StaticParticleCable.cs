@@ -8,50 +8,81 @@ internal static class StaticParticleCable
 {
 	static readonly JsonSerializerOptions PathOptions = new() { AllowTrailingCommas = true };
 
-	public static bool TryCreate( GameObject entity, MapLoader.ObjectEntry data )
+	public static SceneObject Create( SceneWorld world, MapLoader.ObjectEntry data )
 	{
-		if ( data.GetString( "effect_name" ) != "particles/entity/path_particle_cable_static.vpcf" ) return false;
-		if ( !data.GetValue( "start_active", true ) ) return true;
+		var materialPath = data.GetString( "effect_name" ) switch
+		{
+			"particles/entity/path_particle_cable_static.vpcf" => "materials/cable/csgo_placeholder_cable.vmat",
+			"particles/entity/path_particle_cable_static_translucent.vpcf" => "materials/cable/csgo_placeholder_cable_translucent.vmat",
+			_ => null
+		};
+		if ( materialPath is null || !data.GetValue( "start_active", true ) ) return null;
 
-		// This effect takes its pinned endpoints and radius scale from the path snapshot.
 		float[][] nodes;
 		float[] scales;
 		bool[] pins;
 		try
 		{
 			nodes = JsonSerializer.Deserialize<float[][]>( data.GetString( "pathNodes", "[]" ), PathOptions );
-			scales = JsonSerializer.Deserialize<float[]>( data.GetString( "pathNodeRadiusScales", "[]" ), PathOptions );
-			pins = JsonSerializer.Deserialize<bool[]>( data.GetString( "pathNodePinsEnabled", "[]" ), PathOptions );
+			scales = JsonSerializer.Deserialize<float[]>( data.GetString( "pathNodeRadiusScales", "null" ), PathOptions );
+			pins = JsonSerializer.Deserialize<bool[]>( data.GetString( "pathNodePinsEnabled", "null" ), PathOptions );
 		}
-		catch ( JsonException ) { return false; }
+		catch ( JsonException ) { return null; }
 
-		if ( nodes is not [{ Length: 9 } first, { Length: 9 } last] || pins is not [true, true] || scales is not { Length: 2 } ) return false;
-		var start = new Vector3( first[0], first[1], first[2] );
-		var end = new Vector3( last[0], last[1], last[2] );
-		var chord = (end - start) / 3;
-		if ( !new Vector3( first[6], first[7], first[8] ).AlmostEqual( chord, 0.001f )
-			|| !new Vector3( last[3], last[4], last[5] ).AlmostEqual( -chord, 0.001f ) ) return false;
+		if ( nodes is not { Length: >= 2 } || (scales is not null && scales.Length != nodes.Length)
+			|| (pins is not null && pins.Length != nodes.Length) ) return null;
 
-		var length = start.Distance( end );
 		float spacing = data.GetValue( "particle_spacing", 32f );
 		float radius = data.GetValue( "radius", 4f );
 		float slack = data.GetValue( "slack", 0.5f );
-		if ( !float.IsFinite( length ) || length <= 0 || !float.IsFinite( spacing ) || spacing <= 0
-			|| !float.IsFinite( length * slack ) || slack < 0 || radius <= 0
-			|| !float.IsFinite( radius * scales[0] ) || !float.IsFinite( radius * scales[1] ) || scales[0] < 0 || scales[1] < 0 ) return false;
+		if ( !float.IsFinite( spacing ) || spacing <= 0 || !float.IsFinite( radius ) || radius <= 0
+			|| !float.IsFinite( slack ) || slack < 0 ) return null;
 
-		var material = Material.Load( "mount://cs2/materials/cable/csgo_placeholder_cable.vmat" );
-		var mesh = CreateSpan( start, end, spacing, slack, radius * scales[0], radius * scales[1], material );
-		var renderer = entity.AddComponent<ModelRenderer>();
-		renderer.Model = Model.Builder.WithName( "Static particle cable" ).AddMesh( mesh ).Create();
-		renderer.Tint = data.GetValue( "color_tint", Color.White );
-		entity.NetworkMode = NetworkMode.Never;
-		return true;
+		var spans = new int[nodes.Length - 1];
+		var points = new Vector3[nodes.Length];
+		int rings = 0, segments = 0;
+		for ( int i = 0; i < nodes.Length; i++ )
+		{
+			if ( nodes[i] is not { Length: 9 } node || pins?[i] == false ) return null;
+			float r = radius * (scales?[i] ?? 1);
+			if ( !float.IsFinite( r ) || r < 0 ) return null;
+			points[i] = new Vector3( node[0], node[1], node[2] );
+			if ( i == 0 ) continue;
+
+			var delta = points[i] - points[i - 1];
+			var previous = nodes[i - 1];
+			float length = delta.Length;
+			if ( !float.IsFinite( length ) || length <= 0 || !float.IsFinite( length * slack ) ) return null;
+			// Pinned, linear authored spans have Bezier handles one third along the chord.
+			if ( !new Vector3( previous[6], previous[7], previous[8] ).AlmostEqual( delta / 3, 0.001f )
+				|| !new Vector3( node[3], node[4], node[5] ).AlmostEqual( -delta / 3, 0.001f ) ) return null;
+			int count = Math.Clamp( (int)MathF.Ceiling( length / spacing ), 1, 1024 );
+			spans[i - 1] = count;
+			rings = checked(rings + count + 1);
+			segments = checked(segments + count);
+		}
+
+		var vertices = new Vertex[checked(rings * (Sides + 1))];
+		var indices = new int[checked(segments * Sides * 6)];
+		var bounds = new BBox( points[0], points[0] );
+		int vertex = 0, index = 0;
+		for ( int i = 0; i < spans.Length; i++ )
+			WriteSpan( points[i], points[i + 1], spans[i], slack, radius * (scales?[i] ?? 1), radius * (scales?[i + 1] ?? 1),
+				vertices, indices, ref vertex, ref index, ref bounds );
+
+		var mesh = new Mesh( Material.Load( $"mount://cs2/{materialPath}" ) ) { Bounds = bounds };
+		mesh.CreateVertexBuffer( vertices.Length, vertices );
+		mesh.CreateIndexBuffer( indices.Length, indices );
+		var model = Model.Builder.WithName( "Static particle cable" ).AddMesh( mesh ).Create();
+		return new SceneObject( world, model, data.Transform ) { ColorTint = data.GetValue( "color_tint", Color.White ) };
 	}
+
+	const int Sides = 4;
 
 	// A static span reaches equilibrium under gravity. Sample the catenary once at the
 	// authored particle spacing. No particle update or render-time mesh rebuild is needed.
-	static Mesh CreateSpan( Vector3 start, Vector3 end, float spacing, float slack, float r0, float r1, Material material )
+	static void WriteSpan( Vector3 start, Vector3 end, int segments, float slack, float r0, float r1,
+		Vertex[] vertices, int[] indices, ref int vertex, ref int index, ref BBox bounds )
 	{
 		var delta = end - start;
 		var length = delta.Length;
@@ -73,13 +104,8 @@ internal static class StaticParticleCable
 			center = horizontal / 2 - a * Math.Atanh( delta.z / freeLength );
 		}
 
-		const int sides = 4;
-		int segments = Math.Clamp( (int)MathF.Ceiling( length / spacing ), 1, 1024 );
-		var vertices = new Vertex[(segments + 1) * (sides + 1)];
-		var indices = new int[segments * sides * 6];
 		var side = horizontal > 0.001 ? Vector3.Up.Cross( delta ).Normal : Vector3.Right;
-		var bounds = new BBox( start, start );
-		int index = 0;
+
 		for ( int i = 0; i <= segments; i++ )
 		{
 			float t = (float)i / segments;
@@ -94,16 +120,16 @@ internal static class StaticParticleCable
 			tangent = tangent.Normal;
 			var up = tangent.Cross( side );
 			float radius = r0 + t * (r1 - r0);
-			for ( int j = 0; j <= sides; j++ )
+			for ( int j = 0; j <= Sides; j++ )
 			{
-				float angle = MathF.Tau * j / sides;
+				float angle = MathF.Tau * j / Sides;
 				var normal = side * MathF.Cos( angle ) + up * MathF.Sin( angle );
 				var position = point + radius * normal;
 				bounds = bounds.AddPoint( position );
-				int v = i * (sides + 1) + j;
-				vertices[v] = new Vertex( position, normal, tangent, new Vector4( i * 0.25f, (float)j / sides, 0, 0 ) );
-				if ( i == segments || j == sides ) continue;
-				int next = v + sides + 1;
+				int v = vertex++;
+				vertices[v] = new Vertex( position, normal, tangent, new Vector4( i * 0.25f, (float)j / Sides, 0, 0 ) );
+				if ( i == segments || j == Sides ) continue;
+				int next = v + Sides + 1;
 				indices[index++] = v;
 				indices[index++] = next;
 				indices[index++] = v + 1;
@@ -112,9 +138,5 @@ internal static class StaticParticleCable
 				indices[index++] = next + 1;
 			}
 		}
-		var mesh = new Mesh( material ) { Bounds = bounds };
-		mesh.CreateVertexBuffer( vertices.Length, vertices );
-		mesh.CreateIndexBuffer( indices.Length, indices );
-		return mesh;
 	}
 }

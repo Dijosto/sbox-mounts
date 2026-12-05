@@ -33,7 +33,6 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 	protected override bool CreateMapObject( Sandbox.GameObject go, Sandbox.MapLoader.ObjectEntry entity ) =>
 		entity.TypeName switch
 		{
-			"path_particle_rope_clientside" => StaticParticleCable.TryCreate( go, entity ),
 			"light_barn" => BarnLight.TryCreate( go, entity ),
 			"func_movelinear" => LinearMover.Create( go, entity ),
 			"info_target" => MovementTarget.Create( go, entity ),
@@ -42,6 +41,9 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 			"sky_camera_volume_target" => SkyCameraTarget.Create( go, entity ),
 			_ => false
 		};
+
+	protected override Sandbox.SceneObject CreateMapSceneObject( Sandbox.SceneWorld world, Sandbox.MapLoader.ObjectEntry entity ) =>
+		entity.TypeName == "path_particle_rope_clientside" ? StaticParticleCable.Create( world, entity ) : null;
 
 	protected override string ResolveShader( string shader ) => shader switch
 	{
