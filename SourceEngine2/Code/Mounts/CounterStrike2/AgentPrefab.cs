@@ -22,7 +22,7 @@ sealed class AgentPrefab : ResourceLoader<CounterStrikeMount>
 		using ( builder.Scope() )
 		{
 			Game.ActiveScene.Enabled = false;
-			var go = new GameObject( true, "SAS Agent" ) { NetworkMode = NetworkMode.Object };
+			var go = new GameObject( false, "SAS Agent" ) { NetworkMode = NetworkMode.Object };
 			go.Tags.Add( "npc" );
 			var renderer = go.AddComponent<SkinnedModelRenderer>();
 			renderer.Model = model;
@@ -43,6 +43,7 @@ sealed class AgentPrefab : ResourceLoader<CounterStrikeMount>
 			npc.Animation = animation;
 			npc.Renderer = renderer;
 			npc.DisplayName = "SAS Agent";
+			go.Enabled = true;
 		}
 		return prefab = builder.Create();
 	}

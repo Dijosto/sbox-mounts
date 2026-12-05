@@ -52,6 +52,6 @@ public sealed partial class CounterStrikeMount
 		var pose = node.Input( "m_nChildNodeIdx" );
 		var flash = node.Input( "m_nFlashedAmountNodeIdx" );
 		var weight = flash is null ? null : graph.Remap( graph.Clamp( flash, 0, 1 ), new( 0, 1 ), new( 1, 0 ) );
-		return graph.AlignBone( pose, "wpn", "wpnHand_R", "attachHand_R", weight );
+		return graph.AlignBone( pose, "wpn", "wpnHand_R", "hand_R", weight );
 	}
 }

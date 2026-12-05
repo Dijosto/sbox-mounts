@@ -27,6 +27,7 @@ public sealed class CounterStrikeAgent : BaseNpc
 		base.OnStart();
 		if ( Renderer.IsValid() )
 		{
+			AgentRifle.Attach( Renderer );
 			Renderer.UseAnimGraph = true;
 			Renderer.Animation.Graph = Graph.Load( "mount://cs2/animation/graphs/worldmodel/worldmodel.ag" );
 			if ( Renderer.Animation.Graph is { IsError: false } )
@@ -43,6 +44,20 @@ public sealed class CounterStrikeAgent : BaseNpc
 	float previousSpeed;
 	bool wasGrounded;
 	string moveDirection = "N";
+	TimeUntil nextLook;
+	bool lookUp = true;
+	Angles aimAngles;
+
+	void ChooseLookTarget()
+	{
+		if ( !Networking.IsHost || !nextLook || Health <= 0 ) return;
+
+		var pitch = Game.Random.Float( 14, 38 ) * (lookUp ? -1 : 1);
+		var direction = WorldRotation * new Angles( pitch, Game.Random.Float( -42, 42 ), 0 ).Forward;
+		Animation.SetLookTarget( EyePosition + direction * 256 );
+		lookUp = !lookUp;
+		nextLook = Game.Random.Float( 1.6f, 3.2f );
+	}
 
 	protected override void OnUpdate()
 	{
@@ -51,6 +66,7 @@ public sealed class CounterStrikeAgent : BaseNpc
 			return;
 
 		var parameters = Renderer.Animation.Parameters;
+		ChooseLookTarget();
 		var velocity = WorldRotation.Inverse * Animation.MoveVelocity;
 		var speed = velocity.WithZ( 0 ).Length;
 		parameters.TrySet( "move_type", Animation.IsGrounded ? "move_type_ground" : "move_type_air" );
@@ -73,8 +89,8 @@ public sealed class CounterStrikeAgent : BaseNpc
 		previousSpeed = speed;
 
 		var look = Animation.IsLooking ? WorldRotation.Inverse * (Animation.CalculateLookPosition() - EyePosition) : Vector3.Forward;
-		var angles = look.EulerAngles;
-		parameters.TrySet( "aim_angle_pitch", angles.pitch );
-		parameters.TrySet( "aim_angle_yaw", angles.yaw );
+		aimAngles = aimAngles.LerpTo( look.EulerAngles, 1f - System.MathF.Exp( -6f * Time.Delta ) );
+		parameters.TrySet( "aim_angle_pitch", aimAngles.pitch );
+		parameters.TrySet( "aim_angle_yaw", aimAngles.yaw );
 	}
 }
