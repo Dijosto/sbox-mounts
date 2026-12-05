@@ -45,6 +45,24 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 	protected override Sandbox.SceneObject CreateMapSceneObject( Sandbox.SceneWorld world, Sandbox.MapLoader.ObjectEntry entity ) =>
 		entity.TypeName == "path_particle_rope_clientside" ? StaticParticleCable.Create( world, entity ) : null;
 
+	protected override void ConfigureMaterial( Sandbox.Material material )
+	{
+		bool blended = material.ShaderName == "shaders/cs2/environment_blend.shader";
+		if ( !blended && material.ShaderName != "shaders/cs2/environment.shader" ) return;
+
+		BindAverage( "Color1", "AverageColor1" );
+		if ( blended )
+		{
+			BindAverage( "Color2", "AverageColor2" );
+			if ( material.GetFeature( "F_ENABLE_LAYER_3" ) != 0 ) BindAverage( "Color3", "AverageColor3" );
+		}
+
+		void BindAverage( string texture, string parameter )
+		{
+			if ( material.GetTexture( texture )?.AverageColor is { } average ) material.Set( parameter, average );
+		}
+	}
+
 	protected override string ResolveShader( string shader ) => shader switch
 	{
 		"cables.vfx" => "shaders/cs2/cable.shader",

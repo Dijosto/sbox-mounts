@@ -35,6 +35,8 @@ public struct EnvironmentSurface : ISurface
 	float TextureRoughnessContrast1 = 1;
 	float3 TextureColorTint1 = 1;
 	float TextureColorBrightness1 = 1;
+	float TextureColorContrast1 = 1;
+	float3 AverageColor1;
 	float TextureColorSaturation1 = 1;
 	int ColorCorrectionMode1;
 	float3 AmbientOcclusionLevels1 = float3( 0, 0.5, 1 );
@@ -61,7 +63,7 @@ public struct EnvironmentSurface : ISurface
 
 		float4 masks = i.Sample( Height1, uv );
 		float tintMask = saturate( ( ( masks.g - 0.5 ) * TintMaskContrast1 + 0.5 ) * TintMaskBrightness1 );
-		color = EnvironmentColor( color, TextureColorTint1, tintMask, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
+		color = EnvironmentColor( color, TextureColorTint1, tintMask, AverageColor1, TextureColorContrast1, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
 		float3 tint = SrgbGammaToLinear( i.VertexTint.rgb );
 		float3 luma = float3( 0.2126, 0.7152, 0.0722 );
 		float brightness = dot( color.rgb, luma );
