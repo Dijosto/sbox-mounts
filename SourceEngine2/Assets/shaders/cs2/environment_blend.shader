@@ -1,6 +1,7 @@
 import sbox.surface.v1;
 #include "cubemap_fog.slangh"
 #include "environment_occlusion.slangh"
+#include "environment_color.slangh"
 
 public struct BlendPaint
 {
@@ -59,8 +60,17 @@ public struct EnvironmentBlend : ISurface
 	float3 AmbientOcclusionLevels2 = float3( 0, 0.5, 1 );
 	float3 AmbientOcclusionLevels3 = float3( 0, 0.5, 1 );
 	float3 TextureColorTint1 = 1;
+	float TextureColorBrightness1 = 1;
+	float TextureColorSaturation1 = 1;
+	int ColorCorrectionMode1;
 	float3 TextureColorTint2 = 1;
+	float TextureColorBrightness2 = 1;
+	float TextureColorSaturation2 = 1;
+	int ColorCorrectionMode2;
 	float3 TextureColorTint3 = 1;
+	float TextureColorBrightness3 = 1;
+	float TextureColorSaturation3 = 1;
+	int ColorCorrectionMode3;
 	float TintMaskContrast1 = 1;
 	float TintMaskContrast2 = 1;
 	float TintMaskContrast3 = 1;
@@ -179,11 +189,6 @@ public struct EnvironmentBlend : ISurface
 		return saturate( ( ( mask - 0.5 ) * contrast + 0.5 ) * brightness );
 	}
 
-	static float4 TintLayer( float4 color, float3 tint, float mask )
-	{
-		return float4( color.rgb * lerp( 1.0, tint, mask ), color.a );
-	}
-
 	static float3 UnpackNormalRoughness( float3 packed, float normalContrast, float roughnessContrast, float roughnessBrightness )
 	{
 		return float3( ( packed.rg - 0.5 ) * normalContrast + 0.5,
@@ -216,8 +221,8 @@ public struct EnvironmentBlend : ISurface
 		float w = Weight( layer2, softness, heights, float2( HeightMapScale1, HeightMapScale2 ), zero, MaskWithHeight2, levels );
 		float mask1 = TintMask( h1.g, TintMaskContrast1, TintMaskBrightness1 );
 		float mask2 = TintMask( h2.g, TintMaskContrast2, TintMaskBrightness2 );
-		float4 color1 = TintLayer( i.Sample( Color1, uv1 ), TextureColorTint1, mask1 );
-		float4 color2 = TintLayer( i.Sample( Color2, uv2 ), TextureColorTint2, mask2 );
+		float4 color1 = EnvironmentColor( i.Sample( Color1, uv1 ), TextureColorTint1, mask1, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
+		float4 color2 = EnvironmentColor( i.Sample( Color2, uv2 ), TextureColorTint2, mask2, TextureColorBrightness2, TextureColorSaturation2, ColorCorrectionMode2 );
 		float3 secondNormal = UnpackNormalRoughness( i.Sample( Normal2, uv2 ).rgb, TextureNormalContrast2, TextureRoughnessContrast2, TextureRoughnessBrightness2 );
 		if ( Layer2Border )
 		{
@@ -242,7 +247,7 @@ public struct EnvironmentBlend : ISurface
 			float softness3 = clamp( BlendSoftness3 + paint.w, 0.0001, 1 );
 			float height3 = h3.r - HeightMapZeroPoint3;
 			float mask3 = TintMask( h3.g, TintMaskContrast3, TintMaskBrightness3 );
-			float4 color3 = TintLayer( i.Sample( Color3, uv3 ), TextureColorTint3, mask3 );
+			float4 color3 = EnvironmentColor( i.Sample( Color3, uv3 ), TextureColorTint3, mask3, TextureColorBrightness3, TextureColorSaturation3, ColorCorrectionMode3 );
 			float3 normal3 = UnpackNormalRoughness( i.Sample( Normal3, uv3 ).rgb, TextureNormalContrast3, TextureRoughnessContrast3, TextureRoughnessBrightness3 );
 			float w3;
 			if ( SignedHeightScale )

@@ -1,0 +1,9 @@
+float4 EnvironmentColor( float4 color, float3 tint, float mask, float brightness, float saturation, int correctionMode )
+{
+	// The color matrix projects onto the normalized squared luminance coefficients.
+	const float3 weights = float3( 0.2125, 0.7154, 0.0721 );
+	float luminance = dot( color.rgb, weights * weights ) / dot( weights, weights );
+	float3 corrected = brightness * lerp( luminance, color.rgb, saturation );
+	float3 base = correctionMode == 1 ? corrected : color.rgb;
+	return float4( saturate( lerp( base, corrected * tint, mask ) ), color.a );
+}

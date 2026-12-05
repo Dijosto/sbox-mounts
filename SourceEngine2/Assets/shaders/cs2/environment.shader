@@ -2,6 +2,7 @@ import sbox.surface.v1;
 #include "cubemap_fog.slangh"
 #include "surface_layers.slangh"
 #include "environment_occlusion.slangh"
+#include "environment_color.slangh"
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.SecondaryUv ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ),
 	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" ), ShaderFlagOf( "NoZPrepass", "DisableZPrepass" )]
@@ -33,6 +34,9 @@ public struct EnvironmentSurface : ISurface
 	float TextureRoughnessBrightness1 = 1;
 	float TextureRoughnessContrast1 = 1;
 	float3 TextureColorTint1 = 1;
+	float TextureColorBrightness1 = 1;
+	float TextureColorSaturation1 = 1;
+	int ColorCorrectionMode1;
 	float3 AmbientOcclusionLevels1 = float3( 0, 0.5, 1 );
 	[Feature] bool DoNotCastShadows;
 	[Feature] bool DisableZPrepass;
@@ -57,6 +61,7 @@ public struct EnvironmentSurface : ISurface
 
 		float4 masks = i.Sample( Height1, uv );
 		float tintMask = saturate( ( ( masks.g - 0.5 ) * TintMaskContrast1 + 0.5 ) * TintMaskBrightness1 );
+		color = EnvironmentColor( color, TextureColorTint1, tintMask, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
 		float3 tint = SrgbGammaToLinear( i.VertexTint.rgb );
 		float3 luma = float3( 0.2126, 0.7152, 0.0722 );
 		float brightness = dot( color.rgb, luma );
@@ -64,7 +69,7 @@ public struct EnvironmentSurface : ISurface
 		float3 tinted = hue * min( brightness / dot( hue, luma ), 3.0 * brightness * max( tint.r, max( tint.g, tint.b ) ) );
 		float amount = ModelTint1 ? ModelTintAmount * ( 1.0 - min( tint.r, min( tint.g, tint.b ) ) ) : 0.0;
 
-		o.Albedo = lerp( color.rgb, tinted, saturate( amount * tintMask ) ) * lerp( 1.0, TextureColorTint1, tintMask ) * ColorTint;
+		o.Albedo = lerp( color.rgb, tinted, saturate( amount * tintMask ) ) * ColorTint;
 		o.Normal = i.NormalFromHemiOctahedron( ( normal.rg - 0.5 ) * TextureNormalContrast1 + 0.5 );
 		if ( DetailNormal && DetailTextureNormalContrast1 != 0 )
 		{
