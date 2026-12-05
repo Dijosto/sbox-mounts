@@ -53,6 +53,28 @@ public abstract partial class UnityGameMount
 		}
 	}
 
+	/// <summary>
+	/// The clips a script's own fields point at.
+	/// </summary>
+	static void FindClips( UnityAsset script, object value, List<UnityAsset> clips, int depth )
+	{
+		const int deepest = 6;
+		if ( depth > deepest ) return;
+		if ( value is object[] items )
+		{
+			foreach ( var item in items ) FindClips( script, item, clips, depth + 1 );
+			return;
+		}
+		if ( value is not UnityStruct fields ) return;
+		if ( fields.Count == 2 && fields.ContainsKey( "m_FileID" ) && fields.ContainsKey( "m_PathID" ) )
+		{
+			var clip = script.Resolve( fields.AsPointer() );
+			if ( clip.ClassId == ClassId.AnimationClip && !clips.Contains( clip ) ) clips.Add( clip );
+			return;
+		}
+		foreach ( var field in fields.Values ) FindClips( script, field, clips, depth + 1 );
+	}
+
 	sealed partial class ModelWriter
 	{
 		/// <summary>
@@ -69,6 +91,14 @@ public abstract partial class UnityGameMount
 				{
 					if ( component.ClassId is not (ClassId.Animator or ClassId.Animation) ) continue;
 					var clips = FindClips( component );
+					if ( clips.Count == 0 )
+					{
+						// An animator with no controller is played by a script beside it, which holds the clips.
+						foreach ( var script in node.Components )
+						{
+							if ( script.ClassId == ClassId.MonoBehaviour ) FindClips( script, script.Read(), clips, 0 );
+						}
+					}
 					if ( clips.Count == 0 ) continue;
 
 					// Clips know the objects below the one playing them by a checksum of their path.
