@@ -92,6 +92,7 @@ public abstract partial class UnityGameMount
 			}
 			var frame = placed[0].Id == 0 && Footprint( placed[0].Renderer ) * farMore >= Footprint( widest ) ? placed[0].Renderer : widest;
 			AddViewpoints( frame.Model.Bounds, solid );
+			Host.FurnishScene( hierarchy );
 			lock ( gate ) writers.Clear();
 		}
 

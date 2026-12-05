@@ -1,4 +1,9 @@
+using Sandbox;
+using Sandbox.Mounting;
+using System;
+using System.Collections.Generic;
 using Unity.Base;
+using Unity.Formats;
 
 namespace Unity.BloonsTD6;
 
@@ -7,13 +12,192 @@ namespace Unity.BloonsTD6;
 /// </summary>
 public sealed class BloonsTD6Mount : UnityGameMount
 {
-	public override string Ident => "btd6";
+	internal const string MountIdent = "btd6";
+
+	/// <summary>
+	/// A monkey stands about seventeen units tall.
+	/// </summary>
+	internal const float Scale = 4f;
+
+	public override string Ident => MountIdent;
 	public override string Title => "Bloons TD 6";
 	public override long? SteamAppId => 960090;
 
 	// The game also ships a half-resolution copy of every bundle, in a folder beside this one.
 	protected override string BundleFolder => "BloonsTD6_Data/StreamingAssets/aa/StandaloneWindows64/Full";
 
-	// A monkey stands about seventeen units tall.
-	protected override float UnitsToInches => 4f;
+	protected override float UnitsToInches => Scale;
+
+	internal static string EntityPath( string folder, string name ) => $"mount://{MountIdent}/entities/{folder}/{name}.prefab";
+
+	private protected override void MountEntities( MountContext context )
+	{
+		foreach ( var kind in BloonKind.All ) Add( context, "npcs", kind.Name, new BloonPrefab( kind ), "npc" );
+		foreach ( var kind in MonkeyKind.All ) Add( context, "npcs", kind.Name, new MonkeyPrefab( kind ), "npc" );
+		foreach ( var item in ItemPrefab.All ) Add( context, "items", item.Name, new ItemPrefab( item ), "item" );
+	}
+
+	static void Add( MountContext context, string folder, string name, ResourceLoader loader, string tag )
+	{
+		loader.Tags.Add( tag );
+		context.Add( ResourceType.PrefabFile, $"entities/{folder}/{name}.prefab", loader );
+	}
+
+	// The scripts that lay a line through their object's children, and how each joins them up.
+	const string StraightLine = "PolyLineNodes", BezierLine = "BezierLineNodes", CurvedLine = "CurvedLineNodes";
+
+	/// <summary>
+	/// Lays the map's tracks. Each of its paths is a line through the path object's children, the spawner
+	/// names the paths bloons enter on, and a path's exit names the paths that follow it.
+	/// </summary>
+	private protected override void FurnishScene( UnityHierarchy hierarchy )
+	{
+		var nodes = hierarchy.Nodes;
+		var children = new List<int>[nodes.Count];
+		foreach ( var node in nodes )
+		{
+			if ( node.Parent >= 0 ) (children[node.Parent] ??= []).Add( node.Index );
+		}
+
+		var tracks = new Dictionary<UnityAsset, BloonTrack>();
+		var exits = new Dictionary<BloonTrack, UnityAsset>();
+		var spawners = new List<UnityAsset>();
+		foreach ( var node in nodes )
+		{
+			foreach ( var component in node.Components )
+			{
+				var script = ScriptName( component );
+				if ( script == "PathSpawner" ) spawners.Add( component );
+				if ( script != "Path" ) continue;
+
+				var points = Line( hierarchy, children, node.Index );
+				if ( points.Count < 2 ) continue;
+				var track = new GameObject( true, $"Track {node.Name}" ) { WorldPosition = points[0] }.AddComponent<BloonTrack>();
+				track.Points = points;
+				tracks[component] = track;
+				var path = component.Read();
+				if ( path.Bool( "isActive" ) ) exits[track] = component.Resolve( path.Pointer( "exitSplitter" ) );
+			}
+		}
+
+		var followed = new HashSet<BloonTrack>();
+		foreach ( var (track, exit) in exits )
+		{
+			track.Next = Follows( exit, tracks );
+			followed.UnionWith( track.Next );
+		}
+		bool starts = false;
+		foreach ( var spawner in spawners )
+		{
+			foreach ( var track in Follows( spawner.Resolve( spawner.Read().Pointer( "forwardSplitter" ) ), tracks ) )
+			{
+				if ( !exits.ContainsKey( track ) ) continue;
+				track.Starts = starts = true;
+			}
+		}
+		if ( starts ) return;
+
+		// A map with nothing to share bloons out starts them on every path no other leads to, but for the
+		// ones it names as kept for bosses and blimps.
+		foreach ( var track in exits.Keys )
+		{
+			bool kept = track.GameObject.Name.Contains( "Boss", StringComparison.OrdinalIgnoreCase ) || track.GameObject.Name.Contains( "Moab", StringComparison.OrdinalIgnoreCase );
+			track.Starts = !kept && !followed.Contains( track );
+		}
+	}
+
+	/// <summary>
+	/// The tracks of the paths a splitter sends every bloon to. It keeps others for bloons of one sort only.
+	/// </summary>
+	static List<BloonTrack> Follows( UnityAsset splitter, Dictionary<UnityAsset, BloonTrack> tracks )
+	{
+		var follows = new List<BloonTrack>();
+		if ( !splitter.IsValid ) return follows;
+		var data = splitter.Read();
+		var paths = data.Array( "paths" );
+		var only = data.Array( "tagOnlyPath" );
+		for ( int i = 0; i < paths.Length; i++ )
+		{
+			if ( i < only.Length && only[i] is string { Length: > 0 } ) continue;
+			if ( tracks.TryGetValue( splitter.Resolve( ((UnityStruct)paths[i]).AsPointer() ), out var track ) && !follows.Contains( track ) ) follows.Add( track );
+		}
+		return follows;
+	}
+
+	/// <summary>
+	/// The line an object's script lays through its children. A child with a line script of its own stands
+	/// for that line.
+	/// </summary>
+	List<Vector3> Line( UnityHierarchy hierarchy, List<int>[] children, int index )
+	{
+		string kind = null;
+		foreach ( var component in hierarchy.Nodes[index].Components )
+		{
+			if ( ScriptName( component ) is StraightLine or BezierLine or CurvedLine ) kind = ScriptName( component );
+		}
+		var points = new List<Vector3>();
+		foreach ( int child in children[index] ?? [] )
+		{
+			var node = hierarchy.Nodes[child];
+			bool nested = node.Components.Exists( c => ScriptName( c ) is StraightLine or BezierLine or CurvedLine );
+			foreach ( var point in nested ? Line( hierarchy, children, child ) : [ToEngine( node.World.Translation )] )
+			{
+				if ( points.Count == 0 || !points[^1].AlmostEqual( point, 0.01f ) ) points.Add( point );
+			}
+		}
+		return kind switch
+		{
+			BezierLine => Bezier( points ),
+			CurvedLine => Curve( points ),
+			_ => points
+		};
+	}
+
+	// A curve is drawn in straight steps about this long, in inches, and no more than so many.
+	const float CurveStep = 12;
+	const int MostSteps = 12;
+
+	static int Steps( Vector3 from, Vector3 to ) => Math.Clamp( (int)MathF.Ceiling( from.Distance( to ) / CurveStep ), 1, MostSteps );
+
+	/// <summary>
+	/// Cubic curves end to end: each takes the last point of the one before, two handles and its own end.
+	/// </summary>
+	static List<Vector3> Bezier( List<Vector3> points )
+	{
+		if ( points.Count < 4 ) return points;
+		var line = new List<Vector3> { points[0] };
+		for ( int i = 0; i + 3 < points.Count; i += 3 )
+		{
+			int steps = Steps( points[i], points[i + 3] );
+			for ( int step = 1; step <= steps; step++ )
+			{
+				float t = step / (float)steps, u = 1 - t;
+				line.Add( points[i] * (u * u * u) + points[i + 1] * (3 * u * u * t) + points[i + 2] * (3 * u * t * t) + points[i + 3] * (t * t * t) );
+			}
+		}
+		return line;
+	}
+
+	/// <summary>
+	/// A smooth curve through every point.
+	/// </summary>
+	static List<Vector3> Curve( List<Vector3> points )
+	{
+		if ( points.Count < 3 ) return points;
+		var line = new List<Vector3> { points[0] };
+		for ( int i = 0; i + 1 < points.Count; i++ )
+		{
+			var before = points[Math.Max( i - 1, 0 )];
+			var from = points[i];
+			var to = points[i + 1];
+			var after = points[Math.Min( i + 2, points.Count - 1 )];
+			int steps = Steps( from, to );
+			for ( int step = 1; step <= steps; step++ )
+			{
+				float t = step / (float)steps, t2 = t * t, t3 = t2 * t;
+				line.Add( 0.5f * (from * 2 + (to - before) * t + (before * 2 - from * 5 + to * 4 - after) * t2 + (from * 3 - before - to * 3 + after) * t3) );
+			}
+		}
+		return line;
+	}
 }

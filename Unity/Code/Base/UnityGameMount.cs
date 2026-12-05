@@ -64,8 +64,29 @@ public abstract partial class UnityGameMount : BaseGameMount
 			}
 		}
 
+		MountEntities( context );
 		IsMounted = true;
 		return Task.CompletedTask;
+	}
+
+	/// <summary>
+	/// Lists what a game adds to its assets: the things of its own that can be placed in a scene.
+	/// </summary>
+	private protected virtual void MountEntities( MountContext context ) { }
+
+	/// <summary>
+	/// Adds to a scene being built what its objects' scripts stand for in the game.
+	/// </summary>
+	private protected virtual void FurnishScene( UnityHierarchy hierarchy ) { }
+
+	/// <summary>
+	/// The name of the class a script component is an instance of.
+	/// </summary>
+	private protected static string ScriptName( UnityAsset component )
+	{
+		if ( component.ClassId != ClassId.MonoBehaviour ) return null;
+		var script = component.Resolve( component.Read().Pointer( "m_Script" ) );
+		return script.IsValid ? script.Read().String( "m_ClassName" ) : null;
 	}
 
 	/// <summary>
