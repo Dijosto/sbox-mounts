@@ -41,6 +41,7 @@ public struct EnvironmentBlend : ISurface
 
 	float WetHeight( float height, float zeroPoint, float scale )
 	{
+		if ( NewBlending ) return ( height - zeroPoint ) * scale * WetnessUnderlyingHeightMapInfluence + 0.5;
 		return WetnessUseHeightmapAdjustments ? max( 0, ( height + 0.5 - zeroPoint ) * scale ) : height;
 	}
 
@@ -112,6 +113,9 @@ public struct EnvironmentBlend : ISurface
 	float BlendSoftness2 = 0.01;
 	float BlendSoftness3 = 0.01;
 	float BlendSoftnessDistanceModifierStrength = 1;
+	float UnderlyingHeightMapInfluence2 = 1;
+	float UnderlyingHeightMapInfluence3 = 1;
+	float WetnessUnderlyingHeightMapInfluence = 1;
 	float MaskWithHeight2;
 	float MaskWithHeight3;
 	bool Metalness1 = true;
@@ -159,7 +163,7 @@ public struct EnvironmentBlend : ISurface
 	bool ModelTint2 = true;
 	bool ModelTint3 = true;
 	[Feature, ParameterKey( "EnableLayer_3" )] bool ThirdLayer;
-	[Feature, ParameterKey( "UseNewBlending" )] bool SignedHeightScale;
+	[Feature, ParameterKey( "UseNewBlending" )] bool NewBlending;
 	[Feature, ParameterKey( "BlendByFacingDirection_2" )] bool DirectionalLayer2;
 	[Feature, ParameterKey( "BlendByFacingDirection_3" )] bool DirectionalLayer3;
 	[Feature, ParameterKey( "BlendEffects_2" )] bool Layer2Border;
@@ -203,7 +207,7 @@ public struct EnvironmentBlend : ISurface
 
 	float OverlayStrength( int layer, float mask )
 	{
-		if ( SignedHeightScale )
+		if ( NewBlending )
 		{
 			float strength = ColorOverlayTintMaskStrengths[layer - 1];
 			return ColorOverlayLayerStrengths[layer - 1] * lerp( 1.0, strength > 0 ? mask : 1 - mask, abs( strength ) );
@@ -342,11 +346,10 @@ public struct EnvironmentBlend : ISurface
 	float Weight( float paint, float2 softnesses, float2 heights, float2 scale, float2 zero, float maskWithHeight, out float2 levels )
 	{
 		float softness = softnesses.y;
-		float2 span = SignedHeightScale ? abs( scale + softnesses * sign( scale ) ) : scale + softnesses;
+		float2 span = scale + softnesses;
 		float bottom = -zero.x * span.x - ( 1 - zero.y ) * span.y - softness;
 		float top = ( 1 - zero.x ) * span.x + zero.y * span.y;
-		levels = heights * float2( span.x, SignedHeightScale ? abs( scale.y - softness ) : scale.y - softness );
-		if ( !SignedHeightScale && scale.y == softness ) levels.y = heights.y * 0.0001;
+		levels = heights * float2( span.x, scale.y == softness ? 0.0001 : scale.y - softness );
 		levels.y += lerp( bottom, top, paint );
 		float2 weights = max( levels - max( levels.x, levels.y ) + softness, 0 );
 		float coverage = weights.y / ( weights.x + weights.y + 0.0001 );
@@ -357,6 +360,25 @@ public struct EnvironmentBlend : ISurface
 	{
 		float3 weights = max( float3( lowerLevels, upperLevel ) - max( lowerHeight, upperLevel ) + softness, 0 );
 		return saturate( weights.z * heightMask / ( weights.x + weights.y + weights.z + 0.0001 ) );
+	}
+
+	static float HeightBlendWeight( float difference, float paint, float softness, float heightMask )
+	{
+		float width = 0.02 + softness * 0.25;
+		float weight = saturate( 0.5 + difference / ( 2 * softness ) );
+		float high = saturate( paint + difference * 0.1 + 0.2 );
+		float low = saturate( paint + difference * 0.05 - 0.05 );
+		weight = lerp( weight, 1.0, saturate( ( high - ( 1 - width ) ) / width ) );
+		return saturate( weight * saturate( low / width ) * heightMask );
+	}
+
+	static float HeightBlendBorder( float difference, float paint, float scale, float spread, float offset, float softness )
+	{
+		if ( spread <= 0 ) return 0;
+		float fade = saturate( paint * 5 ) * saturate( ( 1 - paint ) * 5 );
+		float width = spread * ( 0.5 + 0.5 * scale ) * fade;
+		float edge = 1 - smoothstep( width - softness, width + softness, abs( difference + offset ) );
+		return edge * saturate( 1 - softness / spread * 0.01 ) * saturate( fade * lerp( 4, 1, saturate( softness * 0.5 ) ) );
 	}
 
 	static float BorderCoverage( float2 levels, float paint, float spread, float offset, float softness )
@@ -426,15 +448,23 @@ public struct EnvironmentBlend : ISurface
 		float baseSoftness = clamp( BlendSoftness2 + paint.w, 0.0001, 1 ) + baseAdjustment;
 		float softness = baseSoftness + adjustment2;
 		float2 zero = float2( HeightMapZeroPoint1, HeightMapZeroPoint2 );
-		if ( !SignedHeightScale ) zero += 0.5 * float2( baseAdjustment, adjustment2 );
+		if ( !NewBlending ) zero += 0.5 * float2( baseAdjustment, adjustment2 );
 		float2 heights = float2( h1.r, h2.r ) - zero;
 		LayerSurface baseSurface = SampleLayerSurface( i, Normal1, uv1, UVSet1, TexCoordScale1, projection,
 			TextureNormalContrast1, TextureRoughnessContrast1, TextureRoughnessBrightness1 );
 		float layer2 = paintedLayers.x;
 		if ( DirectionalLayer2 )
 			layer2 *= FacingMask( FacingDirection2, lerp( i.Normal, baseSurface.normal, FacingDirectionMaskNormalMapStrength2 ), FacingDirectionMaskSpread2, FacingDirectionMaskSoftness2 );
-		float2 levels;
-		float w = Weight( layer2, float2( baseSoftness, softness ), heights, float2( HeightMapScale1, HeightMapScale2 ), zero, MaskWithHeight2, levels );
+		float2 scale = float2( HeightMapScale1, HeightMapScale2 );
+		float2 scaledHeight = heights * scale;
+		float paintedHeight2 = 2 * layer2 - 1;
+		float difference2 = scaledHeight.y + paintedHeight2 - scaledHeight.x * UnderlyingHeightMapInfluence2;
+		float2 levels = 0;
+		float w;
+		if ( NewBlending )
+			w = paintedLayers.x > 0 ? HeightBlendWeight( difference2, layer2, softness, lerp( 1.0, 2 * h2.r, MaskWithHeight2 ) ) : 0;
+		else
+			w = Weight( layer2, float2( baseSoftness, softness ), heights, scale, zero, MaskWithHeight2, levels );
 		float mask1 = TintMask( h1.g, TintMaskContrast1, TintMaskBrightness1 );
 		float mask2 = TintMask( h2.g, TintMaskContrast2, TintMaskBrightness2 );
 		float3 modelTint = SrgbGammaToLinear( i.VertexTint.rgb );
@@ -447,15 +477,18 @@ public struct EnvironmentBlend : ISurface
 		if ( Layer2Border )
 		{
 			float2 edgeLevels = levels + BorderSoftness2 * float2( heights.x, -heights.y - 1 );
-			float edge = BorderCoverage( edgeLevels, layer2, BorderSpread2, BorderOffset2, softness + BorderSoftness2 );
+			float edge = NewBlending
+				? HeightBlendBorder( difference2, layer2, max( abs( scale.x ), abs( scale.y ) ), BorderSpread2, BorderOffset2, softness + BorderSoftness2 )
+				: BorderCoverage( edgeLevels, layer2, BorderSpread2, BorderOffset2, softness + BorderSoftness2 );
 			if ( BorderTintMask2 ) edge *= lerp( mask1, mask2, w );
 			float2 amount = edge * saturate( BorderLayerAmount2 * lerp( 1.0, 2 * h2.r, MaskWithHeight2 ) );
+			if ( NewBlending ) amount = lerp( amount.x, amount.y, w );
 			ApplyBorder( color1, color2, baseSurface.roughness, secondSurface.roughness, amount, BorderTint2, BorderMode2, UseBorderRoughness2, BorderRoughness2 );
 		}
 		float4 color = BlendLayerColor( color1, color2, w, ColorOverlay2, ColorReplace2 );
 		float overlay = 0;
 		if ( UseSharedOverlay ) overlay = lerp( OverlayStrength( 1, mask1 ), OverlayStrength( 2, mask2 ), w );
-		float replace2 = NormalReplace2 * (SignedHeightScale ? 1 : saturate( levels.y + zero.y - levels.x ));
+		float replace2 = NormalReplace2 * (NewBlending ? 1 : saturate( levels.y + zero.y - levels.x ));
 		float3 normal = BlendLayerNormal( i.Normal, baseSurface.normal,
 			secondSurface.normal, w, NormalCombine2, replace2 );
 		float wetHeight = lerp( WetHeight( h1.r, HeightMapZeroPoint1, HeightMapScale1 ), WetHeight( h2.r, HeightMapZeroPoint2, HeightMapScale2 ), w > 0.05 ? w : 0 );
@@ -474,7 +507,7 @@ public struct EnvironmentBlend : ISurface
 				layer3 *= FacingMask( FacingDirection3, lerp( i.Normal, normal, FacingDirectionMaskNormalMapStrength3 ), FacingDirectionMaskSpread3, FacingDirectionMaskSoftness3 );
 			float adjustment3 = adjustment2 + layerWeights.z * MipSoftness( Height3, uv3, h3.r * HeightMapScale3 );
 			float softness3 = clamp( BlendSoftness3 + paint.w, 0.0001, 1 ) + adjustment3;
-			float zero3 = HeightMapZeroPoint3 + ( SignedHeightScale ? 0 : 0.5 * adjustment3 );
+			float zero3 = HeightMapZeroPoint3 + ( NewBlending ? 0 : 0.5 * adjustment3 );
 			float height3 = h3.r - zero3;
 			float mask3 = TintMask( h3.g, TintMaskContrast3, TintMaskBrightness3 );
 			float4 color3 = EnvironmentColor( SampleLayer( i, Color3, uv3, UVSet3, TexCoordScale3, projection ), TextureColorTint3, mask3, AverageColor3, TextureColorContrast3, TextureColorBrightness3, TextureColorSaturation3, ColorCorrectionMode3 );
@@ -483,10 +516,22 @@ public struct EnvironmentBlend : ISurface
 				TextureNormalContrast3, TextureRoughnessContrast3, TextureRoughnessBrightness3 );
 			float w3;
 			float replace3 = NormalReplace3;
-			if ( SignedHeightScale )
+			if ( NewBlending )
 			{
-				w3 = Weight( layer3, softness3, float2( max( lerp( heights.x, heights.y, w ), heights.y ), height3 ),
-					float2( max( HeightMapScale1, HeightMapScale2 ), HeightMapScale3 ), float2( max( zero.x, zero.y ), HeightMapZeroPoint3 ), MaskWithHeight3, levels );
+				float lowerWeight = w > 0.05 ? w : 0;
+				float underlying = lerp( scaledHeight.x, max( scaledHeight.x, scaledHeight.y + paintedHeight2 ), lowerWeight );
+				float difference = height3 * HeightMapScale3 + 2 * layer3 - 1 + max( paintedHeight2, 0 )
+					- lerp( paintedHeight2 * lowerWeight, underlying, UnderlyingHeightMapInfluence3 );
+				float heightMask = lerp( 1.0, 2 * h3.r, MaskWithHeight3 );
+				w3 = paintedLayers.y > 0 ? HeightBlendWeight( difference, layer3, softness3, heightMask ) : 0;
+				if ( Layer3Border )
+				{
+					float maxScale = max( abs( lerp( scale.x, scale.y, w ) ), abs( HeightMapScale3 ) );
+					float edge = HeightBlendBorder( difference, layer3, maxScale, BorderSpread3, BorderOffset3, softness3 + BorderSoftness3 );
+					if ( BorderTintMask3 ) edge *= lerp( lerp( mask1, mask2, w ), mask3, w3 );
+					float2 amount = saturate( BorderLayerAmount3 * heightMask );
+					ApplyBorder( color, color3, channels.y, thirdSurface.roughness, edge * lerp( amount.x, amount.y, w3 ), BorderTint3, BorderMode3, UseBorderRoughness3, BorderRoughness3 );
+				}
 			}
 			else
 			{
