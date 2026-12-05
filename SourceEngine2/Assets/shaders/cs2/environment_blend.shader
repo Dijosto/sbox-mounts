@@ -123,6 +123,10 @@ public struct EnvironmentBlend : ISurface
 	float TintMaskBrightness2 = 1;
 	float TintMaskBrightness3 = 1;
 	[Color] float3 ColorTint = 1;
+	float ModelTintAmount = 1;
+	bool ModelTint1 = true;
+	bool ModelTint2 = true;
+	bool ModelTint3 = true;
 	[Feature, ParameterKey( "EnableLayer_3" )] bool ThirdLayer;
 	[Feature, ParameterKey( "UseNewBlending" )] bool SignedHeightScale;
 	[Feature, ParameterKey( "BlendByFacingDirection_2" )] bool DirectionalLayer2;
@@ -377,8 +381,11 @@ public struct EnvironmentBlend : ISurface
 		float w = Weight( layer2, softness, heights, float2( HeightMapScale1, HeightMapScale2 ), zero, MaskWithHeight2, levels );
 		float mask1 = TintMask( h1.g, TintMaskContrast1, TintMaskBrightness1 );
 		float mask2 = TintMask( h2.g, TintMaskContrast2, TintMaskBrightness2 );
+		float3 modelTint = SrgbGammaToLinear( i.VertexTint.rgb );
 		float4 color1 = EnvironmentColor( SampleLayer( i, Color1, uv1, UVSet1, TexCoordScale1, projection ), TextureColorTint1, mask1, AverageColor1, TextureColorContrast1, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
+		color1.rgb = ApplyModelTint( color1.rgb, modelTint, mask1, ModelTint1 ? ModelTintAmount : 0 );
 		float4 color2 = EnvironmentColor( SampleLayer( i, Color2, uv2, UVSet2, TexCoordScale2, projection ), TextureColorTint2, mask2, AverageColor2, TextureColorContrast2, TextureColorBrightness2, TextureColorSaturation2, ColorCorrectionMode2 );
+		color2.rgb = ApplyModelTint( color2.rgb, modelTint, mask2, ModelTint2 ? ModelTintAmount : 0 );
 		float3 secondNormal = UnpackNormalRoughness( SampleLayerNormal( i, Normal2, uv2, UVSet2, TexCoordScale2, projection ), TextureNormalContrast2, TextureRoughnessContrast2, TextureRoughnessBrightness2 );
 		if ( Layer2Border )
 		{
@@ -410,6 +417,7 @@ public struct EnvironmentBlend : ISurface
 			float height3 = h3.r - HeightMapZeroPoint3;
 			float mask3 = TintMask( h3.g, TintMaskContrast3, TintMaskBrightness3 );
 			float4 color3 = EnvironmentColor( SampleLayer( i, Color3, uv3, UVSet3, TexCoordScale3, projection ), TextureColorTint3, mask3, AverageColor3, TextureColorContrast3, TextureColorBrightness3, TextureColorSaturation3, ColorCorrectionMode3 );
+			color3.rgb = ApplyModelTint( color3.rgb, modelTint, mask3, ModelTint3 ? ModelTintAmount : 0 );
 			float3 normal3 = UnpackNormalRoughness( SampleLayerNormal( i, Normal3, uv3, UVSet3, TexCoordScale3, projection ), TextureNormalContrast3, TextureRoughnessContrast3, TextureRoughnessBrightness3 );
 			float w3;
 			float replace3 = NormalReplace3;

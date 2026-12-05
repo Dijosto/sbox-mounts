@@ -65,13 +65,7 @@ public struct EnvironmentSurface : ISurface
 		float tintMask = saturate( ( ( masks.g - 0.5 ) * TintMaskContrast1 + 0.5 ) * TintMaskBrightness1 );
 		color = EnvironmentColor( color, TextureColorTint1, tintMask, AverageColor1, TextureColorContrast1, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
 		float3 tint = SrgbGammaToLinear( i.VertexTint.rgb );
-		float3 luma = float3( 0.2126, 0.7152, 0.0722 );
-		float brightness = dot( color.rgb, luma );
-		float3 hue = normalize( max( tint, 0.001 ) );
-		float3 tinted = hue * min( brightness / dot( hue, luma ), 3.0 * brightness * max( tint.r, max( tint.g, tint.b ) ) );
-		float amount = ModelTint1 ? ModelTintAmount * ( 1.0 - min( tint.r, min( tint.g, tint.b ) ) ) : 0.0;
-
-		o.Albedo = lerp( color.rgb, tinted, saturate( amount * tintMask ) ) * ColorTint;
+		o.Albedo = ApplyModelTint( color.rgb, tint, tintMask, ModelTint1 ? ModelTintAmount : 0 ) * ColorTint;
 		o.Normal = i.NormalFromHemiOctahedron( ( normal.rg - 0.5 ) * TextureNormalContrast1 + 0.5 );
 		if ( DetailNormal && DetailTextureNormalContrast1 != 0 )
 		{
