@@ -25,7 +25,13 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 	}
 
 	protected override bool CreateMapObject( Sandbox.GameObject go, Sandbox.MapLoader.ObjectEntry entity ) =>
-		entity.TypeName == "light_barn" && BarnLight.TryCreate( go, entity );
+		entity.TypeName switch
+		{
+			"light_barn" => BarnLight.TryCreate( go, entity ),
+			"sky_camera_volume" => SkyCameraVolume.Create( go, entity ),
+			"sky_camera_volume_target" => SkyCameraTarget.Create( go, entity ),
+			_ => false
+		};
 
 	protected override string ResolveShader( string shader ) => shader switch
 	{
