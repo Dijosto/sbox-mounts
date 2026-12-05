@@ -50,9 +50,9 @@
 
 	void ApplyWetness( SurfaceInput<Varyings> i, inout SurfaceOutput o, float2 paint, float height, float darkening )
 	{
-		float coverage = min( min( paint.x, saturate( MapWetness.x ) ), 1 - 2 * saturate( MapWetness.y - 0.5 ) );
-		float excess = max( coverage - 0.75, 0 );
-		coverage += 4 * excess * excess;
+		float wetPaint = max( 0, min( min( paint.x, saturate( MapWetness.x ) ), 1 - 2 * saturate( MapWetness.y - 0.5 ) ) );
+		float excess = max( wetPaint - 0.75, 0 );
+		float coverage = wetPaint + 4 * excess * excess;
 		float fade = saturate( coverage * 20 );
 		if ( fade == 0 ) return;
 
@@ -60,7 +60,7 @@
 		float threshold = max( 0, coverage * ( PuddlesOnVerticalSurfaces ? 1 : top ) - WetEdgeSpread );
 		float softness = max( 0.001, PuddleBlendSoftness );
 		float puddle = smoothstep( threshold + softness, threshold - paint.y - 2 * softness, height ) * fade;
-		float rim = smoothstep( coverage, coverage - WetEdgeSpread - 0.2 * coverage, height ) * WetEdgeStrength * fade;
+		float rim = smoothstep( wetPaint, coverage - WetEdgeSpread - 0.2 * coverage, height ) * WetEdgeStrength * fade;
 		float edge = max( rim, puddle ) * PuddleStrength;
 		float noise = i.Sample( RainRipples, i.Position.xy * 0.006 ).a;
 		float wet = saturate( 2 * coverage - 0.5 * lerp( 0.5, noise, saturate( top * 20 ) ) - 0.5 * height + 0.25 );
@@ -87,7 +87,7 @@
 		}
 		wet = max( wet * ( 1 - saturate( 2 * MapWetness.y ) ), edge );
 
-		float depth = coverage - 1 - height;
+		float depth = wetPaint - 1 - height;
 		float sediment = saturate( depth + PuddleSedimentHeight ) * PuddleSedimentOpacity * puddle;
 		float3 absorption = saturate( pow( o.Albedo, 0.25 ) * ( wet * o.Roughness * 8 ) ) * darkening;
 		float3 albedo = lerp( o.Albedo, pow( o.Albedo, 1.3 ) * 0.8, absorption );
