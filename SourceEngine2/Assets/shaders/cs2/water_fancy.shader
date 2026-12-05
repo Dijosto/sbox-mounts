@@ -1,6 +1,10 @@
 import sbox.surface.v1;
 
-#include "blend.slangh"
+
+public struct BlendPaint
+{
+	public float4 Weights : TEXCOORD4;
+}
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Translucent, NoDepthWrite,
 	ShaderFlag( "translucent" ), ShaderFlag( "DoNotCastShadows" ), ShaderFlagOf( "bWantsFBCopyTexture", "Refraction" )]

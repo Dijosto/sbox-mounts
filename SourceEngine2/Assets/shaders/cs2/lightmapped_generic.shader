@@ -3,6 +3,11 @@ import sbox.surface.v1;
 #include "blend.slangh"
 #include "texture_coordinates.slangh"
 
+public struct BlendPaint
+{
+	public float4 Weights : TEXCOORD4;
+}
+
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), DepthBias( 250, 0.5 ), ShaderFlag( "SupportsLightmapping" ), ShaderFlagIf( "overlay", "Overlay" )]
 public struct LightmappedGeneric : ISurface
 {

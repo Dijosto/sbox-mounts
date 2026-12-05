@@ -1,6 +1,10 @@
 import sbox.surface.v1;
 #include "cubemap_fog.slangh"
-#include "blend.slangh"
+
+public struct BlendPaint
+{
+	public float4 Weights : TEXCOORD4;
+}
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" )]
 public struct EnvironmentBlend : ISurface
@@ -63,6 +67,16 @@ public struct EnvironmentBlend : ISurface
 	[Color] float3 ColorTint = 1;
 	[Feature, ParameterKey( "EnableLayer_3" )] bool ThirdLayer;
 	[Feature, ParameterKey( "UseNewBlending" )] bool SignedHeightScale;
+	[Feature, ParameterKey( "BlendByFacingDirection_2" )] bool DirectionalLayer2;
+	[Feature, ParameterKey( "BlendByFacingDirection_3" )] bool DirectionalLayer3;
+	float3 FacingDirection2 = float3( 0, 0, 1 );
+	float3 FacingDirection3 = float3( 0, 0, 1 );
+	float FacingDirectionMaskSpread2 = 0.5;
+	float FacingDirectionMaskSpread3 = 0.5;
+	float FacingDirectionMaskSoftness2 = 0.1;
+	float FacingDirectionMaskSoftness3 = 0.1;
+	float FacingDirectionMaskNormalMapStrength2 = 1;
+	float FacingDirectionMaskNormalMapStrength3 = 1;
 	[Feature, AlphaTest] bool AlphaTest;
 	float AlphaTestReference = 0.5;
 
@@ -72,6 +86,13 @@ public struct EnvironmentBlend : ISurface
 		sincos( radians( rotation ), s, c );
 		float2 p = ( uv - center ) * scale;
 		return float2( c*p.x - s*p.y, s*p.x + c*p.y ) + center + offset;
+	}
+
+	static float FacingMask( float3 direction, float3 normal, float spread, float softness )
+	{
+		if ( direction.z == 0 ) direction.z = 0.0001;
+		float facing = dot( normalize( direction ), normal ) - 1 + 2 * spread;
+		return saturate( 0.5 + facing / max( 2 * softness, 0.00001 ) );
 	}
 
 	float Weight( float paint, float softness, float2 heights, float2 scale, float2 zero )
@@ -116,9 +137,13 @@ public struct EnvironmentBlend : ISurface
 		softness = clamp( softness + paint.w, 0.001, 1 );
 		float2 zero = float2( HeightMapZeroPoint1, HeightMapZeroPoint2 );
 		float2 heights = float2( h1.r, h2.r ) - zero;
-		float w = Weight( paint.x, softness, heights, float2( HeightMapScale1, HeightMapScale2 ), zero );
+		float3 baseNormal = UnpackNormalRoughness( i.Sample( Normal1, uv1 ).rgb, TextureNormalContrast1, TextureRoughnessContrast1, TextureRoughnessBrightness1 );
+		float layer2 = saturate( paint.x * 1.1 - 0.05 );
+		if ( DirectionalLayer2 )
+			layer2 *= FacingMask( FacingDirection2, lerp( i.Normal, i.NormalFromHemiOctahedron( baseNormal.rg ), FacingDirectionMaskNormalMapStrength2 ), FacingDirectionMaskSpread2, FacingDirectionMaskSoftness2 );
+		float w = Weight( layer2, softness, heights, float2( HeightMapScale1, HeightMapScale2 ), zero );
 		float4 color = lerp( TintLayer( i.Sample( Color1, uv1 ), h1.g, TextureColorTint1, TintMaskContrast1, TintMaskBrightness1 ), TintLayer( i.Sample( Color2, uv2 ), h2.g, TextureColorTint2, TintMaskContrast2, TintMaskBrightness2 ), w );
-		float3 normal = lerp( UnpackNormalRoughness( i.Sample( Normal1, uv1 ).rgb, TextureNormalContrast1, TextureRoughnessContrast1, TextureRoughnessBrightness1 ), UnpackNormalRoughness( i.Sample( Normal2, uv2 ).rgb, TextureNormalContrast2, TextureRoughnessContrast2, TextureRoughnessBrightness2 ), w );
+		float3 normal = lerp( baseNormal, UnpackNormalRoughness( i.Sample( Normal2, uv2 ).rgb, TextureNormalContrast2, TextureRoughnessContrast2, TextureRoughnessBrightness2 ), w );
 		float metal = lerp( Metalness1 ? h1.a : 0, Metalness2 ? h2.a : 0, w );
 		float3 aoLevels = lerp( AmbientOcclusionLevels1, AmbientOcclusionLevels2, w );
 		float ao = lerp( h1.b, h2.b, w );
@@ -126,7 +151,10 @@ public struct EnvironmentBlend : ISurface
 		{
 			float2 uv3 = LayerUv( i.Uv, TexCoordScale3, TexCoordCenter3, TexCoordOffset3, TexCoordRotation3 );
 			float4 h3 = i.Sample( Height3, uv3 );
-			float w3 = Weight( paint.y, softness, float2( max( lerp( heights.x, heights.y, w ), heights.y ), h3.r - HeightMapZeroPoint3 ),
+			float layer3 = saturate( paint.y * 1.1 - 0.05 );
+			if ( DirectionalLayer3 )
+				layer3 *= FacingMask( FacingDirection3, lerp( i.Normal, i.NormalFromHemiOctahedron( normal.rg ), FacingDirectionMaskNormalMapStrength3 ), FacingDirectionMaskSpread3, FacingDirectionMaskSoftness3 );
+			float w3 = Weight( layer3, softness, float2( max( lerp( heights.x, heights.y, w ), heights.y ), h3.r - HeightMapZeroPoint3 ),
 				float2( max( HeightMapScale1, HeightMapScale2 ), HeightMapScale3 ), float2( max( zero.x, zero.y ), HeightMapZeroPoint3 ) );
 			color = lerp( color, TintLayer( i.Sample( Color3, uv3 ), h3.g, TextureColorTint3, TintMaskContrast3, TintMaskBrightness3 ), w3 );
 			normal = lerp( normal, UnpackNormalRoughness( i.Sample( Normal3, uv3 ).rgb, TextureNormalContrast3, TextureRoughnessContrast3, TextureRoughnessBrightness3 ), w3 );
