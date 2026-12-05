@@ -1,13 +1,23 @@
 import sbox.surface.v1;
 #include "cubemap_fog.slangh"
+#include "surface_layers.slangh"
 
-[VertexLayout( VertexLayout.Common ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ),
+[VertexLayout( VertexLayout.Common ), Stream( Stream.SecondaryUv ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ),
 	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" ), ShaderFlagOf( "NoZPrepass", "DisableZPrepass" )]
 public struct EnvironmentSurface : ISurface
 {
 	[Srgb, Opacity] Texture2D Color1;
 	Texture2D Height1;
 	Texture2D Normal1;
+	[Feature] bool DetailNormal;
+	Texture2D NormalDetail1;
+	float DetailTextureNormalContrast1 = 1;
+	float2 DetailTexCoordScale1 = 1;
+	float2 DetailTexCoordCenter1 = 0.5;
+	float2 DetailTexCoordOffset1;
+	float DetailTexCoordRotation1;
+	int DetailUVSet1 = -1;
+	int UVSet1 = 1;
 	float2 TexCoordScale1 = 1;
 	float2 TexCoordCenter1 = 0.5;
 	float2 TexCoordOffset1;
@@ -38,10 +48,8 @@ public struct EnvironmentSurface : ISurface
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
-		float sine, cosine;
-		sincos( radians( TexCoordRotation1 ), sine, cosine );
-		float2 scaled = ( i.Uv - TexCoordCenter1 ) * TexCoordScale1;
-		float2 uv = float2( cosine * scaled.x - sine * scaled.y, sine * scaled.x + cosine * scaled.y )
+		float2 baseUv = UVSet1 == 2 ? i.Uv2 : i.Uv;
+		float2 uv = RotateTextureUv( baseUv * TexCoordScale1 - TexCoordCenter1, TexCoordRotation1 )
 			+ TexCoordCenter1 + TexCoordOffset1;
 		float4 color = i.Sample( Color1, uv );
 		float3 normal = i.Sample( Normal1, uv ).rgb;
@@ -57,6 +65,16 @@ public struct EnvironmentSurface : ISurface
 
 		o.Albedo = lerp( color.rgb, tinted, saturate( amount * tintMask ) ) * lerp( 1.0, TextureColorTint1, tintMask ) * ColorTint;
 		o.Normal = i.NormalFromHemiOctahedron( ( normal.rg - 0.5 ) * TextureNormalContrast1 + 0.5 );
+		if ( DetailNormal && DetailTextureNormalContrast1 != 0 )
+		{
+			int uvSet = DetailUVSet1 == -1 ? UVSet1 : DetailUVSet1;
+			float2 detailUv = uvSet == 2 ? i.Uv2 : i.Uv;
+			detailUv = RotateTextureUv( detailUv * DetailTexCoordScale1 - DetailTexCoordCenter1, DetailTexCoordRotation1 )
+				+ DetailTexCoordCenter1 + DetailTexCoordOffset1;
+			float3 detail = i.NormalFromHemiOctahedron( i.Sample( NormalDetail1, detailUv ).rg );
+			float3 perturbation = normalize( lerp( i.Normal, detail, DetailTextureNormalContrast1 ) ) - i.Normal;
+			o.Normal = normalize( o.Normal + perturbation );
+		}
 		o.Roughness = saturate( ( ( normal.b - 0.5 ) * TextureRoughnessContrast1 + 0.5 ) * TextureRoughnessBrightness1 );
 		o.Metalness = Metalness1 ? masks.a : 0;
 		float occlusion = AlphaTest ? masks.b : color.a;
