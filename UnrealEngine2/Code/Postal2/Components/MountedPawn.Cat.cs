@@ -114,18 +114,19 @@ public sealed partial class MountedPawn
 	sealed class RestNearPersonSchedule : BaseSchedule
 	{
 		public GameObject Speaker;
+		public bool Seated { get; private set; }
 		public override int Priority => SchedulePriorities.Ambient;
 
 		protected override void OnStart()
 		{
 			var cat = ((MountedPawn)Npc).Cat;
-			bool sit = Speaker.IsValid() || !cat.Resting;
+			Seated = Speaker.IsValid() || !cat.Resting;
 			if ( Speaker.IsValid() ) Npc.Animation.SetLookTarget( Speaker );
-			cat.Sitting = sit;
-			AddTask( new WaitTask( sit ? cat.SitDownTime : cat.LieDownTime ) );
-			do AddTask( new RestTask( cat, sit ) );
-			while ( Game.Random.Float() < (sit ? 0.15f : 0.35f) );
-			AddTask( new GetUpTask( cat, sit ) );
+			cat.Sitting = Seated;
+			AddTask( new WaitTask( Seated ? cat.SitDownTime : cat.LieDownTime ) );
+			do AddTask( new RestTask( cat, Seated ) );
+			while ( Game.Random.Float() < (Seated ? 0.15f : 0.35f) );
+			AddTask( new GetUpTask( cat, Seated ) );
 		}
 
 		protected override void OnEnd()
