@@ -4,6 +4,12 @@ namespace CounterStrike2;
 
 public sealed partial class CounterStrikeMount
 {
+	protected override (float Visible, float Lighting) GetSkyExposure( Sandbox.Material material )
+	{
+		float lighting = material.GetVector4( "g_flBrightnessExposureBias" ).x;
+		return (lighting + material.GetVector4( "g_flRenderOnlyExposureBias" ).x, lighting);
+	}
+
 	protected override Sandbox.Material GetPostProcessingMaterial( string profilePath )
 	{
 		var grade = Sandbox.Texture.Load( profilePath + "/color_correction.vtex", false );
