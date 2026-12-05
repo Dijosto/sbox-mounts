@@ -38,8 +38,33 @@ internal static class BarnLight
 		light.Contribution = (data.GetValue( "renderdiffuse", true ) ? Light.LightContribution.Diffuse : 0)
 			| (data.GetValue( "renderspecular", 1 ) == 1 ? Light.LightContribution.Specular : 0)
 			| (data.GetValue( "rendertransmissive", true ) ? Light.LightContribution.Transmissive : 0);
-		light.Cookie = data.GetResource<Texture>( "lightcookie" );
+		light.Cookie = data.GetResource<Texture>( "lightcookie" ) ?? CircularAperture( softX );
 		emitter.Enabled = true;
 		return true;
+	}
+
+	// A barn aperture has unit transmission throughout its inner disc. Project its radial
+	// fade so a narrow feather doesn't amplify the center of the engine spotlight.
+	static Texture CircularAperture( float softness )
+	{
+		softness = Math.Clamp( softness, 0, 1 );
+		if ( softness == 0 ) return Texture.White;
+
+		var name = $"cs2/barn_aperture_{BitConverter.SingleToInt32Bits( softness ):x8}";
+		if ( Texture.Find( name ) is { } existing ) return existing;
+
+		const int size = 128;
+		var pixels = new byte[size * size * 4];
+		for ( int y = 0; y < size; y++ )
+		for ( int x = 0; x < size; x++ )
+		{
+			float u = (2 * x + 1f) / size - 1;
+			float v = (2 * y + 1f) / size - 1;
+			float t = Math.Clamp( (1 - MathF.Sqrt( u * u + v * v )) / softness, 0, 1 );
+			int i = (y * size + x) * 4;
+			pixels[i] = pixels[i + 1] = pixels[i + 2] = 255;
+			pixels[i + 3] = (byte)MathF.Round( 255 * t * t * (3 - 2 * t) );
+		}
+		return Texture.Create( size, size ).WithName( name ).WithData( pixels ).Finish();
 	}
 }
