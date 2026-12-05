@@ -111,6 +111,7 @@ public struct EnvironmentBlend : ISurface
 	float HeightMapZeroPoint3 = 0.5;
 	float BlendSoftness2 = 0.01;
 	float BlendSoftness3 = 0.01;
+	float BlendSoftnessDistanceModifierStrength = 1;
 	float MaskWithHeight2;
 	float MaskWithHeight3;
 	bool Metalness1 = true;
@@ -332,9 +333,16 @@ public struct EnvironmentBlend : ISurface
 		return lerp( base * lerp( 1.0, multiplier, weight * combine ), layer, weight * replace );
 	}
 
-	float Weight( float paint, float softness, float2 heights, float2 scale, float2 zero, float maskWithHeight, out float2 levels )
+	float MipSoftness( MaterialTexture2D texture, float2 uv, float scaledHeight )
 	{
-		float2 span = SignedHeightScale ? abs( scale + softness * sign( scale ) ) : scale + softness;
+		float mip = texture.Get().CalculateLevelOfDetail( g_MaterialFiltering, uv );
+		return mip * mip * ( 0.0125 + fwidth( scaledHeight ) ) * 0.02 * BlendSoftnessDistanceModifierStrength;
+	}
+
+	float Weight( float paint, float2 softnesses, float2 heights, float2 scale, float2 zero, float maskWithHeight, out float2 levels )
+	{
+		float softness = softnesses.y;
+		float2 span = SignedHeightScale ? abs( scale + softnesses * sign( scale ) ) : scale + softnesses;
 		float bottom = -zero.x * span.x - ( 1 - zero.y ) * span.y - softness;
 		float top = ( 1 - zero.x ) * span.x + zero.y * span.y;
 		levels = heights * float2( span.x, SignedHeightScale ? abs( scale.y - softness ) : scale.y - softness );
@@ -411,16 +419,22 @@ public struct EnvironmentBlend : ISurface
 		float4 h1 = SampleLayer( i, Height1, uv1, UVSet1, TexCoordScale1, projection );
 		float4 h2 = SampleLayer( i, Height2, uv2, UVSet2, TexCoordScale2, projection );
 		float4 paint = i.Varyings.Weights;
-		float softness = clamp( BlendSoftness2 + paint.w, 0.0001, 1 );
+		float2 paintedLayers = saturate( paint.xy * 1.1 - 0.05 );
+		float3 layerWeights = normalize( float3( saturate( 1 - paintedLayers.x - paintedLayers.y ), paintedLayers ) );
+		float baseAdjustment = layerWeights.x * MipSoftness( Height1, uv1, h1.r * HeightMapScale1 );
+		float adjustment2 = baseAdjustment + layerWeights.y * MipSoftness( Height2, uv2, h2.r * HeightMapScale2 );
+		float baseSoftness = clamp( BlendSoftness2 + paint.w, 0.0001, 1 ) + baseAdjustment;
+		float softness = baseSoftness + adjustment2;
 		float2 zero = float2( HeightMapZeroPoint1, HeightMapZeroPoint2 );
+		if ( !SignedHeightScale ) zero += 0.5 * float2( baseAdjustment, adjustment2 );
 		float2 heights = float2( h1.r, h2.r ) - zero;
 		LayerSurface baseSurface = SampleLayerSurface( i, Normal1, uv1, UVSet1, TexCoordScale1, projection,
 			TextureNormalContrast1, TextureRoughnessContrast1, TextureRoughnessBrightness1 );
-		float layer2 = saturate( paint.x * 1.1 - 0.05 );
+		float layer2 = paintedLayers.x;
 		if ( DirectionalLayer2 )
 			layer2 *= FacingMask( FacingDirection2, lerp( i.Normal, baseSurface.normal, FacingDirectionMaskNormalMapStrength2 ), FacingDirectionMaskSpread2, FacingDirectionMaskSoftness2 );
 		float2 levels;
-		float w = Weight( layer2, softness, heights, float2( HeightMapScale1, HeightMapScale2 ), zero, MaskWithHeight2, levels );
+		float w = Weight( layer2, float2( baseSoftness, softness ), heights, float2( HeightMapScale1, HeightMapScale2 ), zero, MaskWithHeight2, levels );
 		float mask1 = TintMask( h1.g, TintMaskContrast1, TintMaskBrightness1 );
 		float mask2 = TintMask( h2.g, TintMaskContrast2, TintMaskBrightness2 );
 		float3 modelTint = SrgbGammaToLinear( i.VertexTint.rgb );
@@ -455,11 +469,13 @@ public struct EnvironmentBlend : ISurface
 		{
 			float2 uv3 = LayerUv( UVSet3 == 2 ? i.Uv2 : i.Uv, TexCoordScale3, TexCoordCenter3, TexCoordOffset3, TexCoordRotation3 );
 			float4 h3 = SampleLayer( i, Height3, uv3, UVSet3, TexCoordScale3, projection );
-			float layer3 = saturate( paint.y * 1.1 - 0.05 );
+			float layer3 = paintedLayers.y;
 			if ( DirectionalLayer3 )
 				layer3 *= FacingMask( FacingDirection3, lerp( i.Normal, normal, FacingDirectionMaskNormalMapStrength3 ), FacingDirectionMaskSpread3, FacingDirectionMaskSoftness3 );
-			float softness3 = clamp( BlendSoftness3 + paint.w, 0.0001, 1 );
-			float height3 = h3.r - HeightMapZeroPoint3;
+			float adjustment3 = adjustment2 + layerWeights.z * MipSoftness( Height3, uv3, h3.r * HeightMapScale3 );
+			float softness3 = clamp( BlendSoftness3 + paint.w, 0.0001, 1 ) + adjustment3;
+			float zero3 = HeightMapZeroPoint3 + ( SignedHeightScale ? 0 : 0.5 * adjustment3 );
+			float height3 = h3.r - zero3;
 			float mask3 = TintMask( h3.g, TintMaskContrast3, TintMaskBrightness3 );
 			float4 color3 = EnvironmentColor( SampleLayer( i, Color3, uv3, UVSet3, TexCoordScale3, projection ), TextureColorTint3, mask3, AverageColor3, TextureColorContrast3, TextureColorBrightness3, TextureColorSaturation3, ColorCorrectionMode3 );
 			color3.rgb = ApplyModelTint( color3.rgb, modelTint, mask3, ModelTint3 ? ModelTintAmount : 0 );
@@ -474,17 +490,17 @@ public struct EnvironmentBlend : ISurface
 			}
 			else
 			{
-				float span1 = HeightMapScale1 + softness;
+				float span1 = HeightMapScale1 + baseSoftness;
 				float span2 = HeightMapScale2 - softness;
 				float span3 = HeightMapScale3 - softness3;
 				if ( span2 == 0 ) span2 = 0.0001;
 				if ( span3 == 0 ) span3 = 0.0001;
 				float offset3 = lerp( -softness3, 0.0, layer3 ) + ( layer3 - zero.x ) * span1
-					+ ( layer3 + HeightMapZeroPoint3 - 1 ) * ( HeightMapScale3 + softness3 );
+					+ ( layer3 + zero3 - 1 ) * ( HeightMapScale3 + softness3 );
 				float upperLevel = height3 * span3 + offset3;
 				float lowerWeight = w > 0.05 ? w : 0;
 				float lowerHeight = lerp( levels.x, heights.y * span2, lowerWeight );
-				replace3 *= saturate( upperLevel + HeightMapZeroPoint3 - lowerHeight );
+				replace3 *= saturate( upperLevel + zero3 - lowerHeight );
 				float heightMask = lerp( 1.0, 2 * h3.r, MaskWithHeight3 );
 				w3 = ThreeLayerWeight( levels, lowerHeight, upperLevel, softness3, heightMask );
 				if ( Layer3Border )
