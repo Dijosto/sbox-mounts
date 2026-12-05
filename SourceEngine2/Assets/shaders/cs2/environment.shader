@@ -1,4 +1,5 @@
 import sbox.surface.v1;
+#include "cubemap_fog.slangh"
 
 [VertexLayout( VertexLayout.Common ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ),
 	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" ), ShaderFlagOf( "NoZPrepass", "DisableZPrepass" )]
@@ -27,8 +28,16 @@ public struct EnvironmentSurface : ISurface
 	[Feature, AlphaTest] bool AlphaTest;
 	float AlphaTestReference = 0.5;
 
+	bool FogEnabled = true;
+
+	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput i )
+	{
+		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, false ) : shaded;
+	}
+
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
+		o.Fog = FogEnabled && !UsesMapCubemapFog();
 		float sine, cosine;
 		sincos( radians( TexCoordRotation1 ), sine, cosine );
 		float2 scaled = ( i.Uv - TexCoordCenter1 ) * TexCoordScale1;

@@ -1,4 +1,5 @@
 import sbox.surface.v1;
+#include "cubemap_fog.slangh"
 #include "blend.slangh"
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" )]
@@ -96,8 +97,16 @@ public struct EnvironmentBlend : ISurface
 			saturate( ( ( packed.b - 0.5 ) * roughnessContrast + 0.5 ) * roughnessBrightness ) );
 	}
 
+	bool FogEnabled = true;
+
+	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<Varyings> i )
+	{
+		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, false ) : shaded;
+	}
+
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
+		o.Fog = FogEnabled && !UsesMapCubemapFog();
 		float2 uv1 = LayerUv( i.Uv, TexCoordScale1, TexCoordCenter1, TexCoordOffset1, TexCoordRotation1 );
 		float2 uv2 = LayerUv( i.Uv, TexCoordScale2, TexCoordCenter2, TexCoordOffset2, TexCoordRotation2 );
 		float4 h1 = i.Sample( Height1, uv1 );

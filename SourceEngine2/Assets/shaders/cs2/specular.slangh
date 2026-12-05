@@ -1,4 +1,6 @@
-float4 ShadeSpecular<L : ISurfaceLighting>( L lighting, inout SurfaceOutput o, bool direct, bool indirect )
+#include "cubemap_fog.slangh"
+
+float4 ShadeSpecular<V, L : ISurfaceLighting>( SurfaceInput<V> i, L lighting, inout SurfaceOutput o, bool direct, bool indirect )
 {
 	o = lighting.ApplyDecals( o );
 	SurfaceLight light = lighting.LightMaterial( o );
@@ -6,6 +8,13 @@ float4 ShadeSpecular<L : ISurfaceLighting>( L lighting, inout SurfaceOutput o, b
 	if ( !indirect ) light.IndirectSpecular = 0;
 
 	float3 color = light.Color( o );
-	if ( lighting.FogEnabled() ) color = lighting.Fog( color );
+	if ( !o.Fog ) return float4( color, o.Opacity );
+	if ( lighting.FogEnabled() )
+	{
+		if ( UsesMapCubemapFog() )
+			return ApplyMapCubemapFog( float4( color, o.Opacity ), i, false );
+
+		color = lighting.Fog( color );
+	}
 	return float4( lighting.VolumetricFog( color ), o.Opacity );
 }

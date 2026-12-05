@@ -45,6 +45,7 @@ public struct LightmappedGeneric : ISurface
 	float2 BlendModulateTexCoordCenter = 0.5;
 	float2 BlendModulateTexCoordOffset;
 	float BlendModulateTexCoordRotation;
+	bool FogEnabled = true;
 	[Feature] bool SpecularDirect;
 	[Feature] bool SpecularIndirect;
 	[Feature] bool Layers;
@@ -72,7 +73,7 @@ public struct LightmappedGeneric : ISurface
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
 	{
 		Evaluate( i, o );
-		return ShadeSpecular( lighting, o, SpecularDirect, SpecularIndirect );
+		return ShadeSpecular( i, lighting, o, SpecularDirect, SpecularIndirect );
 	}
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
@@ -135,7 +136,8 @@ public struct LightmappedGeneric : ISurface
 		if ( Layers && FancyBlending > 1 ) o.Normal = normalize( o.Normal + bevelContribution );
 		o.Roughness = normalRoughness.b;
 		o.Metalness = Metalness;
-		o.Specular = SpecularDirect || SpecularIndirect;
+		o.Fog = FogEnabled;
+	o.Specular = SpecularDirect || SpecularIndirect;
 		o.AmbientOcclusion = ao;
 		o.Opacity = AlphaTest || Translucent ? color.a * OpacityScale : 1.0;
 		o.AlphaTestReference = AlphaTestReference;

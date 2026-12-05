@@ -25,6 +25,7 @@ public struct VertexLitGeneric : ISurface
 	[Feature, ParameterKey( "DetailTexture" ), Range( 0, 4 )] int DetailMode;
 	[Feature, ParameterKey( "SelfIllum" )] bool SelfIllum;
 	[Feature, ParameterKey( "ScaleNormalMap" )] bool ScaleNormalMap;
+	bool FogEnabled = true;
 	[Feature] bool SpecularDirect;
 	[Feature] bool SpecularIndirect;
 	[Feature, AlphaTest] bool AlphaTest;
@@ -75,7 +76,7 @@ public struct VertexLitGeneric : ISurface
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput i, L lighting, inout SurfaceOutput o )
 	{
 		Evaluate( i, o );
-		return ShadeSpecular( lighting, o, SpecularDirect, SpecularIndirect );
+		return ShadeSpecular( i, lighting, o, SpecularDirect, SpecularIndirect );
 	}
 
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
@@ -94,7 +95,8 @@ public struct VertexLitGeneric : ISurface
 		float3 packed = i.Sample( Normal, normalUv ).rgb;
 		o.Normal = normalize( lerp( i.Normal, i.NormalFromHemiOctahedron( packed.rg ), ScaleNormalMap ? NormalMapScaleFactor : BumpStrength ) );
 		o.Roughness = packed.b;
-		o.Specular = SpecularDirect || SpecularIndirect;
+		o.Fog = FogEnabled;
+	o.Specular = SpecularDirect || SpecularIndirect;
 		o.Metalness = i.Sample( MetalnessMap, uv ).g;
 		float ao = i.Sample( AmbientOcclusion, ChooseUv( i.Uv, i.Uv2, SecondaryAo ) ).r;
 		o.AmbientOcclusion = AmbientOcclusionScale > 0 ? min( lerp( 1.0, 2.0 * ao, AmbientOcclusionScale ), 1.0 ) : ao;

@@ -1,4 +1,5 @@
 import sbox.surface.v1;
+#include "cubemap_fog.slangh"
 
 public struct FoliagePaint
 {
@@ -33,8 +34,16 @@ public struct Foliage : ISurface
 	float VertexAmbientOcclusionAmount;
 	float VertexAmbientOcclusionPower = 1;
 
+	bool FogEnabled = true;
+
+	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<Varyings> i )
+	{
+		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, false ) : shaded;
+	}
+
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
+		o.Fog = FogEnabled && !UsesMapCubemapFog();
 		float4 color = i.Sample( Color, i.Uv );
 		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount );
 		float tintMask = UseTintMask ? i.Sample( TintMask, i.Uv ).r : 1.0;
