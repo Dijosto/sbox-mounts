@@ -130,12 +130,14 @@ internal static class ClassId
 	public const int Avatar = 90;
 	public const int AnimatorController = 91;
 	public const int Animator = 95;
+	public const int Animation = 111;
 	public const int MonoBehaviour = 114;
 	public const int SkinnedMeshRenderer = 137;
 	public const int AssetBundle = 142;
 	public const int ParticleSystem = 198;
 	public const int SpriteRenderer = 212;
 	public const int Sprite = 213;
+	public const int AnimatorOverrideController = 221;
 	public const int RectTransform = 224;
 	public const int SpriteAtlas = 687078895;
 }

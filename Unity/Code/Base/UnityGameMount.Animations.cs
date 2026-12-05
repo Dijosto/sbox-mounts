@@ -1,0 +1,205 @@
+using Sandbox;
+using System;
+using System.Collections.Generic;
+using Unity.Formats;
+using Matrix4x4 = System.Numerics.Matrix4x4;
+using Quaternion = System.Numerics.Quaternion;
+
+namespace Unity.Base;
+
+public abstract partial class UnityGameMount
+{
+	// A scale of nothing can't be divided out of the bones below it.
+	const float SmallestScale = 0.0001f;
+
+	/// <summary>
+	/// The clips an animator's controller, or an animation component, can play.
+	/// </summary>
+	static List<UnityAsset> FindClips( UnityAsset component )
+	{
+		var clips = new List<UnityAsset>();
+		var data = component.Read();
+		if ( component.ClassId == ClassId.Animation )
+		{
+			foreach ( UnityStruct clip in data.Array( "m_Animations" ) ) Add( component.Resolve( clip.AsPointer() ) );
+			Add( component.Resolve( data.Pointer( "m_Animation" ) ) );
+			return clips;
+		}
+
+		var controller = component.Resolve( data.Pointer( "m_Controller" ) );
+		var replaced = new Dictionary<UnityAsset, UnityAsset>();
+		if ( controller.ClassId == ClassId.AnimatorOverrideController )
+		{
+			// An override controller plays another controller with some of its clips swapped.
+			var overrides = controller.Read();
+			foreach ( UnityStruct swap in overrides.Array( "m_Clips" ) )
+			{
+				var replacement = controller.Resolve( swap.Pointer( "m_OverrideClip" ) );
+				if ( replacement.ClassId == ClassId.AnimationClip ) replaced[controller.Resolve( swap.Pointer( "m_OriginalClip" ) )] = replacement;
+			}
+			controller = controller.Resolve( overrides.Pointer( "m_Controller" ) );
+		}
+		if ( controller.ClassId != ClassId.AnimatorController ) return clips;
+		foreach ( UnityStruct clip in controller.Read().Array( "m_AnimationClips" ) )
+		{
+			var original = controller.Resolve( clip.AsPointer() );
+			Add( replaced.GetValueOrDefault( original, original ) );
+		}
+		return clips;
+
+		void Add( UnityAsset clip )
+		{
+			if ( clip.ClassId == ClassId.AnimationClip && !clips.Contains( clip ) ) clips.Add( clip );
+		}
+	}
+
+	sealed partial class ModelLoader
+	{
+		/// <summary>
+		/// Adds the clips of every animator in the hierarchy as animations of the model.
+		/// </summary>
+		void AddAnimations( ModelBuilder builder, UnityHierarchy hierarchy, Dictionary<int, int> bones )
+		{
+			var nodes = hierarchy.Nodes;
+			var added = new HashSet<UnityAsset>();
+			foreach ( var node in nodes )
+			{
+				foreach ( var component in node.Components )
+				{
+					if ( component.ClassId is not (ClassId.Animator or ClassId.Animation) ) continue;
+					var clips = FindClips( component );
+					if ( clips.Count == 0 ) continue;
+
+					// Clips know the objects below the one playing them by a checksum of their path.
+					var paths = new Dictionary<int, string> { [node.Index] = "" };
+					var targets = new Dictionary<uint, int> { [UnityAnimation.PathHash( "" )] = node.Index };
+					for ( int i = node.Index + 1; i < nodes.Count && paths.TryGetValue( nodes[i].Parent, out var parent ); i++ )
+					{
+						var path = paths[i] = parent.Length == 0 ? nodes[i].Name : $"{parent}/{nodes[i].Name}";
+						targets.TryAdd( UnityAnimation.PathHash( path ), i );
+					}
+
+					foreach ( var clip in clips )
+					{
+						if ( added.Add( clip ) ) AddAnimation( builder, hierarchy, bones, targets, UnityAnimation.Read( clip ) );
+					}
+				}
+			}
+		}
+
+		void AddAnimation( ModelBuilder builder, UnityHierarchy hierarchy, Dictionary<int, int> bones, Dictionary<uint, int> targets, UnityAnimation clip )
+		{
+			var nodes = hierarchy.Nodes;
+			var tracks = new List<(int Node, UnityAnimation.Track Track)>();
+			foreach ( var track in clip.Tracks )
+			{
+				if ( targets.TryGetValue( track.Path, out int node ) && bones.ContainsKey( node ) ) tracks.Add( (node, track) );
+			}
+			// A clip that moves none of the model's bones has nothing to show.
+			if ( tracks.Count == 0 ) return;
+
+			// The bones in the order they were added: parents first.
+			var order = new int[bones.Count];
+			foreach ( var (node, bone) in bones ) order[bone] = node;
+
+			var positions = new System.Numerics.Vector3[nodes.Count];
+			var rotations = new Quaternion[nodes.Count];
+			var scales = new System.Numerics.Vector3[nodes.Count];
+			var worlds = new Matrix4x4[nodes.Count];
+			var worldRotations = new Quaternion[nodes.Count];
+			var worldScales = new System.Numerics.Vector3[nodes.Count];
+			var restScales = new System.Numerics.Vector3[nodes.Count];
+			foreach ( int node in order )
+			{
+				int parent = nodes[node].Parent;
+				restScales[node] = parent < 0 ? nodes[node].Scale : restScales[parent] * nodes[node].Scale;
+			}
+
+			var enginePositions = new Vector3[nodes.Count];
+			var engineRotations = new Rotation[nodes.Count];
+			var engineScales = new Vector3[nodes.Count];
+			var frame = new Transform[order.Length];
+			var animation = builder.AddAnimation( clip.Name, clip.FrameRate ).WithLooping( clip.Loops );
+			for ( int f = 0; f < clip.FrameCount; f++ )
+			{
+				foreach ( int node in order )
+				{
+					positions[node] = nodes[node].Position;
+					rotations[node] = nodes[node].Rotation;
+					scales[node] = nodes[node].Scale;
+				}
+
+				var values = clip.Frame( f );
+				foreach ( var (node, track) in tracks )
+				{
+					var value = values.Slice( track.Curve, track.Property == UnityAnimation.Property.Rotation ? 4 : 3 );
+					switch ( track.Property )
+					{
+						case UnityAnimation.Property.Position: positions[node] = new( value[0], value[1], value[2] ); break;
+						case UnityAnimation.Property.Scale: scales[node] = new( value[0], value[1], value[2] ); break;
+						case UnityAnimation.Property.Rotation:
+							var rotation = new Quaternion( value[0], value[1], value[2], value[3] );
+							if ( rotation.LengthSquared() > 0 ) rotations[node] = Quaternion.Normalize( rotation );
+							break;
+						case UnityAnimation.Property.Euler: rotations[node] = FromEuler( value, track.RotationOrder ); break;
+					}
+				}
+
+				for ( int bone = 0; bone < order.Length; bone++ )
+				{
+					int node = order[bone], parent = nodes[node].Parent;
+					var local = Matrix4x4.CreateScale( scales[node] ) * Matrix4x4.CreateFromQuaternion( rotations[node] ) * Matrix4x4.CreateTranslation( positions[node] );
+					worlds[node] = parent < 0 ? local : local * worlds[parent];
+					worldRotations[node] = parent < 0 ? rotations[node] : Quaternion.Normalize( worldRotations[parent] * rotations[node] );
+					worldScales[node] = parent < 0 ? scales[node] : worldScales[parent] * scales[node];
+
+					// The meshes were built at the hierarchy's resting size, so a bone's scale is its size against that.
+					var grown = Grown( worldScales[node], restScales[node] );
+					enginePositions[node] = Host.ToEngine( worlds[node].Translation );
+					engineRotations[node] = ToEngine( worldRotations[node] );
+					engineScales[node] = new Vector3( grown.Z, grown.X, grown.Y );
+
+					// A frame places each bone within its parent.
+					if ( parent < 0 )
+					{
+						frame[bone] = new Transform( enginePositions[node], engineRotations[node] ) { Scale = engineScales[node] };
+						continue;
+					}
+					var inverse = engineRotations[parent].Inverse;
+					frame[bone] = new Transform( inverse * (enginePositions[node] - enginePositions[parent]) / engineScales[parent], inverse * engineRotations[node] )
+					{
+						Scale = engineScales[node] / engineScales[parent]
+					};
+				}
+				animation.AddFrame( frame );
+			}
+		}
+
+		static System.Numerics.Vector3 Grown( System.Numerics.Vector3 scale, System.Numerics.Vector3 rest )
+		{
+			return new( Ratio( scale.X, rest.X ), Ratio( scale.Y, rest.Y ), Ratio( scale.Z, rest.Z ) );
+
+			static float Ratio( float value, float rest ) => MathF.Max( MathF.Abs( rest ) < SmallestScale ? 1 : MathF.Abs( value / rest ), SmallestScale );
+		}
+
+		/// <summary>
+		/// A rotation from angles in degrees about each axis, applied in one of Unity's six orders.
+		/// </summary>
+		static Quaternion FromEuler( ReadOnlySpan<float> degrees, int order )
+		{
+			var x = Quaternion.CreateFromAxisAngle( System.Numerics.Vector3.UnitX, degrees[0] * MathF.PI / 180 );
+			var y = Quaternion.CreateFromAxisAngle( System.Numerics.Vector3.UnitY, degrees[1] * MathF.PI / 180 );
+			var z = Quaternion.CreateFromAxisAngle( System.Numerics.Vector3.UnitZ, degrees[2] * MathF.PI / 180 );
+			// Named by the axis turned first: the default turns about Z, then X, then Y.
+			return order switch
+			{
+				0 => z * y * x,
+				1 => y * z * x,
+				2 => x * z * y,
+				3 => z * x * y,
+				5 => x * y * z,
+				_ => y * x * z
+			};
+		}
+	}
+}

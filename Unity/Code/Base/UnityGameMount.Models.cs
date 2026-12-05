@@ -40,7 +40,7 @@ public abstract partial class UnityGameMount
 	/// A prefab or an imported model file: every mesh and sprite drawn under its root object, as one model.
 	/// The objects that meshes are skinned to or sit on become its bones.
 	/// </summary>
-	sealed class ModelLoader( UnityAsset root ) : ResourceLoader<UnityGameMount>
+	sealed partial class ModelLoader( UnityAsset root ) : ResourceLoader<UnityGameMount>
 	{
 		protected override object Load()
 		{
@@ -51,6 +51,7 @@ public abstract partial class UnityGameMount
 			var builder = Model.Builder.WithName( Path );
 			var bones = animated ? AddBones( builder, hierarchy, parts ) : null;
 			foreach ( var part in parts ) AddPart( builder, hierarchy, part, bones );
+			if ( bones is not null ) AddAnimations( builder, hierarchy, bones );
 			return builder.Create();
 		}
 
