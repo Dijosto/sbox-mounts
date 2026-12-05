@@ -48,21 +48,19 @@ public struct LayeredParallax : ISurface
 			+ ddy( i.Uv ) * dot( cross( dx, i.View ), dual ) ) / max( facing, 0.01 );
 		float2 bump = float2( dot( o.Normal, i.TangentU ), dot( o.Normal, i.TangentV ) );
 		float4 middle = i.SampleLevel( Layer1Color, i.Uv + slope * Layer1Offset + bump * Layer1RefractionAmount,
-			lerp( Layer1RoughnessBlurMin, Layer1RoughnessBlurMax, packed.b ), LayerSampler );
-		float3 back;
-		if ( SecondLayerCubemap )
-			back = i.Sample( Layer2Cubemap, reflect( -i.View, normalize( lerp( i.Normal, o.Normal, Layer2RefractionAmount ) ) ) ).rgb;
-		else
-			back = i.SampleLevel( Layer2Color, i.Uv + slope * Layer2Offset + bump * Layer2RefractionAmount,
-				lerp( Layer2RoughnessBlurMin, Layer2RoughnessBlurMax, packed.b ), LayerSampler ).rgb;
+			i.MipLevel( Layer1Color ) + lerp( Layer1RoughnessBlurMin, Layer1RoughnessBlurMax, packed.b ), LayerSampler );
+		float backBlur = lerp( Layer2RoughnessBlurMin, Layer2RoughnessBlurMax, packed.b );
+		float3 back = i.SampleLevel( Layer2Color, i.Uv + slope * Layer2Offset + bump * Layer2RefractionAmount,
+			i.MipLevel( Layer2Color ) + backBlur, LayerSampler ).rgb;
 
 		float frontMask = i.Sample( Layer0Mask, i.Uv ).r;
 		float tintMask = UseTintMask ? i.Sample( TintMask, i.Uv ).r : 1;
 		float3 tint = lerp( 1, SrgbGammaToLinear( ColorTint ) * i.VertexTint.rgb, tintMask );
 		o.Albedo = lerp( lerp( back, middle.rgb, middle.a ), front.rgb, frontMask ) * tint;
-		float fresnel = lerp( 1, pow( 1 - saturate( facing ), 5 ), Layer2EmissiveFresnel );
-		o.Emission = (1 - frontMask) * lerp( back * Layer2EmissiveTint * Layer2EmissiveLevel * fresnel,
-			middle.rgb * Layer1EmissiveTint * Layer1EmissiveLevel, middle.a );
+		float3 backEmission = back * Layer2EmissiveTint * Layer2EmissiveLevel * pow( saturate( facing ), Layer2EmissiveFresnel );
+		if ( SecondLayerCubemap )
+			backEmission *= i.SampleLevel( Layer2Cubemap, -i.View + float3( bump * Layer2RefractionAmount, 0 ), backBlur ).rgb;
+		o.Emission = tint * (1 - frontMask) * lerp( backEmission, middle.rgb * Layer1EmissiveTint * Layer1EmissiveLevel, middle.a );
 		o.Metalness = Metalness;
 		o.AmbientOcclusion = i.Sample( AmbientOcclusion, i.Uv ).r;
 		if ( TransmissiveBackfaceNdotl )
