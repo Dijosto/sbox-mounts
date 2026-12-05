@@ -56,7 +56,7 @@ public struct EnvironmentSurface : ISurface
 	[Color] float3 ColorTint = 1;
 	float ModelTintAmount = 1;
 	bool ModelTint1 = true;
-	bool Metalness1;
+	bool Metalness1 = true;
 	float TintMaskBrightness1 = 1;
 	float TintMaskContrast1 = 1;
 	[Feature] bool MaterialReference;
@@ -110,7 +110,7 @@ public struct EnvironmentSurface : ISurface
 			o.Normal = normalize( o.Normal + perturbation );
 		}
 		o.Roughness = saturate( ( ( normal.b - 0.5 ) * TextureRoughnessContrast1 + 0.5 ) * TextureRoughnessBrightness1 );
-		o.Metalness = Metalness1 ? masks.a : 0;
+		o.Metalness = !MaterialReference || Metalness1 ? masks.a : 0;
 		float occlusion = AlphaTest ? masks.b : color.a;
 		o.AmbientOcclusion = EnvironmentOcclusion( occlusion, AmbientOcclusionLevels1 );
 		float2 wetPaint = i.Varyings.Weights.zw;

@@ -113,9 +113,9 @@ public struct EnvironmentBlend : ISurface
 	float BlendSoftness3 = 0.01;
 	float MaskWithHeight2;
 	float MaskWithHeight3;
-	bool Metalness1;
-	bool Metalness2;
-	bool Metalness3;
+	bool Metalness1 = true;
+	bool Metalness2 = true;
+	bool Metalness3 = true;
 	float TextureNormalContrast1 = 1;
 	float TextureNormalContrast2 = 1;
 	float TextureNormalContrast3 = 1;
