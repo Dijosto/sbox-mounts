@@ -1,5 +1,6 @@
 using Sandbox.Mounting;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace CounterStrike2;
 
@@ -11,6 +12,14 @@ public sealed class CounterStrikeMount : SourceEngine2.Source2GameMount
 	protected override string MapDirectory => "game/csgo/maps";
 	protected override string PackagePath => "game/csgo/pak01_dir.vpk";
 	protected override IReadOnlyList<string> FallbackPackagePaths => ["game/core/pak01_dir.vpk"];
+
+	protected override Task Mount( MountContext context )
+	{
+		var agent = new AgentPrefab();
+		agent.Tags.Add( "npc" );
+		context.Add( ResourceType.PrefabFile, "entities/npcs/sas_agent.prefab", agent );
+		return base.Mount( context );
+	}
 
 	protected override bool CreateMapObject( Sandbox.GameObject go, Sandbox.MapLoader.ObjectEntry entity ) =>
 		entity.TypeName == "light_barn" && BarnLight.TryCreate( go, entity );
