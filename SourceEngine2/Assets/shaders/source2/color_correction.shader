@@ -38,7 +38,8 @@ float Blend < Attribute( "blend" ); Default( 1 ); >;
 	uint width, height, depth;
 	g_tGradingVolume.GetDimensions( width, height, depth );
 	float3 dims = float3( width, height, depth );
-	float3 uvw = (saturate( SrgbLinearToGamma( source.rgb ) ) * (dims - 1) + 0.5) / dims;
+	float3 displayColor = SrgbLinearToGamma( source.rgb );
+	float3 uvw = (saturate( displayColor ) * (dims - 1) + 0.5) / dims;
 	float3 graded = g_tGradingVolume.SampleLevel( g_sBilinearClamp, uvw, 0 ).rgb;
-	return float4( lerp( source.rgb, SrgbGammaToLinear( graded ), Blend ), source.a );
+	return float4( SrgbGammaToLinear( lerp( displayColor, graded, Blend ) ), source.a );
 }
