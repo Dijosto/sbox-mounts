@@ -15,6 +15,7 @@ public struct LayeredParallax : ISurface
 	[Sampler( Filter.Trilinear, Address.Wrap )] SamplerState LayerSampler;
 	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature] bool SecondLayerCubemap;
+	[Feature] bool MetalnessTexture;
 	[Feature] bool TransmissiveBackfaceNdotl;
 	[Feature, ParameterKey( "TintMask" )] bool UseTintMask;
 	[Color] float3 ColorTint = 1;
@@ -61,7 +62,7 @@ public struct LayeredParallax : ISurface
 		if ( SecondLayerCubemap )
 			backEmission *= i.SampleLevel( Layer2Cubemap, -i.View + float3( bump * Layer2RefractionAmount, 0 ), backBlur ).rgb;
 		o.Emission = tint * (1 - frontMask) * lerp( backEmission, middle.rgb * Layer1EmissiveTint * Layer1EmissiveLevel, middle.a );
-		o.Metalness = Metalness * frontMask;
+		o.Metalness = ( MetalnessTexture ? front.a : Metalness ) * frontMask;
 		o.AmbientOcclusion = i.Sample( AmbientOcclusion, i.Uv ).r;
 		if ( TransmissiveBackfaceNdotl )
 		{
