@@ -4,10 +4,39 @@ import sbox.surface.v1;
 #include "environment_occlusion.slangh"
 #include "environment_color.slangh"
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.SecondaryUv ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ),
+float2 MapWetness < Attribute( "CS2MapWetness" ); Default2( 1, 0 ); >;
+
+float3 MapRain < Attribute( "CS2MapRain" ); Default3( 1, 1, 0 ); >;
+
+public struct EnvironmentPaint
+{
+	public float4 Weights : TEXCOORD4;
+}
+
+[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.SecondaryUv ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ),
 	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" ), ShaderFlagOf( "NoZPrepass", "DisableZPrepass" )]
 public struct EnvironmentSurface : ISurface
 {
+	typealias Varyings = EnvironmentPaint;
+
+	[Feature] bool Wetness;
+	Texture2D RainRipples;
+	float WetnessStrength = 1;
+	float RippleStrength = 1;
+	float RainStrength = 1;
+	float WetnessDarkeningStrength1 = 1;
+	bool PuddlesOnVerticalSurfaces;
+	float PuddleStrength = 1;
+	float PuddleBlendSoftness = 0.08;
+	float PuddleRoughness = 0.02;
+	float PuddleSedimentHeight = 0.9;
+	float PuddleSedimentOpacity = 0.25;
+	float3 PuddleSedimentColor = float3( 0.62, 0.56, 0.5 );
+	float WetEdgeSpread = 0.2;
+	float WetEdgeStrength = 0.5;
+
+#include "environment_wetness.slangh"
+
 	[Srgb, Opacity] Texture2D Color1;
 	Texture2D Height1;
 	Texture2D Normal1;
@@ -47,12 +76,12 @@ public struct EnvironmentSurface : ISurface
 
 	bool FogEnabled = true;
 
-	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput i )
+	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<Varyings> i )
 	{
 		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, false ) : shaded;
 	}
 
-	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
+	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
 		float2 baseUv = UVSet1 == 2 ? i.Uv2 : i.Uv;
@@ -81,6 +110,9 @@ public struct EnvironmentSurface : ISurface
 		o.Metalness = Metalness1 ? masks.a : 0;
 		float occlusion = AlphaTest ? masks.b : color.a;
 		o.AmbientOcclusion = EnvironmentOcclusion( occlusion, AmbientOcclusionLevels1 );
+		float2 wetPaint = i.Varyings.Weights.zw;
+		if ( Wetness && wetPaint.x > 0 && WetnessStrength + PuddleStrength > 0 )
+			ApplyWetness( i, o, wetPaint, masks.r, WetnessDarkeningStrength1 );
 		o.Opacity = AlphaTest ? color.a : 1;
 		o.AlphaTestReference = AlphaTestReference;
 	}

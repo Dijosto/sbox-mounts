@@ -1,8 +1,3 @@
-	float WetHeight( float height, float zeroPoint, float scale )
-	{
-		return WetnessUseHeightmapAdjustments ? max( 0, ( height + 0.5 - zeroPoint ) * scale ) : height;
-	}
-
 	float2 PuddleRipples( SurfaceInput<Varyings> i, float paint, out float roughness )
 	{
 		float angle = MapRain.z * 6.2831853;

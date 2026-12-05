@@ -51,11 +51,12 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 		bool blended = material.ShaderName == "shaders/cs2/environment_blend.shader";
 		if ( !blended && material.ShaderName != "shaders/cs2/environment.shader" ) return;
 
+		if ( material.GetFeature( "F_WETNESS" ) != 0 )
+			material.Set( "RainRipples", Sandbox.Texture.Load( "mount://cs2/materials/dev/rain_ripples.vtex", false ) );
+
 		BindAverage( "Color1", "AverageColor1" );
 		if ( blended )
 		{
-			if ( material.GetFeature( "F_WETNESS" ) != 0 )
-				material.Set( "RainRipples", Sandbox.Texture.Load( "mount://cs2/materials/dev/rain_ripples.vtex", false ) );
 			BindAverage( "Color2", "AverageColor2" );
 			if ( material.GetFeature( "F_ENABLE_LAYER_3" ) != 0 ) BindAverage( "Color3", "AverageColor3" );
 		}

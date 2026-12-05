@@ -39,6 +39,11 @@ public struct EnvironmentBlend : ISurface
 	float WetEdgeSpread = 0.2;
 	float WetEdgeStrength = 0.5;
 
+	float WetHeight( float height, float zeroPoint, float scale )
+	{
+		return WetnessUseHeightmapAdjustments ? max( 0, ( height + 0.5 - zeroPoint ) * scale ) : height;
+	}
+
 #include "environment_wetness.slangh"
 
 	[Srgb] Texture2D Color1;
