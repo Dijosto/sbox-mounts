@@ -2,9 +2,10 @@ import sbox.surface.v1;
 #include "specular.slangh"
 #include "surface_layers.slangh"
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.SecondaryUv ), DepthBias( 250, 0.5 ), ShaderFlag( "NeedsLightProbe" )]
+[VertexLayout( VertexLayout.Common ), Stream( Stream.SecondaryUv ), DepthBias( 250, 0.5 ), ShaderFlag( "NeedsLightProbe" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct VertexLitGeneric : ISurface
 {
+	[Feature] bool DoNotCastShadows;
 	[Feature, ParameterKey( "DepthBias" ), DepthBias] bool DepthBiasEnabled;
 	[Srgb, Opacity] Texture2D Color;
 	Texture2D Normal;

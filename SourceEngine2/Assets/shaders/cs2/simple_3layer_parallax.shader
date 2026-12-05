@@ -1,6 +1,6 @@
 import sbox.surface.v1;
 
-[VertexLayout( VertexLayout.Common ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" )]
+[VertexLayout( VertexLayout.Common ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct LayeredParallax : ISurface
 {
 	[Srgb] Texture2D Color;
@@ -17,6 +17,7 @@ public struct LayeredParallax : ISurface
 	[Sampler( Filter.Anisotropic, Address.Clamp, 8 )] SamplerState ClampSampler;
 	int TextureAddressModeU;
 	int TextureAddressModeV;
+	[Feature] bool DoNotCastShadows;
 	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature] bool SecondLayerCubemap;
 	[Feature] bool MetalnessTexture;
