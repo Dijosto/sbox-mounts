@@ -10,6 +10,8 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 	public override string Title => "Counter-Strike 2";
 	public override long? SteamAppId => 730;
 	protected override string MapDirectory => "game/csgo/maps";
+	protected override string GetMapDependencyArchive( string mapName ) =>
+		$"game/csgo_community_addons/{mapName}/{mapName}_dir.vpk";
 	protected override string PackagePath => "game/csgo/pak01_dir.vpk";
 	protected override IReadOnlyList<string> FallbackPackagePaths => ["game/core/pak01_dir.vpk"];
 
