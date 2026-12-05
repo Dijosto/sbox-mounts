@@ -1,4 +1,5 @@
 import sbox.surface.v1;
+#include "surface_layers.slangh"
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.SecondaryUv ), DepthBias( 250, 0.5 ), ShaderFlag( "NeedsLightProbe" )]
 public struct VertexLitGeneric : ISurface
@@ -65,13 +66,6 @@ public struct VertexLitGeneric : ISurface
 	[Color] float3 SelfIllumTint = 1;
 	float2 SelfIllumScrollSpeed;
 
-	static float2 Rotate( float2 uv, float degrees )
-	{
-		float s, c;
-		sincos( radians( degrees ), s, c );
-		return float2( c * uv.x - s * uv.y, s * uv.x + c * uv.y );
-	}
-
 	float2 ChooseUv( float2 primary, float2 secondary, bool useSecondary )
 	{
 		return ForceUv2 || ( UseDecal && useSecondary ) ? secondary : primary;
@@ -92,7 +86,7 @@ public struct VertexLitGeneric : ISurface
 
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
-		float2 uv = Rotate( i.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation )
+		float2 uv = RotateTextureUv( i.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation )
 			+ TexCoordCenter + TexCoordOffset + frac( i.Time * TexCoordScrollSpeed );
 		float4 color = i.Sample( Color, uv );
 		float3 tint = NoTint ? 1.0 : SrgbGammaToLinear( ColorTint ) * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount );
@@ -100,7 +94,7 @@ public struct VertexLitGeneric : ISurface
 		o.Albedo = color.rgb * lerp( 1.0, tint, tintWeight );
 
 		float2 scaled = ( i.Uv - NormalTexCoordCenter ) * NormalTexCoordScale;
-		float2 normalUv = Rotate( scaled, NormalTexCoordRotation ) + NormalTexCoordCenter + NormalTexCoordOffset;
+		float2 normalUv = RotateTextureUv( scaled, NormalTexCoordRotation ) + NormalTexCoordCenter + NormalTexCoordOffset;
 		// The secondary transform's second row adds the rotated X pivot contribution.
 		normalUv.y += 2.0 * sin( radians( NormalTexCoordRotation ) ) * NormalTexCoordScale.x * NormalTexCoordCenter.x;
 		float3 packed = i.Sample( Normal, normalUv ).rgb;
@@ -126,29 +120,25 @@ public struct VertexLitGeneric : ISurface
 		if ( DetailMode > 0 )
 		{
 			float2 detailUv = ChooseUv( i.Uv, i.Uv2, SecondaryDetail );
-			detailUv = Rotate( detailUv - 0.5, DetailTexCoordRotation ) * DetailTexCoordScale + 0.5 + DetailTexCoordOffset;
+			detailUv = RotateTextureUv( detailUv - 0.5, DetailTexCoordRotation ) * DetailTexCoordScale + 0.5 + DetailTexCoordOffset;
 			float mask = max( i.Sample( DetailMask, ChooseUv( uv, i.Uv2, SecondaryDetailMask ) ).r, DetailBlendToFull ) * DetailBlendFactor;
 			if ( DetailMode == 1 )
 				o.Albedo *= lerp( 1.0, i.Sample( Detail, detailUv ).rgb * 1.9922, mask );
 			if ( DetailMode == 2 || DetailMode == 4 )
 			{
-				float3 detail = i.Sample( Detail, detailUv ).rgb * 0.9961;
-				float3 gamma = SrgbLinearToGamma( o.Albedo );
-				float3 overlay = lerp( 2.0 * detail * gamma, 1.0 - 2.0 * ( 1.0 - detail ) * ( 1.0 - gamma ), step( 0.5, gamma ) );
-				o.Albedo = lerp( o.Albedo, SrgbGammaToLinear( overlay ), mask );
+				o.Albedo = OverlayDetail( o.Albedo, i.Sample( Detail, detailUv ).rgb, mask );
 			}
 			if ( DetailMode >= 3 )
 			{
 				float3 detailNormal = i.NormalFromHemiOctahedron( i.Sample( NormalDetail, detailUv ).rg );
-				float3 perturbation = detailNormal - i.Normal * dot( detailNormal, i.Normal );
-				o.Normal = normalize( o.Normal + perturbation * dot( o.Normal, i.Normal ) * mask * DetailNormalStrength );
+				o.Normal = BlendDetailNormal( o.Normal, i.Normal, detailNormal, mask * DetailNormalStrength );
 			}
 		}
 
 		if ( UseDecal )
 		{
 			float4 decal = i.Sample( Decal, ChooseUv( uv, i.Uv2, SecondaryDecal ) );
-			o.Albedo = MultiplyDecal ? o.Albedo * decal.rgb : lerp( o.Albedo, decal.rgb, decal.a );
+			o.Albedo = BlendDecal( o.Albedo, decal, MultiplyDecal );
 		}
 	}
 }

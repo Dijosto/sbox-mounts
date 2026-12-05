@@ -1,0 +1,25 @@
+float2 RotateTextureUv( float2 uv, float degrees )
+{
+	float sine, cosine;
+	sincos( radians( degrees ), sine, cosine );
+	return float2( cosine * uv.x - sine * uv.y, sine * uv.x + cosine * uv.y );
+}
+
+float3 OverlayDetail( float3 albedo, float3 detail, float weight )
+{
+	detail *= 0.9961;
+	float3 gamma = SrgbLinearToGamma( albedo );
+	float3 overlay = lerp( 2 * detail * gamma, 1 - 2 * ( 1 - detail ) * ( 1 - gamma ), step( 0.5, gamma ) );
+	return lerp( albedo, SrgbGammaToLinear( overlay ), weight );
+}
+
+float3 BlendDetailNormal( float3 normal, float3 meshNormal, float3 detailNormal, float strength )
+{
+	float3 perturbation = detailNormal - meshNormal * dot( detailNormal, meshNormal );
+	return normalize( normal + perturbation * dot( normal, meshNormal ) * strength );
+}
+
+float3 BlendDecal( float3 albedo, float4 decal, bool multiply )
+{
+	return multiply ? albedo * decal.rgb : lerp( albedo, decal.rgb, decal.a );
+}
