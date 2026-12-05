@@ -110,6 +110,7 @@ public sealed partial class MountedPawn
 			var escape = GetSchedule<EscapeSchedule>();
 			escape.Attacker = danger;
 			escape.Distance = BiteDamage > 0 ? (WorldPosition - danger.WorldPosition).WithZ( 0 ).Length + Game.Random.Float( 300, 600 ) * Units.InchesPerUnit : SafeDistance;
+			if ( Police ) escape.Distance = WitnessSafeDistance;
 			if ( Cat.IsValid() ) escape.Distance = WorldPosition.Distance( danger.WorldPosition ) + Senses.SightRange;
 			danger = null;
 			return escape;

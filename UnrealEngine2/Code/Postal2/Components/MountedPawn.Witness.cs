@@ -71,7 +71,12 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				inspect.Weapon = weapon;
 				observation = inspect;
 			}
-			else if ( !HasViolentWeapon ) return;
+			else if ( !HasViolentWeapon )
+			{
+				if ( threat.Rank >= 3 && weapon is not (Weapons.GasCan or Weapons.CowHeadWeapon) )
+					FleeFromThreat( player.GameObject );
+				return;
+			}
 			else if ( weapon is Weapons.CowHeadWeapon head )
 			{
 				var watch = GetSchedule<WatchCowHeadSchedule>();

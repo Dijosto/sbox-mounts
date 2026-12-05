@@ -26,12 +26,12 @@ public sealed partial class MountedPawn
 	[Property] public float BodyNoticeRadius { get; set; }
 	[Property] public float BodyNoticeInterval { get; set; }
 	[Property] public VoiceLine[] Carnage { get; set; }
-	[Property] public float BodyApproachDistance { get; set; }
+	[Property, Alias( "BodyApproachDistance" )] public float WitnessSafeDistance { get; set; }
 	GameObject lastBody, searchBody;
 
 	internal void NoticeBody( GameObject body, Vector3 center )
 	{
-		if ( body == lastBody || Health <= 0 || BodyApproachDistance <= 0 || (!Police && SafeDistance <= 0)
+		if ( body == lastBody || Health <= 0 || WitnessSafeDistance <= 0 || (!Police && SafeDistance <= 0)
 			|| ActiveSchedule is not WanderSchedule || observation is not null || danger.IsValid() || opponent.IsValid() ) return;
 		if ( Vector3.Dot( WorldRotation.Forward, (center - EyePosition).Normal ) < 0.1f || !HasLineOfSight( body ) ) return;
 		var investigate = GetSchedule<InspectBodySchedule>();
@@ -54,7 +54,7 @@ public sealed partial class MountedPawn
 			var center = Body.GetBounds().Center;
 			bool armed = pawn.HasViolentWeapon;
 			bool armedBystander = armed && !pawn.Police;
-			float distance = pawn.BodyApproachDistance;
+			float distance = pawn.WitnessSafeDistance;
 			if ( armed ) distance = System.MathF.Max( 150 * Units.InchesPerUnit, distance * 0.5f );
 			if ( armedBystander ) distance *= 0.5f;
 			if ( armedBystander ) pawn.GetComponent<BaseNpcInventory>()?.Switch( null, allowHolster: true );

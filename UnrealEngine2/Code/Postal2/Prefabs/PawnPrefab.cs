@@ -167,7 +167,7 @@ internal sealed class PawnPrefab( string title, PawnCatalog.Defaults data, strin
 			if ( witness && !data.IgnoresSenses )
 			{
 				float range = data.SafeRange * (2 - data.PainThreshold.Clamp( 0, 1 ));
-				npc.BodyApproachDistance = System.MathF.Max( 150, range ) * Units.InchesPerUnit;
+				npc.WitnessSafeDistance = System.MathF.Max( 150, range ) * Units.InchesPerUnit;
 				if ( data.BystanderResponse ) npc.Carnage = data.Carnage;
 				npc.Reactivity = data.Reactivity;
 			}
