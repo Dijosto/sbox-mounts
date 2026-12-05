@@ -51,6 +51,9 @@ public struct EnvironmentBlend : ISurface
 	Texture2D Height1;
 	Texture2D Height2;
 	Texture2D Height3;
+	int UVSet1 = 1;
+	int UVSet2 = 1;
+	int UVSet3 = 1;
 	float2 TexCoordScale1 = 1;
 	float2 TexCoordScale2 = 1;
 	float2 TexCoordScale3 = 1;
@@ -296,8 +299,8 @@ public struct EnvironmentBlend : ISurface
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
-		float2 uv1 = LayerUv( i.Uv, TexCoordScale1, TexCoordCenter1, TexCoordOffset1, TexCoordRotation1 );
-		float2 uv2 = LayerUv( i.Uv, TexCoordScale2, TexCoordCenter2, TexCoordOffset2, TexCoordRotation2 );
+		float2 uv1 = LayerUv( UVSet1 == 2 ? i.Uv2 : i.Uv, TexCoordScale1, TexCoordCenter1, TexCoordOffset1, TexCoordRotation1 );
+		float2 uv2 = LayerUv( UVSet2 == 2 ? i.Uv2 : i.Uv, TexCoordScale2, TexCoordCenter2, TexCoordOffset2, TexCoordRotation2 );
 		float4 h1 = i.Sample( Height1, uv1 );
 		float4 h2 = i.Sample( Height2, uv2 );
 		float4 paint = i.Varyings.Weights;
@@ -335,7 +338,7 @@ public struct EnvironmentBlend : ISurface
 		normal.b = channels.y;
 		if ( ThirdLayer )
 		{
-			float2 uv3 = LayerUv( i.Uv, TexCoordScale3, TexCoordCenter3, TexCoordOffset3, TexCoordRotation3 );
+			float2 uv3 = LayerUv( UVSet3 == 2 ? i.Uv2 : i.Uv, TexCoordScale3, TexCoordCenter3, TexCoordOffset3, TexCoordRotation3 );
 			float4 h3 = i.Sample( Height3, uv3 );
 			float layer3 = saturate( paint.y * 1.1 - 0.05 );
 			if ( DirectionalLayer3 )
