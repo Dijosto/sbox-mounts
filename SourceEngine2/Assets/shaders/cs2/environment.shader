@@ -1,6 +1,7 @@
 import sbox.surface.v1;
 #include "cubemap_fog.slangh"
 #include "surface_layers.slangh"
+#include "environment_occlusion.slangh"
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.SecondaryUv ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ),
 	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" ), ShaderFlagOf( "NoZPrepass", "DisableZPrepass" )]
@@ -78,7 +79,7 @@ public struct EnvironmentSurface : ISurface
 		o.Roughness = saturate( ( ( normal.b - 0.5 ) * TextureRoughnessContrast1 + 0.5 ) * TextureRoughnessBrightness1 );
 		o.Metalness = Metalness1 ? masks.a : 0;
 		float occlusion = AlphaTest ? masks.b : color.a;
-		o.AmbientOcclusion = lerp( AmbientOcclusionLevels1.x, AmbientOcclusionLevels1.z, pow( occlusion, max( AmbientOcclusionLevels1.y, 0.001 ) ) );
+		o.AmbientOcclusion = EnvironmentOcclusion( occlusion, AmbientOcclusionLevels1 );
 		o.Opacity = AlphaTest ? color.a : 1;
 		o.AlphaTestReference = AlphaTestReference;
 	}

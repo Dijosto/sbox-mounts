@@ -1,5 +1,6 @@
 import sbox.surface.v1;
 #include "cubemap_fog.slangh"
+#include "environment_occlusion.slangh"
 
 public struct BlendPaint
 {
@@ -142,11 +143,13 @@ public struct EnvironmentBlend : ISurface
 		if ( DirectionalLayer2 )
 			layer2 *= FacingMask( FacingDirection2, lerp( i.Normal, i.NormalFromHemiOctahedron( baseNormal.rg ), FacingDirectionMaskNormalMapStrength2 ), FacingDirectionMaskSpread2, FacingDirectionMaskSoftness2 );
 		float w = Weight( layer2, softness, heights, float2( HeightMapScale1, HeightMapScale2 ), zero );
-		float4 color = lerp( TintLayer( i.Sample( Color1, uv1 ), h1.g, TextureColorTint1, TintMaskContrast1, TintMaskBrightness1 ), TintLayer( i.Sample( Color2, uv2 ), h2.g, TextureColorTint2, TintMaskContrast2, TintMaskBrightness2 ), w );
+		float4 color1 = TintLayer( i.Sample( Color1, uv1 ), h1.g, TextureColorTint1, TintMaskContrast1, TintMaskBrightness1 );
+		float4 color2 = TintLayer( i.Sample( Color2, uv2 ), h2.g, TextureColorTint2, TintMaskContrast2, TintMaskBrightness2 );
+		float4 color = lerp( color1, color2, w );
 		float3 normal = lerp( baseNormal, UnpackNormalRoughness( i.Sample( Normal2, uv2 ).rgb, TextureNormalContrast2, TextureRoughnessContrast2, TextureRoughnessBrightness2 ), w );
 		float metal = lerp( Metalness1 ? h1.a : 0, Metalness2 ? h2.a : 0, w );
-		float3 aoLevels = lerp( AmbientOcclusionLevels1, AmbientOcclusionLevels2, w );
-		float ao = lerp( h1.b, h2.b, w );
+		float ao = lerp( EnvironmentOcclusion( AlphaTest ? h1.b : color1.a, AmbientOcclusionLevels1 ),
+			EnvironmentOcclusion( AlphaTest ? h2.b : color2.a, AmbientOcclusionLevels2 ), w );
 		if ( ThirdLayer )
 		{
 			float2 uv3 = LayerUv( i.Uv, TexCoordScale3, TexCoordCenter3, TexCoordOffset3, TexCoordRotation3 );
@@ -156,18 +159,18 @@ public struct EnvironmentBlend : ISurface
 				layer3 *= FacingMask( FacingDirection3, lerp( i.Normal, i.NormalFromHemiOctahedron( normal.rg ), FacingDirectionMaskNormalMapStrength3 ), FacingDirectionMaskSpread3, FacingDirectionMaskSoftness3 );
 			float w3 = Weight( layer3, softness, float2( max( lerp( heights.x, heights.y, w ), heights.y ), h3.r - HeightMapZeroPoint3 ),
 				float2( max( HeightMapScale1, HeightMapScale2 ), HeightMapScale3 ), float2( max( zero.x, zero.y ), HeightMapZeroPoint3 ) );
-			color = lerp( color, TintLayer( i.Sample( Color3, uv3 ), h3.g, TextureColorTint3, TintMaskContrast3, TintMaskBrightness3 ), w3 );
+			float4 color3 = TintLayer( i.Sample( Color3, uv3 ), h3.g, TextureColorTint3, TintMaskContrast3, TintMaskBrightness3 );
+			color = lerp( color, color3, w3 );
 			normal = lerp( normal, UnpackNormalRoughness( i.Sample( Normal3, uv3 ).rgb, TextureNormalContrast3, TextureRoughnessContrast3, TextureRoughnessBrightness3 ), w3 );
 			metal = lerp( metal, Metalness3 ? h3.a : 0, w3 );
-			ao = lerp( ao, h3.b, w3 );
-			aoLevels = lerp( aoLevels, AmbientOcclusionLevels3, w3 );
+			ao = lerp( ao, EnvironmentOcclusion( AlphaTest ? h3.b : color3.a, AmbientOcclusionLevels3 ), w3 );
 		}
 
 		o.Albedo = color.rgb * ColorTint;
 		o.Normal = i.NormalFromHemiOctahedron( normal.rg );
 		o.Roughness = normal.b;
 		o.Metalness = metal;
-		o.AmbientOcclusion = lerp( aoLevels.x, aoLevels.z, pow( saturate( AlphaTest ? ao : color.a ), max( aoLevels.y, 0.001 ) ) );
+		o.AmbientOcclusion = ao;
 		o.Opacity = AlphaTest ? color.a : 1;
 		o.AlphaTestReference = AlphaTestReference;
 	}
