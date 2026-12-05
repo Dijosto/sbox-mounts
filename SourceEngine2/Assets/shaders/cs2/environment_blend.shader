@@ -3,6 +3,8 @@ import sbox.surface.v1;
 #include "environment_occlusion.slangh"
 #include "environment_color.slangh"
 
+float2 MapWetness < Attribute( "CS2MapWetness" ); Default2( 1, 0 ); >;
+
 public struct BlendPaint
 {
 	public float4 Weights : TEXCOORD4;
@@ -15,6 +17,25 @@ static const float3 ProjectionScale = float3( -1, 1, -1 ) / 64;
 public struct EnvironmentBlend : ISurface
 {
 	typealias Varyings = BlendPaint;
+
+	[Feature] bool Wetness;
+	Texture2D RainRipples;
+	float WetnessStrength = 1;
+	bool WetnessUseHeightmapAdjustments;
+	float WetnessDarkeningStrength1 = 1;
+	float WetnessDarkeningStrength2 = 1;
+	float WetnessDarkeningStrength3 = 1;
+	bool PuddlesOnVerticalSurfaces;
+	float PuddleStrength = 1;
+	float PuddleBlendSoftness = 0.08;
+	float PuddleRoughness = 0.02;
+	float PuddleSedimentHeight = 0.9;
+	float PuddleSedimentOpacity = 0.25;
+	float3 PuddleSedimentColor = float3( 0.62, 0.56, 0.5 );
+	float WetEdgeSpread = 0.2;
+	float WetEdgeStrength = 0.5;
+
+#include "environment_wetness.slangh"
 
 	[Srgb] Texture2D Color1;
 	[Srgb] Texture2D Color2;
@@ -414,6 +435,8 @@ public struct EnvironmentBlend : ISurface
 		float replace2 = NormalReplace2 * (SignedHeightScale ? 1 : saturate( levels.y + zero.y - levels.x ));
 		float3 normal = BlendLayerNormal( i.Normal, baseSurface.normal,
 			secondSurface.normal, w, NormalCombine2, replace2 );
+		float wetHeight = lerp( WetHeight( h1.r, HeightMapZeroPoint1, HeightMapScale1 ), WetHeight( h2.r, HeightMapZeroPoint2, HeightMapScale2 ), w > 0.05 ? w : 0 );
+		float wetDarkening = lerp( WetnessDarkeningStrength1, WetnessDarkeningStrength2, w * ColorReplace2 );
 		float ao1 = EnvironmentOcclusion( AlphaTest ? h1.b : color1.a, AmbientOcclusionLevels1 );
 		float ao2 = EnvironmentOcclusion( AlphaTest ? h2.b : color2.a, AmbientOcclusionLevels2 );
 		float3 channels = BlendSurfaceChannels( float3( ao1, baseSurface.roughness, Metalness1 ? h1.a : 0 ),
@@ -466,6 +489,8 @@ public struct EnvironmentBlend : ISurface
 					ApplyBorder( color, color3, channels.y, thirdSurface.roughness, amount, BorderTint3, BorderMode3, UseBorderRoughness3, BorderRoughness3 );
 				}
 			}
+			wetHeight = lerp( wetHeight, WetHeight( h3.r, HeightMapZeroPoint3, HeightMapScale3 ), w3 > 0.05 ? w3 : 0 );
+			wetDarkening = lerp( wetDarkening, WetnessDarkeningStrength3, w3 * ColorReplace3 );
 			color = BlendLayerColor( color, color3, w3, ColorOverlay3, ColorReplace3 );
 			if ( UseSharedOverlay ) overlay = lerp( overlay, OverlayStrength( 3, mask3 ), w3 );
 			normal = BlendLayerNormal( i.Normal, normal, thirdSurface.normal, w3, NormalCombine3, replace3 );
@@ -487,6 +512,8 @@ public struct EnvironmentBlend : ISurface
 		o.Roughness = channels.y;
 		o.Metalness = channels.z;
 		o.AmbientOcclusion = channels.x;
+		if ( Wetness && paint.z > 0 && WetnessStrength + PuddleStrength > 0 )
+			ApplyWetness( i, o, paint.zw, wetHeight, wetDarkening );
 		o.Opacity = AlphaTest ? color.a : 1;
 		o.AlphaTestReference = AlphaTestReference;
 	}

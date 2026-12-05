@@ -33,6 +33,7 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 	protected override bool CreateMapObject( Sandbox.GameObject go, Sandbox.MapLoader.ObjectEntry entity ) =>
 		entity.TypeName switch
 		{
+			"info_map_parameters" => MapWeather.Create( go, entity ),
 			"light_barn" => BarnLight.TryCreate( go, entity ),
 			"func_movelinear" => LinearMover.Create( go, entity ),
 			"info_target" => MovementTarget.Create( go, entity ),
@@ -53,6 +54,8 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 		BindAverage( "Color1", "AverageColor1" );
 		if ( blended )
 		{
+			if ( material.GetFeature( "F_WETNESS" ) != 0 )
+				material.Set( "RainRipples", Sandbox.Texture.Load( "mount://cs2/materials/dev/rain_ripples.vtex", false ) );
 			BindAverage( "Color2", "AverageColor2" );
 			if ( material.GetFeature( "F_ENABLE_LAYER_3" ) != 0 ) BindAverage( "Color3", "AverageColor3" );
 		}
