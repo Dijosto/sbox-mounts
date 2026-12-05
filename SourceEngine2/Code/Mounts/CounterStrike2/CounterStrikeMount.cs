@@ -39,6 +39,7 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 	protected override string ResolveShader( string shader ) => shader switch
 	{
 		"csgo_decalmodulate.vfx" => "shaders/cs2/decal_modulate.shader",
+		"sky_occluder.vfx" => "shaders/cs2/sky_occluder.shader",
 		"csgo_weapon.vfx" => "shaders/cs2/weapon.shader",
 		"csgo_simple_liquid.vfx" => "shaders/cs2/simple_liquid.shader",
 		"csgo_simple.vfx" => "shaders/cs2/simple_surface.shader",
