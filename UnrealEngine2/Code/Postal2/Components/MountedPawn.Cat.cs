@@ -38,8 +38,13 @@ public sealed partial class MountedPawn
 		nextCatCheck = 2;
 		AlertNearbyDogs();
 		if ( Senses.VisibleThreats.Count > 0 || TryRestNearPerson() ) return;
+		if ( Movement.Status == MovementLayer.MovementStatus.Moving )
+		{
+			if ( Game.Random.Float() < 0.01f ) Meow();
+			return;
+		}
 		if ( Cat.SniffDuration > 0 && Game.Random.Float() < 0.2f && TrySniffCat() ) return;
-		if ( Movement.Status == MovementLayer.MovementStatus.Moving || Game.Random.Float() < 0.6f ) return;
+		if ( Game.Random.Float() < 0.6f ) return;
 		if ( Game.Random.Float() < 0.5f && StandDuration > 0 ) observation = GetSchedule<StandingCatSchedule>();
 		else if ( Cat.SitTime > 0 ) observation = GetSchedule<RestNearPersonSchedule>();
 		else return;
