@@ -45,8 +45,38 @@ public sealed class BloonsTD6Mount : UnityGameMount
 		if ( path == RoundsPath ) rounds = asset;
 	}
 
+	static readonly Dictionary<string, string> displays = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>
+	/// The model the game's data names by an asset's GUID, as a path to load it by. Null if the mount has
+	/// no model of it.
+	/// </summary>
+	internal static string ModelOf( string guid ) => guid is not null && displays.TryGetValue( guid, out var path ) ? $"mount://{MountIdent}/{path}" : null;
+
+	// The catalog lists some assets under a folder of their own, and the bundles without it.
+	const string Generated = "Assets/Generated/";
+
+	void ReadDisplays()
+	{
+		displays.Clear();
+		// The catalog is kept beside the folders of bundles for each platform and quality.
+		string catalog = $"{BundleFolder[..BundleFolder.LastIndexOf( '/', BundleFolder.LastIndexOf( '/' ) - 1 )]}/catalog.bin";
+		if ( ReadGameFile( catalog ) is not { } data )
+		{
+			Log.Warning( "Bloons TD 6: the game's catalog is missing, so its towers can't be matched to their models." );
+			return;
+		}
+		foreach ( var (guid, path) in AddressablesCatalog.ReadGuids( data ) )
+		{
+			if ( IsModel( path ) ) displays[guid] = $"{path}.vmdl";
+			else if ( path.StartsWith( Generated ) && IsModel( path[Generated.Length..] ) ) displays[guid] = $"{path[Generated.Length..]}.vmdl";
+		}
+	}
+
 	protected override void Shutdown()
 	{
+		displays.Clear();
+		MonkeyKind.All.Clear();
 		BloonArt.Clear();
 		Game = new();
 		base.Shutdown();
@@ -55,13 +85,13 @@ public sealed class BloonsTD6Mount : UnityGameMount
 	private protected override void MountEntities( MountContext context )
 	{
 		var problems = new List<string>();
-		var towers = new List<string>();
-		foreach ( var kind in MonkeyKind.All ) towers.Add( kind.Id );
-		Game = GameModel.Read( model.IsValid ? model.ReadText() : null, rounds.IsValid ? rounds.Read() : null, towers, problems );
-		foreach ( var problem in problems ) Log.Warning( $"Bloons TD 6: the game's numbers for {problem} Those this mount was written with are used." );
+		Game = GameModel.Read( model.IsValid ? model.ReadText() : null, rounds.IsValid ? rounds.Read() : null, problems );
+		foreach ( var problem in problems ) Log.Warning( $"Bloons TD 6: the game's model isn't as this mount expects ({problem}). What depends on it is left out." );
+		ReadDisplays();
+		MonkeyKind.List( Game );
 
 		foreach ( var kind in BloonKind.All ) Add( context, "npcs", kind.Name, new BloonPrefab( kind ), "npc" );
-		foreach ( var kind in MonkeyKind.All ) Add( context, "npcs", kind.Name, new MonkeyPrefab( kind ), "npc" );
+		foreach ( var kind in MonkeyKind.All ) Add( context, "npcs", kind.Name, new MonkeyPrefab( kind, displays[Game.Towers[kind.Id].Display] ), "npc" );
 		foreach ( var item in ItemPrefab.All ) Add( context, "items", item.Name, new ItemPrefab( item ), "item" );
 	}
 

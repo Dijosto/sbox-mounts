@@ -73,7 +73,7 @@ internal sealed class BloonPrefab( BloonKind kind ) : EntityPrefab( kind.Title, 
 	}
 }
 
-internal sealed class MonkeyPrefab( MonkeyKind kind ) : EntityPrefab( kind.Title, kind.Model )
+internal sealed class MonkeyPrefab( MonkeyKind kind, string model ) : EntityPrefab( kind.Title, model )
 {
 	// A monkey throws from this far up its height.
 	const float ThrowFrom = 0.6f;

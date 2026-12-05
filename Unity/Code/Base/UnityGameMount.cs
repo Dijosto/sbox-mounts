@@ -14,6 +14,7 @@ public abstract partial class UnityGameMount : BaseGameMount
 {
 	BaseFileSystem files;
 	readonly UnityContent content = new();
+	readonly HashSet<string> registered = new( StringComparer.OrdinalIgnoreCase );
 
 	/// <summary>
 	/// The folder holding the game's asset bundles, relative to its install directory.
@@ -39,7 +40,7 @@ public abstract partial class UnityGameMount : BaseGameMount
 			content.AddBundle( () => files.OpenRead( path ) );
 		}
 
-		var registered = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+		registered.Clear();
 		foreach ( var file in content.Files )
 		{
 			foreach ( var info in file.Data.Objects )
@@ -69,6 +70,16 @@ public abstract partial class UnityGameMount : BaseGameMount
 		IsMounted = true;
 		return Task.CompletedTask;
 	}
+
+	/// <summary>
+	/// Whether a path the game lists an asset by is one of the mount's models.
+	/// </summary>
+	private protected bool IsModel( string path ) => registered.Contains( $"{ResourceType.Model}:{path}" );
+
+	/// <summary>
+	/// Reads a whole file of the game's install, or null if it has none by that path.
+	/// </summary>
+	private protected byte[] ReadGameFile( string path ) => files.FileExists( path ) ? files.ReadAllBytes( path ).ToArray() : null;
 
 	/// <summary>
 	/// Told of each asset the game lists by a path, for a game that keeps data of its own among them.

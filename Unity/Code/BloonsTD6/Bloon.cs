@@ -82,6 +82,27 @@ public sealed class Bloon : BaseNpc
 	TimeSince sinceGrew;
 	string shown;
 
+	// What is left of its speed while something holds it, and whether that is ice.
+	float held = 1;
+	TimeUntil let;
+	bool frozen;
+
+	/// <summary>
+	/// Whether ice holds it still. A frozen bloon can't be popped by anything sharp.
+	/// </summary>
+	public bool IsFrozen => frozen && !let;
+
+	/// <summary>
+	/// Leaves it a part of its speed for a time. A stronger hold replaces a weaker one.
+	/// </summary>
+	public void Slow( float speed, float seconds, bool freezes )
+	{
+		if ( !let && held < speed ) return;
+		held = Math.Clamp( speed, 0, 1 );
+		let = seconds;
+		frozen = freezes;
+	}
+
 	// A hit in the game's own terms, while it is being taken.
 	bool gameHit, shruggedOff;
 	int stoppedBy;
@@ -129,7 +150,7 @@ public sealed class Bloon : BaseNpc
 		if ( Stats is null ) return;
 		if ( grownFrom is not null && sinceGrew > RegrowSeconds ) Regrow();
 		if ( !Track.IsValid() ) return;
-		float step = Stats.Speed * BloonsTD6Mount.Scale * Time.Delta;
+		float step = Stats.Speed * BloonsTD6Mount.Scale * Time.Delta * (let ? 1 : held);
 		Distance += step;
 		Travelled += step;
 		while ( Distance >= Track.Length )
@@ -202,7 +223,7 @@ public sealed class Bloon : BaseNpc
 		// Any other weapon pops a layer at least, and a blast is stopped by what stops the game's.
 		float damage = gameHit ? e.DamageInfo.Damage / DamagePerLayer : MathF.Max( 1, MathF.Ceiling( e.DamageInfo.Damage / DamagePerLayer ) );
 		int cantPop = gameHit ? stoppedBy : e.DamageInfo.IsExplosion ? GameModel.Black : 0;
-		if ( (Stats.Immune & cantPop) != 0 )
+		if ( ((Stats.Immune | (IsFrozen ? GameModel.Frozen : 0)) & cantPop) != 0 )
 		{
 			e.Cancelled = true;
 			shruggedOff = true;
@@ -232,6 +253,7 @@ public sealed class Bloon : BaseNpc
 			bloon.Distance = MathF.Max( Distance - i * Spacing * BloonsTD6Mount.Scale, 0 );
 			bloon.Travelled = Travelled - (Distance - bloon.Distance);
 			bloon.tracks = tracks;
+			(bloon.held, bloon.let, bloon.frozen) = (held, let, frozen);
 			if ( left[i].Bloon.Has( RegrowTag ) ) bloon.grownFrom = grownFrom ?? Stats.Id;
 			child.Tags.Add( "removable" );
 			child.Enabled = true;

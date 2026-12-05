@@ -5,141 +5,276 @@ using System.Collections.Generic;
 namespace Unity.BloonsTD6;
 
 /// <summary>
-/// What a monkey throws. It flies straight, or out in a curve and back, and hits the bloons it meets
-/// until it has hit as many as it can.
+/// What a monkey lets go, doing what the game's model says it does: it flies straight, or after its target,
+/// or out in a curve and back, or is thrown to a place to lie there. It hits the bloons it meets until it
+/// has hit as many as it can, and may make other projectiles as it does or when it is spent.
 /// </summary>
 [Title( "Monkey Projectile" ), Category( "Bloons TD 6" ), Icon( "north_east" )]
 public sealed class Projectile : Component
 {
-	// A projectile the game gives no time in the air flies a little past its monkey's range.
-	const float PastRange = 1.15f;
+	// A projectile the game gives no time in the air flies a little past its monkey's range, or this far
+	// in the game's units if a monkey didn't throw it.
+	const float PastRange = 1.15f, NoRange = 40;
 
-	// The widest a returning projectile's curve can be narrower than the monkey's range.
-	const float NarrowestCurve = 0.5f;
+	// The widest a returning projectile's curve can be narrower than the monkey's range, and how fast it
+	// goes round, in the game's units a second: the game flies it along a path the mount doesn't read.
+	const float NarrowestCurve = 0.5f, CurveSpeed = 300;
+
+	// How fast a thrown thing crosses the ground where the game gives it no time, in the game's units
+	// a second, and how high it rises for how far it goes.
+	const float ThrowSpeed = 300, ThrowRise = 0.25f;
 
 	// A picture this thin from front to back stands upright.
 	const float Upright = 0.01f;
 
-	MonkeyKind kind;
-	GameModel.Tower stats;
+	// A projectile can make another, which can make another: never this many deep.
+	const int Deepest = 5;
+
+	enum Flight { Straight, Curve, Thrown, Lying }
+
+	GameModel.Projectile model;
 	GameObject thrower;
-	Vector3 heading, from, centre;
-	float flown, reach, pierce, speed;
+	Bloon target;
+	Flight flight;
+	Vector3 heading, from, centre, goal;
+	float flown, reach, pierce, speed, range, turned;
+	TimeSince made;
+	int depth;
 	readonly HashSet<Bloon> met = [];
 	readonly List<Bloon> born = [];
 
-	internal static void Throw( Monkey monkey, Vector3 from, Vector3 heading, Bloon target )
+	/// <summary>
+	/// The way one of the projectiles an emission lets go at once heads, given the way it is aimed.
+	/// </summary>
+	internal static Vector3 Heading( GameModel.Emission emission, int index, Vector3 aim )
 	{
-		var kind = monkey.Definition;
-		var model = Model.Load( $"mount://{BloonsTD6Mount.MountIdent}/{kind.ProjectileModel}" );
-		var thrown = new GameObject( false, kind.Projectile ) { WorldPosition = from, NetworkMode = NetworkMode.Object };
+		float turn = emission.Kind switch
+		{
+			// A ring goes all round; fewer fan out about the aim.
+			GameModel.Emit.Arc when emission.Spread >= 360 => emission.Spread * index / emission.Count,
+			GameModel.Emit.Arc when emission.Count > 1 => emission.Spread * (index / (emission.Count - 1f) - 0.5f),
+			GameModel.Emit.Random => Game.Random.Float( -0.5f, 0.5f ) * emission.Spread,
+			_ => 0
+		};
+		return Rotation.FromYaw( turn ) * aim;
+	}
+
+	/// <summary>
+	/// Lets a projectile go. One that lands at once, or goes off where it is made, never takes shape.
+	/// </summary>
+	internal static void Launch( GameObject thrower, GameModel.Projectile model, Vector3 from, Vector3 heading, Bloon target, Vector3 goal, float range, int depth )
+	{
+		if ( depth > Deepest ) return;
+		bool moves = model.Speed > 0 || model.Returns || model.Lobbed;
+		if ( model.Instant )
+		{
+			Strike( thrower, model, target.IsValid() ? target.WorldPosition : goal, heading, target, depth );
+			return;
+		}
+		if ( !moves && model.Age <= GameModel.Projectile.Brief )
+		{
+			Strike( thrower, model, from, heading, null, depth );
+			return;
+		}
+
+		var thrown = new GameObject( false, model.Id ?? "Projectile" ) { WorldPosition = from, NetworkMode = NetworkMode.Object };
 		thrown.Flags |= GameObjectFlags.NotSaved;
-		if ( model is not null && !model.IsError )
+		if ( BloonsTD6Mount.ModelOf( model.Display ) is { } path && Model.Load( path ) is { IsError: false } picture )
 		{
 			// Most are pictures lying flat, pointing the way they fly. One drawn upright is turned to the camera.
-			var picture = new GameObject( thrown, true, "Model" );
-			picture.AddComponent<ModelRenderer>().Model = model;
-			if ( model.Bounds.Size.x < Upright ) picture.AddComponent<FaceCamera>();
+			var shown = new GameObject( thrown, true, "Model" );
+			shown.AddComponent<ModelRenderer>().Model = picture;
+			if ( picture.Bounds.Size.x < Upright ) shown.AddComponent<FaceCamera>();
 		}
 
 		var projectile = thrown.AddComponent<Projectile>();
-		var stats = kind.Stats;
-		projectile.kind = kind;
-		projectile.stats = stats;
-		projectile.thrower = monkey.GameObject;
+		projectile.model = model;
+		projectile.thrower = thrower;
+		projectile.target = target;
 		projectile.from = from;
-		projectile.heading = heading;
-		projectile.pierce = stats.Hit.Pierce;
-		projectile.speed = kind.Speed * BloonsTD6Mount.Scale;
-		float range = stats.Range * BloonsTD6Mount.Scale;
-		projectile.reach = stats.Lifespan > 0 ? projectile.speed * stats.Lifespan : range * PastRange;
-		if ( kind.Returns )
+		projectile.goal = goal;
+		projectile.heading = heading.WithZ( 0 ).IsNearZeroLength ? Vector3.Forward : heading;
+		projectile.pierce = model.Pierce;
+		projectile.range = range;
+		projectile.depth = depth;
+		projectile.made = 0;
+
+		float scale = BloonsTD6Mount.Scale;
+		if ( model.Returns )
 		{
 			// Round a circle that leaves the monkey and passes through the bloon aimed at.
-			float across = Math.Clamp( from.Distance( target.WorldPosition ), range * NarrowestCurve, range );
-			projectile.centre = from + heading * (across / 2);
+			projectile.flight = Flight.Curve;
+			projectile.speed = CurveSpeed * scale;
+			float across = Math.Clamp( from.Distance( goal ), range * NarrowestCurve, Math.Max( range, 1 ) );
+			projectile.centre = from + projectile.heading * (across / 2);
 			projectile.reach = MathF.PI * across;
 		}
-		projectile.Face( heading );
+		else if ( model.Lobbed )
+		{
+			projectile.flight = Flight.Thrown;
+			float distance = from.Distance( goal );
+			projectile.reach = Math.Max( distance, 1 );
+			projectile.speed = model.LobTime > 0 ? projectile.reach / model.LobTime : ThrowSpeed * scale;
+		}
+		else if ( model.Speed > 0 )
+		{
+			projectile.flight = Flight.Straight;
+			projectile.speed = model.Speed * scale;
+			projectile.reach = model.Lifespan > 0 ? projectile.speed * model.Lifespan : range > 0 ? range * PastRange : NoRange * scale;
+		}
+		else
+		{
+			projectile.flight = Flight.Lying;
+		}
+		projectile.Face( projectile.heading );
 		thrown.Enabled = true;
 		thrown.NetworkSpawn( true, null );
 	}
 
-	void Face( Vector3 direction )
+	/// <summary>
+	/// What a projectile does where it lands: to the bloon it was aimed at, if it had one, and to those
+	/// near enough, for as many as it can hit. Then it is spent.
+	/// </summary>
+	static void Strike( GameObject thrower, GameModel.Projectile model, Vector3 at, Vector3 heading, Bloon aimedAt, int depth )
 	{
-		float turns = flown / speed * kind.Spin;
-		WorldRotation = Rotation.LookAt( direction.WithZ( 0 ) ) * Rotation.FromYaw( turns * 360 );
-	}
-
-	protected override void OnUpdate()
-	{
-		if ( !Networking.IsHost || kind is null ) return;
-
-		float step = speed * Time.Delta;
-		float width = stats.Hit.Radius * BloonsTD6Mount.Scale;
-		var before = WorldPosition;
-		flown += step;
-		Vector3 after, direction;
-		if ( kind.Returns )
-		{
-			float radius = from.Distance( centre );
-			var turned = Rotation.FromAxis( Vector3.Up, flown / radius * (180 / MathF.PI) );
-			after = centre + turned * (from - centre);
-			direction = (after - before).Normal;
-		}
-		else
-		{
-			after = before + heading * step;
-			direction = heading;
-		}
-		WorldPosition = after;
-		Face( direction );
-
-		foreach ( var bloon in Scene.GetAll<Bloon>() )
-		{
-			if ( pierce <= 0 ) break;
-			if ( met.Contains( bloon ) || !Passes( before, after, bloon.WorldPosition, bloon.Radius + width ) ) continue;
-			if ( bloon.Stats is null || (bloon.IsCamo && !kind.SeesCamo) ) continue;
-			if ( stats.Blast is not null )
-			{
-				Burst( after );
-				break;
-			}
-			Hit( bloon, stats.Hit );
-		}
-		foreach ( var bloon in born ) met.Add( bloon );
-		born.Clear();
-		if ( pierce <= 0 || flown >= reach ) GameObject.Destroy();
-	}
-
-	void Hit( Bloon bloon, GameModel.Hit hit )
-	{
-		met.Add( bloon );
-		pierce--;
-		// What can't be hurt still stops a projectile that has nothing left.
-		bloon.Hurt( hit.Damage, hit.CantPop, thrower, born );
-	}
-
-	void Burst( Vector3 at )
-	{
-		float radius = stats.Blast.Radius * BloonsTD6Mount.Scale;
-		pierce = stats.Blast.Pierce;
+		float radius = model.Radius * BloonsTD6Mount.Scale;
+		float pierce = model.Pierce;
 		var caught = new List<Bloon>();
-		foreach ( var bloon in Scene.GetAll<Bloon>() )
+		if ( aimedAt.IsValid() ) caught.Add( aimedAt );
+		if ( radius > 0 && Game.ActiveScene is { } scene )
 		{
-			if ( bloon.WorldPosition.Distance( at ) <= radius + bloon.Radius ) caught.Add( bloon );
+			foreach ( var bloon in scene.GetAll<Bloon>() )
+			{
+				if ( bloon != aimedAt && bloon.WorldPosition.Distance( at ) <= radius + bloon.Radius ) caught.Add( bloon );
+			}
 		}
 		foreach ( var bloon in caught )
 		{
 			if ( pierce <= 0 ) break;
-			if ( !bloon.IsCamo || kind.SeesCamo ) Hit( bloon, stats.Blast );
+			if ( !bloon.IsValid() || bloon.Stats is null || (bloon.IsCamo && !model.SeesCamo) ) continue;
+			Touch( thrower, model, bloon, at, heading, null, depth );
+			pierce--;
 		}
-		pierce = 0;
-		Burst( at, radius );
+		Make( thrower, model, GameModel.When.Spent, at, heading, depth );
+		if ( model.Id is { } id && id.Contains( "Explosion", StringComparison.OrdinalIgnoreCase ) ) Burst( at );
+	}
+
+	/// <summary>
+	/// What a projectile does to a bloon it touches.
+	/// </summary>
+	static void Touch( GameObject thrower, GameModel.Projectile model, Bloon bloon, Vector3 at, Vector3 heading, List<Bloon> born, int depth )
+	{
+		bool blimp = bloon.IsBlimp;
+		// Ice holds only what it can pop.
+		bool holds = model.SlowFor > 0 && (!blimp || model.SlowsBlimps) && (!model.Freezes || (bloon.Stats.Immune & model.CantPop) == 0);
+		if ( holds ) bloon.Slow( model.SlowTo, model.SlowFor, model.Freezes );
+		if ( model.Damages ) bloon.Hurt( model.Damage, model.CantPop, thrower, born );
+		Make( thrower, model, GameModel.When.Contact, at, heading, depth );
+	}
+
+	static void Make( GameObject thrower, GameModel.Projectile model, GameModel.When when, Vector3 at, Vector3 heading, int depth )
+	{
+		foreach ( var made in model.Makes )
+		{
+			if ( made.When != when ) continue;
+			for ( int i = 0; i < made.Emission.Count; i++ )
+				Launch( thrower, made.Projectile, at, Heading( made.Emission, i, heading ), null, at, 0, depth + 1 );
+		}
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
-	static void Burst( Vector3 at, float radius ) => Sounds.Play( Sounds.Explosion, at );
+	static void Burst( Vector3 at ) => Sounds.Play( Sounds.Explosion, at );
+
+	void Face( Vector3 direction )
+	{
+		if ( flight == Flight.Lying ) return;
+		WorldRotation = Rotation.LookAt( direction.WithZ( 0 ) ) * Rotation.FromYaw( turned );
+	}
+
+	protected override void OnUpdate()
+	{
+		if ( !Networking.IsHost || model is null ) return;
+
+		turned += model.Spin * Time.Delta;
+		float step = speed * Time.Delta;
+		var before = WorldPosition;
+		var after = before;
+		var direction = heading;
+		flown += step;
+		switch ( flight )
+		{
+			case Flight.Curve:
+				float radius = from.Distance( centre );
+				after = centre + Rotation.FromAxis( Vector3.Up, flown / radius * (180 / MathF.PI) ) * (from - centre);
+				direction = (after - before).Normal;
+				break;
+			case Flight.Thrown:
+				float done = Math.Clamp( flown / reach, 0, 1 );
+				after = Vector3.Lerp( from, goal, done ) + Vector3.Up * (4 * done * (1 - done) * reach * ThrowRise);
+				direction = (goal - from).Normal;
+				break;
+			case Flight.Straight:
+				// One that follows its target turns to it; one that has lost it looks for another.
+				if ( model.Homing )
+				{
+					if ( !target.IsValid() ) target = Nearest( before );
+					if ( target.IsValid() && !(target.WorldPosition - before).WithZ( 0 ).IsNearZeroLength ) heading = (target.WorldPosition - before).Normal;
+				}
+				after = before + heading * step;
+				direction = heading;
+				break;
+		}
+		WorldPosition = after;
+		Face( direction );
+
+		if ( flight == Flight.Thrown )
+		{
+			if ( flown < reach ) return;
+			WorldPosition = goal;
+			if ( model.Waits )
+			{
+				// It lies where it landed from now on.
+				flight = Flight.Lying;
+				made = 0;
+				return;
+			}
+			Strike( thrower, model, goal, direction, null, depth );
+			GameObject.Destroy();
+			return;
+		}
+
+		float width = model.Radius * BloonsTD6Mount.Scale;
+		foreach ( var bloon in Scene.GetAll<Bloon>() )
+		{
+			if ( pierce <= 0 ) break;
+			if ( met.Contains( bloon ) || !Passes( before, after, bloon.WorldPosition, bloon.Radius + width ) ) continue;
+			if ( bloon.Stats is null || (bloon.IsCamo && !model.SeesCamo) ) continue;
+			met.Add( bloon );
+			pierce--;
+			// What can't be hurt still stops a projectile that has nothing left.
+			Touch( thrower, model, bloon, after, direction, born, depth );
+		}
+		foreach ( var bloon in born ) met.Add( bloon );
+		born.Clear();
+
+		bool over = flight == Flight.Lying ? made > model.Age : flown >= reach;
+		if ( pierce > 0 && !over ) return;
+		Make( thrower, model, GameModel.When.Spent, after, direction, depth );
+		GameObject.Destroy();
+	}
+
+	Bloon Nearest( Vector3 to )
+	{
+		Bloon nearest = null;
+		float least = range > 0 ? range : NoRange * BloonsTD6Mount.Scale;
+		foreach ( var bloon in Scene.GetAll<Bloon>() )
+		{
+			if ( bloon.Stats is null || met.Contains( bloon ) || (bloon.IsCamo && !model.SeesCamo) ) continue;
+			float away = bloon.WorldPosition.Distance( to );
+			if ( away < least ) (nearest, least) = (bloon, away);
+		}
+		return nearest;
+	}
 
 	/// <summary>
 	/// Whether a step from one point to another comes within a radius of a centre.
