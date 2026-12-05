@@ -87,6 +87,28 @@ public struct EnvironmentBlend : ISurface
 	Texture2D Normal1;
 	Texture2D Normal2;
 	Texture2D Normal3;
+	[Feature] bool DetailNormal;
+	Texture2D NormalDetail1;
+	Texture2D NormalDetail2;
+	Texture2D NormalDetail3;
+	int DetailUVSet1 = -1;
+	int DetailUVSet2 = -1;
+	int DetailUVSet3 = -1;
+	float2 DetailTexCoordScale1 = 1;
+	float2 DetailTexCoordScale2 = 1;
+	float2 DetailTexCoordScale3 = 1;
+	float2 DetailTexCoordCenter1 = 0.5;
+	float2 DetailTexCoordCenter2 = 0.5;
+	float2 DetailTexCoordCenter3 = 0.5;
+	float2 DetailTexCoordOffset1;
+	float2 DetailTexCoordOffset2;
+	float2 DetailTexCoordOffset3;
+	float DetailTexCoordRotation1;
+	float DetailTexCoordRotation2;
+	float DetailTexCoordRotation3;
+	float DetailTextureNormalContrast1 = 1;
+	float DetailTextureNormalContrast2 = 1;
+	float DetailTextureNormalContrast3 = 1;
 	Texture2D Height1;
 	Texture2D Height2;
 	Texture2D Height3;
@@ -312,6 +334,17 @@ public struct EnvironmentBlend : ISurface
 		return surface;
 	}
 
+	float3 ApplyDetailNormal( SurfaceInput<Varyings> i, float3 normal, MaterialTexture2D texture, Projection projection,
+		int layerSet, float2 layerScale, int detailSet, float2 scale, float2 center, float2 offset, float rotation, float strength )
+	{
+		if ( strength == 0 ) return normal;
+		int uvSet = detailSet == -1 ? layerSet : detailSet;
+		float2 inheritedScale = detailSet == -1 ? layerScale : float2( 1 );
+		float2 uv = LayerUv( uvSet == 2 ? i.Uv2 : i.Uv, scale, center, offset, rotation ) * inheritedScale;
+		LayerSurface detail = SampleLayerSurface( i, texture, uv, uvSet, scale * inheritedScale, projection, rotation, strength, 1, 1 );
+		return normalize( normal + detail.normal - i.Normal );
+	}
+
 	static float3 BlendLayerNormal( float3 geometric, float3 base, float3 layer, float weight, float combine, float replace )
 	{
 		if ( weight <= 0.05 ) return base;
@@ -493,7 +526,8 @@ public struct EnvironmentBlend : ISurface
 	{
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
 		Projection projection = {};
-		if ( UVSet1 == 0 || UVSet2 == 0 || (ThirdLayer && UVSet3 == 0) || (UseSharedOverlay && ColorOverlayUVSet == 0) )
+		if ( UVSet1 == 0 || UVSet2 == 0 || (ThirdLayer && UVSet3 == 0) || (UseSharedOverlay && ColorOverlayUVSet == 0)
+			|| (DetailNormal && (DetailUVSet1 == 0 || DetailUVSet2 == 0 || (ThirdLayer && DetailUVSet3 == 0))) )
 			projection = Project( i.Normal );
 		float2 uv1 = LayerUv( UVSet1 == 2 ? i.Uv2 : i.Uv, TexCoordScale1, TexCoordCenter1, TexCoordOffset1, TexCoordRotation1 );
 		float2 uv2 = LayerUv( UVSet2 == 2 ? i.Uv2 : i.Uv, TexCoordScale2, TexCoordCenter2, TexCoordOffset2, TexCoordRotation2 );
@@ -511,6 +545,9 @@ public struct EnvironmentBlend : ISurface
 		float2 heights = float2( h1.r, h2.r ) - zero;
 		LayerSurface baseSurface = SampleLayerSurface( i, Normal1, uv1, UVSet1, TexCoordScale1, projection, TexCoordRotation1,
 			TextureNormalContrast1, TextureRoughnessContrast1, TextureRoughnessBrightness1 );
+		if ( DetailNormal )
+			baseSurface.normal = ApplyDetailNormal( i, baseSurface.normal, NormalDetail1, projection, UVSet1, TexCoordScale1,
+				DetailUVSet1, DetailTexCoordScale1, DetailTexCoordCenter1, DetailTexCoordOffset1, DetailTexCoordRotation1, DetailTextureNormalContrast1 );
 		float layer2 = paintedLayers.x;
 		if ( DirectionalLayer2 )
 			layer2 *= FacingMask( FacingDirection2, lerp( i.Normal, baseSurface.normal, FacingDirectionMaskNormalMapStrength2 ), FacingDirectionMaskSpread2, FacingDirectionMaskSoftness2 );
@@ -533,6 +570,9 @@ public struct EnvironmentBlend : ISurface
 		color2.rgb = ApplyModelTint( color2.rgb, modelTint, mask2, ModelTint2 ? ModelTintAmount : 0 );
 		LayerSurface secondSurface = SampleLayerSurface( i, Normal2, uv2, UVSet2, TexCoordScale2, projection, TexCoordRotation2,
 			TextureNormalContrast2, TextureRoughnessContrast2, TextureRoughnessBrightness2 );
+		if ( DetailNormal )
+			secondSurface.normal = ApplyDetailNormal( i, secondSurface.normal, NormalDetail2, projection, UVSet2, TexCoordScale2,
+				DetailUVSet2, DetailTexCoordScale2, DetailTexCoordCenter2, DetailTexCoordOffset2, DetailTexCoordRotation2, DetailTextureNormalContrast2 );
 		if ( Layer2Border )
 		{
 			LayerBevel bevel = { BevelSpread2, BevelSoftness2, BevelCurve2, BevelOffset2, BevelStrength2, BevelLayerAmount2 };
@@ -576,6 +616,9 @@ public struct EnvironmentBlend : ISurface
 			color3.rgb = ApplyModelTint( color3.rgb, modelTint, mask3, ModelTint3 ? ModelTintAmount : 0 );
 			LayerSurface thirdSurface = SampleLayerSurface( i, Normal3, uv3, UVSet3, TexCoordScale3, projection, TexCoordRotation3,
 				TextureNormalContrast3, TextureRoughnessContrast3, TextureRoughnessBrightness3 );
+			if ( DetailNormal )
+				thirdSurface.normal = ApplyDetailNormal( i, thirdSurface.normal, NormalDetail3, projection, UVSet3, TexCoordScale3,
+					DetailUVSet3, DetailTexCoordScale3, DetailTexCoordCenter3, DetailTexCoordOffset3, DetailTexCoordRotation3, DetailTextureNormalContrast3 );
 			float w3;
 			float replace3 = NormalReplace3;
 			float bevelDifference = 0;
