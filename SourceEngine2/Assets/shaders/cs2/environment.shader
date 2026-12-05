@@ -59,6 +59,7 @@ public struct EnvironmentSurface : ISurface
 	bool Metalness1;
 	float TintMaskBrightness1 = 1;
 	float TintMaskContrast1 = 1;
+	[Feature] bool MaterialReference;
 	float TextureNormalContrast1 = 1;
 	float TextureRoughnessBrightness1 = 1;
 	float TextureRoughnessContrast1 = 1;
@@ -95,7 +96,9 @@ public struct EnvironmentSurface : ISurface
 		color = EnvironmentColor( color, TextureColorTint1, tintMask, AverageColor1, TextureColorContrast1, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
 		float3 tint = SrgbGammaToLinear( i.VertexTint.rgb );
 		o.Albedo = ApplyModelTint( color.rgb, tint, tintMask, ModelTint1 ? ModelTintAmount : 0 ) * ColorTint;
-		o.Normal = i.NormalFromHemiOctahedron( ( normal.rg - 0.5 ) * TextureNormalContrast1 + 0.5 );
+		o.Normal = i.NormalFromHemiOctahedron( normal.rg );
+		if ( MaterialReference && TextureNormalContrast1 != 1 )
+			o.Normal = normalize( lerp( i.Normal, o.Normal, TextureNormalContrast1 ) );
 		if ( DetailNormal && DetailTextureNormalContrast1 != 0 )
 		{
 			int uvSet = DetailUVSet1 == -1 ? UVSet1 : DetailUVSet1;
