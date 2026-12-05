@@ -46,6 +46,12 @@ public abstract partial class UnityGameMount : BaseGameMount
 			{
 				if ( info.ClassId != ClassId.AssetBundle ) continue;
 				var bundle = file.Data.Read( info );
+				if ( bundle.Bool( "m_IsStreamedSceneAssetBundle" ) )
+				{
+					RegisterScenes( context, registered, file, bundle.Array( "m_Container" ) );
+					continue;
+				}
+
 				var preload = bundle.Array( "m_PreloadTable" );
 				foreach ( UnityStruct entry in bundle.Array( "m_Container" ) )
 				{
@@ -105,7 +111,7 @@ public abstract partial class UnityGameMount : BaseGameMount
 	{
 		lock ( textures ) textures.Clear();
 		lock ( materials ) materials.Clear();
-		lock ( shaderNames ) shaderNames.Clear();
+		lock ( shaderStates ) shaderStates.Clear();
 		lock ( spriteMaterials ) spriteMaterials.Clear();
 		content.Clear();
 	}

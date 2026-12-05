@@ -15,7 +15,29 @@ public abstract partial class UnityGameMount
 	static readonly string[] tints = ["_Color", "_BaseColor", "_TintColor"];
 
 	readonly Dictionary<UnityAsset, Material> materials = [];
-	readonly Dictionary<UnityAsset, string> shaderNames = [];
+	readonly Dictionary<UnityAsset, ShaderState> shaderStates = [];
+	readonly HashSet<UnityAsset> overlays = [];
+
+	/// <summary>
+	/// What a shader's first pass says of how it draws. A setting can be left to a property of the material.
+	/// </summary>
+	readonly record struct ShaderState( string Name, Setting SourceBlend, Setting TargetBlend, Setting DepthWrite, Setting Cull )
+	{
+		public static readonly ShaderState Unknown = new( "", new( 1, null ), new( 0, null ), new( 1, null ), new( 2, null ) );
+	}
+
+	readonly record struct Setting( float Value, string Property )
+	{
+		public float Of( Dictionary<string, float> floats ) => Property is not null && floats.TryGetValue( Property, out float value ) ? value : Value;
+
+		public static Setting Read( UnityStruct state, string name, float fallback )
+		{
+			var setting = state?.Struct( name );
+			if ( setting is null ) return new( fallback, null );
+			var property = setting.String( "name" );
+			return new( setting.Float( "val" ), property is { Length: > 0 } && property[0] == '_' ? property : null );
+		}
+	}
 	readonly Dictionary<(UnityAsset Texture, bool Additive, Color Tint), Material> spriteMaterials = [];
 
 	/// <summary>
@@ -46,19 +68,24 @@ public abstract partial class UnityGameMount
 
 		var material = Material.Create( name, UnlitShader );
 
-		// Without a texture of a known name, the first one the material sets stands in.
+		// A shader of the game's own can name its textures anything, and most of those are noise and masks for
+		// effects this shader doesn't draw: only one that says it holds the surface's colour stands in.
 		UnityStruct colorTexture = null;
 		int rank = int.MaxValue;
 		foreach ( UnityStruct entry in properties.Array( "m_TexEnvs" ) )
 		{
 			var slot = entry.Struct( "second" );
 			if ( slot.Pointer( "m_Texture" ).IsNull ) continue;
-			int index = Array.IndexOf( colorTextures, entry.String( "first" ) );
+			var slotName = entry.String( "first" );
+			int index = Array.IndexOf( colorTextures, slotName );
+			if ( index < 0 && !slotName.Contains( "Diffuse", StringComparison.OrdinalIgnoreCase ) && !slotName.Contains( "Albedo", StringComparison.OrdinalIgnoreCase ) ) continue;
 			if ( index < 0 ) index = colorTextures.Length;
 			if ( index >= rank ) continue;
 			rank = index;
 			colorTexture = slot;
 		}
+		// With no texture, the tint alone colours the surface.
+		material.Set( "g_tColor", Texture.White );
 		if ( colorTexture is not null )
 		{
 			if ( LoadTexture( asset.Resolve( colorTexture.Pointer( "m_Texture" ) ) ) is { } texture ) material.Set( "g_tColor", texture );
@@ -70,28 +97,53 @@ public abstract partial class UnityGameMount
 		}
 
 		var tint = Color.White;
+		Color? flat = null;
+		bool tinted = false;
 		foreach ( UnityStruct entry in properties.Array( "m_Colors" ) )
 		{
-			if ( Array.IndexOf( tints, entry.String( "first" ) ) < 0 ) continue;
-			var color = entry.Struct( "second" );
-			tint = new Color( color.Float( "r" ), color.Float( "g" ), color.Float( "b" ), color.Float( "a" ) );
-			break;
+			var color = entry.Rgba( "second" );
+			var colorName = entry.String( "first" );
+			if ( Array.IndexOf( tints, colorName ) >= 0 )
+			{
+				if ( !tinted ) tint = color;
+				tinted = true;
+				continue;
+			}
+			// The first real colour among a shader's own settings: not an emission, and not left white or black.
+			float brightest = MathF.Max( color.r, MathF.Max( color.g, color.b ) ), darkest = MathF.Min( color.r, MathF.Min( color.g, color.b ) );
+			bool named = colorName.Contains( "Color", StringComparison.OrdinalIgnoreCase ) || colorName.Contains( "Colour", StringComparison.OrdinalIgnoreCase )
+				|| colorName.Contains( "Dark", StringComparison.OrdinalIgnoreCase ) || colorName.Contains( "Light", StringComparison.OrdinalIgnoreCase );
+			if ( flat is null && named && !colorName.Contains( "Emission", StringComparison.OrdinalIgnoreCase ) && brightest <= 1 && darkest >= 0 && brightest > 0 && darkest < 1 )
+				flat = color.WithAlpha( 1 );
 		}
+		// Water, fire and the like are drawn by shaders that make their picture up: such a surface gets one of its colours.
+		if ( colorTexture is null && flat is { } stand && tint.r >= 1 && tint.g >= 1 && tint.b >= 1 ) tint = stand.WithAlpha( tint.a );
 		material.Set( "g_vColorTint", new Vector3( tint.r, tint.g, tint.b ) );
 		material.Set( "g_flTintOpacity", tint.a );
 
-		var shader = ShaderName( asset.Resolve( data.Pointer( "m_Shader" ) ) );
+		var state = ReadShaderState( asset.Resolve( data.Pointer( "m_Shader" ) ) );
+		var shader = state.Name;
 		int queue = data.Int( "m_CustomRenderQueue" );
-		bool additive = floats.GetValueOrDefault( "_Blend" ) == 2 || floats.GetValueOrDefault( "_DstBlend" ) == 1
+		// Unity's blend factors: 1 is one, 10 is one minus the source's alpha.
+		float targetBlend = state.TargetBlend.Of( floats );
+		bool blends = targetBlend != 0 && state.DepthWrite.Of( floats ) == 0;
+		bool additive = (blends && targetBlend == 1) || floats.GetValueOrDefault( "_Blend" ) == 2 || floats.GetValueOrDefault( "_DstBlend" ) == 1
 			|| IsAdditive( shader );
-		bool translucent = additive || floats.GetValueOrDefault( "_Surface" ) == 1 || floats.GetValueOrDefault( "_DstBlend" ) > 1 || queue >= 3000
+		bool translucent = blends || additive || floats.GetValueOrDefault( "_Surface" ) == 1 || floats.GetValueOrDefault( "_DstBlend" ) > 1 || queue >= 3000
 			|| shader.Contains( "Transparent", StringComparison.OrdinalIgnoreCase ) || shader.Contains( "Particle", StringComparison.OrdinalIgnoreCase )
 			|| shader.Contains( "AlphaBlend", StringComparison.OrdinalIgnoreCase );
 		bool masked = !translucent && (floats.GetValueOrDefault( "_AlphaClip" ) == 1 || queue is >= 2450 and < 3000);
 
+		// Light shafts, foam and ripples are laid over what is behind them by shaders that make their picture up.
+		// Without that picture they would be sheets of one colour, so they aren't drawn.
+		if ( colorTexture is null && blends )
+		{
+			lock ( materials ) overlays.Add( asset );
+		}
+
 		material.SetFeature( "F_TRANSLUCENT", translucent ? 1 : 0 );
 		material.SetFeature( "F_UNITY_ADDITIVE", additive ? 1 : 0 );
-		material.SetFeature( "F_RENDER_BACKFACES", translucent || (floats.TryGetValue( "_Cull", out float cull ) && cull == 0) ? 1 : 0 );
+		material.SetFeature( "F_RENDER_BACKFACES", translucent || state.Cull.Of( floats ) == 0 || (floats.TryGetValue( "_Cull", out float cull ) && cull == 0) ? 1 : 0 );
 		material.Set( "g_flAlphaRef", masked ? floats.GetValueOrDefault( "_Cutoff", 0.5f ) : -1f );
 		return material;
 	}
@@ -99,6 +151,16 @@ public abstract partial class UnityGameMount
 	/// <summary>
 	/// A material drawing a sprite's texture, tinted and blended the way its renderer asks.
 	/// </summary>
+	/// <summary>
+	/// Whether a material is an overlay this mount has no picture for.
+	/// </summary>
+	internal bool IsOverlay( UnityAsset asset )
+	{
+		if ( asset.ClassId != ClassId.Material ) return false;
+		LoadMaterial( asset );
+		lock ( materials ) return overlays.Contains( asset );
+	}
+
 	internal Material LoadSpriteMaterial( UnityAsset texture, UnityAsset renderMaterial, Color tint )
 	{
 		bool additive = renderMaterial.ClassId == ClassId.Material && IsAdditive( ShaderName( renderMaterial.Resolve( renderMaterial.Read().Pointer( "m_Shader" ) ) ) );
@@ -124,15 +186,24 @@ public abstract partial class UnityGameMount
 	static bool IsAdditive( string shader ) =>
 		shader.Contains( "Additive", StringComparison.OrdinalIgnoreCase ) || shader.Contains( "Addictive", StringComparison.OrdinalIgnoreCase );
 
-	string ShaderName( UnityAsset shader )
+	string ShaderName( UnityAsset shader ) => ReadShaderState( shader ).Name;
+
+	ShaderState ReadShaderState( UnityAsset shader )
 	{
-		if ( shader.ClassId != ClassId.Shader ) return "";
-		lock ( shaderNames )
+		if ( shader.ClassId != ClassId.Shader ) return ShaderState.Unknown;
+		lock ( shaderStates )
 		{
-			if ( shaderNames.TryGetValue( shader, out var name ) ) return name;
+			if ( shaderStates.TryGetValue( shader, out var known ) ) return known;
 		}
-		var parsed = shader.Read().Struct( "m_ParsedForm" )?.String( "m_Name" ) ?? "";
-		lock ( shaderNames ) return shaderNames[shader] = parsed;
+
+		var parsed = shader.Read().Struct( "m_ParsedForm" );
+		UnityStruct pass = null;
+		if ( parsed?.Array( "m_SubShaders" ) is { Length: > 0 } subShaders && ((UnityStruct)subShaders[0]).Array( "m_Passes" ) is { Length: > 0 } passes )
+			pass = ((UnityStruct)passes[0]).Struct( "m_State" );
+		var blend = pass?.Struct( "rtBlend0" );
+		var state = new ShaderState( parsed?.String( "m_Name" ) ?? "",
+			Setting.Read( blend, "srcBlend", 1 ), Setting.Read( blend, "destBlend", 0 ), Setting.Read( pass, "zWrite", 1 ), Setting.Read( pass, "culling", 2 ) );
+		lock ( shaderStates ) return shaderStates[shader] = state;
 	}
 
 	sealed class MaterialLoader( UnityAsset asset ) : ResourceLoader<UnityGameMount>
