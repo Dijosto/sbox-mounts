@@ -2,9 +2,16 @@ import sbox.surface.v1;
 #include "surface_layers.slangh"
 #include "cubemap_fog.slangh"
 
+public struct SimplePaint
+{
+	public float4 Tint : TEXCOORD5;
+}
+
 [VertexLayout( VertexLayout.Standard ), StreamWhen( Stream.VertexPaintTint, PaintVertexColors ), ShaderFlag( "NeedsLightProbe" )]
 public struct SimpleSurface : ISurface
 {
+	typealias Varyings = SimplePaint;
+
 	[Srgb] Texture2D Color;
 	Texture2D Normal;
 	Texture2D AmbientOcclusion;
@@ -21,23 +28,28 @@ public struct SimpleSurface : ISurface
 	float TexCoordRotation;
 	float2 TexCoordScrollSpeed;
 
-	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput i )
+	public void Vertex( inout WorldVertexInput v, inout SimplePaint paint )
+	{
+		if ( !PaintVertexColors || !any( paint.Tint ) ) paint.Tint = 1;
+	}
+
+	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<SimplePaint> i )
 	{
 		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, false ) : shaded;
 	}
 
-	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
+	public void Evaluate( SurfaceInput<SimplePaint> i, inout SurfaceOutput o )
 	{
 		float2 uv = RotateTextureUv( i.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation )
 			+ TexCoordCenter + TexCoordOffset + TexCoordScrollSpeed * i.Time;
 		float4 color = i.Sample( Color, uv );
 		float3 packed = i.Sample( Normal, uv ).rgb;
-		o.Albedo = color.rgb * SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount );
+		o.Albedo = color.rgb * SrgbGammaToLinear( ColorTint ) * lerp( 1, SrgbGammaToLinear( i.VertexTint.rgb ), ModelTintAmount ) * i.Varyings.Tint.rgb;
 		o.Normal = i.NormalFromHemiOctahedron( packed.rg );
 		o.Roughness = packed.b;
 		o.Metalness = MetalnessTexture ? color.a : Metalness;
 		o.AmbientOcclusion = i.Sample( AmbientOcclusion, uv ).r;
-		o.Opacity = i.VertexTint.a;
+		o.Opacity = i.VertexTint.a * i.Varyings.Tint.a;
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
 	}
 }
