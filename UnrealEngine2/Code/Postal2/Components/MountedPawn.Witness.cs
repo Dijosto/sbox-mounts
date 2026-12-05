@@ -55,7 +55,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			: ConcernedAboutWeapon( weapon );
 		if ( !concerning && (Police || !threat.Gross) ) return;
 		if ( ActiveSchedule is not WanderSchedule && !(Police && ActiveSchedule is InvestigateSchedule)
-			&& !(ActiveSchedule is WatchThreatSchedule && threat.Rank > ViolenceTolerance) ) return;
+			&& !(ActiveSchedule is WatchThreatSchedule && !Police && threat.Rank > ViolenceTolerance) ) return;
 		var rangeSquared = threat.RecognitionDistance * threat.RecognitionDistance;
 		var distanceSquared = WorldPosition.DistanceSquared( player.WorldPosition );
 		if ( distanceSquared >= rangeSquared * (Police ? 4 : 1) ) return;
@@ -70,6 +70,12 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				var inspect = GetSchedule<IdentifyWeaponSchedule>();
 				inspect.Weapon = weapon;
 				observation = inspect;
+			}
+			else if ( weapon is Weapons.MeleeWeapon && threat.Rank < 3 && concerning )
+			{
+				var watch = GetSchedule<WatchThreatSchedule>();
+				watch.Weapon = weapon;
+				observation = watch;
 			}
 			else if ( !HasViolentWeapon )
 			{
@@ -159,6 +165,12 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		{
 			if ( !Weapon.IsValid() || Weapon.Holder is not PlayerController player ) return;
 			var pawn = (MountedPawn)Npc;
+			if ( pawn.Police )
+			{
+				Npc.Animation.SetLookTarget( player.GameObject );
+				AddTask( new WatchMeleeTask( player, Weapon ) );
+				return;
+			}
 			if ( pawn.GunCrazy || Game.Random.Float() < pawn.SwitchWeaponFrequency )
 			{
 				if ( pawn.FarFirearm is { } path ) pawn.EquipFirearm( path );
@@ -169,6 +181,24 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		}
 
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
+
+		sealed class WatchMeleeTask( PlayerController player, Weapons.Weapon weapon ) : BaseTask
+		{
+			TimeUntil check;
+			bool lostSight;
+
+			protected override TaskResult OnUpdate()
+			{
+				if ( !weapon.IsValid() || !weapon.IsActive || !player.IsValid() || weapon.Holder != player ) return TaskResult.Success;
+				if ( check > 0 ) return TaskResult.Running;
+				var pawn = (MountedPawn)Npc;
+				bool visible = pawn.HasLineOfSight( player.GameObject );
+				if ( !visible && lostSight ) return TaskResult.Success;
+				lostSight = !visible;
+				check = visible ? 1 - pawn.Reactivity : 3;
+				return TaskResult.Running;
+			}
+		}
 
 		sealed class WatchThreatTask( PlayerController player, int rank ) : BaseTask
 		{
