@@ -1,0 +1,47 @@
+#include "sbox/classes/fog.slangh"
+
+// Compiled fog controllers can attenuate their distance curve by surface height.
+float4 CubemapFogHeightRamp < Attribute( "CubemapFogHeightRamp" ); Default4( 0, 0, 0, -1 ); >;
+float3 CubemapFogLightingTint < Attribute( "CubemapFogLightingTint" ); Default3( 1, 1, 1 ); >;
+float4 SkyboxWorldHeight < Attribute( "SkyboxWorldHeight" ); Default4( 0, 0, 1, 0 ); >;
+int FogToolsMode < Attribute( "ToolsVisMode" ); Default( 0 ); >;
+
+bool UsesMapCubemapFog()
+{
+	return g_bCubemapFogEnabled && CubemapFogHeightRamp.w >= 0
+		&& Fog::GetWeight() == 0 && FogToolsMode == 0 && !g_bWireframeMode;
+}
+
+float4 ApplyMapCubemapFog<V>( float4 shaded, SurfaceInput<V> i, bool additive )
+{
+	float3 ray = i.Position - i.Camera;
+	float height = i.Skybox ? dot( float4( i.Position, 1 ), SkyboxWorldHeight ) : i.Position.z;
+	float amount = pow( saturate( length( ray ) * g_flCubeFogScale + g_flCubeFogOffset ), g_flCubeFogExponent );
+	if ( CubemapFogHeightRamp.z > 0 )
+	{
+		float range = CubemapFogHeightRamp.y - CubemapFogHeightRamp.x;
+		float fraction = range == 0 ? float( height <= CubemapFogHeightRamp.x ) : saturate( ( CubemapFogHeightRamp.y - height ) / range );
+		amount *= pow( fraction, CubemapFogHeightRamp.z );
+	}
+	float opacity = amount * saturate( CubemapFogHeightRamp.w );
+	float4 gradient = 0;
+	if ( Fog::GradientAffects( i.Position, ray ) )
+		gradient = Fog::CalculateGradient( i.Position, ray );
+
+	if ( additive )
+	{
+		shaded.a *= ( 1 - opacity ) * ( 1 - gradient.a ) * Fog::VolumetricTransmittance( i.Position, i.ScreenPosition.xy );
+		return shaded;
+	}
+
+	shaded.rgb = lerp( shaded.rgb, gradient.rgb, gradient.a );
+	if ( opacity > 0 )
+	{
+		float3 dir = mul( float4( ray, 0 ), g_matvCubeFogSkyWsToOs ).xyz;
+		float mip = g_flCubeMapSizeLog2 * saturate( 1 - amount * g_flCubeFogBias );
+		float3 fog = g_fogCubemapTexture.SampleLevel( g_sTrilinearClamp, dir, mip ).rgb * CubemapFogLightingTint;
+		shaded.rgb = lerp( shaded.rgb, fog, opacity );
+	}
+	shaded.rgb = ApplyVolumetricFog( shaded.rgb, i.Position, i.ScreenPosition.xy );
+	return shaded;
+}

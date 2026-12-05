@@ -1,4 +1,5 @@
 import sbox.surface.v1;
+#include "cubemap_fog.slangh"
 #include "surface_layers.slangh"
 
 public struct ComplexUvs
@@ -165,6 +166,11 @@ public struct ComplexSurface : ISurface
 		o.AntiAliasedEdgeStrength = AntiAliasedEdgeStrength;
 		o.OpacityUvScale = TexCoordScale;
 		o.Additive = AdditiveBlend;
-		o.Fog = FogEnabled;
+		o.Fog = FogEnabled && !UsesMapCubemapFog();
+	}
+
+	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<Varyings> i )
+	{
+		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, o.Additive ) : shaded;
 	}
 }

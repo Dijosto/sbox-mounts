@@ -1,4 +1,5 @@
 import sbox.surface.v1;
+#include "cubemap_fog.slangh"
 
 public struct EffectPaint
 {
@@ -61,7 +62,7 @@ public struct Effects : ISurface
 		float tintWeight = UseTintMask ? i.Sample( TintMask, uv ).r : 1.0;
 		o.Albedo = color.rgb * lerp( 1.0, tint, tintWeight ) * ColorBoost;
 		o.Unlit = true;
-		o.Fog = FogEnabled;
+		o.Fog = FogEnabled && !UsesMapCubemapFog();
 		o.Additive = AdditiveBlend != 0;
 
 		float mask = i.Sample( Mask1, uv * Mask1Scale + i.Time * Mask1PanSpeed ).r
@@ -77,5 +78,10 @@ public struct Effects : ISurface
 			float separation = distance( i.Position, i.ScenePosition );
 			o.Opacity *= pow( saturate( separation / max( FeatherDistance, 0.001 ) ), FeatherFalloff );
 		}
+	}
+
+	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<Varyings> i )
+	{
+		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, o.Additive ) : shaded;
 	}
 }
