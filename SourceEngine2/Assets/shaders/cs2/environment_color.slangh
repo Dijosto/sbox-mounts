@@ -2,8 +2,18 @@ float4 EnvironmentColor( float4 color, float3 tint, float mask, float brightness
 {
 	// The color matrix projects onto the normalized squared luminance coefficients.
 	const float3 weights = float3( 0.2125, 0.7154, 0.0721 );
-	float luminance = dot( color.rgb, weights * weights ) / dot( weights, weights );
+	const float3 luma = weights * weights / dot( weights, weights );
+	float luminance = dot( color.rgb, luma );
 	float3 corrected = brightness * lerp( luminance, color.rgb, saturation );
 	float3 base = correctionMode == 1 ? corrected : color.rgb;
-	return float4( saturate( lerp( base, corrected * tint, mask ) ), color.a );
+	float3 tinted = corrected;
+	float peak = max( tint.r, max( tint.g, tint.b ) );
+	float minimum = min( tint.r, min( tint.g, tint.b ) );
+	if ( peak > minimum )
+	{
+		float chroma = 1 - minimum / peak;
+		float luminanceDelta = brightness * luminance - dot( tint, luma );
+		tinted = lerp( corrected, tint + ( 1 - chroma ) * luminanceDelta, chroma );
+	}
+	return float4( saturate( lerp( base, tinted, mask ) ), color.a );
 }
