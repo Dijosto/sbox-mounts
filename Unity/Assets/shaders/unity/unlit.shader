@@ -11,6 +11,8 @@ Feature( F_UNITY_ADDITIVE, 0..1, "Blending" );
 StaticCombo( S_TRANSLUCENT, F_TRANSLUCENT, Sys( ALL ) );
 #define MATERIAL_CONTROLLED_BACKFACES 1
 #define S_ALPHA_TEST 0
+// No lighting and no reflections: the colour drawn is the texture's.
+#define S_UNLIT 1
 #include "sbox/system.slangh"
 #include "sbox/shading.slangh"
 
@@ -37,11 +39,12 @@ struct PS_INPUT
 
 #if ( PROGRAM == VFX_PROGRAM_PS )
 StaticCombo( S_UNITY_ADDITIVE, F_UNITY_ADDITIVE, Sys( ALL ) );
-#if S_UNITY_ADDITIVE
+#if S_TRANSLUCENT
+	// Unity's own blends: over what is behind, or added to it.
 	#define BLEND_MODE_ALREADY_SET
 	RenderState( BlendEnable, !S_MODE_DEPTH );
 	RenderState( SrcBlend, SRC_ALPHA );
-	RenderState( DstBlend, ONE );
+	RenderState( DstBlend, S_UNITY_ADDITIVE ? ONE : INV_SRC_ALPHA );
 #endif
 
 #define COLOR_SAMPLER_DEFINED
