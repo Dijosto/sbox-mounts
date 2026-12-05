@@ -39,8 +39,10 @@ public struct EnvironmentBlend : ISurface
 	float HeightMapZeroPoint1 = 0.5;
 	float HeightMapZeroPoint2 = 0.5;
 	float HeightMapZeroPoint3 = 0.5;
-	float BlendSoftness2;
-	float BlendSoftness3;
+	float BlendSoftness2 = 0.01;
+	float BlendSoftness3 = 0.01;
+	float MaskWithHeight2;
+	float MaskWithHeight3;
 	bool Metalness1;
 	bool Metalness2;
 	bool Metalness3;
@@ -96,7 +98,7 @@ public struct EnvironmentBlend : ISurface
 		return saturate( 0.5 + facing / max( 2 * softness, 0.00001 ) );
 	}
 
-	float Weight( float paint, float softness, float2 heights, float2 scale, float2 zero )
+	float Weight( float paint, float softness, float2 heights, float2 scale, float2 zero, float maskWithHeight )
 	{
 		float2 span = SignedHeightScale ? abs( scale + softness * sign( scale ) ) : scale + softness;
 		float bottom = -zero.x * span.x - ( 1 - zero.y ) * span.y - softness;
@@ -104,7 +106,8 @@ public struct EnvironmentBlend : ISurface
 		float2 levels = heights * float2( span.x, SignedHeightScale ? abs( scale.y - softness ) : scale.y - softness );
 		levels.y += lerp( bottom, top, paint );
 		float2 weights = max( levels - max( levels.x, levels.y ) + softness, 0 );
-		return weights.y / ( weights.x + weights.y + 0.001 );
+		float coverage = weights.y / ( weights.x + weights.y + 0.0001 );
+		return saturate( coverage * lerp( 1.0, 2.0 * ( heights.y + zero.y ), maskWithHeight ) );
 	}
 
 	static float4 TintLayer( float4 color, float mask, float3 tint, float contrast, float brightness )
@@ -134,15 +137,14 @@ public struct EnvironmentBlend : ISurface
 		float4 h1 = i.Sample( Height1, uv1 );
 		float4 h2 = i.Sample( Height2, uv2 );
 		float4 paint = i.Varyings.Weights;
-		float softness = ThirdLayer ? lerp( paint.x < 0.001 ? BlendSoftness3 : BlendSoftness2, BlendSoftness3, paint.y ) : BlendSoftness2;
-		softness = clamp( softness + paint.w, 0.001, 1 );
+		float softness = clamp( BlendSoftness2 + paint.w, 0.0001, 1 );
 		float2 zero = float2( HeightMapZeroPoint1, HeightMapZeroPoint2 );
 		float2 heights = float2( h1.r, h2.r ) - zero;
 		float3 baseNormal = UnpackNormalRoughness( i.Sample( Normal1, uv1 ).rgb, TextureNormalContrast1, TextureRoughnessContrast1, TextureRoughnessBrightness1 );
 		float layer2 = saturate( paint.x * 1.1 - 0.05 );
 		if ( DirectionalLayer2 )
 			layer2 *= FacingMask( FacingDirection2, lerp( i.Normal, i.NormalFromHemiOctahedron( baseNormal.rg ), FacingDirectionMaskNormalMapStrength2 ), FacingDirectionMaskSpread2, FacingDirectionMaskSoftness2 );
-		float w = Weight( layer2, softness, heights, float2( HeightMapScale1, HeightMapScale2 ), zero );
+		float w = Weight( layer2, softness, heights, float2( HeightMapScale1, HeightMapScale2 ), zero, MaskWithHeight2 );
 		float4 color1 = TintLayer( i.Sample( Color1, uv1 ), h1.g, TextureColorTint1, TintMaskContrast1, TintMaskBrightness1 );
 		float4 color2 = TintLayer( i.Sample( Color2, uv2 ), h2.g, TextureColorTint2, TintMaskContrast2, TintMaskBrightness2 );
 		float4 color = lerp( color1, color2, w );
@@ -157,8 +159,9 @@ public struct EnvironmentBlend : ISurface
 			float layer3 = saturate( paint.y * 1.1 - 0.05 );
 			if ( DirectionalLayer3 )
 				layer3 *= FacingMask( FacingDirection3, lerp( i.Normal, i.NormalFromHemiOctahedron( normal.rg ), FacingDirectionMaskNormalMapStrength3 ), FacingDirectionMaskSpread3, FacingDirectionMaskSoftness3 );
-			float w3 = Weight( layer3, softness, float2( max( lerp( heights.x, heights.y, w ), heights.y ), h3.r - HeightMapZeroPoint3 ),
-				float2( max( HeightMapScale1, HeightMapScale2 ), HeightMapScale3 ), float2( max( zero.x, zero.y ), HeightMapZeroPoint3 ) );
+			float softness3 = clamp( BlendSoftness3 + paint.w, 0.0001, 1 );
+			float w3 = Weight( layer3, softness3, float2( max( lerp( heights.x, heights.y, w ), heights.y ), h3.r - HeightMapZeroPoint3 ),
+				float2( max( HeightMapScale1, HeightMapScale2 ), HeightMapScale3 ), float2( max( zero.x, zero.y ), HeightMapZeroPoint3 ), MaskWithHeight3 );
 			float4 color3 = TintLayer( i.Sample( Color3, uv3 ), h3.g, TextureColorTint3, TintMaskContrast3, TintMaskBrightness3 );
 			color = lerp( color, color3, w3 );
 			normal = lerp( normal, UnpackNormalRoughness( i.Sample( Normal3, uv3 ).rgb, TextureNormalContrast3, TextureRoughnessContrast3, TextureRoughnessBrightness3 ), w3 );
