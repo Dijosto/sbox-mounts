@@ -50,16 +50,15 @@ public struct LayeredParallax : ISurface
 	{
 		float4 front = i.Sample( Color, i.Uv, filtering );
 		float3 packed = i.Sample( Normal, i.Uv, filtering ).rgb;
-		o.Normal = i.NormalFromHemiOctahedron( packed.rg );
+		float2 oct = float2( packed.r + packed.g - 1.00392163, packed.r - packed.g );
+		float3 normal = normalize( float3( oct, 1 - abs( oct.x ) - abs( oct.y ) ) );
+		o.Normal = i.ToWorld( float3( normal.x, -normal.y, normal.z ) );
 		o.Roughness = packed.b;
-		float facing = abs( dot( i.View, i.Normal ) );
-		// Project the authored layer separation (world units) onto this mesh's UV gradients.
-		float3 dx = ddx( i.PositionFromOrigin ), dy = ddy( i.PositionFromOrigin );
-		float3 area = cross( dx, dy );
-		float3 dual = area / max( dot( area, area ), 1e-12 );
-		float2 slope = ( ddx( i.Uv ) * dot( cross( i.View, dy ), dual )
-			+ ddy( i.Uv ) * dot( cross( dx, i.View ), dual ) ) / max( facing, 0.01 );
-		float2 bump = float2( dot( o.Normal, i.TangentU ), dot( o.Normal, i.TangentV ) );
+		float facing = saturate( dot( i.View, i.FrontFace ? i.Normal : -i.Normal ) );
+		// The material expresses its layer offsets in 1/1024 UV units at unit tangent slope.
+		float2 slope = float2( dot( i.View, i.TangentU ), dot( i.View, i.TangentV ) )
+			* ( pow( facing, 0.7 ) / ( 1024 * max( facing, 1e-6 ) ) );
+		float2 bump = normal.xy;
 		float4 middle = i.SampleLevel( Layer1Color, i.Uv + slope * Layer1Offset + bump * Layer1RefractionAmount,
 			i.MipLevel( Layer1Color ) + lerp( Layer1RoughnessBlurMin, Layer1RoughnessBlurMax, packed.b ), filtering );
 		float backBlur = lerp( Layer2RoughnessBlurMin, Layer2RoughnessBlurMax, packed.b );
