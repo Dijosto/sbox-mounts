@@ -28,6 +28,9 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 		entity.TypeName switch
 		{
 			"light_barn" => BarnLight.TryCreate( go, entity ),
+			"func_movelinear" => LinearMover.Create( go, entity ),
+			"info_target" => MovementTarget.Create( go, entity ),
+			"logic_auto" => MapSpawnOutputs.Create( go, entity ),
 			"sky_camera_volume" => SkyCameraVolume.Create( go, entity ),
 			"sky_camera_volume_target" => SkyCameraTarget.Create( go, entity ),
 			_ => false
