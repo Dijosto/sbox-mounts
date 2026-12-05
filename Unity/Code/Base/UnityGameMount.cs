@@ -45,13 +45,45 @@ public abstract partial class UnityGameMount : BaseGameMount
 			foreach ( var info in file.Data.Objects )
 			{
 				if ( info.ClassId != ClassId.AssetBundle ) continue;
-				foreach ( UnityStruct entry in file.Data.Read( info ).Array( "m_Container" ) )
-					Register( context, registered, entry.String( "first" ), file.Resolve( entry.Struct( "second" ).Pointer( "asset" ) ) );
+				var bundle = file.Data.Read( info );
+				var preload = bundle.Array( "m_PreloadTable" );
+				foreach ( UnityStruct entry in bundle.Array( "m_Container" ) )
+				{
+					var listed = entry.Struct( "second" );
+					var asset = file.Resolve( listed.Pointer( "asset" ) );
+					// Effects and interface prefabs draw no mesh or sprite, so there is no model to make of them.
+					if ( asset.ClassId == ClassId.GameObject && (!DrawsSomething( file, preload, listed.Int( "preloadIndex" ), listed.Int( "preloadSize" ) ) || IsInterface( asset )) ) continue;
+					Register( context, registered, entry.String( "first" ), asset );
+				}
 			}
 		}
 
 		IsMounted = true;
 		return Task.CompletedTask;
+	}
+
+	/// <summary>
+	/// Whether the objects a bundle loads along with an asset include anything a model is built from.
+	/// </summary>
+	static bool DrawsSomething( UnityFile file, object[] preload, int first, int count )
+	{
+		for ( int i = Math.Max( first, 0 ); i < first + count && i < preload.Length; i++ )
+		{
+			if ( file.Resolve( ((UnityStruct)preload[i]).AsPointer() ).ClassId is ClassId.MeshFilter or ClassId.SkinnedMeshRenderer or ClassId.SpriteRenderer ) return true;
+		}
+		return false;
+	}
+
+	/// <summary>
+	/// Whether an object is laid out on a canvas, as the game's menus and panels are.
+	/// </summary>
+	static bool IsInterface( UnityAsset gameObject )
+	{
+		foreach ( UnityStruct component in gameObject.Read().Array( "m_Component" ) )
+		{
+			if ( gameObject.Resolve( component.Pointer( "component" ) ).ClassId == ClassId.RectTransform ) return true;
+		}
+		return false;
 	}
 
 	static void Register( MountContext context, HashSet<string> registered, string path, UnityAsset asset )
@@ -73,6 +105,7 @@ public abstract partial class UnityGameMount : BaseGameMount
 		lock ( textures ) textures.Clear();
 		lock ( materials ) materials.Clear();
 		lock ( shaderNames ) shaderNames.Clear();
+		lock ( spriteMaterials ) spriteMaterials.Clear();
 		content.Clear();
 	}
 

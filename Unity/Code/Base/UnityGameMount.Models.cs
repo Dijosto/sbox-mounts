@@ -29,12 +29,15 @@ public abstract partial class UnityGameMount
 	}
 
 	/// <summary>
-	/// A mesh drawn by one object of a hierarchy, with the materials of its renderer.
+	/// A mesh or sprite drawn by one object of a hierarchy, with the materials of its renderer.
 	/// </summary>
-	readonly record struct Part( UnityHierarchy.Node Node, UnityAsset Renderer, UnityAsset Mesh, bool Skinned );
+	readonly record struct Part( UnityHierarchy.Node Node, UnityAsset Renderer, UnityAsset Mesh, bool Skinned, long Order = long.MinValue )
+	{
+		public bool IsSprite => Mesh.ClassId == ClassId.Sprite;
+	}
 
 	/// <summary>
-	/// A prefab or an imported model file: every mesh drawn under its root object, as one model.
+	/// A prefab or an imported model file: every mesh and sprite drawn under its root object, as one model.
 	/// The objects that meshes are skinned to or sit on become its bones.
 	/// </summary>
 	sealed class ModelLoader( UnityAsset root ) : ResourceLoader<UnityGameMount>
@@ -83,6 +86,12 @@ public abstract partial class UnityGameMount
 							animated |= skinned;
 							parts.Add( new( node, component, mesh, skinned ) );
 							break;
+						case ClassId.SpriteRenderer:
+							var drawn = component.Read();
+							var sprite = component.Resolve( drawn.Pointer( "m_Sprite" ) );
+							if ( !drawn.Bool( "m_Enabled" ) || sprite.ClassId != ClassId.Sprite ) break;
+							parts.Add( new( node, component, sprite, false, ((long)drawn.Int( "m_SortingLayer" ) << 32) + drawn.Int( "m_SortingOrder" ) ) );
+							break;
 					}
 				}
 
@@ -90,7 +99,14 @@ public abstract partial class UnityGameMount
 				var shape = filter.Resolve( filter.Read().Pointer( "m_Mesh" ) );
 				if ( shape.ClassId == ClassId.Mesh ) parts.Add( new( node, renderer, shape, false ) );
 			}
-			return parts;
+
+			// Sprites are drawn back to front in the order their renderers give, after the meshes.
+			var ordered = new List<Part>( parts.Count );
+			foreach ( var part in parts ) if ( !part.IsSprite ) ordered.Add( part );
+			int meshes = ordered.Count;
+			foreach ( var part in parts ) if ( part.IsSprite ) ordered.Add( part );
+			ordered.Sort( meshes, ordered.Count - meshes, Comparer<Part>.Create( ( a, b ) => a.Order.CompareTo( b.Order ) ) );
+			return ordered;
 		}
 
 		/// <summary>
@@ -132,9 +148,12 @@ public abstract partial class UnityGameMount
 
 		void AddPart( ModelBuilder builder, UnityHierarchy hierarchy, Part part, Dictionary<int, int> bones )
 		{
-			var source = UnityMesh.Read( part.Mesh );
 			var renderer = part.Renderer.Read();
 			var materials = renderer.Array( "m_Materials" );
+			var sprite = part.IsSprite ? UnitySprite.Read( part.Mesh ) : null;
+			if ( part.IsSprite && sprite is null ) return;
+			var source = sprite?.Mesh ?? UnityMesh.Read( part.Mesh );
+			var flip = new System.Numerics.Vector3( renderer.Bool( "m_FlipX" ) ? -1 : 1, renderer.Bool( "m_FlipY" ) ? -1 : 1, 1 );
 
 			// Each bone's transform from the mesh's space to the model's, with the hierarchy at rest.
 			Matrix4x4[] skin = null;
@@ -159,7 +178,7 @@ public abstract partial class UnityGameMount
 			var normals = new Vector3[count];
 			for ( int v = 0; v < count; v++ )
 			{
-				System.Numerics.Vector3 position = source.Positions[v];
+				System.Numerics.Vector3 position = (System.Numerics.Vector3)source.Positions[v] * flip;
 				System.Numerics.Vector3 normal = source.Normals is null ? System.Numerics.Vector3.UnitY : source.Normals[v];
 				if ( skin is null )
 				{
@@ -213,7 +232,10 @@ public abstract partial class UnityGameMount
 				foreach ( int vertex in used ) bounds = bounds.AddPoint( positions[vertex] );
 
 				var pointer = materials.Length == 0 ? default : ((UnityStruct)materials[Math.Min( s, materials.Length - 1 )]).AsPointer();
-				var mesh = new Mesh( Host.LoadMaterial( part.Renderer.Resolve( pointer ) ) ) { Bounds = bounds };
+				var material = sprite is null
+					? Host.LoadMaterial( part.Renderer.Resolve( pointer ) )
+					: Host.LoadSpriteMaterial( sprite.Texture, part.Renderer.Resolve( pointer ), renderer.Rgba( "m_Color" ) );
+				var mesh = new Mesh( material ) { Bounds = bounds };
 
 				if ( bones is null )
 				{

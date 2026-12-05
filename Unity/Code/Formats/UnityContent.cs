@@ -42,6 +42,34 @@ internal sealed class UnityContent
 		return data;
 	}
 
+	Dictionary<SpriteKey, (UnityFile File, UnityStruct Entry)> atlasEntries;
+
+	/// <summary>
+	/// Finds where an atlas packed a sprite. The atlases are read the first time a sprite asks.
+	/// </summary>
+	public bool TryFindAtlasEntry( SpriteKey key, out UnityFile file, out UnityStruct entry )
+	{
+		lock ( resources )
+		{
+			if ( atlasEntries is null )
+			{
+				atlasEntries = [];
+				foreach ( var candidate in files.Values )
+				{
+					foreach ( var info in candidate.Data.Objects )
+					{
+						if ( info.ClassId != ClassId.SpriteAtlas ) continue;
+						foreach ( UnityStruct packed in candidate.Data.Read( info ).Array( "m_RenderDataMap" ) )
+							atlasEntries.TryAdd( SpriteKey.Read( packed.Struct( "first" ) ), (candidate, packed.Struct( "second" )) );
+					}
+				}
+			}
+			bool found = atlasEntries.TryGetValue( key, out var match );
+			(file, entry) = match;
+			return found;
+		}
+	}
+
 	// Paths look like archive:/CAB-0123/CAB-0123.resS
 	static string FileName( string path ) => path[(path.LastIndexOf( '/' ) + 1)..];
 
@@ -50,6 +78,7 @@ internal sealed class UnityContent
 		foreach ( var file in files.Values ) file.Dispose();
 		files.Clear();
 		resources.Clear();
+		lock ( resources ) atlasEntries = null;
 	}
 }
 

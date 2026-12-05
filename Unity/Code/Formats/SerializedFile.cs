@@ -137,4 +137,5 @@ internal static class ClassId
 	public const int SpriteRenderer = 212;
 	public const int Sprite = 213;
 	public const int RectTransform = 224;
+	public const int SpriteAtlas = 687078895;
 }

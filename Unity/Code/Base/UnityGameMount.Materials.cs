@@ -16,6 +16,7 @@ public abstract partial class UnityGameMount
 
 	readonly Dictionary<UnityAsset, Material> materials = [];
 	readonly Dictionary<UnityAsset, string> shaderNames = [];
+	readonly Dictionary<(UnityAsset Texture, bool Additive, Color Tint), Material> spriteMaterials = [];
 
 	/// <summary>
 	/// The material an object describes. Loaded once, however many models use it.
@@ -82,7 +83,7 @@ public abstract partial class UnityGameMount
 		var shader = ShaderName( asset.Resolve( data.Pointer( "m_Shader" ) ) );
 		int queue = data.Int( "m_CustomRenderQueue" );
 		bool additive = floats.GetValueOrDefault( "_Blend" ) == 2 || floats.GetValueOrDefault( "_DstBlend" ) == 1
-			|| shader.Contains( "Additive", StringComparison.OrdinalIgnoreCase ) || shader.Contains( "Addictive", StringComparison.OrdinalIgnoreCase );
+			|| IsAdditive( shader );
 		bool translucent = additive || floats.GetValueOrDefault( "_Surface" ) == 1 || floats.GetValueOrDefault( "_DstBlend" ) > 1 || queue >= 3000
 			|| shader.Contains( "Transparent", StringComparison.OrdinalIgnoreCase ) || shader.Contains( "Particle", StringComparison.OrdinalIgnoreCase )
 			|| shader.Contains( "AlphaBlend", StringComparison.OrdinalIgnoreCase );
@@ -94,6 +95,34 @@ public abstract partial class UnityGameMount
 		material.Set( "g_flAlphaRef", masked ? floats.GetValueOrDefault( "_Cutoff", 0.5f ) : -1f );
 		return material;
 	}
+
+	/// <summary>
+	/// A material drawing a sprite's texture, tinted and blended the way its renderer asks.
+	/// </summary>
+	internal Material LoadSpriteMaterial( UnityAsset texture, UnityAsset renderMaterial, Color tint )
+	{
+		bool additive = renderMaterial.ClassId == ClassId.Material && IsAdditive( ShaderName( renderMaterial.Resolve( renderMaterial.Read().Pointer( "m_Shader" ) ) ) );
+		var key = (texture, additive, tint);
+		lock ( spriteMaterials )
+		{
+			if ( spriteMaterials.TryGetValue( key, out var loaded ) ) return loaded;
+
+			var material = Material.Create( $"unity/sprite/{texture.Key}/{spriteMaterials.Count}", UnlitShader );
+			if ( LoadTexture( texture ) is { } image ) material.Set( "g_tColor", image );
+			material.Set( "g_vTexCoordScale", Vector2.One );
+			material.Set( "g_vTexCoordOffset", Vector2.Zero );
+			material.Set( "g_vColorTint", new Vector3( tint.r, tint.g, tint.b ) );
+			material.Set( "g_flTintOpacity", tint.a );
+			material.SetFeature( "F_TRANSLUCENT", 1 );
+			material.SetFeature( "F_UNITY_ADDITIVE", additive ? 1 : 0 );
+			material.SetFeature( "F_RENDER_BACKFACES", 1 );
+			material.Set( "g_flAlphaRef", -1f );
+			return spriteMaterials[key] = material;
+		}
+	}
+
+	static bool IsAdditive( string shader ) =>
+		shader.Contains( "Additive", StringComparison.OrdinalIgnoreCase ) || shader.Contains( "Addictive", StringComparison.OrdinalIgnoreCase );
 
 	string ShaderName( UnityAsset shader )
 	{

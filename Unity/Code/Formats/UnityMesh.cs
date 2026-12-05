@@ -50,6 +50,45 @@ internal sealed class UnityMesh
 		if ( stream?.String( "path" ) is { Length: > 0 } path )
 			buffer = asset.File.Content.ReadResource( path, stream.Long( "offset" ), stream.Int( "size" ) );
 
+		ReadVertices( mesh, vertexData, buffer );
+
+		if ( mesh.Positions is null ) throw new InvalidDataException( "Mesh has no positions." );
+		if ( mesh.BoneIndices is not null && mesh.BoneWeights is null )
+		{
+			// A single bone index for each vertex carries all of its weight.
+			mesh.BoneWeights = new float[mesh.VertexCount * 4];
+			for ( int v = 0; v < mesh.VertexCount; v++ ) mesh.BoneWeights[v * 4] = 1;
+		}
+
+		var indexBuffer = data.Array<byte>( "m_IndexBuffer" );
+		bool wide = data.Int( "m_IndexFormat" ) == 1;
+		int indexSize = wide ? 4 : 2;
+		mesh.Indices = new int[indexBuffer.Length / indexSize];
+		for ( int i = 0; i < mesh.Indices.Length; i++ )
+			mesh.Indices[i] = wide ? BinaryPrimitives.ReadInt32LittleEndian( indexBuffer.AsSpan( i * 4 ) ) : BinaryPrimitives.ReadUInt16LittleEndian( indexBuffer.AsSpan( i * 2 ) );
+
+		var subMeshes = data.Array( "m_SubMeshes" );
+		mesh.SubMeshes = new SubMesh[subMeshes.Length];
+		for ( int i = 0; i < subMeshes.Length; i++ )
+		{
+			var subMesh = (UnityStruct)subMeshes[i];
+			if ( subMesh.Int( "topology" ) != 0 ) throw new NotSupportedException( "Only triangle meshes are supported." );
+			int firstIndex = subMesh.Int( "firstByte" ) / indexSize, count = subMesh.Int( "indexCount" );
+			if ( firstIndex < 0 || count < 0 || firstIndex + count > mesh.Indices.Length ) throw new InvalidDataException( "Submesh exceeds the index buffer." );
+			mesh.SubMeshes[i] = new( firstIndex, count, subMesh.Int( "baseVertex" ) );
+		}
+
+		var bindPoses = data.Array( "m_BindPose" );
+		mesh.BindPoses = new Matrix4x4[bindPoses.Length];
+		for ( int i = 0; i < bindPoses.Length; i++ ) mesh.BindPoses[i] = ReadMatrix( (UnityStruct)bindPoses[i] );
+		return mesh;
+	}
+
+	/// <summary>
+	/// Reads the vertex channels the mount uses out of a vertex buffer.
+	/// </summary>
+	public static void ReadVertices( UnityMesh mesh, UnityStruct vertexData, byte[] buffer )
+	{
 		var entries = vertexData.Array( "m_Channels" );
 		var channels = new Channel[entries.Length];
 		Span<int> strides = stackalloc int[8];
@@ -114,37 +153,6 @@ internal sealed class UnityMesh
 				}
 			}
 		}
-
-		if ( mesh.Positions is null ) throw new InvalidDataException( "Mesh has no positions." );
-		if ( mesh.BoneIndices is not null && mesh.BoneWeights is null )
-		{
-			// A single bone index for each vertex carries all of its weight.
-			mesh.BoneWeights = new float[mesh.VertexCount * 4];
-			for ( int v = 0; v < mesh.VertexCount; v++ ) mesh.BoneWeights[v * 4] = 1;
-		}
-
-		var indexBuffer = data.Array<byte>( "m_IndexBuffer" );
-		bool wide = data.Int( "m_IndexFormat" ) == 1;
-		int indexSize = wide ? 4 : 2;
-		mesh.Indices = new int[indexBuffer.Length / indexSize];
-		for ( int i = 0; i < mesh.Indices.Length; i++ )
-			mesh.Indices[i] = wide ? BinaryPrimitives.ReadInt32LittleEndian( indexBuffer.AsSpan( i * 4 ) ) : BinaryPrimitives.ReadUInt16LittleEndian( indexBuffer.AsSpan( i * 2 ) );
-
-		var subMeshes = data.Array( "m_SubMeshes" );
-		mesh.SubMeshes = new SubMesh[subMeshes.Length];
-		for ( int i = 0; i < subMeshes.Length; i++ )
-		{
-			var subMesh = (UnityStruct)subMeshes[i];
-			if ( subMesh.Int( "topology" ) != 0 ) throw new NotSupportedException( "Only triangle meshes are supported." );
-			int firstIndex = subMesh.Int( "firstByte" ) / indexSize, count = subMesh.Int( "indexCount" );
-			if ( firstIndex < 0 || count < 0 || firstIndex + count > mesh.Indices.Length ) throw new InvalidDataException( "Submesh exceeds the index buffer." );
-			mesh.SubMeshes[i] = new( firstIndex, count, subMesh.Int( "baseVertex" ) );
-		}
-
-		var bindPoses = data.Array( "m_BindPose" );
-		mesh.BindPoses = new Matrix4x4[bindPoses.Length];
-		for ( int i = 0; i < bindPoses.Length; i++ ) mesh.BindPoses[i] = ReadMatrix( (UnityStruct)bindPoses[i] );
-		return mesh;
 	}
 
 	/// <summary>
