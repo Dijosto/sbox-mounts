@@ -27,13 +27,34 @@ public sealed class Bloon : BaseNpc
 	// A track can lead back into itself: a bloon gives up after this many.
 	const int MostTracks = 64;
 
+	// A regrow bloon grows a layer back this often, until it is the bloon it started as.
+	const float RegrowSeconds = 3;
+	const string RegrowTag = "Grow";
+
+	// The game draws a ceramic or a blimp more broken at each of this many steps down its health.
+	const int DamageStates = 4;
+
 	[Property] public string Kind { get; set; }
 	[Property] public float Radius { get; set; }
 
 	/// <summary>
+	/// The renderer that shows the bloon. Its model is the game's for the bloon it is, as damaged as it is.
+	/// </summary>
+	[Property] public ModelRenderer Art { get; set; }
+
+	/// <summary>
 	/// The bloon this is in the game's model, where it isn't the plain one of its kind: a camo one, say.
 	/// </summary>
-	[Property] public string Variant { get; set; }
+	[Property, Sync( SyncFlags.FromHost )]
+	public string Variant
+	{
+		get;
+		set
+		{
+			field = value;
+			stats = null;
+		}
+	}
 
 	/// <summary>
 	/// The track the bloon is on, and how far along it.
@@ -56,6 +77,11 @@ public sealed class Bloon : BaseNpc
 	float startingHealth;
 	int tracks;
 
+	// The bloon a regrow bloon grows back to, by the game's name for it.
+	string grownFrom;
+	TimeSince sinceGrew;
+	string shown;
+
 	// A hit in the game's own terms, while it is being taken.
 	bool gameHit, shruggedOff;
 	int stoppedBy;
@@ -68,6 +94,8 @@ public sealed class Bloon : BaseNpc
 			Faction = BloonFaction;
 			MaxHealth = Stats.Health * DamagePerLayer;
 			Health = startingHealth > 0 ? startingHealth * DamagePerLayer : MaxHealth;
+			if ( Stats.Has( RegrowTag ) ) grownFrom ??= Stats.Id;
+			sinceGrew = 0;
 		}
 		base.OnStart();
 		if ( !Networking.IsHost || Stats is null || Track.IsValid() ) return;
@@ -84,9 +112,23 @@ public sealed class Bloon : BaseNpc
 		(Track, Distance) = (nearest, at);
 	}
 
+	protected override void OnUpdate()
+	{
+		base.OnUpdate();
+		if ( Stats is null || !Art.IsValid() ) return;
+
+		int state = MaxHealth > 0 ? Math.Clamp( (int)((1 - Health / MaxHealth) * (DamageStates + 1)), 0, DamageStates ) : 0;
+		string showing = $"{Stats.Id}/{state}";
+		if ( showing == shown ) return;
+		shown = showing;
+		if ( BloonArt.Find( Stats.Id, IsBlimp, state ) is { } model ) Art.Model = model;
+	}
+
 	protected override void Think()
 	{
-		if ( Stats is null || !Track.IsValid() ) return;
+		if ( Stats is null ) return;
+		if ( grownFrom is not null && sinceGrew > RegrowSeconds ) Regrow();
+		if ( !Track.IsValid() ) return;
 		float step = Stats.Speed * BloonsTD6Mount.Scale * Time.Delta;
 		Distance += step;
 		Travelled += step;
@@ -103,6 +145,34 @@ public sealed class Bloon : BaseNpc
 		}
 		WorldPosition = Track.PointAt( Distance, out var heading ) + Vector3.Up * (Radius + BloonsTD6Mount.Scale * 2);
 		if ( IsBlimp ) WorldRotation = Rotation.LookAt( heading.WithZ( 0 ) );
+	}
+
+	/// <summary>
+	/// Grows back into the bloon this one was let out of, on the way down from the one it started as.
+	/// </summary>
+	void Regrow()
+	{
+		sinceGrew = 0;
+		if ( string.Equals( Stats.Id, grownFrom, StringComparison.OrdinalIgnoreCase ) ) return;
+		if ( BloonKind.Stats( grownFrom ) is not { } top || Above( top, Stats.Id, 0 ) is not { } above )
+		{
+			grownFrom = null;
+			return;
+		}
+		Variant = above.Id;
+		MaxHealth = above.Health * DamagePerLayer;
+		Health = MaxHealth;
+	}
+
+	static GameModel.Bloon Above( GameModel.Bloon from, string id, int depth )
+	{
+		if ( depth > 16 ) return null;
+		foreach ( var child in from.Children )
+		{
+			if ( string.Equals( child, id, StringComparison.OrdinalIgnoreCase ) ) return from;
+			if ( BloonKind.Stats( child ) is { } next && Above( next, id, depth + 1 ) is { } found ) return found;
+		}
+		return null;
 	}
 
 	/// <summary>
@@ -140,6 +210,7 @@ public sealed class Bloon : BaseNpc
 			return;
 		}
 
+		sinceGrew = 0;
 		float health = Health / DamagePerLayer;
 		if ( damage < health )
 		{
@@ -161,6 +232,7 @@ public sealed class Bloon : BaseNpc
 			bloon.Distance = MathF.Max( Distance - i * Spacing * BloonsTD6Mount.Scale, 0 );
 			bloon.Travelled = Travelled - (Distance - bloon.Distance);
 			bloon.tracks = tracks;
+			if ( left[i].Bloon.Has( RegrowTag ) ) bloon.grownFrom = grownFrom ?? Stats.Id;
 			child.Tags.Add( "removable" );
 			child.Enabled = true;
 			child.NetworkSpawn( true, null );

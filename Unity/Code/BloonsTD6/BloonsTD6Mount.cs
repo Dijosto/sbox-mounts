@@ -45,6 +45,13 @@ public sealed class BloonsTD6Mount : UnityGameMount
 		if ( path == RoundsPath ) rounds = asset;
 	}
 
+	protected override void Shutdown()
+	{
+		BloonArt.Clear();
+		Game = new();
+		base.Shutdown();
+	}
+
 	private protected override void MountEntities( MountContext context )
 	{
 		var problems = new List<string>();

@@ -66,6 +66,7 @@ internal sealed class BloonPrefab( BloonKind kind ) : EntityPrefab( kind.Title, 
 
 		var bloon = root.AddComponent<Bloon>();
 		bloon.Kind = kind.Name;
+		bloon.Art = renderer;
 		bloon.Radius = radius;
 		bloon.DisplayName = kind.Title;
 		bloon.EyeHeight = 0;
