@@ -8,7 +8,7 @@ public struct BlendPaint
 	public float4 Weights : TEXCOORD4;
 }
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" )]
+[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.SecondaryUv ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" )]
 public struct EnvironmentBlend : ISurface
 {
 	typealias Varyings = BlendPaint;
@@ -16,6 +16,19 @@ public struct EnvironmentBlend : ISurface
 	[Srgb] Texture2D Color1;
 	[Srgb] Texture2D Color2;
 	[Srgb] Texture2D Color3;
+	[Feature, ParameterKey( "SharedColorOverlay" )] bool UseSharedOverlay;
+	[Srgb] Texture2D SharedColorOverlay;
+	int ColorOverlayUVSet = 2;
+	int ColorOverlayMode;
+	int ColorOverlayTintMask;
+	float3 ColorOverlayLayerStrengths = 1;
+	float3 ColorOverlayTintMaskStrengths;
+	float2 OverlayTexCoordScale = 1;
+	float2 OverlayTexCoordCenter = 0.5;
+	float2 OverlayTexCoordOffset;
+	float OverlayTexCoordRotation;
+	float OverlayBrightnessContrast = 1;
+	float OverlayDarknessContrast = 1;
 	Texture2D Normal1;
 	Texture2D Normal2;
 	Texture2D Normal3;
@@ -125,6 +138,42 @@ public struct EnvironmentBlend : ISurface
 		sincos( radians( rotation ), s, c );
 		float2 p = uv * scale - center;
 		return float2( c*p.x - s*p.y, s*p.x + c*p.y ) + center + offset;
+	}
+
+	float OverlayStrength( int layer, float mask )
+	{
+		if ( SignedHeightScale )
+		{
+			float strength = ColorOverlayTintMaskStrengths[layer - 1];
+			return ColorOverlayLayerStrengths[layer - 1] * lerp( 1.0, strength > 0 ? mask : 1 - mask, abs( strength ) );
+		}
+		if ( ColorOverlayMode != 0 && ColorOverlayMode != layer ) return 0;
+		return ColorOverlayTintMask == 0 || ColorOverlayTintMask == layer ? mask : 1;
+	}
+
+	static float2 ProjectOverlayUv( float3 p, int axis )
+	{
+		return axis == 0 ? p.yz : axis == 1 ? p.xz : p.xy;
+	}
+
+	float3 SampleOverlay( SurfaceInput<Varyings> i )
+	{
+		if ( ColorOverlayUVSet != 0 )
+		{
+			float2 uv = ColorOverlayUVSet == 2 ? i.Uv2 : i.Uv;
+			return i.Sample( SharedColorOverlay, LayerUv( uv, OverlayTexCoordScale, OverlayTexCoordCenter, OverlayTexCoordOffset, OverlayTexCoordRotation ) ).rgb;
+		}
+
+		float3 n = abs( i.Normal );
+		int major = n.x > n.y && n.x > n.z ? 0 : n.y > n.z ? 1 : 2;
+		int a = ( major + 1 ) % 3, b = ( major + 2 ) % 3;
+		int middle = n[a] > n[b] ? a : b;
+		float2 weights = saturate( ( float2( n[major], n[middle] ) - 0.5773 ) * 2.365744 );
+		float3 p = i.Position * float3( -1, 1, -1 ) / 64;
+		float3 first = i.Sample( SharedColorOverlay, ProjectOverlayUv( p, major ) * OverlayTexCoordScale ).rgb;
+		if ( weights.y == 0 ) return first;
+		float3 second = i.Sample( SharedColorOverlay, ProjectOverlayUv( p, middle ) * OverlayTexCoordScale ).rgb;
+		return lerp( first, second, weights.y / ( weights.x + weights.y ) );
 	}
 
 	static float FacingMask( float3 direction, float3 normal, float spread, float softness )
@@ -239,6 +288,8 @@ public struct EnvironmentBlend : ISurface
 			ApplyBorder( color1, color2, baseNormal, secondNormal, amount, BorderTint2, BorderMode2, UseBorderRoughness2, BorderRoughness2 );
 		}
 		float4 color = lerp( color1, color2, w );
+		float overlay = 0;
+		if ( UseSharedOverlay ) overlay = lerp( OverlayStrength( 1, mask1 ), OverlayStrength( 2, mask2 ), w );
 		float3 normal = lerp( baseNormal, secondNormal, w );
 		float metal = lerp( Metalness1 ? h1.a : 0, Metalness2 ? h2.a : 0, w );
 		float ao = lerp( EnvironmentOcclusion( AlphaTest ? h1.b : color1.a, AmbientOcclusionLevels1 ),
@@ -287,11 +338,19 @@ public struct EnvironmentBlend : ISurface
 				}
 			}
 			color = lerp( color, color3, w3 );
+			if ( UseSharedOverlay ) overlay = lerp( overlay, OverlayStrength( 3, mask3 ), w3 );
 			normal = lerp( normal, normal3, w3 );
 			metal = lerp( metal, Metalness3 ? h3.a : 0, w3 );
 			ao = lerp( ao, EnvironmentOcclusion( AlphaTest ? h3.b : color3.a, AmbientOcclusionLevels3 ), w3 );
 		}
 
+		if ( UseSharedOverlay && overlay > 0 )
+		{
+			float3 value = 2 * SampleOverlay( i ) - 1;
+			float3 light = ( 1 - pow( 1 - max( value, 0 ), OverlayBrightnessContrast ) ) * OverlayBrightnessContrast;
+			float3 dark = ( pow( 1 + min( value, 0 ), OverlayDarknessContrast ) - 1 ) * OverlayDarknessContrast;
+			color.rgb *= lerp( 1.0, max( 0, 1 + light + dark ), overlay );
+		}
 		o.Albedo = color.rgb * ColorTint;
 		o.Normal = i.NormalFromHemiOctahedron( normal.rg );
 		o.Roughness = normal.b;
