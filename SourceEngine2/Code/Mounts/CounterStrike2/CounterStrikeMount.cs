@@ -42,6 +42,7 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 		"sky_occluder.vfx" => "shaders/cs2/sky_occluder.shader",
 		"csgo_character.vfx" => "shaders/cs2/character.shader",
 		"csgo_weapon.vfx" => "shaders/cs2/weapon.shader",
+		"csgo_weapon_sticker.vfx" => "shaders/cs2/weapon_sticker.shader",
 		"csgo_simple_liquid.vfx" => "shaders/cs2/simple_liquid.shader",
 		"csgo_simple.vfx" => "shaders/cs2/simple_surface.shader",
 		"csgo_complex.vfx" => "shaders/cs2/complex_surface.shader",
