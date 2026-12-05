@@ -38,6 +38,8 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		var barkTrigger = dogBite ? builder.BoolParameter( "bark" ) : default;
 		var pickupTrigger = dogBite ? builder.BoolParameter( "fetch_pickup" ) : default;
 		var gestureTriggers = System.Array.ConvertAll( gestures, name => (name, trigger: builder.BoolParameter( name )) );
+		var kissClip = canTalk ? FindClip( "kiss2" ) : null;
+		var kissTrigger = kissClip is not null ? builder.BoolParameter( "kiss2" ) : default;
 		var talk = canTalk ? builder.BoolParameter( "talk" ) : default;
 		var gestureEnd = gestures.Length > 0 ? builder.BoolParameter( "gesture_end" ) : default;
 		var talkEnd = canTalk || System.Array.Exists( gestures, IsReply ) ? builder.BoolParameter( "talk_end" ) : default;
@@ -167,6 +169,8 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 					var gestureClip = builder.Clip( clip, new() { SampleRootMotion = false, Looping = false, ResetTime = selected } );
 					speaking.Add( (states.AddState( builder.SpeedScale( gestureClip, talkRate ) ), selected) );
 				}
+				if ( kissClip is not null )
+					speaking.Add( (states.AddState( builder.Clip( kissClip, new() { SampleRootMotion = false, Looping = false, ResetTime = kissTrigger } ) ), kissTrigger) );
 				foreach ( var (state, selected) in speaking )
 				{
 					var enter = states.CreateTransition( state, blend );

@@ -7,6 +7,10 @@ namespace UnrealEngine2.Postal2.Npcs;
 public sealed partial class MountedPawn
 {
 	public record struct GreetingDialogue( VoiceLine[] Questions, VoiceLine[] Replies, VoiceLine[] FollowUps );
+	public record struct HotGreetingDialogue( VoiceLine[] Openers, VoiceLine[] Questions, VoiceLine[] Rejections );
+	[Property] public HotGreetingDialogue HotGreeting { get; set; }
+	[Property] public bool Female { get; set; }
+	[Property] public bool Gay { get; set; }
 	[Property] public GreetingDialogue Greeting { get; set; }
 	[Property] public GreetingDialogue SmallTalk { get; set; }
 	[Property] public float Talkative { get; set; }
@@ -75,7 +79,19 @@ public sealed partial class MountedPawn
 					AddTask( new MoveToTask( point ) { Speed = pawn.Movement.WalkSpeed } );
 			}
 			AddTask( new LookAtTask( partner.GameObject ) );
-			AddExchange( pawn, pawn.Greeting, partner.Greeting );
+			if ( (pawn.Gay ^ (pawn.Female != partner.Female)) && pawn.HotGreeting is { Openers.Length: > 0, Questions.Length: > 0 }
+				&& partner.HotGreeting.Rejections is { Length: > 0 } && Game.Random.Float() < 0.5f )
+			{
+				AddTask( new GreetingLineTask( pawn, Game.Random.FromArray( pawn.HotGreeting.Openers ) ) );
+				AddTask( new GreetingLineTask( pawn, Game.Random.FromArray( pawn.HotGreeting.Questions ) ) );
+				if ( Game.Random.Float() < 0.5f ) AddTask( new KissTask( pawn, partner ) );
+				else
+				{
+					AddTask( new GreetingLineTask( partner, Game.Random.FromArray( partner.HotGreeting.Rejections ) ) );
+					return;
+				}
+			}
+			else AddExchange( pawn, pawn.Greeting, partner.Greeting );
 			if ( Game.Random.Float() < 0.5f || pawn.SmallTalk is not { Questions.Length: > 0, FollowUps.Length: > 0 }
 				|| partner.SmallTalk.Replies is not { Length: > 0 } ) return;
 
@@ -98,6 +114,16 @@ public sealed partial class MountedPawn
 			pawn.passerby = null;
 			if ( partner.IsValid() && partner.passerby == pawn ) partner.passerby = null;
 			Npc.Animation.ClearLookTarget();
+		}
+	}
+
+	sealed class KissTask( MountedPawn speaker, MountedPawn listener ) : WaitTask( 2 )
+	{
+		protected override void OnStart()
+		{
+			base.OnStart();
+			speaker.PlayGesture( "kiss2" );
+			listener.PlayGesture( "kiss2" );
 		}
 	}
 

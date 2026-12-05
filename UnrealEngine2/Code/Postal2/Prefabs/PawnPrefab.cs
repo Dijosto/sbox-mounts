@@ -223,6 +223,10 @@ internal sealed class PawnPrefab( string title, PawnCatalog.Defaults data, strin
 				npc.Confidence = data.Confidence;
 				npc.Greeting = data.Greeting;
 				npc.SmallTalk = data.SmallTalk;
+				if ( !data.NoExtendedAnims && LocomotionGraph.FindClipPath( Host, path, "kiss2", data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is not null )
+					npc.HotGreeting = data.HotGreeting;
+				npc.Female = data.Female;
+				npc.Gay = data.Gay;
 				npc.Talkative = data.Talkative;
 			}
 			if ( data.PersonController )
