@@ -1,12 +1,20 @@
 import sbox.surface.v1;
 #include "surface_layers.slangh"
 
-[VertexLayout( VertexLayout.Standard ), NoDepthWrite, DepthBias( 250, 0.5 ),
+public struct OverlayPaint
+{
+	public float4 Tint : TEXCOORD5;
+}
+
+[VertexLayout( VertexLayout.Standard ), StreamWhen( Stream.VertexPaintTint, PaintVertexColors ), NoDepthWrite, DepthBias( 250, 0.5 ),
 	ShaderFlag( "overlay" ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "PerVertexLighting" ),
 	ShaderFlag( "AllowPerDrawCulling" ), ShaderFlagIf( "NeedsLightProbe", "Lit" ),
 	ShaderFlagIf( "NoZPrepass", "BlendMode == 2" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct StaticOverlay : ISurface
 {
+	typealias Varyings = OverlayPaint;
+
+	[Feature] bool PaintVertexColors;
 	[Feature, Range( 0, 6 ), BlendMap( BlendMode.Opaque, BlendMode.Alpha, BlendMode.Opaque, BlendMode.Mod2x,
 		BlendMode.Additive, BlendMode.Multiply, BlendMode.ModulateAdd ), AlphaTestMap( false, false, true )] int BlendMode;
 	[Feature] bool Lit;
@@ -37,14 +45,19 @@ public struct StaticOverlay : ISurface
 	float2 SelfIllumScrollSpeed;
 	bool FogEnabled = true;
 
-	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
+	public void Vertex( inout WorldVertexInput v, inout OverlayPaint paint )
+	{
+		if ( !PaintVertexColors || !any( paint.Tint ) ) paint.Tint = 1;
+	}
+
+	public void Evaluate( SurfaceInput<OverlayPaint> i, inout SurfaceOutput o )
 	{
 		float2 uv = RotateTextureUv( ( i.Uv - TexCoordCenter ) * TexCoordScale, TexCoordRotation )
 			+ TexCoordCenter + TexCoordOffset + TexCoordScrollSpeed * i.Time;
 		float4 color = BlendMode == 3 ? i.Sample( ColorLinear, uv ) : i.Sample( Color, uv );
-		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount );
+		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount ) * i.Varyings.Tint.rgb;
 		o.Albedo = color.rgb * lerp( 1, tint, UseTintMask ? i.Sample( TintMask, uv ).r : 1 );
-		o.Opacity = i.VertexTint.a * ( BlendMode == 0 ? 1 : color.a ) * ( BlendMode == 0 || BlendMode == 2 ? 1 : OpacityScale );
+		o.Opacity = i.VertexTint.a * i.Varyings.Tint.a * ( BlendMode == 0 ? 1 : color.a ) * ( BlendMode == 0 || BlendMode == 2 ? 1 : OpacityScale );
 		o.AlphaTestReference = AlphaTestReference;
 		o.AntiAliasedEdgeStrength = AntiAliasedEdgeStrength;
 		o.OpacityUvScale = TexCoordScale;
