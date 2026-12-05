@@ -1,0 +1,37 @@
+import sbox.surface.v1;
+#include "surface_layers.slangh"
+
+[VertexLayout( VertexLayout.Standard ), StreamWhen( Stream.VertexPaintTint, PaintVertexColors ), ShaderFlag( "NeedsLightProbe" )]
+public struct SimpleSurface : ISurface
+{
+	[Srgb] Texture2D Color;
+	Texture2D Normal;
+	Texture2D AmbientOcclusion;
+	[Feature] bool MetalnessTexture;
+	[Feature] bool PaintVertexColors;
+	[Feature, TwoSided] bool RenderBackfaces;
+	[Color] float3 ColorTint = 1;
+	float ModelTintAmount = 1;
+	float Metalness;
+	bool FogEnabled = true;
+	float2 TexCoordScale = 1;
+	float2 TexCoordCenter = 0.5;
+	float2 TexCoordOffset;
+	float TexCoordRotation;
+	float2 TexCoordScrollSpeed;
+
+	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
+	{
+		float2 uv = RotateTextureUv( i.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation )
+			+ TexCoordCenter + TexCoordOffset + TexCoordScrollSpeed * i.Time;
+		float4 color = i.Sample( Color, uv );
+		float3 packed = i.Sample( Normal, uv ).rgb;
+		o.Albedo = color.rgb * SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount );
+		o.Normal = i.NormalFromHemiOctahedron( packed.rg );
+		o.Roughness = packed.b;
+		o.Metalness = MetalnessTexture ? color.a : Metalness;
+		o.AmbientOcclusion = i.Sample( AmbientOcclusion, uv ).r;
+		o.Opacity = i.VertexTint.a;
+		o.Fog = FogEnabled;
+	}
+}
