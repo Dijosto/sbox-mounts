@@ -342,6 +342,7 @@ public sealed partial class MountedPawn
 	{
 		public GameObject Person;
 		public bool Alerted;
+		public bool Staring { get; private set; }
 		public override int Priority => Alerted ? SchedulePriorities.Alert : SchedulePriorities.Ambient;
 		protected override bool ShouldCancel() => !IsLiveTarget( Person );
 
@@ -349,6 +350,7 @@ public sealed partial class MountedPawn
 		{
 			var dog = (MountedPawn)Npc;
 			dog.watchTarget = null;
+			Staring = false;
 			AddTask( new LookAtTask( Person ) );
 			if ( !Alerted && Person != dog.Hero )
 			{
@@ -358,6 +360,7 @@ public sealed partial class MountedPawn
 			}
 			if ( Game.Random.Float() > 0.7f )
 			{
+				Staring = true;
 				AddTask( new WaitTask( dog.StandDuration ) );
 				return;
 			}
