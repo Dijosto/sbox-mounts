@@ -26,16 +26,6 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 	protected override bool CreateMapObject( Sandbox.GameObject go, Sandbox.MapLoader.ObjectEntry entity ) =>
 		entity.TypeName == "light_barn" && BarnLight.TryCreate( go, entity );
 
-	protected override Sandbox.Material GetPostProcessingMaterial( string profilePath )
-	{
-		var grade = Sandbox.Texture.Load( profilePath + "/color_correction.vtex", false );
-		if ( grade is not { IsError: false } ) return null;
-
-		var material = Sandbox.Material.Create( profilePath + "/color_correction.vmat", "shaders/source2/color_correction.shader" );
-		material?.Set( "g_tGradingVolume", grade );
-		return material;
-	}
-
 	protected override string ResolveShader( string shader ) => shader switch
 	{
 		"csgo_decalmodulate.vfx" => "shaders/cs2/decal_modulate.shader",

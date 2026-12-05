@@ -1,0 +1,41 @@
+// HEADER: Description = "Compiled filmic tone curve";
+
+#include "sbox/pass.slangh"
+Mode( Default );
+Mode( Forward );
+
+#include "sbox/post/shared.slangh"
+#include "sbox/post/common.slangh"
+#include "sbox/math.slangh"
+
+struct VertexInput
+{
+	float3 Position : POSITION < Semantic( PosXyz ); >;
+	float2 Uv : TEXCOORD0 < Semantic( LowPrecisionUv ); >;
+};
+
+struct PixelInput
+{
+	float4 Position : SV_Position;
+	float2 Uv : TEXCOORD0;
+};
+
+[shader( "vertex" )] PixelInput MainVs( VertexInput i )
+{
+	PixelInput o;
+	o.Position = float4( i.Position.xy, 0, 1 );
+	o.Uv = i.Uv;
+	return o;
+}
+
+Texture2D ColorBuffer < Attribute( "ColorBuffer" ); SrgbRead( true ); >;
+float4 Curve;
+float4 Range;
+
+[shader( "pixel" )] float4 MainPs( PixelInput i ) : SV_Target0
+{
+	float4 source = ColorBuffer.SampleLevel( g_sBilinearClamp, i.Uv, 0 );
+	float3 x = clamp( source.rgb * (g_flToneMapScalarLinear * Range.w), 0, Range.y );
+	float3 output = x * (x * Curve.x + Curve.y) / (x * (x * Curve.z + Curve.w) + Range.x);
+	return float4( output * Range.z, source.a );
+}
