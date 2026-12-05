@@ -42,6 +42,7 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 		"csgo_environment.vfx" => "shaders/cs2/environment.shader",
 		"csgo_effects.vfx" => "shaders/cs2/effects.shader",
 		"csgo_foliage.vfx" => "shaders/cs2/foliage.shader",
+		"csgo_water_fancy.vfx" => "shaders/cs2/water_fancy.shader",
 		"csgo_glass.vfx" => "shaders/glass.shader",
 		"csgo_static_overlay.vfx" => "shaders/static_overlay.shader",
 		"sky.vfx" => "shaders/sky.shader",
