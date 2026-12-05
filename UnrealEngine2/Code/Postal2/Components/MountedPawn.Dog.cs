@@ -344,7 +344,7 @@ public sealed partial class MountedPawn
 		public bool Alerted;
 		public bool Staring { get; private set; }
 		public override int Priority => Alerted ? SchedulePriorities.Alert : SchedulePriorities.Ambient;
-		protected override bool ShouldCancel() => !IsLiveTarget( Person );
+		protected override bool ShouldCancel() => !IsLiveTarget( Person ) || ((MountedPawn)Npc).observation == this;
 
 		protected override void OnStart()
 		{
