@@ -1,6 +1,9 @@
 import sbox.surface.v1;
 #include "cubemap_fog.slangh"
 
+// The per-light hook uses the sampled color only for direct backlighting.
+static float3 directBacklightColor;
+
 public struct FoliagePaint
 {
 	public float4 Color : COLOR0;
@@ -74,7 +77,7 @@ public struct Foliage : ISurface
 		}
 
 		if ( Backlight )
-			o.Transmission = UseAlbedoForTransmissive ? o.Albedo : i.Sample( TransmissiveColor, i.Uv ).rgb * tint;
+			directBacklightColor = UseAlbedoForTransmissive ? o.Albedo : i.Sample( TransmissiveColor, i.Uv ).rgb * tint;
 	}
 
 	public float3 Light( SurfaceOutput o, SurfaceInput<Varyings> i, LightSample light )
@@ -83,6 +86,6 @@ public struct Foliage : ISurface
 		float3 normal = DontFlipBackfaceNormals && !i.FrontFace ? -i.Normal : i.Normal;
 		float back = saturate( -dot( normal, light.Direction ) );
 		float visibility = light.Sun && DisableTransmissiveShadows ? 1 : light.Visibility;
-		return o.Transmission * light.Color * ( back * light.Attenuation * visibility );
+		return directBacklightColor * light.Color * ( back * light.Attenuation * visibility );
 	}
 }
