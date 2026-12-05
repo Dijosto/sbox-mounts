@@ -12,7 +12,7 @@ bool UsesMapCubemapFog()
 		&& Fog::GetWeight() == 0 && FogToolsMode == 0 && !g_bWireframeMode;
 }
 
-float4 ApplyMapCubemapFog<V>( float4 shaded, SurfaceInput<V> i, bool additive )
+float4 ApplyMapCubemapFog<V>( float4 shaded, SurfaceInput<V> i, bool additive, float colorWeight, out float transmission )
 {
 	float3 ray = i.Position - i.Camera;
 	float height = i.Skybox ? dot( float4( i.Position, 1 ), SkyboxWorldHeight ) : i.Position.z;
@@ -28,20 +28,27 @@ float4 ApplyMapCubemapFog<V>( float4 shaded, SurfaceInput<V> i, bool additive )
 	if ( Fog::GradientAffects( i.Position, ray ) )
 		gradient = Fog::CalculateGradient( i.Position, ray );
 
+	transmission = ( 1 - opacity ) * ( 1 - gradient.a );
 	if ( additive )
 	{
-		shaded.a *= ( 1 - opacity ) * ( 1 - gradient.a ) * Fog::VolumetricTransmittance( i.Position, i.ScreenPosition.xy );
+		shaded.a *= transmission * Fog::VolumetricTransmittance( i.Position, i.ScreenPosition.xy );
 		return shaded;
 	}
 
-	shaded.rgb = lerp( shaded.rgb, gradient.rgb, gradient.a );
+	shaded.rgb = lerp( shaded.rgb, gradient.rgb, gradient.a * colorWeight );
 	if ( opacity > 0 )
 	{
 		float3 dir = mul( float4( ray, 0 ), g_matvCubeFogSkyWsToOs ).xyz;
 		float mip = g_flCubeMapSizeLog2 * saturate( 1 - amount * g_flCubeFogBias );
 		float3 fog = g_fogCubemapTexture.SampleLevel( g_sTrilinearClamp, dir, mip ).rgb * CubemapFogLightingTint;
-		shaded.rgb = lerp( shaded.rgb, fog, opacity );
+		shaded.rgb = lerp( shaded.rgb, fog, opacity * colorWeight );
 	}
 	shaded.rgb = ApplyVolumetricFog( shaded.rgb, i.Position, i.ScreenPosition.xy );
 	return shaded;
+}
+
+float4 ApplyMapCubemapFog<V>( float4 shaded, SurfaceInput<V> i, bool additive )
+{
+	float transmission;
+	return ApplyMapCubemapFog( shaded, i, additive, 1.0, transmission );
 }
