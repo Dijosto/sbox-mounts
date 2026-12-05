@@ -178,22 +178,31 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 					states.AddTransition( state, normal, states.Completed( state ), blend );
 				}
 			}
-			void RestPose( string prefix, GraphBuilder.Node active )
+			GraphBuilder.StateMachineBuilder.State? RestPose( string prefix, GraphBuilder.Node active, GraphBuilder.StateMachineBuilder.State? lieDown = null )
 			{
-				if ( FindClip( $"{prefix}_in" ) is not { } down || FindClip( $"{prefix}_on" ) is not { } lying || FindClip( $"{prefix}_out" ) is not { } up ) return;
+				if ( FindClip( $"{prefix}_in" ) is not { } down || FindClip( $"{prefix}_on" ) is not { } lying || FindClip( $"{prefix}_out" ) is not { } up ) return null;
 				var enter = states.AddState( builder.Clip( down, new() { Looping = false, SampleRootMotion = false } ) );
 				var loop = states.AddState( builder.Clip( lying, new() { Looping = true, SampleRootMotion = false } ) );
 				var exit = states.AddState( builder.Clip( up, new() { Looping = false, SampleRootMotion = false } ) );
 				var blend = new GraphBuilder.TransitionSettings { Duration = 0.2f };
 				var stand = builder.Not( active );
 				states.AddTransition( normal, enter, active, blend );
+				if ( lieDown is { } lay )
+				{
+					states.AddTransition( enter, lay, resting, blend );
+					states.AddTransition( loop, lay, resting, blend );
+				}
 				states.AddTransition( enter, exit, stand, blend );
 				states.AddTransition( enter, loop, states.Completed( enter ), blend );
 				states.AddTransition( loop, exit, stand, blend );
 				states.AddTransition( exit, normal, states.Completed( exit ), blend );
+				return enter;
 			}
-			if ( canRest || dogBite ) RestPose( "lay", resting );
-			if ( canRest ) RestPose( "sit", sitting );
+			if ( canRest || dogBite )
+			{
+				var lieDown = RestPose( "lay", resting );
+				if ( canRest ) RestPose( "sit", sitting, lieDown );
+			}
 			movement = states.Build();
 		}
 		if ( !hasHits ) return builder.Create( movement, Path );

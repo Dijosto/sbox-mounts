@@ -37,20 +37,24 @@ public sealed partial class MountedPawn
 		if ( catPartner.IsValid() || Health <= 0 || ActiveSchedule is not WanderSchedule || nextCatCheck > 0 ) return;
 		nextCatCheck = 2;
 		AlertNearbyDogs();
-		if ( Senses.VisibleThreats.Count > 0 ) return;
-		if ( Cat.RestTime > 0 && Game.Random.Float() < 0.1f &&
-			(Senses.FindNearestVisible( "player" ).IsValid() || Senses.FindNearestVisible( "npc" )?.GetComponent<BaseNpc>() is { Health: > 0 } and not MountedPawn { Cat: not null }) )
-		{
-			EndCurrentSchedule();
-			Cat.Resting = true;
-			return;
-		}
+		if ( Senses.VisibleThreats.Count > 0 || TryRestNearPerson() ) return;
 		if ( Cat.SniffDuration > 0 && Game.Random.Float() < 0.2f && TrySniffCat() ) return;
 		if ( Movement.Status == MovementLayer.MovementStatus.Moving || Game.Random.Float() < 0.6f ) return;
 		if ( Game.Random.Float() < 0.5f && StandDuration > 0 ) observation = GetSchedule<StandingCatSchedule>();
 		else if ( Cat.SitTime > 0 ) observation = GetSchedule<RestNearPersonSchedule>();
 		else return;
 		EndCurrentSchedule();
+	}
+
+	bool TryRestNearPerson()
+	{
+		if ( Cat.RestTime <= 0 || Game.Random.Float() >= 0.1f ) return false;
+		bool company = Senses.FindNearestVisible( "player" ).IsValid()
+			|| Senses.FindNearestVisible( "npc" )?.GetComponent<BaseNpc>() is { Health: > 0 } and not MountedPawn { Cat: not null };
+		if ( !company ) return false;
+		EndCurrentSchedule();
+		Cat.Resting = true;
+		return true;
 	}
 
 	bool TrySniffCat()
@@ -95,6 +99,7 @@ public sealed partial class MountedPawn
 		protected override TaskResult OnUpdate()
 		{
 			pawn.AlertNearbyDogs();
+			if ( pawn.Senses.VisibleThreats.Count > 0 || pawn.TryRestNearPerson() ) return TaskResult.Success;
 			if ( Game.Random.Float() < 0.5f ) pawn.Meow();
 			else pawn.PlayVoice( pawn.Cat.Purr, true );
 			return TaskResult.Success;
@@ -140,8 +145,9 @@ public sealed partial class MountedPawn
 				pawn.EndCurrentSchedule();
 				return;
 			}
+			if ( sit && pawn.TryRestNearPerson() ) return;
 			if ( sit ) pawn.Meow();
-			else pawn.PlayVoice( cat.Purr, true );
+			else pawn.PlayVoice( cat.Purr, true, interrupt: true );
 		}
 	}
 
