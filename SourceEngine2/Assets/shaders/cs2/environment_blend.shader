@@ -84,7 +84,7 @@ public struct EnvironmentBlend : ISurface
 	{
 		float s, c;
 		sincos( radians( rotation ), s, c );
-		float2 p = ( uv - center ) * scale;
+		float2 p = uv * scale - center;
 		return float2( c*p.x - s*p.y, s*p.x + c*p.y ) + center + offset;
 	}
 
