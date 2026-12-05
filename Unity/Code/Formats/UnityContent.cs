@@ -12,7 +12,24 @@ internal sealed class UnityContent
 	readonly Dictionary<string, UnityFile> files = new( StringComparer.OrdinalIgnoreCase );
 	readonly Dictionary<string, (UnityArchive Archive, UnityArchive.Node Node)> resources = new( StringComparer.OrdinalIgnoreCase );
 
+	readonly Dictionary<string, List<string>> sceneFiles = new( StringComparer.OrdinalIgnoreCase );
+	const string SharedAssets = ".sharedAssets";
+
 	public IReadOnlyCollection<UnityFile> Files => files.Values;
+
+	/// <summary>
+	/// The files holding the objects of each scene in a bundle of scenes, in the order the bundle lists its scenes,
+	/// given the file that describes the bundle.
+	/// </summary>
+	public IReadOnlyList<UnityFile> SceneFiles( UnityFile bundle )
+	{
+		var levels = new List<UnityFile>();
+		if ( sceneFiles.TryGetValue( bundle.Name, out var names ) )
+		{
+			foreach ( var name in names ) levels.Add( files.GetValueOrDefault( name ) );
+		}
+		return levels;
+	}
 
 	/// <summary>
 	/// Reads a bundle's directory and makes its files known. Nothing in them is read yet.
@@ -20,8 +37,15 @@ internal sealed class UnityContent
 	public void AddBundle( Func<Stream> open )
 	{
 		var archive = new UnityArchive( open );
+		List<string> levels = null;
 		foreach ( var node in archive.Nodes )
 		{
+			// A bundle of scenes holds, for each, a file of its objects and one of the assets only it uses.
+			if ( node.Path.EndsWith( SharedAssets, StringComparison.OrdinalIgnoreCase ) )
+			{
+				if ( levels is null ) sceneFiles[node.Path] = levels = [];
+				levels.Add( node.Path[..^SharedAssets.Length] );
+			}
 			if ( (node.Flags & 4) != 0 ) files.TryAdd( node.Path, new UnityFile( this, node.Path, () => archive.Open( node ) ) );
 			else resources.TryAdd( node.Path, (archive, node) );
 		}
@@ -78,6 +102,7 @@ internal sealed class UnityContent
 		foreach ( var file in files.Values ) file.Dispose();
 		files.Clear();
 		resources.Clear();
+		sceneFiles.Clear();
 		lock ( resources ) atlasEntries = null;
 	}
 }

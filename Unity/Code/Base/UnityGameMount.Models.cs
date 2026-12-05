@@ -34,28 +34,49 @@ public abstract partial class UnityGameMount
 	readonly record struct Part( UnityHierarchy.Node Node, UnityAsset Renderer, UnityAsset Mesh, bool Skinned, long Order = long.MinValue )
 	{
 		public bool IsSprite => Mesh.ClassId == ClassId.Sprite;
+
+		/// <summary>
+		/// The submeshes drawn, when the mesh is one Unity merged out of many objects' meshes while building the game.
+		/// Such a mesh is already where the scene has it, whatever the object's own transform.
+		/// </summary>
+		public int FirstSubMesh { get; init; }
+		public int SubMeshCount { get; init; }
+		public bool Merged => SubMeshCount > 0;
 	}
 
 	/// <summary>
 	/// A prefab or an imported model file: every mesh and sprite drawn under its root object, as one model.
+	/// </summary>
+	sealed class ModelLoader( UnityAsset root ) : ResourceLoader<UnityGameMount>
+	{
+		protected override object Load() => new ModelWriter( Host ).Write( Path, UnityHierarchy.FromGameObject( root ) );
+	}
+
+	/// <summary>
+	/// Makes a model of the meshes and sprites a hierarchy of objects draws.
 	/// The objects that meshes are skinned to or sit on become its bones.
 	/// </summary>
-	sealed partial class ModelLoader( UnityAsset root ) : ResourceLoader<UnityGameMount>
+	sealed partial class ModelWriter( UnityGameMount Host )
 	{
-		protected override object Load()
+		/// <summary>
+		/// Makes a model of the objects marked as included, or of them all. Returns null if they draw nothing.
+		/// A model that isn't animated has no bones: its meshes are left in their resting pose.
+		/// </summary>
+		public Model Write( string name, UnityHierarchy hierarchy, bool[] included = null, bool animate = true )
 		{
-			var hierarchy = UnityHierarchy.FromGameObject( root );
-			var parts = FindParts( hierarchy, out bool animated );
+			var parts = FindParts( hierarchy, included, out bool animated );
 			if ( parts.Count == 0 ) return null;
 
-			var builder = Model.Builder.WithName( Path );
-			var bones = animated ? AddBones( builder, hierarchy, parts ) : null;
+			var builder = Model.Builder.WithName( name );
+			var bones = animated && animate ? AddBones( builder, hierarchy, parts ) : null;
 			foreach ( var part in parts ) AddPart( builder, hierarchy, part, bones );
-			if ( bones is not null ) AddAnimations( builder, hierarchy, bones );
+			if ( bones is not null ) AddAnimations( builder, hierarchy, bones, included );
 			return builder.Create();
 		}
 
-		static List<Part> FindParts( UnityHierarchy hierarchy, out bool animated )
+		public static bool DrawsSomething( UnityHierarchy hierarchy, bool[] included ) => FindParts( hierarchy, included, out _ ).Count > 0;
+
+		static List<Part> FindParts( UnityHierarchy hierarchy, bool[] included, out bool animated )
 		{
 			var parts = new List<Part>();
 			var hidden = new bool[hierarchy.Nodes.Count];
@@ -63,14 +84,14 @@ public abstract partial class UnityGameMount
 			foreach ( var node in hierarchy.Nodes )
 			{
 				hidden[node.Index] = !node.Active || (node.Parent >= 0 && hidden[node.Parent]);
-				if ( hidden[node.Index] ) continue;
+				if ( hidden[node.Index] || (included is not null && !included[node.Index]) ) continue;
 
 				UnityAsset filter = default, renderer = default;
 				foreach ( var component in node.Components )
 				{
 					switch ( component.ClassId )
 					{
-						case ClassId.Animator:
+						case ClassId.Animator or ClassId.Animation:
 							animated = true;
 							break;
 						case ClassId.MeshFilter:
@@ -96,9 +117,13 @@ public abstract partial class UnityGameMount
 					}
 				}
 
-				if ( !filter.IsValid || !renderer.IsValid || !renderer.Read().Bool( "m_Enabled" ) ) continue;
+				if ( !filter.IsValid || !renderer.IsValid ) continue;
+				var drawing = renderer.Read();
+				if ( !drawing.Bool( "m_Enabled" ) ) continue;
 				var shape = filter.Resolve( filter.Read().Pointer( "m_Mesh" ) );
-				if ( shape.ClassId == ClassId.Mesh ) parts.Add( new( node, renderer, shape, false ) );
+				if ( shape.ClassId != ClassId.Mesh ) continue;
+				var merged = drawing.Struct( "m_StaticBatchInfo" );
+				parts.Add( new( node, renderer, shape, false ) { FirstSubMesh = merged?.Int( "firstSubMesh" ) ?? 0, SubMeshCount = merged?.Int( "subMeshCount" ) ?? 0 } );
 			}
 
 			// Sprites are drawn back to front in the order their renderers give, after the meshes.
@@ -155,6 +180,7 @@ public abstract partial class UnityGameMount
 			if ( part.IsSprite && sprite is null ) return;
 			var source = sprite?.Mesh ?? UnityMesh.Read( part.Mesh );
 			var flip = new System.Numerics.Vector3( renderer.Bool( "m_FlipX" ) ? -1 : 1, renderer.Bool( "m_FlipY" ) ? -1 : 1, 1 );
+			var placement = part.Merged ? Matrix4x4.Identity : part.Node.World;
 
 			// Each bone's transform from the mesh's space to the model's, with the hierarchy at rest.
 			Matrix4x4[] skin = null;
@@ -183,8 +209,8 @@ public abstract partial class UnityGameMount
 				System.Numerics.Vector3 normal = source.Normals is null ? System.Numerics.Vector3.UnitY : source.Normals[v];
 				if ( skin is null )
 				{
-					position = System.Numerics.Vector3.Transform( position, part.Node.World );
-					normal = System.Numerics.Vector3.TransformNormal( normal, part.Node.World );
+					position = System.Numerics.Vector3.Transform( position, placement );
+					normal = System.Numerics.Vector3.TransformNormal( normal, placement );
 				}
 				else
 				{
@@ -199,15 +225,17 @@ public abstract partial class UnityGameMount
 						skinnedNormal += System.Numerics.Vector3.TransformNormal( normal, matrix ) * weight;
 						total += weight;
 					}
-					position = total > 0 ? skinnedPosition / total : System.Numerics.Vector3.Transform( position, part.Node.World );
-					normal = total > 0 ? skinnedNormal : System.Numerics.Vector3.TransformNormal( normal, part.Node.World );
+					position = total > 0 ? skinnedPosition / total : System.Numerics.Vector3.Transform( position, placement );
+					normal = total > 0 ? skinnedNormal : System.Numerics.Vector3.TransformNormal( normal, placement );
 				}
 				positions[v] = Host.ToEngine( position );
 				normals[v] = ToEngineDirection( normal ).Normal;
 			}
 
 			int rigidBone = bones is null ? -1 : bones[part.Node.Index];
-			for ( int s = 0; s < source.SubMeshes.Length; s++ )
+			int firstSubMesh = part.Merged ? part.FirstSubMesh : 0;
+			int lastSubMesh = part.Merged ? Math.Min( part.FirstSubMesh + part.SubMeshCount, source.SubMeshes.Length ) : source.SubMeshes.Length;
+			for ( int s = firstSubMesh; s < lastSubMesh; s++ )
 			{
 				var subMesh = source.SubMeshes[s];
 				if ( subMesh.IndexCount < 3 ) continue;
@@ -232,7 +260,8 @@ public abstract partial class UnityGameMount
 				var bounds = BBox.FromPositionAndSize( positions[used[0]], 0 );
 				foreach ( int vertex in used ) bounds = bounds.AddPoint( positions[vertex] );
 
-				var pointer = materials.Length == 0 ? default : ((UnityStruct)materials[Math.Min( s, materials.Length - 1 )]).AsPointer();
+				var pointer = materials.Length == 0 ? default : ((UnityStruct)materials[Math.Min( s - firstSubMesh, materials.Length - 1 )]).AsPointer();
+				if ( sprite is null && Host.IsOverlay( part.Renderer.Resolve( pointer ) ) ) continue;
 				var material = sprite is null
 					? Host.LoadMaterial( part.Renderer.Resolve( pointer ) )
 					: Host.LoadSpriteMaterial( sprite.Texture, part.Renderer.Resolve( pointer ), renderer.Rgba( "m_Color" ) );

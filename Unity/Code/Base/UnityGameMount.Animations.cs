@@ -53,17 +53,18 @@ public abstract partial class UnityGameMount
 		}
 	}
 
-	sealed partial class ModelLoader
+	sealed partial class ModelWriter
 	{
 		/// <summary>
 		/// Adds the clips of every animator in the hierarchy as animations of the model.
 		/// </summary>
-		void AddAnimations( ModelBuilder builder, UnityHierarchy hierarchy, Dictionary<int, int> bones )
+		void AddAnimations( ModelBuilder builder, UnityHierarchy hierarchy, Dictionary<int, int> bones, bool[] included )
 		{
 			var nodes = hierarchy.Nodes;
 			var added = new HashSet<UnityAsset>();
 			foreach ( var node in nodes )
 			{
+				if ( included is not null && !included[node.Index] ) continue;
 				foreach ( var component in node.Components )
 				{
 					if ( component.ClassId is not (ClassId.Animator or ClassId.Animation) ) continue;
