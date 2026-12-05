@@ -33,6 +33,7 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 	protected override bool CreateMapObject( Sandbox.GameObject go, Sandbox.MapLoader.ObjectEntry entity ) =>
 		entity.TypeName switch
 		{
+			"path_particle_rope_clientside" => StaticParticleCable.TryCreate( go, entity ),
 			"light_barn" => BarnLight.TryCreate( go, entity ),
 			"func_movelinear" => LinearMover.Create( go, entity ),
 			"info_target" => MovementTarget.Create( go, entity ),
