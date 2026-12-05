@@ -3,7 +3,7 @@ import sbox.surface.v1;
 #include "blend.slangh"
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), ShaderFlag( "SupportsLightmapping" )]
-public struct SimpleTwoWayBlend : ISurface
+public struct Cs2SimpleTwoWayBlend : ISurface
 {
 	typealias Varyings = BlendPaint;
 
