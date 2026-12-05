@@ -1,0 +1,67 @@
+import sbox.surface.v1;
+#include "surface_layers.slangh"
+
+[VertexLayout( VertexLayout.Standard ), NoDepthWrite, DepthBias( 250, 0.5 ),
+	ShaderFlag( "overlay" ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "PerVertexLighting" ),
+	ShaderFlag( "AllowPerDrawCulling" ), ShaderFlagIf( "NeedsLightProbe", "Lit" ),
+	ShaderFlagIf( "NoZPrepass", "BlendMode == 2" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
+public struct StaticOverlay : ISurface
+{
+	[Feature, Range( 0, 6 ), BlendMap( BlendMode.Opaque, BlendMode.Alpha, BlendMode.Opaque, BlendMode.Mod2x,
+		BlendMode.Additive, BlendMode.Multiply, BlendMode.ModulateAdd ), AlphaTestMap( false, false, true )] int BlendMode;
+	[Feature] bool Lit;
+	[Feature] bool DoNotCastShadows;
+	[Feature, TwoSided] bool RenderBackfaces;
+	[Feature, ParameterKey( "TintMask" )] bool UseTintMask;
+	[Srgb, Opacity] Texture2D Color;
+	[ParameterKey( "Color" ), Srgb( false )] Texture2D ColorLinear;
+	Texture2D Normal;
+	Texture2D AmbientOcclusion;
+	Texture2D TintMask;
+	[ParameterKey( "Metalness" )] Texture2D MetalnessMap;
+	[Srgb] Texture2D SelfIllumMask;
+	[Color] float3 ColorTint = 1;
+	float ModelTintAmount = 1;
+	float OpacityScale = 1;
+	float AlphaTestReference = 0.5;
+	float AntiAliasedEdgeStrength = 1;
+	float2 TexCoordScale = 1;
+	float2 TexCoordCenter = 0.5;
+	float2 TexCoordOffset;
+	float2 TexCoordScrollSpeed;
+	float TexCoordRotation;
+	float3 SelfIllumTint = 1;
+	float SelfIllumBrightness;
+	float SelfIllumScale = 1;
+	float SelfIllumAlbedoFactor = 1;
+	float2 SelfIllumScrollSpeed;
+	bool FogEnabled = true;
+
+	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
+	{
+		float2 uv = RotateTextureUv( ( i.Uv - TexCoordCenter ) * TexCoordScale, TexCoordRotation )
+			+ TexCoordCenter + TexCoordOffset + TexCoordScrollSpeed * i.Time;
+		float4 color = BlendMode == 3 ? i.Sample( ColorLinear, uv ) : i.Sample( Color, uv );
+		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount );
+		o.Albedo = color.rgb * lerp( 1, tint, UseTintMask ? i.Sample( TintMask, uv ).r : 1 );
+		o.Opacity = i.VertexTint.a * ( BlendMode == 0 ? 1 : color.a ) * ( BlendMode == 0 || BlendMode == 2 ? 1 : OpacityScale );
+		o.AlphaTestReference = AlphaTestReference;
+		o.AntiAliasedEdgeStrength = AntiAliasedEdgeStrength;
+		o.OpacityUvScale = TexCoordScale;
+		o.Unlit = !Lit;
+		o.Fog = FogEnabled;
+		o.Additive = BlendMode == 4 || BlendMode == 6;
+		o.OverlayMode = BlendMode == 3 || BlendMode == 5 || BlendMode == 6 ? BlendMode : 0;
+		if ( Lit )
+		{
+			float3 packed = i.Sample( Normal, uv ).rgb;
+			o.Normal = i.NormalFromHemiOctahedron( packed.rg );
+			o.Roughness = packed.b;
+			o.Metalness = i.Sample( MetalnessMap, uv ).g;
+			o.AmbientOcclusion = i.Sample( AmbientOcclusion, uv ).r;
+			float3 mask = i.Sample( SelfIllumMask, uv + frac( i.Time * SelfIllumScrollSpeed ) ).rgb;
+			o.Emission = mask * SrgbGammaToLinear( SelfIllumTint ) * exp2( SelfIllumBrightness ) * SelfIllumScale
+				* lerp( 1, o.Albedo, SelfIllumAlbedoFactor );
+		}
+	}
+}
