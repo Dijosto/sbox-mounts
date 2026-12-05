@@ -324,7 +324,7 @@ public sealed partial class MountedPawn
 	void ReactToDogSplash( GameObject source )
 	{
 		if ( !Networking.IsHost || Health <= 0 || !IsLiveTarget( source ) || source == GameObject
-			|| ActiveSchedule is DogAttackSchedule or WatchPersonSchedule or EscapeSchedule ) return;
+			|| ActiveSchedule is DogAttackSchedule or WatchPersonSchedule { Staring: false } or EscapeSchedule ) return;
 		EndCurrentSchedule();
 		watchTarget = source == Hero ? source : null;
 		quarry = source == Hero ? null : source;
