@@ -33,6 +33,18 @@ public struct EnvironmentBlend : ISurface
 	float ColorReplace2 = 1;
 	float ColorOverlay3;
 	float ColorReplace3 = 1;
+	float AOCombine2;
+	float AOReplace2 = 1;
+	float RoughnessCombine2;
+	float RoughnessReplace2 = 1;
+	float MetalnessCombine2;
+	float MetalnessReplace2 = 1;
+	float AOCombine3;
+	float AOReplace3 = 1;
+	float RoughnessCombine3;
+	float RoughnessReplace3 = 1;
+	float MetalnessCombine3;
+	float MetalnessReplace3 = 1;
 	Texture2D Normal1;
 	Texture2D Normal2;
 	Texture2D Normal3;
@@ -199,6 +211,14 @@ public struct EnvironmentBlend : ISurface
 		return float4( rgb, lerp( base.a, layer.a, weight ) );
 	}
 
+	// Packed as ambient occlusion, roughness, metalness.
+	static float3 BlendSurfaceChannels( float3 base, float3 layer, float weight, float3 combine, float3 replace )
+	{
+		if ( weight <= 0.05 ) return base;
+		float3 multiplier = float3( layer.x, 1 + 2 * ( layer.y - base.y ), 2 * layer.z );
+		return lerp( base * lerp( 1.0, multiplier, weight * combine ), layer, weight * replace );
+	}
+
 	float Weight( float paint, float softness, float2 heights, float2 scale, float2 zero, float maskWithHeight, out float2 levels )
 	{
 		float2 span = SignedHeightScale ? abs( scale + softness * sign( scale ) ) : scale + softness;
@@ -307,9 +327,12 @@ public struct EnvironmentBlend : ISurface
 		float overlay = 0;
 		if ( UseSharedOverlay ) overlay = lerp( OverlayStrength( 1, mask1 ), OverlayStrength( 2, mask2 ), w );
 		float3 normal = lerp( baseNormal, secondNormal, w );
-		float metal = lerp( Metalness1 ? h1.a : 0, Metalness2 ? h2.a : 0, w );
-		float ao = lerp( EnvironmentOcclusion( AlphaTest ? h1.b : color1.a, AmbientOcclusionLevels1 ),
-			EnvironmentOcclusion( AlphaTest ? h2.b : color2.a, AmbientOcclusionLevels2 ), w );
+		float ao1 = EnvironmentOcclusion( AlphaTest ? h1.b : color1.a, AmbientOcclusionLevels1 );
+		float ao2 = EnvironmentOcclusion( AlphaTest ? h2.b : color2.a, AmbientOcclusionLevels2 );
+		float3 channels = BlendSurfaceChannels( float3( ao1, baseNormal.b, Metalness1 ? h1.a : 0 ),
+			float3( ao2, secondNormal.b, Metalness2 ? h2.a : 0 ), w,
+			float3( AOCombine2, RoughnessCombine2, MetalnessCombine2 ), float3( AOReplace2, RoughnessReplace2, MetalnessReplace2 ) );
+		normal.b = channels.y;
 		if ( ThirdLayer )
 		{
 			float2 uv3 = LayerUv( i.Uv, TexCoordScale3, TexCoordCenter3, TexCoordOffset3, TexCoordRotation3 );
@@ -355,9 +378,11 @@ public struct EnvironmentBlend : ISurface
 			}
 			color = BlendLayerColor( color, color3, w3, ColorOverlay3, ColorReplace3 );
 			if ( UseSharedOverlay ) overlay = lerp( overlay, OverlayStrength( 3, mask3 ), w3 );
-			normal = lerp( normal, normal3, w3 );
-			metal = lerp( metal, Metalness3 ? h3.a : 0, w3 );
-			ao = lerp( ao, EnvironmentOcclusion( AlphaTest ? h3.b : color3.a, AmbientOcclusionLevels3 ), w3 );
+			channels.y = normal.b;
+			normal.rg = lerp( normal.rg, normal3.rg, w3 );
+			channels = BlendSurfaceChannels( channels, float3( EnvironmentOcclusion( AlphaTest ? h3.b : color3.a, AmbientOcclusionLevels3 ),
+				normal3.b, Metalness3 ? h3.a : 0 ), w3,
+				float3( AOCombine3, RoughnessCombine3, MetalnessCombine3 ), float3( AOReplace3, RoughnessReplace3, MetalnessReplace3 ) );
 		}
 
 		if ( UseSharedOverlay && overlay > 0 )
@@ -369,9 +394,9 @@ public struct EnvironmentBlend : ISurface
 		}
 		o.Albedo = color.rgb * ColorTint;
 		o.Normal = i.NormalFromHemiOctahedron( normal.rg );
-		o.Roughness = normal.b;
-		o.Metalness = metal;
-		o.AmbientOcclusion = ao;
+		o.Roughness = channels.y;
+		o.Metalness = channels.z;
+		o.AmbientOcclusion = channels.x;
 		o.Opacity = AlphaTest ? color.a : 1;
 		o.AlphaTestReference = AlphaTestReference;
 	}
