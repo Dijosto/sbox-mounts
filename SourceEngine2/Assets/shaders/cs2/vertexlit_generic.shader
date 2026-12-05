@@ -1,4 +1,5 @@
 import sbox.surface.v1;
+#include "specular.slangh"
 #include "surface_layers.slangh"
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.SecondaryUv ), DepthBias( 250, 0.5 ), ShaderFlag( "NeedsLightProbe" )]
@@ -74,14 +75,7 @@ public struct VertexLitGeneric : ISurface
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput i, L lighting, inout SurfaceOutput o )
 	{
 		Evaluate( i, o );
-		o = lighting.ApplyDecals( o );
-		SurfaceLight light = lighting.LightMaterial( o );
-		if ( !SpecularDirect ) light.Specular = 0;
-		if ( !SpecularIndirect ) light.IndirectSpecular = 0;
-
-		float3 color = light.Color( o );
-		if ( lighting.FogEnabled() ) color = lighting.Fog( color );
-		return float4( lighting.VolumetricFog( color ), o.Opacity );
+		return ShadeSpecular( lighting, o, SpecularDirect, SpecularIndirect );
 	}
 
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )

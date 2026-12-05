@@ -1,4 +1,5 @@
 import sbox.surface.v1;
+#include "specular.slangh"
 #include "blend.slangh"
 #include "texture_coordinates.slangh"
 
@@ -44,6 +45,8 @@ public struct LightmappedGeneric : ISurface
 	float2 BlendModulateTexCoordCenter = 0.5;
 	float2 BlendModulateTexCoordOffset;
 	float BlendModulateTexCoordRotation;
+	[Feature] bool SpecularDirect;
+	[Feature] bool SpecularIndirect;
 	[Feature] bool Layers;
 	[Feature, Range( 0, 3 )] int FancyBlending;
 	[Feature, AlphaTest] bool AlphaTest;
@@ -65,6 +68,12 @@ public struct LightmappedGeneric : ISurface
 	float BevelBlendWidth = 4;
 	float BevelBlendSharpness = 2;
 	float BevelBlendStrength;
+
+	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
+	{
+		Evaluate( i, o );
+		return ShadeSpecular( lighting, o, SpecularDirect, SpecularIndirect );
+	}
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
@@ -126,6 +135,7 @@ public struct LightmappedGeneric : ISurface
 		if ( Layers && FancyBlending > 1 ) o.Normal = normalize( o.Normal + bevelContribution );
 		o.Roughness = normalRoughness.b;
 		o.Metalness = Metalness;
+		o.Specular = SpecularDirect || SpecularIndirect;
 		o.AmbientOcclusion = ao;
 		o.Opacity = AlphaTest || Translucent ? color.a * OpacityScale : 1.0;
 		o.AlphaTestReference = AlphaTestReference;
