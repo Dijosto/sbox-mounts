@@ -42,6 +42,51 @@ public sealed class CounterStrikeAgent : BaseNpc
 
 	[Sync( SyncFlags.FromHost )] internal bool IsCrouching { get; set; }
 	float previousSpeed;
+	readonly AgentGroundTopology groundTopology = new();
+	float leftFootLift, rightFootLift;
+	bool hasFootTargets;
+
+	void UpdateFootPlacement( GraphParameters parameters )
+	{
+		if ( !Renderer.SceneModel.IsValid() || Renderer.GameObject == GameObject ) return;
+
+		var origin = WorldPosition;
+		float drop = Animation.IsGrounded ? groundTopology.Sample( this, origin ) : 0;
+		Renderer.LocalPosition = Vector3.Down * drop;
+		UpdateFoot( "ankle_L", ref leftFootLift, origin.z, drop );
+		UpdateFoot( "ankle_R", ref rightFootLift, origin.z, drop );
+
+		if ( leftFootLift > 0.1f || rightFootLift > 0.1f )
+		{
+			parameters.TrySetTargetBone( "ik_left_foot", "ankle_L", Vector3.Up * leftFootLift );
+			parameters.TrySetTargetBone( "ik_right_foot", "ankle_R", Vector3.Up * rightFootLift );
+			hasFootTargets = true;
+		}
+		else if ( hasFootTargets )
+		{
+			parameters.TryUnsetTarget( "ik_left_foot" );
+			parameters.TryUnsetTarget( "ik_right_foot" );
+			hasFootTargets = false;
+		}
+	}
+
+	void UpdateFoot( string bone, ref float lift, float originZ, float drop )
+	{
+		float target = 0;
+		if ( drop > 0 )
+		{
+			var ankle = Renderer.SceneModel.GetBoneWorldTransform( bone ).Position;
+			var start = new Vector3( System.MathF.Floor( ankle.x ), System.MathF.Floor( ankle.y ), originZ + 1f / 32 );
+			var hit = Scene.Trace.Ray( start, start + Vector3.Down * 24 )
+				.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( FootTraceExcludedTags ).Run();
+			if ( hit.Hit ) target = System.Math.Clamp( hit.EndPosition.z - (originZ - drop), 0, 10 );
+		}
+		float rate = drop <= 0 ? 600 : target >= lift ? 200 : 75;
+		float remaining = System.MathF.Max( 0, System.MathF.Sqrt( System.MathF.Abs( target - lift ) / rate ) - Time.Delta );
+		lift = target - System.MathF.CopySign( rate * remaining * remaining, target - lift );
+	}
+
+	static readonly string[] FootTraceExcludedTags = ["playerclip", "npcclip", "csgo_grenadeclip", "sky", "trigger"];
 	bool wasGrounded;
 	string moveDirection = "N";
 	TimeUntil nextLook;
@@ -66,6 +111,7 @@ public sealed class CounterStrikeAgent : BaseNpc
 			return;
 
 		var parameters = Renderer.Animation.Parameters;
+		UpdateFootPlacement( parameters );
 		ChooseLookTarget();
 		var velocity = WorldRotation.Inverse * Animation.MoveVelocity;
 		var speed = velocity.WithZ( 0 ).Length;
