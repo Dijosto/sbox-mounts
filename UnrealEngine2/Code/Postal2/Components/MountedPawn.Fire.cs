@@ -12,6 +12,9 @@ public sealed partial class MountedPawn
 	[Property] public bool ShakesOffFire { get; set; }
 	bool PanickingOnFire => Burning.IsValid() && (RunsFromFire || PatFireDuration > 0) && !Stationary;
 
+	static Component FindBodyFire( GameObject actor ) => actor.GetComponentInChildren<FireDamage>() is { Active: true } fire
+		? fire : actor.GetComponentInChildren<BodyFire>();
+
 	void StartFirePanic( GameObject attacker )
 	{
 		EndCurrentSchedule();

@@ -38,7 +38,7 @@ public sealed partial class MountedPawn
 			EndCurrentSchedule();
 			observation = WatchPerson( speaker, alerted: true );
 		}
-		return CanConverse;
+		return CanConverse && FindBodyFire( GameObject ) is not { Active: true } && FindBodyFire( speaker ) is not { Active: true };
 	}
 
 	internal void GestureWhileTalking( float rate = 1 ) => PlayTalkingGesture( Game.Random.Int( 0, 2 ), rate );

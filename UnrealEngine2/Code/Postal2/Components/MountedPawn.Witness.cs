@@ -515,7 +515,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		if ( hit.DamageInfo.Tags.Has( "burn" ) && !Police && BiteDamage <= 0 && !bodyFire.IsValid()
 			&& !(ActiveSchedule?.Priority >= SchedulePriorities.Alert) && !danger.IsValid()
 			&& WorldPosition.DistanceSquared( victim.WorldPosition ) <= WitnessRange * WitnessRange
-			&& (victim.GetComponentInChildren<FireDamage>() as Component ?? victim.GetComponentInChildren<BodyFire>()) is { Active: true } fire && CanWitness( victim ) )
+			&& FindBodyFire( victim ) is { Active: true } fire && CanWitness( victim ) )
 		{
 			EndCurrentSchedule();
 			bodyFire = fire;
