@@ -1,5 +1,6 @@
 using Sandbox.Mounting;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace HalfLifeAlyx;
 
@@ -10,6 +11,12 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 	public override long? SteamAppId => 546560;
 	protected override string MapDirectory => "game/hlvr/maps";
 	protected override string PackagePath => "game/hlvr/pak01_dir.vpk";
+
+	protected override Task Mount( MountContext context )
+	{
+		context.Add( ResourceType.AnimationGraph, "animgraphs/alyx.ag", new AlyxCharacterGraph() );
+		return base.Mount( context );
+	}
 	protected override IReadOnlyList<string> FallbackPackagePaths => ["game/core/pak01_dir.vpk"];
 
 	protected override string ResolveShader( string shader ) => shader switch
