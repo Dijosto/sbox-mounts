@@ -341,16 +341,30 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 					return leaderEngaged || warning.leader.IsValid() && warning.leader.ActiveSchedule is PoliceWarningSchedule other
 						&& other.leader == warning.leader && other.Weapon == warning.Weapon ? TaskResult.Running : TaskResult.Success;
 				if ( nextOrder > 0 ) return TaskResult.Running;
-				if ( !pawn.HasLineOfSight( player.GameObject ) )
+				bool visible = pawn.HasLineOfSight( player.GameObject );
+				if ( warning.Weapon is Weapons.GasCan { IsPouring: false } heldCan && !noticedGas )
+				{
+					nextOrder = 2 - pawn.Reactivity;
+					float range = heldCan.Threat.RecognitionDistance + player.BodyRadius;
+					bool distant = pawn.WorldPosition.DistanceSquared( player.WorldPosition ) > range * range;
+					if ( visible && !distant ) return TaskResult.Running;
+					if ( distant || Game.Random.Float() < pawn.Curiosity )
+					{
+						var approach = distant ? new MoveToTask( player.GameObject, range ) : new MoveToTask( player.GameObject );
+						approach.Speed = pawn.Movement.WalkSpeed;
+						warning.AddTask( approach );
+						warning.AddTask( new OrderTask( warning, player ) );
+					}
+					return TaskResult.Success;
+				}
+				if ( !visible )
 				{
 					pawn.observation = pawn.Investigate( lastSeen, pawn.Movement.RunSpeed );
 					return TaskResult.Success;
 				}
 				lastSeen = player.WorldPosition;
-				if ( warning.Weapon is Weapons.GasCan can && !noticedGas )
+				if ( warning.Weapon is Weapons.GasCan && !noticedGas )
 				{
-					nextOrder = 2 - pawn.Reactivity;
-					if ( !can.IsPouring ) return TaskResult.Running;
 					noticedGas = true;
 					if ( pawn.Commands.PouringGas is { Length: > 0 } linesAboutGas )
 					{
