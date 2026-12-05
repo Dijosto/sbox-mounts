@@ -24,6 +24,7 @@ public struct Foliage : ISurface
 	[Feature, ParameterKey( "TintMask" )] bool UseTintMask;
 	[Feature, ParameterKey( "TransmissiveBackfaceNdotl" )] bool Backlight;
 	[Feature] bool UseAlbedoForTransmissive;
+	[Feature] bool DisableTransmissiveShadows;
 	[Color] float3 ColorTint = 1;
 	float ModelTintAmount = 1;
 	float TextureRoughnessBrightness = 1;
@@ -49,7 +50,7 @@ public struct Foliage : ISurface
 	{
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
 		float4 color = i.Sample( Color, i.Uv );
-		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount );
+		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1.0, SrgbGammaToLinear( i.VertexTint.rgb ), ModelTintAmount );
 		float tintMask = UseTintMask ? i.Sample( TintMask, i.Uv ).r : 1.0;
 		o.Albedo = color.rgb * lerp( 1.0, tint, tintMask );
 
@@ -73,9 +74,15 @@ public struct Foliage : ISurface
 		}
 
 		if ( Backlight )
-		{
-			o.BackfaceTransmission = true;
 			o.Transmission = UseAlbedoForTransmissive ? o.Albedo : i.Sample( TransmissiveColor, i.Uv ).rgb * tint;
-		}
+	}
+
+	public float3 Light( SurfaceOutput o, SurfaceInput<Varyings> i, LightSample light )
+	{
+		if ( !Backlight ) return 0;
+		float3 normal = DontFlipBackfaceNormals && !i.FrontFace ? -i.Normal : i.Normal;
+		float back = saturate( -dot( normal, light.Direction ) );
+		float visibility = light.Sun && DisableTransmissiveShadows ? 1 : light.Visibility;
+		return o.Transmission * light.Color * ( back * light.Attenuation * visibility );
 	}
 }
