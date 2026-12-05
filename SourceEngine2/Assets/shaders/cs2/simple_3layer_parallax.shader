@@ -11,7 +11,7 @@ public struct LayeredParallax : ISurface
 	[Srgb] Texture2D Layer1Color;
 	[Srgb] Texture2D Layer2Color;
 	TextureCube Layer2Cubemap;
-	Texture2D TransmissiveMask;
+	[Srgb] Texture2D TransmissiveMask;
 	[Sampler( Filter.Trilinear, Address.Wrap )] SamplerState OcclusionSampler;
 	[Sampler( Filter.Anisotropic, Address.Wrap, 8 )] SamplerState WrapSampler;
 	[Sampler( Filter.Anisotropic, Address.Clamp, 8 )] SamplerState ClampSampler;

@@ -18,7 +18,7 @@ public struct ComplexSurface : ISurface
 	[ParameterKey( "Metalness" )] Texture2D MetalnessMap;
 	[Srgb] Texture2D Decal;
 	[Srgb] Texture2D SelfIllumMask;
-	Texture2D TransmissiveColor;
+	[Srgb] Texture2D TransmissiveColor;
 	Texture2D Detail;
 	Texture2D NormalDetail;
 	Texture2D DetailMask;
