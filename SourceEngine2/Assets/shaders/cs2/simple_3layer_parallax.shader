@@ -1,4 +1,5 @@
 import sbox.surface.v1;
+#include "cubemap_fog.slangh"
 
 [VertexLayout( VertexLayout.Common ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct LayeredParallax : ISurface
@@ -39,8 +40,16 @@ public struct LayeredParallax : ISurface
 	float3 Layer1EmissiveTint = 1;
 	float3 Layer2EmissiveTint = 1;
 
+	bool FogEnabled = true;
+
+	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput i )
+	{
+		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, false ) : shaded;
+	}
+
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
+		o.Fog = FogEnabled && !UsesMapCubemapFog();
 		if ( TextureAddressModeU == 2 && TextureAddressModeV == 2 )
 			EvaluateLayers( i, o, ClampSampler );
 		else
