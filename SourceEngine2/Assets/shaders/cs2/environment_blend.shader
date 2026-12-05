@@ -5,6 +5,8 @@ import sbox.surface.v1;
 
 float2 MapWetness < Attribute( "CS2MapWetness" ); Default2( 1, 0 ); >;
 
+float3 MapRain < Attribute( "CS2MapRain" ); Default3( 1, 1, 0 ); >;
+
 public struct BlendPaint
 {
 	public float4 Weights : TEXCOORD4;
@@ -21,6 +23,8 @@ public struct EnvironmentBlend : ISurface
 	[Feature] bool Wetness;
 	Texture2D RainRipples;
 	float WetnessStrength = 1;
+	float RippleStrength = 1;
+	float RainStrength = 1;
 	bool WetnessUseHeightmapAdjustments;
 	float WetnessDarkeningStrength1 = 1;
 	float WetnessDarkeningStrength2 = 1;
