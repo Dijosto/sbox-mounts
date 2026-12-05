@@ -10,6 +10,7 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 	public override string Title => "Half-Life: Alyx";
 	public override long? SteamAppId => 546560;
 	protected override string MapDirectory => "game/hlvr/maps";
+	protected override string LightCookieAtlas => "materials/effects/lightcookies.vtex";
 	protected override string PackagePath => "game/hlvr/pak01_dir.vpk";
 
 	protected override Task Mount( MountContext context )
