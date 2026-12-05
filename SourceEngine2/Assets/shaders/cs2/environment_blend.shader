@@ -38,6 +38,27 @@ public struct EnvironmentBlend : ISurface
 	bool Metalness1;
 	bool Metalness2;
 	bool Metalness3;
+	float TextureNormalContrast1 = 1;
+	float TextureNormalContrast2 = 1;
+	float TextureNormalContrast3 = 1;
+	float TextureRoughnessContrast1 = 1;
+	float TextureRoughnessContrast2 = 1;
+	float TextureRoughnessContrast3 = 1;
+	float TextureRoughnessBrightness1 = 1;
+	float TextureRoughnessBrightness2 = 1;
+	float TextureRoughnessBrightness3 = 1;
+	float3 AmbientOcclusionLevels1 = float3( 0, 0.5, 1 );
+	float3 AmbientOcclusionLevels2 = float3( 0, 0.5, 1 );
+	float3 AmbientOcclusionLevels3 = float3( 0, 0.5, 1 );
+	float3 TextureColorTint1 = 1;
+	float3 TextureColorTint2 = 1;
+	float3 TextureColorTint3 = 1;
+	float TintMaskContrast1 = 1;
+	float TintMaskContrast2 = 1;
+	float TintMaskContrast3 = 1;
+	float TintMaskBrightness1 = 1;
+	float TintMaskBrightness2 = 1;
+	float TintMaskBrightness3 = 1;
 	[Color] float3 ColorTint = 1;
 	[Feature, ParameterKey( "EnableLayer_3" )] bool ThirdLayer;
 	[Feature, ParameterKey( "UseNewBlending" )] bool SignedHeightScale;
@@ -63,6 +84,18 @@ public struct EnvironmentBlend : ISurface
 		return weights.y / ( weights.x + weights.y + 0.001 );
 	}
 
+	static float4 TintLayer( float4 color, float mask, float3 tint, float contrast, float brightness )
+	{
+		float weight = saturate( ( ( mask - 0.5 ) * contrast + 0.5 ) * brightness );
+		return float4( color.rgb * lerp( 1.0, tint, weight ), color.a );
+	}
+
+	static float3 UnpackNormalRoughness( float3 packed, float normalContrast, float roughnessContrast, float roughnessBrightness )
+	{
+		return float3( ( packed.rg - 0.5 ) * normalContrast + 0.5,
+			saturate( ( ( packed.b - 0.5 ) * roughnessContrast + 0.5 ) * roughnessBrightness ) );
+	}
+
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		float2 uv1 = LayerUv( i.Uv, TexCoordScale1, TexCoordCenter1, TexCoordOffset1, TexCoordRotation1 );
@@ -75,9 +108,10 @@ public struct EnvironmentBlend : ISurface
 		float2 zero = float2( HeightMapZeroPoint1, HeightMapZeroPoint2 );
 		float2 heights = float2( h1.r, h2.r ) - zero;
 		float w = Weight( paint.x, softness, heights, float2( HeightMapScale1, HeightMapScale2 ), zero );
-		float4 color = lerp( i.Sample( Color1, uv1 ), i.Sample( Color2, uv2 ), w );
-		float3 normal = lerp( i.Sample( Normal1, uv1 ).rgb, i.Sample( Normal2, uv2 ).rgb, w );
+		float4 color = lerp( TintLayer( i.Sample( Color1, uv1 ), h1.g, TextureColorTint1, TintMaskContrast1, TintMaskBrightness1 ), TintLayer( i.Sample( Color2, uv2 ), h2.g, TextureColorTint2, TintMaskContrast2, TintMaskBrightness2 ), w );
+		float3 normal = lerp( UnpackNormalRoughness( i.Sample( Normal1, uv1 ).rgb, TextureNormalContrast1, TextureRoughnessContrast1, TextureRoughnessBrightness1 ), UnpackNormalRoughness( i.Sample( Normal2, uv2 ).rgb, TextureNormalContrast2, TextureRoughnessContrast2, TextureRoughnessBrightness2 ), w );
 		float metal = lerp( Metalness1 ? h1.a : 0, Metalness2 ? h2.a : 0, w );
+		float3 aoLevels = lerp( AmbientOcclusionLevels1, AmbientOcclusionLevels2, w );
 		float ao = lerp( h1.b, h2.b, w );
 		if ( ThirdLayer )
 		{
@@ -85,17 +119,18 @@ public struct EnvironmentBlend : ISurface
 			float4 h3 = i.Sample( Height3, uv3 );
 			float w3 = Weight( paint.y, softness, float2( max( lerp( heights.x, heights.y, w ), heights.y ), h3.r - HeightMapZeroPoint3 ),
 				float2( max( HeightMapScale1, HeightMapScale2 ), HeightMapScale3 ), float2( max( zero.x, zero.y ), HeightMapZeroPoint3 ) );
-			color = lerp( color, i.Sample( Color3, uv3 ), w3 );
-			normal = lerp( normal, i.Sample( Normal3, uv3 ).rgb, w3 );
+			color = lerp( color, TintLayer( i.Sample( Color3, uv3 ), h3.g, TextureColorTint3, TintMaskContrast3, TintMaskBrightness3 ), w3 );
+			normal = lerp( normal, UnpackNormalRoughness( i.Sample( Normal3, uv3 ).rgb, TextureNormalContrast3, TextureRoughnessContrast3, TextureRoughnessBrightness3 ), w3 );
 			metal = lerp( metal, Metalness3 ? h3.a : 0, w3 );
 			ao = lerp( ao, h3.b, w3 );
+			aoLevels = lerp( aoLevels, AmbientOcclusionLevels3, w3 );
 		}
 
 		o.Albedo = color.rgb * ColorTint;
 		o.Normal = i.NormalFromHemiOctahedron( normal.rg );
 		o.Roughness = normal.b;
 		o.Metalness = metal;
-		o.AmbientOcclusion = AlphaTest ? ao : color.a;
+		o.AmbientOcclusion = lerp( aoLevels.x, aoLevels.z, pow( saturate( AlphaTest ? ao : color.a ), max( aoLevels.y, 0.001 ) ) );
 		o.Opacity = AlphaTest ? color.a : 1;
 		o.AlphaTestReference = AlphaTestReference;
 	}
