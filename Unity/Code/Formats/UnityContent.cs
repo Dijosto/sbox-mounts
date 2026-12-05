@@ -162,6 +162,7 @@ internal readonly record struct UnityAsset( UnityFile File, long PathId )
 	public int ClassId => File is not null && File.Data.TryFind( PathId, out var info ) ? info.ClassId : 0;
 
 	public UnityStruct Read() => File?.Data.Read( PathId );
+	public byte[] ReadText() => File?.Data.ReadText( PathId );
 	public UnityAsset Resolve( ObjectPointer pointer ) => File.Resolve( pointer );
 
 	/// <summary>

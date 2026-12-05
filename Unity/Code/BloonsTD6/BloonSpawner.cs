@@ -6,27 +6,23 @@ using System.Linq;
 namespace Unity.BloonsTD6;
 
 /// <summary>
-/// Sends rounds of bloons down every track that starts in the scene, each round stronger than the last.
+/// Sends the game's rounds of bloons down every track that starts in the scene, one after another.
 /// Pressing it starts and stops it.
 /// </summary>
 [Title( "Bloon Spawner" ), Category( "Bloons TD 6" ), Icon( "play_circle" )]
 public sealed class BloonSpawner : Component, Component.IPressable
 {
-	// A round has a strongest bloon, one step stronger every other round, and more bloons each round.
-	const int RoundsPerStep = 2, FirstRoundBloons = 12, MoreBloonsEachRound = 3;
-
-	// Blimps come one for every so many rounds past the first that brought one.
-	const int RoundsPerBlimp = 3;
-
-	const float BetweenBloons = 0.45f, BetweenBlimps = 2.5f, BetweenRounds = 4;
+	// The game waits for the player between rounds. Here the next starts this long after the last bloon goes.
+	const float BetweenRounds = 2;
 
 	[Sync( SyncFlags.FromHost )] public bool Running { get; set; }
 	[Sync( SyncFlags.FromHost )] public int Round { get; set; }
 
-	readonly Queue<BloonKind> waiting = new();
-	readonly List<Bloon> sent = [];
+	// The bloons of the round, by when each is sent, and how many of them have been.
+	readonly List<(float At, string Bloon)> round = [];
+	int sent, turn;
+	TimeSince began;
 	TimeUntil next;
-	int turn;
 
 	bool IPressable.Press( IPressable.Event e )
 	{
@@ -42,14 +38,14 @@ public sealed class BloonSpawner : Component, Component.IPressable
 	void Toggle()
 	{
 		Running = !Running;
-		waiting.Clear();
+		round.Clear();
+		sent = 0;
 		if ( !Running )
 		{
 			foreach ( var bloon in Scene.GetAll<Bloon>().ToArray() )
 			{
 				if ( bloon.Track.IsValid() ) bloon.GameObject.Destroy();
 			}
-			sent.Clear();
 			return;
 		}
 		Round = 0;
@@ -60,16 +56,25 @@ public sealed class BloonSpawner : Component, Component.IPressable
 
 	protected override void OnUpdate()
 	{
-		if ( !Networking.IsHost || !Running || !next ) return;
+		if ( !Networking.IsHost || !Running ) return;
 
-		if ( waiting.Count == 0 )
+		if ( sent >= round.Count )
 		{
 			// The next round waits for the last bloon of this one.
-			sent.RemoveAll( b => !b.IsValid() );
-			if ( sent.Count > 0 && Scene.GetAll<Bloon>().Any( b => b.Track.IsValid() ) ) return;
-			sent.Clear();
-			Fill( ++Round );
-			next = Round > 1 ? BetweenRounds : 0;
+			if ( Scene.GetAll<Bloon>().Any( b => b.Track.IsValid() ) )
+			{
+				next = BetweenRounds;
+				return;
+			}
+			if ( !next ) return;
+			if ( !Fill( Round + 1 ) )
+			{
+				Running = false;
+				return;
+			}
+			Round++;
+			sent = 0;
+			began = 0;
 			return;
 		}
 
@@ -79,38 +84,53 @@ public sealed class BloonSpawner : Component, Component.IPressable
 			Running = false;
 			return;
 		}
-		var kind = waiting.Dequeue();
-		var track = starts[turn++ % starts.Length];
-		var prefab = GameObject.GetPrefab( kind.Prefab );
-		next = kind.Blimp ? BetweenBlimps : BetweenBloons;
-		if ( prefab is null ) return;
+		while ( sent < round.Count && round[sent].At <= began ) Send( round[sent++].Bloon, starts[turn++ % starts.Length] );
+	}
 
+	void Send( string id, BloonTrack track )
+	{
+		var stats = BloonKind.Stats( id );
+		if ( BloonKind.Showing( stats ) is not { } kind || GameObject.GetPrefab( kind.Prefab ) is not { } prefab ) return;
 		var made = prefab.Clone( new CloneConfig( new Transform( track.Points[0] ), startEnabled: false ) );
 		var bloon = made.GetComponent<Bloon>( true );
+		bloon.Variant = stats.Id;
 		bloon.Track = track;
 		made.Tags.Add( "removable" );
 		made.Enabled = true;
 		made.NetworkSpawn( true, null );
-		sent.Add( bloon );
 	}
 
 	/// <summary>
-	/// Lines up a round: mostly its strongest bloon and the two below it, or a few blimps with an escort.
+	/// Lines up a round as the game sends it: each of its groups of bloons spread evenly over its time.
+	/// Returns false when the game has no such round.
 	/// </summary>
-	void Fill( int round )
+	bool Fill( int number )
+	{
+		round.Clear();
+		var rounds = BloonsTD6Mount.Game.Rounds;
+		if ( rounds.Count == 0 ) return FillStock( number );
+		if ( number > rounds.Count ) return false;
+		foreach ( var group in rounds[number - 1] )
+		{
+			for ( int i = 0; i < group.Count; i++ )
+				round.Add( (group.Start + (group.Count > 1 ? group.Duration * i / (group.Count - 1) : 0), group.Bloon) );
+		}
+		round.Sort( ( a, b ) => a.At.CompareTo( b.At ) );
+		return true;
+	}
+
+	// For a game whose rounds can't be read: a strongest bloon, one step stronger every other round, and more
+	// bloons each round.
+	const int RoundsPerStep = 2, FirstRoundBloons = 12, MoreBloonsEachRound = 3;
+	const float BetweenBloons = 0.45f;
+
+	bool FillStock( int number )
 	{
 		var kinds = BloonKind.All;
-		int strongest = Math.Min( (round - 1) / RoundsPerStep, kinds.Length - 1 );
-		int firstBlimp = Array.FindIndex( kinds, k => k.Blimp );
-		int bloons = FirstRoundBloons + MoreBloonsEachRound * (round - 1);
-		if ( strongest >= firstBlimp )
-		{
-			int firstBlimpRound = firstBlimp * RoundsPerStep + 1;
-			int blimps = 1 + (round - firstBlimpRound) / RoundsPerBlimp;
-			for ( int i = 0; i < bloons; i++ ) waiting.Enqueue( kinds[firstBlimp - 1 - i % 3] );
-			for ( int i = 0; i < blimps; i++ ) waiting.Enqueue( kinds[Math.Max( strongest - i % 2, firstBlimp )] );
-			return;
-		}
-		for ( int i = 0; i < bloons; i++ ) waiting.Enqueue( kinds[Math.Max( strongest - i % 3, 0 )] );
+		int strongest = (number - 1) / RoundsPerStep;
+		if ( strongest >= kinds.Length ) return false;
+		int bloons = kinds[strongest].Stock.Has( BloonKind.BlimpTag ) ? 1 + (number - 1) % RoundsPerStep : FirstRoundBloons + MoreBloonsEachRound * (number - 1);
+		for ( int i = 0; i < bloons; i++ ) round.Add( (i * BetweenBloons, kinds[Math.Max( strongest - i % 3, 0 )].Id) );
+		return true;
 	}
 }

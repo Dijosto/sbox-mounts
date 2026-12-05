@@ -58,7 +58,7 @@ internal sealed class BloonPrefab( BloonKind kind ) : EntityPrefab( kind.Title, 
 		var collider = root.AddComponent<SphereCollider>();
 		collider.Radius = radius;
 
-		if ( !kind.Blimp )
+		if ( !kind.Stock.Has( BloonKind.BlimpTag ) )
 		{
 			renderer.GameObject.AddComponent<FaceCamera>();
 			ViewFrom( root, Rotation.FromYaw( 180 ) );
@@ -67,6 +67,8 @@ internal sealed class BloonPrefab( BloonKind kind ) : EntityPrefab( kind.Title, 
 		var bloon = root.AddComponent<Bloon>();
 		bloon.Kind = kind.Name;
 		bloon.Radius = radius;
+		bloon.DisplayName = kind.Title;
+		bloon.EyeHeight = 0;
 	}
 }
 
@@ -90,7 +92,8 @@ internal sealed class MonkeyPrefab( MonkeyKind kind ) : EntityPrefab( kind.Title
 		var monkey = root.AddComponent<Monkey>();
 		monkey.Kind = kind.Name;
 		monkey.Renderer = renderer;
-		monkey.ThrowHeight = bounds.Mins.z + bounds.Size.z * ThrowFrom;
+		monkey.DisplayName = kind.Title;
+		monkey.EyeHeight = bounds.Mins.z + bounds.Size.z * ThrowFrom;
 	}
 }
 

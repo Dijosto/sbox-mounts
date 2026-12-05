@@ -4,9 +4,11 @@ using System.Collections.Generic;
 namespace Unity.BloonsTD6;
 
 /// <summary>
-/// One of the game's monkeys, as it is before any upgrade. Distances are in the game's units, times in seconds.
+/// One of the game's monkeys, as it is before any upgrade. How it attacks is read from the game.
+/// <see cref="Stock"/> is what the game said when this was written, for a game whose model can't be read.
+/// Distances are in the game's units, times in seconds.
 /// </summary>
-internal sealed record MonkeyKind( string Name, string Title, string Family, float Range, float Interval )
+internal sealed record MonkeyKind( string Name, string Title, string Id, GameModel.Tower Stock )
 {
 	/// <summary>
 	/// The model thrown, below the family's projectiles, or null for a shot that lands at once.
@@ -14,31 +16,17 @@ internal sealed record MonkeyKind( string Name, string Title, string Family, flo
 	public string Projectile { get; init; }
 	public string ProjectileFamily { get; init; }
 
-	public float Speed { get; init; } = 300;
-	public float Damage { get; init; } = 1;
-	public int Pierce { get; init; } = 1;
-	public DamageKinds Kind { get; init; } = DamageKinds.Sharp;
-
 	/// <summary>
-	/// How many are thrown at once, across how many degrees.
-	/// </summary>
-	public int Count { get; init; } = 1;
-	public float Spread { get; init; }
-
-	/// <summary>
-	/// How far a projectile flies, when that isn't a little past the monkey's range.
-	/// </summary>
-	public float Reach { get; init; }
-
-	/// <summary>
-	/// The radius of the blast a projectile goes off with, if it does.
-	/// </summary>
-	public float Blast { get; init; }
-
-	/// <summary>
-	/// Whether the projectile flies out in a curve and comes back.
+	/// Whether the projectile flies out in a curve and comes back, and how fast: the game flies it along
+	/// a path the mount doesn't read.
 	/// </summary>
 	public bool Returns { get; init; }
+	public float CurveSpeed { get; init; }
+
+	/// <summary>
+	/// How many are thrown at once and over what angle, where the game says so in a way the mount doesn't read.
+	/// </summary>
+	public (int Count, float Spread)? Fan { get; init; }
 
 	/// <summary>
 	/// Turns a second the projectile spins at.
@@ -47,21 +35,33 @@ internal sealed record MonkeyKind( string Name, string Title, string Family, flo
 
 	public bool SeesCamo { get; init; }
 
-	public string Model => $"Assets/Monkeys/{Family}/Graphics/{Family}.prefab.vmdl";
-	public string ProjectileModel => Projectile is null ? null : $"Assets/Monkeys/{ProjectileFamily ?? Family}/Graphics/Projectiles/{Projectile}.prefab.vmdl";
+	public GameModel.Tower Stats => BloonsTD6Mount.Game.Towers.GetValueOrDefault( Id ) ?? Stock;
+	public int Count => Fan?.Count ?? Stats.Count;
+	public float Spread => Fan?.Spread ?? Stats.Spread;
+	public float Speed => Returns ? CurveSpeed : Stats.Speed;
+
+	public string Model => $"Assets/Monkeys/{Id}/Graphics/{Id}.prefab.vmdl";
+	public string ProjectileModel => Projectile is null ? null : $"Assets/Monkeys/{ProjectileFamily ?? Id}/Graphics/Projectiles/{Projectile}.prefab.vmdl";
 	public string Prefab => BloonsTD6Mount.EntityPath( "npcs", Name );
+
+	// What stops a sharp thing, and what stops a blast.
+	const int Sharp = GameModel.Lead | GameModel.Frozen, Explosive = GameModel.Black;
+	const float AnyRange = 9999999;
+
+	static GameModel.Tower Throws( string id, float range, float interval, float speed, float lifespan, float pierce, float radius, int count = 1, float spread = 0, float damage = 1 ) =>
+		new( id, range, interval, count, spread, speed, lifespan, new( damage, pierce, radius, Sharp ), null );
 
 	public static readonly MonkeyKind[] All =
 	[
-		new( "dart_monkey", "Dart Monkey", "DartMonkey", 32, 0.95f ) { Projectile = "Dart", Pierce = 2 },
-		new( "boomerang_monkey", "Boomerang Monkey", "BoomerangMonkey", 43, 1.2f ) { Projectile = "Boomerang", Pierce = 4, Returns = true, Spin = 3 },
-		new( "bomb_shooter", "Bomb Shooter", "BombShooter", 40, 1.5f ) { Projectile = "Bomb", Pierce = 22, Blast = 18, Kind = DamageKinds.Explosion },
-		new( "tack_shooter", "Tack Shooter", "TackShooter", 23, 1.4f ) { Projectile = "Tack", Count = 8, Spread = 360, Reach = 23 },
-		new( "sniper_monkey", "Sniper Monkey", "SniperMonkey", float.MaxValue, 1.59f ) { Damage = 2 },
-		new( "ninja_monkey", "Ninja Monkey", "NinjaMonkey", 40, 0.7f ) { Projectile = "Shuriken", Pierce = 2, Spin = 3, SeesCamo = true },
-		new( "druid", "Druid", "Druid", 35, 1.1f ) { Projectile = "Thorn", Count = 5, Spread = 60 },
-		new( "engineer_monkey", "Engineer Monkey", "EngineerMonkey", 40, 0.7f ) { Projectile = "Nail", Pierce = 3 },
-		new( "super_monkey", "Super Monkey", "SuperMonkey", 50, 0.045f ) { Projectile = "Dart", ProjectileFamily = "DartMonkey" }
+		new( "dart_monkey", "Dart Monkey", "DartMonkey", Throws( "DartMonkey", 32, 0.95f, 300, 0.25f, 2, 2 ) ) { Projectile = "Dart" },
+		new( "boomerang_monkey", "Boomerang Monkey", "BoomerangMonkey", Throws( "BoomerangMonkey", 43, 1.2f, 0, 0, 4, 5 ) ) { Projectile = "Boomerang", Returns = true, CurveSpeed = 300, Spin = 3 },
+		new( "bomb_shooter", "Bomb Shooter", "BombShooter", new( "BombShooter", 40, 1.5f, 1, 0, 180, 0.6f, new( 0, 1, 4, 0 ), new( 1, 22, 12, Explosive ) ) ) { Projectile = "Bomb" },
+		new( "tack_shooter", "Tack Shooter", "TackShooter", Throws( "TackShooter", 23, 1.12f, 160, 0.2f, 1, 0, 8, 360 ) ) { Projectile = "Tack" },
+		new( "sniper_monkey", "Sniper Monkey", "SniperMonkey", Throws( "SniperMonkey", AnyRange, 1.59f, 0, 0, 1, 0, damage: 2 ) ),
+		new( "ninja_monkey", "Ninja Monkey", "NinjaMonkey", Throws( "NinjaMonkey", 40, 0.62f, 300, 0.62f, 2, 3 ) ) { Projectile = "Shuriken", Spin = 3, SeesCamo = true },
+		new( "druid", "Druid", "Druid", Throws( "Druid", 35, 1.1f, 340, 0.3f, 1, 0 ) ) { Projectile = "Thorn", Fan = (5, 25) },
+		new( "engineer_monkey", "Engineer Monkey", "EngineerMonkey", Throws( "EngineerMonkey", 40, 0.7f, 375, 0.24f, 3, 2 ) ) { Projectile = "Nail" },
+		new( "super_monkey", "Super Monkey", "SuperMonkey", Throws( "SuperMonkey", 50, 0.045f, 250, 0.6f, 1, 2 ) ) { Projectile = "Dart", ProjectileFamily = "DartMonkey" }
 	];
 
 	static readonly Dictionary<string, MonkeyKind> byName = new( StringComparer.OrdinalIgnoreCase );

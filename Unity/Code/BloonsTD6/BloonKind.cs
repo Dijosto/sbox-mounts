@@ -4,62 +4,59 @@ using System.Collections.Generic;
 namespace Unity.BloonsTD6;
 
 /// <summary>
-/// What a hit is made of: some bloons shrug off some kinds.
+/// One of the game's bloons that can be placed: its model, and the bloon it is in the game's own model.
+/// What a bloon does is read from the game. <see cref="Stock"/> is what the game said when this was
+/// written, for a game whose model can't be read.
 /// </summary>
-public enum DamageKinds
+internal sealed record BloonKind( string Name, string Title, string Model, GameModel.Bloon Stock )
 {
-	Normal,
-	Sharp,
-	Explosion
-}
-
-/// <summary>
-/// One of the game's bloons. Speeds are in the game's units a second, health in layers.
-/// </summary>
-internal sealed record BloonKind( string Name, string Title, string Model, float Speed, float Health, params string[] Children )
-{
-	public bool Lead { get; init; }
-	public bool Black { get; init; }
-	public bool Camo { get; init; }
-
 	/// <summary>
-	/// The MOAB class: a model with a nose, and damage past its health is lost, not passed to what it lets out.
+	/// The name the game knows the bloon by. Its camo, regrow and fortified kinds are shown as it is.
 	/// </summary>
-	public bool Blimp { get; init; }
+	public string Id => Stock.BaseId;
 
 	public string Prefab => BloonsTD6Mount.EntityPath( "npcs", Name );
 
-	public bool Resists( DamageKinds damage ) => damage switch
-	{
-		DamageKinds.Sharp => Lead,
-		DamageKinds.Explosion => Black,
-		_ => false
-	};
-
 	const string Sprites = "Assets/Bloons/Graphics/Prefabs", Blimps = "Assets/Bloons/Graphics/PrefabsMoabs3D";
+	const int Lead = GameModel.Lead, Black = GameModel.Black, White = GameModel.White, Purple = GameModel.Purple;
+
+	static GameModel.Bloon Bloon( string id, float speed, float health, int immune, params string[] children ) => new( id, id, speed, health, immune, [id], children );
+	static GameModel.Bloon Blimp( string id, float speed, float health, int immune, params string[] children ) => new( id, id, speed, health, immune, [id, BlimpTag], children );
+
+	/// <summary>
+	/// The tags the game gives the MOAB class, and a bloon monkeys can't see without help.
+	/// </summary>
+	public const string BlimpTag = "Moabs", CamoTag = "Camo";
 
 	public static readonly BloonKind[] All =
 	[
-		new( "red_bloon", "Red Bloon", $"{Sprites}/Red", 25, 1 ),
-		new( "blue_bloon", "Blue Bloon", $"{Sprites}/Blue", 35, 1, "red_bloon" ),
-		new( "green_bloon", "Green Bloon", $"{Sprites}/Green", 45, 1, "blue_bloon" ),
-		new( "yellow_bloon", "Yellow Bloon", $"{Sprites}/Yellow", 80, 1, "green_bloon" ),
-		new( "pink_bloon", "Pink Bloon", $"{Sprites}/Pink", 87.5f, 1, "yellow_bloon" ),
-		new( "black_bloon", "Black Bloon", $"{Sprites}/Black", 45, 1, "pink_bloon", "pink_bloon" ) { Black = true },
-		new( "white_bloon", "White Bloon", $"{Sprites}/White", 50, 1, "pink_bloon", "pink_bloon" ),
-		new( "purple_bloon", "Purple Bloon", $"{Sprites}/Purple", 75, 1, "pink_bloon", "pink_bloon" ),
-		new( "lead_bloon", "Lead Bloon", $"{Sprites}/Lead", 25, 1, "black_bloon", "black_bloon" ) { Lead = true },
-		new( "zebra_bloon", "Zebra Bloon", $"{Sprites}/Zebra", 45, 1, "black_bloon", "white_bloon" ) { Black = true },
-		new( "rainbow_bloon", "Rainbow Bloon", $"{Sprites}/Rainbow", 55, 1, "zebra_bloon", "zebra_bloon" ),
-		new( "ceramic_bloon", "Ceramic Bloon", $"{Sprites}/Ceramic", 62.5f, 10, "rainbow_bloon", "rainbow_bloon" ),
-		new( "moab", "MOAB", $"{Blimps}/Moab3D", 25, 200, "ceramic_bloon", "ceramic_bloon", "ceramic_bloon", "ceramic_bloon" ) { Blimp = true },
-		new( "bfb", "BFB", $"{Blimps}/Bfb3D", 6.25f, 700, "moab", "moab", "moab", "moab" ) { Blimp = true },
-		new( "zomg", "ZOMG", $"{Blimps}/Zomg3D", 4.5f, 4000, "bfb", "bfb", "bfb", "bfb" ) { Blimp = true },
-		new( "ddt", "DDT", $"{Blimps}/Ddt3D", 66, 400, "ceramic_bloon", "ceramic_bloon", "ceramic_bloon", "ceramic_bloon" ) { Blimp = true, Lead = true, Black = true, Camo = true },
-		new( "bad", "BAD", $"{Blimps}/Bad3D", 4.5f, 20000, "zomg", "zomg", "ddt", "ddt", "ddt" ) { Blimp = true }
+		new( "red_bloon", "Red Bloon", $"{Sprites}/Red", Bloon( "Red", 25, 1, 0 ) ),
+		new( "blue_bloon", "Blue Bloon", $"{Sprites}/Blue", Bloon( "Blue", 35, 1, 0, "Red" ) ),
+		new( "green_bloon", "Green Bloon", $"{Sprites}/Green", Bloon( "Green", 45, 1, 0, "Blue" ) ),
+		new( "yellow_bloon", "Yellow Bloon", $"{Sprites}/Yellow", Bloon( "Yellow", 80, 1, 0, "Green" ) ),
+		new( "pink_bloon", "Pink Bloon", $"{Sprites}/Pink", Bloon( "Pink", 87.5f, 1, 0, "Yellow" ) ),
+		new( "black_bloon", "Black Bloon", $"{Sprites}/Black", Bloon( "Black", 45, 1, Black, "Pink", "Pink" ) ),
+		new( "white_bloon", "White Bloon", $"{Sprites}/White", Bloon( "White", 50, 1, White, "Pink", "Pink" ) ),
+		new( "purple_bloon", "Purple Bloon", $"{Sprites}/Purple", Bloon( "Purple", 75, 1, Purple, "Pink", "Pink" ) ),
+		new( "lead_bloon", "Lead Bloon", $"{Sprites}/Lead", Bloon( "Lead", 25, 1, Lead, "Black", "Black" ) ),
+		new( "zebra_bloon", "Zebra Bloon", $"{Sprites}/Zebra", Bloon( "Zebra", 45, 1, Black | White, "Black", "White" ) ),
+		new( "rainbow_bloon", "Rainbow Bloon", $"{Sprites}/Rainbow", Bloon( "Rainbow", 55, 1, 0, "Zebra", "Zebra" ) ),
+		new( "ceramic_bloon", "Ceramic Bloon", $"{Sprites}/Ceramic", Bloon( "Ceramic", 62.5f, 10, 0, "Rainbow", "Rainbow" ) ),
+		new( "moab", "MOAB", $"{Blimps}/Moab3D", Blimp( "Moab", 25, 200, 0, "Ceramic", "Ceramic", "Ceramic", "Ceramic" ) ),
+		new( "bfb", "BFB", $"{Blimps}/Bfb3D", Blimp( "Bfb", 6.25f, 700, 0, "Moab", "Moab", "Moab", "Moab" ) ),
+		new( "zomg", "ZOMG", $"{Blimps}/Zomg3D", Blimp( "Zomg", 4.5f, 4000, 0, "Bfb", "Bfb", "Bfb", "Bfb" ) ),
+		// The game only ever sends the camo kind of this one.
+		new( "ddt", "DDT", $"{Blimps}/Ddt3D", Blimp( "Ddt", 66, 400, Lead | Black, "Ceramic", "Ceramic", "Ceramic", "Ceramic" ) with { Tags = ["Ddt", BlimpTag, CamoTag] } ) { Sent = "DdtCamo" },
+		new( "bad", "BAD", $"{Blimps}/Bad3D", Blimp( "Bad", 4.5f, 20000, 0, "Zomg", "Zomg", "Ddt", "Ddt", "Ddt" ) )
 	];
 
+	/// <summary>
+	/// The kind of the bloon that the game sends, where that isn't the plain one.
+	/// </summary>
+	public string Sent { get; init; }
+
 	static readonly Dictionary<string, BloonKind> byName = new( StringComparer.OrdinalIgnoreCase );
+	static readonly Dictionary<string, BloonKind> byId = new( StringComparer.OrdinalIgnoreCase );
 
 	public static BloonKind Find( string name )
 	{
@@ -71,21 +68,33 @@ internal sealed record BloonKind( string Name, string Title, string Model, float
 	}
 
 	/// <summary>
-	/// What is left of a bloon after a hit: itself with less health, or what it lets out, hit by the damage
-	/// left over in turn.
+	/// The bloon placed to show one of the game's, or null if it is one the mount has no model for.
 	/// </summary>
-	public void Hit( float health, float damage, DamageKinds kind, List<(BloonKind Kind, float Health)> left )
+	public static BloonKind Showing( GameModel.Bloon bloon )
 	{
-		if ( Resists( kind ) || damage < health )
+		if ( byId.Count == 0 )
 		{
-			left.Add( (this, Resists( kind ) ? health : health - damage) );
-			return;
+			foreach ( var kind in All ) byId[kind.Id] = kind;
 		}
-		float over = Blimp ? 0 : damage - health;
-		foreach ( var name in Children )
-		{
-			var child = Find( name );
-			child.Hit( child.Health, over, kind, left );
-		}
+		return bloon is null ? null : byId.GetValueOrDefault( bloon.BaseId );
 	}
+
+	/// <summary>
+	/// What the game says of a bloon, by the name the game knows it by.
+	/// </summary>
+	public static GameModel.Bloon Stats( string id )
+	{
+		if ( id is null ) return null;
+		if ( BloonsTD6Mount.Game.Bloons.TryGetValue( id, out var bloon ) ) return bloon;
+		foreach ( var kind in All )
+		{
+			if ( string.Equals( kind.Id, id, StringComparison.OrdinalIgnoreCase ) || string.Equals( kind.Sent, id, StringComparison.OrdinalIgnoreCase ) ) return kind.Stock;
+		}
+		return null;
+	}
+
+	/// <summary>
+	/// What the game says of the bloon a kind is placed as.
+	/// </summary>
+	public GameModel.Bloon Placed => Stats( Sent ?? Id );
 }

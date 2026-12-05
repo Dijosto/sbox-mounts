@@ -11,7 +11,7 @@ namespace Unity.BloonsTD6;
 [Title( "Monkey Projectile" ), Category( "Bloons TD 6" ), Icon( "north_east" )]
 public sealed class Projectile : Component
 {
-	// A projectile flies a little past its monkey's range.
+	// A projectile the game gives no time in the air flies a little past its monkey's range.
 	const float PastRange = 1.15f;
 
 	// The widest a returning projectile's curve can be narrower than the monkey's range.
@@ -21,9 +21,10 @@ public sealed class Projectile : Component
 	const float Upright = 0.01f;
 
 	MonkeyKind kind;
+	GameModel.Tower stats;
+	GameObject thrower;
 	Vector3 heading, from, centre;
-	float flown, reach;
-	int pierce;
+	float flown, reach, pierce, speed;
 	readonly HashSet<Bloon> met = [];
 	readonly List<Bloon> born = [];
 
@@ -42,12 +43,16 @@ public sealed class Projectile : Component
 		}
 
 		var projectile = thrown.AddComponent<Projectile>();
+		var stats = kind.Stats;
 		projectile.kind = kind;
+		projectile.stats = stats;
+		projectile.thrower = monkey.GameObject;
 		projectile.from = from;
 		projectile.heading = heading;
-		projectile.pierce = kind.Pierce;
-		float range = kind.Range * BloonsTD6Mount.Scale;
-		projectile.reach = (kind.Reach > 0 ? kind.Reach * BloonsTD6Mount.Scale : range * PastRange);
+		projectile.pierce = stats.Hit.Pierce;
+		projectile.speed = kind.Speed * BloonsTD6Mount.Scale;
+		float range = stats.Range * BloonsTD6Mount.Scale;
+		projectile.reach = stats.Lifespan > 0 ? projectile.speed * stats.Lifespan : range * PastRange;
 		if ( kind.Returns )
 		{
 			// Round a circle that leaves the monkey and passes through the bloon aimed at.
@@ -62,7 +67,7 @@ public sealed class Projectile : Component
 
 	void Face( Vector3 direction )
 	{
-		float turns = flown / (kind.Speed * BloonsTD6Mount.Scale) * kind.Spin;
+		float turns = flown / speed * kind.Spin;
 		WorldRotation = Rotation.LookAt( direction.WithZ( 0 ) ) * Rotation.FromYaw( turns * 360 );
 	}
 
@@ -70,7 +75,8 @@ public sealed class Projectile : Component
 	{
 		if ( !Networking.IsHost || kind is null ) return;
 
-		float step = kind.Speed * BloonsTD6Mount.Scale * Time.Delta;
+		float step = speed * Time.Delta;
+		float width = stats.Hit.Radius * BloonsTD6Mount.Scale;
 		var before = WorldPosition;
 		flown += step;
 		Vector3 after, direction;
@@ -92,31 +98,32 @@ public sealed class Projectile : Component
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
 			if ( pierce <= 0 ) break;
-			if ( met.Contains( bloon ) || !Passes( before, after, bloon.WorldPosition, bloon.Radius ) ) continue;
-			if ( bloon.Definition is not { } bloonKind || (bloonKind.Camo && !kind.SeesCamo) ) continue;
-			if ( kind.Blast > 0 )
+			if ( met.Contains( bloon ) || !Passes( before, after, bloon.WorldPosition, bloon.Radius + width ) ) continue;
+			if ( bloon.Stats is null || (bloon.IsCamo && !kind.SeesCamo) ) continue;
+			if ( stats.Blast is not null )
 			{
 				Burst( after );
 				break;
 			}
-			Hit( bloon );
+			Hit( bloon, stats.Hit );
 		}
 		foreach ( var bloon in born ) met.Add( bloon );
 		born.Clear();
 		if ( pierce <= 0 || flown >= reach ) GameObject.Destroy();
 	}
 
-	void Hit( Bloon bloon )
+	void Hit( Bloon bloon, GameModel.Hit hit )
 	{
 		met.Add( bloon );
 		pierce--;
 		// What can't be hurt still stops a projectile that has nothing left.
-		bloon.Hurt( kind.Damage, kind.Kind, born );
+		bloon.Hurt( hit.Damage, hit.CantPop, thrower, born );
 	}
 
 	void Burst( Vector3 at )
 	{
-		float radius = kind.Blast * BloonsTD6Mount.Scale;
+		float radius = stats.Blast.Radius * BloonsTD6Mount.Scale;
+		pierce = stats.Blast.Pierce;
 		var caught = new List<Bloon>();
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
@@ -125,7 +132,7 @@ public sealed class Projectile : Component
 		foreach ( var bloon in caught )
 		{
 			if ( pierce <= 0 ) break;
-			Hit( bloon );
+			if ( !bloon.IsCamo || kind.SeesCamo ) Hit( bloon, stats.Blast );
 		}
 		pierce = 0;
 		Burst( at, radius );

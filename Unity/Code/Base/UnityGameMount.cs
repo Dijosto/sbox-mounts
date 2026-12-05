@@ -57,6 +57,7 @@ public abstract partial class UnityGameMount : BaseGameMount
 				{
 					var listed = entry.Struct( "second" );
 					var asset = file.Resolve( listed.Pointer( "asset" ) );
+					Listed( entry.String( "first" ), asset );
 					// Effects and interface prefabs draw no mesh or sprite, so there is no model to make of them.
 					if ( asset.ClassId == ClassId.GameObject && (!DrawsSomething( file, preload, listed.Int( "preloadIndex" ), listed.Int( "preloadSize" ) ) || IsInterface( asset )) ) continue;
 					Register( context, registered, entry.String( "first" ), asset );
@@ -68,6 +69,11 @@ public abstract partial class UnityGameMount : BaseGameMount
 		IsMounted = true;
 		return Task.CompletedTask;
 	}
+
+	/// <summary>
+	/// Told of each asset the game lists by a path, for a game that keeps data of its own among them.
+	/// </summary>
+	private protected virtual void Listed( string path, UnityAsset asset ) { }
 
 	/// <summary>
 	/// Lists what a game adds to its assets: the things of its own that can be placed in a scene.

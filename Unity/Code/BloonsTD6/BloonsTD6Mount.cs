@@ -30,8 +30,29 @@ public sealed class BloonsTD6Mount : UnityGameMount
 
 	internal static string EntityPath( string folder, string name ) => $"mount://{MountIdent}/entities/{folder}/{name}.prefab";
 
+	/// <summary>
+	/// The game's own numbers for its bloons, monkeys and rounds, once the game is mounted.
+	/// </summary>
+	internal static GameModel Game { get; private set; } = new();
+
+	// The model the game simulates, and the rounds a standard game sends.
+	const string ModelPath = "Assets/Data/sim_model.bytes", RoundsPath = "Assets/Data/RoundSets/DefaultRoundSet.asset";
+	UnityAsset model, rounds;
+
+	private protected override void Listed( string path, UnityAsset asset )
+	{
+		if ( path == ModelPath ) model = asset;
+		if ( path == RoundsPath ) rounds = asset;
+	}
+
 	private protected override void MountEntities( MountContext context )
 	{
+		var problems = new List<string>();
+		var towers = new List<string>();
+		foreach ( var kind in MonkeyKind.All ) towers.Add( kind.Id );
+		Game = GameModel.Read( model.IsValid ? model.ReadText() : null, rounds.IsValid ? rounds.Read() : null, towers, problems );
+		foreach ( var problem in problems ) Log.Warning( $"Bloons TD 6: the game's numbers for {problem} Those this mount was written with are used." );
+
 		foreach ( var kind in BloonKind.All ) Add( context, "npcs", kind.Name, new BloonPrefab( kind ), "npc" );
 		foreach ( var kind in MonkeyKind.All ) Add( context, "npcs", kind.Name, new MonkeyPrefab( kind ), "npc" );
 		foreach ( var item in ItemPrefab.All ) Add( context, "items", item.Name, new ItemPrefab( item ), "item" );

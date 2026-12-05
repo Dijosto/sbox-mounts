@@ -109,6 +109,26 @@ internal sealed class SerializedFile : IDisposable
 
 	public UnityStruct Read( long pathId ) => objects.TryGetValue( pathId, out var info ) ? Read( info ) : null;
 
+	/// <summary>
+	/// Reads what a text asset holds, as the bytes it was written with: a game may keep data that isn't text in one.
+	/// </summary>
+	public byte[] ReadText( long pathId )
+	{
+		if ( !objects.TryGetValue( pathId, out var info ) || info.ClassId != ClassId.TextAsset ) return null;
+		var data = new byte[info.Size];
+		lock ( stream )
+		{
+			stream.Position = info.Offset;
+			stream.ReadExactly( data );
+		}
+
+		// A name, padded to four bytes, then the text, each with its length before it.
+		int name = BitConverter.ToInt32( data, 0 );
+		int at = (4 + name + 3) & ~3;
+		int length = BitConverter.ToInt32( data, at );
+		return data.AsSpan( at + 4, length ).ToArray();
+	}
+
 	public void Dispose() => stream.Dispose();
 }
 
@@ -125,6 +145,7 @@ internal static class ClassId
 	public const int MeshFilter = 33;
 	public const int Mesh = 43;
 	public const int Shader = 48;
+	public const int TextAsset = 49;
 	public const int AnimationClip = 74;
 	public const int AudioClip = 83;
 	public const int Avatar = 90;
