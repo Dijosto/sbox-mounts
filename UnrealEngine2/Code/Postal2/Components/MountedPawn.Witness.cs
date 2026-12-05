@@ -71,7 +71,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				inspect.Weapon = weapon;
 				observation = inspect;
 			}
-			else if ( weapon is Weapons.MeleeWeapon && threat.Rank < 3 && concerning )
+			else if ( threat.Rank < 3 && threat.Rank > ViolenceTolerance && weapon is not (Weapons.GasCan or Weapons.CowHeadWeapon) )
 			{
 				var watch = GetSchedule<WatchThreatSchedule>();
 				watch.Weapon = weapon;
@@ -168,7 +168,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			if ( pawn.Police )
 			{
 				Npc.Animation.SetLookTarget( player.GameObject );
-				AddTask( new WatchMeleeTask( player, Weapon ) );
+				AddTask( new WatchSmallWeaponTask( player, Weapon ) );
 				return;
 			}
 			if ( pawn.GunCrazy || Game.Random.Float() < pawn.SwitchWeaponFrequency )
@@ -182,7 +182,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
 
-		sealed class WatchMeleeTask( PlayerController player, Weapons.Weapon weapon ) : BaseTask
+		sealed class WatchSmallWeaponTask( PlayerController player, Weapons.Weapon weapon ) : BaseTask
 		{
 			TimeUntil check;
 			bool lostSight;
@@ -194,6 +194,17 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				var pawn = (MountedPawn)Npc;
 				bool visible = pawn.HasLineOfSight( player.GameObject );
 				if ( !visible && lostSight ) return TaskResult.Success;
+				if ( visible && weapon.Violent && !weapon.Threat.Melee )
+				{
+					float range = 2 * player.BodyRadius + 60 * Units.InchesPerUnit * weapon.Threat.Rank;
+					if ( pawn.WorldPosition.DistanceSquared( player.WorldPosition ) <= range * range )
+					{
+						var warning = pawn.GetSchedule<PoliceWarningSchedule>();
+						warning.Weapon = weapon;
+						pawn.observation = warning;
+						return TaskResult.Success;
+					}
+				}
 				lostSight = !visible;
 				check = visible ? 1 - pawn.Reactivity : 3;
 				return TaskResult.Running;
