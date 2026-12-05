@@ -50,7 +50,8 @@ public abstract partial class BystanderRequest : RequestGesture
 				closest = distance;
 			}
 		}
-		if ( askingForDonation && listener is Npcs.MountedPawn pawn ) pawn.HearDonationRequest( Attacker );
+		if ( askingForDonation && listener is Npcs.MountedPawn pawn )
+			return pawn.HearDonationRequest( Attacker ) ? listener : null;
 		return CanAnswer( listener ) ? listener : null;
 	}
 

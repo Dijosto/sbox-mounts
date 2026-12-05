@@ -16,17 +16,17 @@ public sealed partial class MountedPawn
 	[Property] public PetitionDialogue PetitionReplies { get; set; }
 	PetitionListener conversation;
 
-	internal void HearDonationRequest( GameObject speaker )
+	internal bool HearDonationRequest( GameObject speaker )
 	{
-		if ( Health <= 0 ) return;
+		if ( Health <= 0 || ActiveSchedule is GreetingSchedule ) return false;
 		if ( Cat.IsValid() )
 		{
 			if ( ActiveSchedule is RestNearPersonSchedule { Seated: true } )
 			{
 				Meow();
-				return;
+				return false;
 			}
-			if ( ActiveSchedule is not (WanderSchedule or StandingCatSchedule or RestNearPersonSchedule) || Cat.SitTime <= 0 ) return;
+			if ( ActiveSchedule is not (WanderSchedule or StandingCatSchedule or RestNearPersonSchedule) || Cat.SitTime <= 0 ) return false;
 			EndCurrentSchedule();
 			var rest = GetSchedule<RestNearPersonSchedule>();
 			rest.Speaker = speaker;
@@ -38,6 +38,7 @@ public sealed partial class MountedPawn
 			EndCurrentSchedule();
 			observation = WatchPerson( speaker, alerted: true );
 		}
+		return CanConverse;
 	}
 
 	internal void GestureWhileTalking( float rate = 1 ) => PlayTalkingGesture( Game.Random.Int( 0, 2 ), rate );
