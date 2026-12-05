@@ -49,6 +49,7 @@ public struct FancyWater : ISurface
 	float3 WaterDecayColor = 1;
 	float WaterMaxDepth = 100;
 	float RefractionLimit = 0.2;
+	float UnderwaterDarkening = 0.6;
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
@@ -98,7 +99,9 @@ public struct FancyWater : ISurface
 		{
 			float2 offset = float2( dot( surfaceNormal, float2( -i.View.y, i.View.x ) ), dot( surfaceNormal, i.View.xy ) );
 			float2 screen = saturate( i.ScreenUv + offset * min( RefractionLimit, depth ) );
-			o.Emission = Background.SampleLevel( ClampSampler, screen * i.FrameBufferUvScale, 0 ).rgb * decay * (1 - fog) * (1 - foam) * (1 - debrisMask);
+			float3 background = Background.SampleLevel( ClampSampler, screen * i.FrameBufferUvScale, 0 ).rgb;
+			float3 refracted = pow( max( background, 0 ), 1.1 ) * UnderwaterDarkening;
+			o.Emission = refracted * decay * (1 - fog) * (1 - foam) * (1 - debrisMask);
 		}
 		o.Opacity = 1;
 	}
