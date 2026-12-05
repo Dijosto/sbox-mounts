@@ -5,9 +5,10 @@ import sbox.surface.v1;
 public struct ComplexUvs
 {
 	public float2 Primary;
+	public float4 Tint : COLOR0;
 }
 
-[VertexLayout( VertexLayout.Standard ), Stream( Stream.SecondaryUv ), StreamWhen( Stream.VertexPaintTint, PaintVertexColors ),
+[VertexLayout( VertexLayout.Standard ), Stream( Stream.SecondaryUv ), StreamWhen( Stream.Color, PaintVertexColors ),
 	ShaderFlag( "NeedsLightProbe" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" ), DepthBias( 250, 0.5 )]
 public struct ComplexSurface : ISurface
 {
@@ -93,6 +94,7 @@ public struct ComplexSurface : ISurface
 
 	public void Vertex( inout WorldVertexInput v, inout Varyings values )
 	{
+		if ( !PaintVertexColors || !any( values.Tint ) ) values.Tint = 1;
 		float2 uv = RotateTextureUv( v.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation ) + TexCoordCenter + TexCoordOffset;
 		if ( TextureAnimation )
 		{
@@ -112,7 +114,7 @@ public struct ComplexSurface : ISurface
 	{
 		float2 uv = i.Varyings.Primary;
 		float4 color = i.Sample( Color, uv );
-		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount );
+		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1, SrgbGammaToLinear( i.VertexTint.rgb ), ModelTintAmount ) * i.Varyings.Tint.rgb;
 		float mask = UseTintMask ? i.Sample( TintMask, LayerUv( uv, i.Uv2, UseSecondaryUvForTintMask ) ).r : 1;
 		o.Albedo = color.rgb * lerp( 1, tint, mask );
 
@@ -160,7 +162,7 @@ public struct ComplexSurface : ISurface
 			o.BackfaceTransmission = true;
 			o.Transmission = UseAlbedoForTransmissive ? o.Albedo : i.Sample( TransmissiveColor, uv ).rgb * tint;
 		}
-		o.Opacity = pow( i.VertexTint.a, FadeExponent ) * ( AlphaTest || Translucent ? color.a : 1 );
+		o.Opacity = pow( i.VertexTint.a * i.Varyings.Tint.a, FadeExponent ) * ( AlphaTest || Translucent ? color.a : 1 );
 		if ( Translucent ) o.Opacity *= OpacityScale;
 		o.AlphaTestReference = AlphaTestReference;
 		o.AntiAliasedEdgeStrength = AntiAliasedEdgeStrength;

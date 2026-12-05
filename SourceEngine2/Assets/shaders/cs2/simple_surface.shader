@@ -4,10 +4,10 @@ import sbox.surface.v1;
 
 public struct SimplePaint
 {
-	public float4 Tint : TEXCOORD5;
+	public float4 Tint : COLOR0;
 }
 
-[VertexLayout( VertexLayout.Standard ), StreamWhen( Stream.VertexPaintTint, PaintVertexColors ), ShaderFlag( "NeedsLightProbe" )]
+[VertexLayout( VertexLayout.Standard ), StreamWhen( Stream.Color, PaintVertexColors ), ShaderFlag( "NeedsLightProbe" )]
 public struct SimpleSurface : ISurface
 {
 	typealias Varyings = SimplePaint;

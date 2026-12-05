@@ -3,10 +3,10 @@ import sbox.surface.v1;
 
 public struct OverlayPaint
 {
-	public float4 Tint : TEXCOORD5;
+	public float4 Tint : COLOR0;
 }
 
-[VertexLayout( VertexLayout.Standard ), StreamWhen( Stream.VertexPaintTint, PaintVertexColors ), NoDepthWrite, DepthBias( 250, 0.5 ),
+[VertexLayout( VertexLayout.Standard ), StreamWhen( Stream.Color, PaintVertexColors ), NoDepthWrite, DepthBias( 250, 0.5 ),
 	ShaderFlag( "overlay" ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "PerVertexLighting" ),
 	ShaderFlag( "AllowPerDrawCulling" ), ShaderFlagIf( "NeedsLightProbe", "Lit" ),
 	ShaderFlagIf( "NoZPrepass", "BlendMode == 2" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
