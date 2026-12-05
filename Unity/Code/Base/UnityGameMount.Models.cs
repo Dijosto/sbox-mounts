@@ -61,17 +61,134 @@ public abstract partial class UnityGameMount
 		/// <summary>
 		/// Makes a model of the objects marked as included, or of them all. Returns null if they draw nothing.
 		/// A model that isn't animated has no bones: its meshes are left in their resting pose.
+		/// A solid one can be stood on and hit: its meshes are its collision too.
 		/// </summary>
-		public Model Write( string name, UnityHierarchy hierarchy, bool[] included = null, bool animate = true )
+		public Model Write( string name, UnityHierarchy hierarchy, bool[] included = null, bool animate = true, bool solid = false )
 		{
 			var parts = FindParts( hierarchy, included, out bool animated );
 			if ( parts.Count == 0 ) return null;
 
 			var builder = Model.Builder.WithName( name );
 			var bones = animated && animate ? AddBones( builder, hierarchy, parts ) : null;
+			if ( solid ) (solidVertices, solidIndices) = ([], []);
 			foreach ( var part in parts ) AddPart( builder, hierarchy, part, bones );
 			if ( bones is not null ) AddAnimations( builder, hierarchy, bones, included );
+			if ( solidIndices is { Count: > 0 } )
+			{
+				builder.AddCollisionMesh( solidVertices, solidIndices );
+				builder.AddTraceMesh( solidVertices, solidIndices );
+			}
 			return builder.Create();
+		}
+
+		List<Vector3> solidVertices;
+		List<int> solidIndices;
+
+		/// <summary>
+		/// Takes on the solid geometry of another model, so footing can be looked for across several.
+		/// </summary>
+		public void AddSolid( ModelWriter other )
+		{
+			if ( other.solidIndices is null ) return;
+			solidVertices ??= [];
+			solidIndices ??= [];
+			int first = solidVertices.Count;
+			solidVertices.AddRange( other.solidVertices );
+			foreach ( int index in other.solidIndices ) solidIndices.Add( first + index );
+		}
+
+		/// <summary>
+		/// Finds somewhere to stand on the solid geometry written or taken on: the flat spot nearest the given point with
+		/// nothing above it, or failing that the least steep one. Returns false if the model has no ground at all.
+		/// </summary>
+		public bool TryFindFooting( Vector3 near, BBox bounds, out Vector3 footing )
+		{
+			footing = default;
+			if ( solidIndices is null || solidIndices.Count == 0 ) return false;
+
+			// Rings of points around the one asked for, each a stride further out.
+			const float stride = 48, reach = 16, steepest = 12, tall = 72;
+			float gentlest = float.PositiveInfinity;
+			int rings = (int)(MathF.Max( bounds.Size.x, bounds.Size.y ) / 2 / stride);
+			Span<float> heights = stackalloc float[5];
+			for ( int ring = 0; ring <= rings; ring++ )
+			{
+				for ( int x = -ring; x <= ring; x++ )
+				{
+					for ( int y = -ring; y <= ring; y++ )
+					{
+						if ( Math.Max( Math.Abs( x ), Math.Abs( y ) ) != ring ) continue;
+						var spot = new Vector2( near.x + x * stride, near.y + y * stride );
+
+						// The ground under a standing player: its middle and four corners, all at about one height.
+						heights.Fill( float.NegativeInfinity );
+						for ( int i = 0; i < solidIndices.Count; i += 3 )
+						{
+							Vector3 a = solidVertices[solidIndices[i]], b = solidVertices[solidIndices[i + 1]], c = solidVertices[solidIndices[i + 2]];
+							if ( MathF.Max( a.x, MathF.Max( b.x, c.x ) ) < spot.x - reach || MathF.Min( a.x, MathF.Min( b.x, c.x ) ) > spot.x + reach ) continue;
+							if ( MathF.Max( a.y, MathF.Max( b.y, c.y ) ) < spot.y - reach || MathF.Min( a.y, MathF.Min( b.y, c.y ) ) > spot.y + reach ) continue;
+							for ( int corner = 0; corner < 5; corner++ )
+							{
+								var point = spot + corner switch
+								{
+									1 => new Vector2( reach, reach ),
+									2 => new Vector2( reach, -reach ),
+									3 => new Vector2( -reach, reach ),
+									4 => new Vector2( -reach, -reach ),
+									_ => Vector2.Zero
+								};
+								if ( HeightOn( a, b, c, point ) is { } height && height > heights[corner] ) heights[corner] = height;
+							}
+						}
+
+						float lowest = float.PositiveInfinity, highest = float.NegativeInfinity;
+						foreach ( float height in heights )
+						{
+							lowest = MathF.Min( lowest, height );
+							highest = MathF.Max( highest, height );
+						}
+						if ( float.IsNegativeInfinity( lowest ) ) continue;
+						if ( highest - lowest < gentlest )
+						{
+							gentlest = highest - lowest;
+							footing = new Vector3( spot.x, spot.y, highest );
+						}
+						if ( highest - lowest > steepest || IsObstructed( spot, reach, highest + steepest, highest + tall ) ) continue;
+						footing = new Vector3( spot.x, spot.y, highest );
+						return true;
+					}
+				}
+			}
+			return !float.IsPositiveInfinity( gentlest );
+		}
+
+		/// <summary>
+		/// Whether any solid triangle reaches into the space a player would stand in.
+		/// </summary>
+		bool IsObstructed( Vector2 spot, float reach, float bottom, float top )
+		{
+			for ( int i = 0; i < solidIndices.Count; i += 3 )
+			{
+				Vector3 a = solidVertices[solidIndices[i]], b = solidVertices[solidIndices[i + 1]], c = solidVertices[solidIndices[i + 2]];
+				if ( MathF.Max( a.x, MathF.Max( b.x, c.x ) ) < spot.x - reach || MathF.Min( a.x, MathF.Min( b.x, c.x ) ) > spot.x + reach ) continue;
+				if ( MathF.Max( a.y, MathF.Max( b.y, c.y ) ) < spot.y - reach || MathF.Min( a.y, MathF.Min( b.y, c.y ) ) > spot.y + reach ) continue;
+				if ( MathF.Max( a.z, MathF.Max( b.z, c.z ) ) < bottom || MathF.Min( a.z, MathF.Min( b.z, c.z ) ) > top ) continue;
+				return true;
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// The height of a triangle above or below a point on the ground, if it lies over that point.
+		/// </summary>
+		static float? HeightOn( Vector3 a, Vector3 b, Vector3 c, Vector2 point )
+		{
+			float area = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+			if ( MathF.Abs( area ) < 1e-6f ) return null;
+			float u = ((b.y - c.y) * (point.x - c.x) + (c.x - b.x) * (point.y - c.y)) / area;
+			float v = ((c.y - a.y) * (point.x - c.x) + (a.x - c.x) * (point.y - c.y)) / area;
+			float w = 1 - u - v;
+			return u < 0 || v < 0 || w < 0 ? null : u * a.z + v * b.z + w * c.z;
 		}
 
 		public static bool DrawsSomething( UnityHierarchy hierarchy, bool[] included ) => FindParts( hierarchy, included, out _ ).Count > 0;
@@ -292,6 +409,12 @@ public abstract partial class UnityGameMount
 				}
 				mesh.CreateIndexBuffer( indices.Length, indices );
 				builder.AddMesh( mesh );
+
+				// Sprites are pictures laid over the ground, not something to stand on.
+				if ( solidVertices is null || sprite is not null ) continue;
+				int first = solidVertices.Count;
+				foreach ( int vertex in used ) solidVertices.Add( positions[vertex] );
+				foreach ( int index in indices ) solidIndices.Add( first + index );
 			}
 		}
 

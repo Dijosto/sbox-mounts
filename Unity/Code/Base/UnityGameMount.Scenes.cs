@@ -48,37 +48,90 @@ public abstract partial class UnityGameMount
 		UnityHierarchy hierarchy;
 		bool[] still;
 		Dictionary<long, bool[]> animated;
+		Vector3? footing;
+
+		// The writers of the models made while the scene is being built, for finding footing on one of them.
+		readonly Dictionary<long, ModelWriter> writers = [];
 
 		public override string Title => title;
 
 		protected override void BuildScene()
 		{
 			Read();
-			if ( ModelWriter.DrawsSomething( hierarchy, still ) ) Place( "World", World );
+			var placed = new List<(long Id, ModelRenderer Renderer)>();
+			if ( ModelWriter.DrawsSomething( hierarchy, still ) && Place( "World", World ) is { } world ) placed.Add( (0, world) );
 			foreach ( var (id, included) in animated )
 			{
-				if ( ModelWriter.DrawsSomething( hierarchy, included ) ) Place( hierarchy.Nodes[Array.IndexOf( included, true )].Name, id.ToString() );
+				if ( !ModelWriter.DrawsSomething( hierarchy, included ) ) continue;
+				if ( Place( hierarchy.Nodes[Array.IndexOf( included, true )].Name, id.ToString() ) is { } prop ) placed.Add( (id, prop) );
 			}
+			if ( placed.Count == 0 ) return;
+
+			// Everything is solid where it rests: a map's terrain can be animated too. The scene is framed on what
+			// stands still, unless something animated covers far more ground, as terrain that changes does. An
+			// animation can also carry its object far off, which says nothing of where the scene is.
+			const float farOff = 8192, farMore = 10;
+			static float Footprint( ModelRenderer renderer )
+			{
+				var size = renderer.Model.Bounds.Size;
+				return size.x > farOff || size.y > farOff ? 0 : size.x * size.y;
+			}
+			var widest = placed[0].Renderer;
+			var solid = new ModelWriter( Host );
+			foreach ( var (id, renderer) in placed )
+			{
+				renderer.GameObject.AddComponent<ModelCollider>().Model = renderer.Model;
+				if ( Footprint( renderer ) > Footprint( widest ) ) widest = renderer;
+				if ( footing is not null ) continue;
+
+				// A model may have been made before this scene was opened: its geometry is read again.
+				ModelWriter writer;
+				lock ( gate ) writers.TryGetValue( id, out writer );
+				if ( writer is null ) Write( $"{Path}/footing", id, out writer );
+				if ( writer is not null ) solid.AddSolid( writer );
+			}
+			var frame = placed[0].Id == 0 && Footprint( placed[0].Renderer ) * farMore >= Footprint( widest ) ? placed[0].Renderer : widest;
+			AddViewpoints( frame.Model.Bounds, solid );
+			lock ( gate ) writers.Clear();
 		}
 
-		void Place( string name, string model )
+		ModelRenderer Place( string name, string model )
 		{
 			var loaded = Model.Load( $"{Path}/{model}.vmdl" );
-			if ( loaded is null || loaded.IsError ) return;
+			if ( loaded is null || loaded.IsError ) return null;
 
 			// The models are built where the scene has their objects.
 			var placed = new GameObject( true, name );
 			if ( loaded.BoneCount == 0 )
 			{
-				placed.AddComponent<ModelRenderer>().Model = loaded;
-				return;
+				var still = placed.AddComponent<ModelRenderer>();
+				still.Model = loaded;
+				return still;
 			}
 			var renderer = placed.AddComponent<SkinnedModelRenderer>();
 			renderer.Model = loaded;
-			if ( loaded.AnimationCount == 0 ) return;
+			if ( loaded.AnimationCount == 0 ) return renderer;
 			renderer.UseAnimGraph = false;
 			renderer.Sequence.Name = loaded.GetAnimationName( 0 );
 			renderer.Sequence.Looping = true;
+			return renderer;
+		}
+
+		/// <summary>
+		/// Where a player starts, on footing found near the middle of the scene, and where the scene's
+		/// preview is taken from: straight above, high enough to see all of it, with Unity's forward at the top.
+		/// </summary>
+		void AddViewpoints( BBox bounds, ModelWriter solid )
+		{
+			var middle = bounds.Center.WithZ( Math.Clamp( 0, bounds.Mins.z, bounds.Maxs.z ) );
+			if ( footing is null && solid.TryFindFooting( middle, bounds, out var found ) ) footing = found;
+			new GameObject( true, "Spawn Point" ) { WorldPosition = (footing ?? middle) + Vector3.Up * 8 }.AddComponent<SpawnPoint>();
+
+			// The preview is as wide as it is high above the ground, and nine sixteenths of that tall.
+			float height = MathF.Max( bounds.Size.y / 2, bounds.Size.x / 2 * 16 / 9 );
+			height = MathF.Max( height, bounds.Maxs.z - middle.z + 16 );
+			var preview = new GameObject( true, "Preview" ) { WorldPosition = middle + Vector3.Up * height, WorldRotation = new Angles( 90, 0, 0 ) };
+			preview.Tags.Add( "map_preview" );
 		}
 
 		protected override ResourceLoader ResolveChild( string name, out ResourceType type )
@@ -96,9 +149,20 @@ public abstract partial class UnityGameMount
 		/// </summary>
 		public Model Write( string name, long id )
 		{
+			var model = Write( name, id, out var writer );
+			if ( model is not null )
+			{
+				lock ( gate ) writers[id] = writer;
+			}
+			return model;
+		}
+
+		Model Write( string name, long id, out ModelWriter writer )
+		{
 			Read();
-			if ( id == 0 ) return new ModelWriter( Host ).Write( name, hierarchy, still, animate: false );
-			return animated.TryGetValue( id, out var included ) ? new ModelWriter( Host ).Write( name, hierarchy, included ) : null;
+			writer = new ModelWriter( Host );
+			if ( id == 0 ) return writer.Write( name, hierarchy, still, animate: false, solid: true );
+			return animated.TryGetValue( id, out var included ) ? writer.Write( name, hierarchy, included, solid: true ) : null;
 		}
 
 		/// <summary>
