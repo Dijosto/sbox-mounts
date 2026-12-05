@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 
 namespace CounterStrike2;
 
-public sealed class CounterStrikeMount : SourceEngine2.Source2GameMount
+public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 {
 	public override string Ident => "cs2";
 	public override string Title => "Counter-Strike 2";
