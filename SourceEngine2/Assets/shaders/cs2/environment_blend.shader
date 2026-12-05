@@ -11,12 +11,14 @@ float3 MapRain < Attribute( "CS2MapRain" ); Default3( 1, 1, 0 ); >;
 public struct BlendPaint
 {
 	public float4 Weights : TEXCOORD4;
+	public float4 Tint : COLOR0;
+	public float HasTint : HAS_COLOR0;
 	public float3 ProjectionOffset;
 }
 
 static const float3 ProjectionScale = float3( -1, 1, -1 ) / 64;
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.SecondaryUv ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" )]
+[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.Color ), Stream( Stream.SecondaryUv ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" )]
 public struct EnvironmentBlend : ISurface
 {
 	typealias Varyings = BlendPaint;
@@ -251,6 +253,7 @@ public struct EnvironmentBlend : ISurface
 	public void Vertex( inout WorldVertexInput v, inout Varyings paint )
 	{
 		// The camera-relative position has the same gradients as the absolute position used for sampling.
+		paint.Tint.rgb = lerp( 1.0, paint.Tint.rgb, paint.HasTint * paint.Tint.a );
 		paint.ProjectionOffset = v.Position * ProjectionScale;
 	}
 
@@ -695,7 +698,7 @@ public struct EnvironmentBlend : ISurface
 			float3 dark = ( pow( 1 + min( value, 0 ), OverlayDarknessContrast ) - 1 ) * OverlayDarknessContrast;
 			color.rgb *= lerp( 1.0, max( 0, 1 + light + dark ), overlay );
 		}
-		o.Albedo = color.rgb * ColorTint;
+		o.Albedo = color.rgb * ColorTint * i.Varyings.Tint.rgb;
 		o.Normal = normalize( normal );
 		o.Roughness = channels.y;
 		o.Metalness = channels.z;

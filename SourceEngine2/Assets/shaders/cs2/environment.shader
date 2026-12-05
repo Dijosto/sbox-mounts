@@ -11,9 +11,11 @@ float3 MapRain < Attribute( "CS2MapRain" ); Default3( 1, 1, 0 ); >;
 public struct EnvironmentPaint
 {
 	public float4 Weights : TEXCOORD4;
+	public float4 Tint : COLOR0;
+	public float HasTint : HAS_COLOR0;
 }
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.SecondaryUv ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ),
+[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.Color ), Stream( Stream.SecondaryUv ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ),
 	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" ), ShaderFlagOf( "NoZPrepass", "DisableZPrepass" )]
 public struct EnvironmentSurface : ISurface
 {
@@ -82,6 +84,11 @@ public struct EnvironmentSurface : ISurface
 		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, false ) : shaded;
 	}
 
+	public void Vertex( inout WorldVertexInput v, inout Varyings paint )
+	{
+		paint.Tint.rgb = lerp( 1.0, paint.Tint.rgb, paint.HasTint * paint.Tint.a );
+	}
+
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
@@ -95,7 +102,7 @@ public struct EnvironmentSurface : ISurface
 		float tintMask = saturate( ( ( masks.g - 0.5 ) * TintMaskContrast1 + 0.5 ) * TintMaskBrightness1 );
 		color = EnvironmentColor( color, TextureColorTint1, tintMask, AverageColor1, TextureColorContrast1, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
 		float3 tint = SrgbGammaToLinear( i.VertexTint.rgb );
-		o.Albedo = ApplyModelTint( color.rgb, tint, tintMask, ModelTint1 ? ModelTintAmount : 0 ) * ColorTint;
+		o.Albedo = ApplyModelTint( color.rgb, tint, tintMask, ModelTint1 ? ModelTintAmount : 0 ) * ColorTint * i.Varyings.Tint.rgb;
 		o.Normal = EnvironmentNormal( i, normal.rg, TexCoordRotation1 );
 		if ( MaterialReference && TextureNormalContrast1 != 1 )
 			o.Normal = normalize( lerp( i.Normal, o.Normal, TextureNormalContrast1 ) );
