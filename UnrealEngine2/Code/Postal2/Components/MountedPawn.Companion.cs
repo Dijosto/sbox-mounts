@@ -104,12 +104,13 @@ public sealed partial class MountedPawn
 	sealed class CompanionSchedule : BaseSchedule
 	{
 		const float NearHero = 450 * Units.InchesPerUnit;
-		bool restingHurt;
+		bool restingHurt, dispersing;
 
 		protected override bool ShouldCancel()
 		{
 			var dog = (MountedPawn)Npc;
-			return restingHurt && ((!dog.hurtByOwner && dog.Health >= dog.MaxHealth) || !dog.Hero.IsValid() || dog.WorldPosition.DistanceSquared( dog.Hero.WorldPosition ) >= NearHero * NearHero);
+			return !dog.Hero.IsValid() || (restingHurt && !dog.hurtByOwner && dog.Health >= dog.MaxHealth)
+				|| ((restingHurt || dispersing) && dog.WorldPosition.DistanceSquared( dog.Hero.WorldPosition ) >= NearHero * NearHero);
 		}
 
 		public override int Priority => SchedulePriorities.Ambient;
@@ -131,10 +132,24 @@ public sealed partial class MountedPawn
 
 			var speed = dog.excited || dog.affection > 20 ? dog.Movement.RunSpeed
 				: dog.affection > 8 ? dog.TrotSpeed : dog.Movement.WalkSpeed;
-			AddTask( new MoveToTask( dog.Hero, Game.Random.Float( 70, 470 ) * Units.InchesPerUnit ) { Speed = speed } );
+			AddTask( new FollowHeroTask( this, dog.Hero, Game.Random.Float( 70, 470 ) * Units.InchesPerUnit ) { Speed = speed } );
+		}
+
+		sealed class FollowHeroTask( CompanionSchedule follow, GameObject hero, float radius ) : MoveToTask( hero, radius )
+		{
+			protected override void OnEnd()
+			{
+				base.OnEnd();
+				if ( Status != TaskResult.Success || !hero.IsValid() ) return;
+				var spot = Npc.WorldPosition + Vector3.Random.Normal.WithZ( 0 ) * (250 * Units.InchesPerUnit);
+				if ( Npc.Movement.ProjectPoint( spot ) is not { } destination ) return;
+				follow.dispersing = true;
+				follow.AddTask( new MoveToTask( destination, 70 * Units.InchesPerUnit ) { Speed = Npc.Movement.WalkSpeed } );
+			}
 		}
 		protected override void OnEnd()
 		{
+			dispersing = false;
 			((MountedPawn)Npc).hurtByOwner = false;
 			if ( !restingHurt ) return;
 			restingHurt = false;
