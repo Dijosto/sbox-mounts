@@ -39,6 +39,8 @@ internal static class ParticlePrefab
 		{
 			if ( renderers is not [Dictionary<string, object> renderer] || renderer.GetValueOrDefault( "_class" ) as string != "C_OP_RenderSprites"
 				|| renderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true ) return null;
+			// Refractive cards sample scene color. Drawing the normal map as artwork gives the wrong result.
+			if ( renderer.GetValueOrDefault( "m_bRefract" ) is true ) return null;
 			if ( SpriteTexture( renderer ) is { } spritePath ) texture = spritePath;
 			else return null;
 			if ( !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flOverbrightFactor" ) ?? 1, out brightness ) ) return null;
@@ -370,11 +372,18 @@ internal static class ParticlePrefab
 		if ( !renderer.TryGetValue( "m_vecTexturesInput", out var layers ) )
 			return renderer.GetValueOrDefault( "m_hTexture" ) as string;
 
-		if ( layers is not object[] { Length: 1 } inputs || inputs[0] is not Dictionary<string, object> layer
-			|| layer.Keys.Any( key => key is not ("m_hTexture" or "m_nTextureBlendMode") )
-			|| layer.GetValueOrDefault( "m_nTextureBlendMode" ) is not (null or "SPRITECARD_TEXTURE_BLEND_REPLACE") ) return null;
-
-		return layer.GetValueOrDefault( "m_hTexture" ) as string;
+		if ( layers is not object[] inputs ) return null;
+		string texture = null;
+		foreach ( var input in inputs )
+		{
+			if ( input is not Dictionary<string, object> layer ) return null;
+			if ( layer.GetValueOrDefault( "m_bEnabled" ) is false ) continue;
+			if ( texture is not null || layer.GetValueOrDefault( "m_hTexture" ) is not string path
+				|| layer.Keys.Any( key => key is not ("m_hTexture" or "m_nTextureBlendMode" or "m_bEnabled") )
+				|| layer.GetValueOrDefault( "m_nTextureBlendMode" ) is not (null or "SPRITECARD_TEXTURE_BLEND_REPLACE") ) return null;
+			texture = path;
+		}
+		return texture;
 	}
 
 	static object[] Operators( Dictionary<string, object> root, string field ) => root.GetValueOrDefault( field ) as object[] ?? [];
