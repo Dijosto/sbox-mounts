@@ -201,11 +201,12 @@ public sealed partial class MountedPawn
 				if ( roll < 0.4f ) pawn.PlayGlance( roll < 0.2f ? 0 : 1, Game.Random.Float( 4f / 3, 2 ), Game.Random.Float( 0.3f, 0.8f ) );
 				nextLook = 3 - pawn.Reactivity - pawn.Rebel;
 				if ( ++looks <= 7 ) return TaskResult.Running;
-				if ( IsLiveTarget( order.Shooter ) )
+				if ( pawn.HasViolentWeapon )
 				{
-					if ( pawn.HasViolentWeapon ) pawn.observation = pawn.Watch( order.Shooter.WorldPosition, order.Shooter );
-					else pawn.danger = order.Shooter;
+					if ( IsLiveTarget( order.Shooter ) ) pawn.observation = pawn.Watch( order.Shooter.WorldPosition, order.Shooter );
 				}
+				else if ( IsLiveTarget( pawn.opponent ) && IsLiveTarget( order.Shooter ) ) pawn.danger = order.Shooter;
+				else pawn.observation = pawn.EscapeNoise( pawn.WorldPosition, pawn.SafeDistance );
 				return TaskResult.Success;
 			}
 		}
