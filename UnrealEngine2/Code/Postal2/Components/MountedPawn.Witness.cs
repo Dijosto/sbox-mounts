@@ -594,9 +594,22 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		}
 		if ( noise.Kind == Weapons.Kick.MissStimulus )
 			return !Animal && noise.Source.IsValid() && CanWitness( noise.Source ) ? Watch( noise.Position, noise.Source ) : null;
+		if ( noise.Kind == StimulusKinds.Gunshot && !Police && SafeDistance > 0 && noise.Source.IsValid()
+			&& noise.Source.GetComponent<PlayerController>().IsValid() && HasLineOfSight( noise.Source ) )
+		{
+			if ( WillReturnFire( noise.Source ) )
+			{
+				opponent = noise.Source;
+				return SelectGunfight();
+			}
+			return Watch( noise.Position, noise.Source );
+		}
 		if ( noise.Kind == PoliceOrder && (Animal || (!Police && HasViolentWeapon && Courage > Game.Random.Float())) ) return null;
 		return Police ? Investigate( noise.Position ) : Watch( noise.Position );
 	}
+
+	bool WillReturnFire( GameObject shooter ) => !PlayerIsFriend && HasUsableFirearm && Health >= FleeBelowHealth
+		&& IsLiveTarget( shooter ) && Courage > Game.Random.Float();
 
 	EscapeSchedule EscapeNoise( Vector3 origin, float? distance = null )
 	{
@@ -639,7 +652,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			lastShot = shot;
 			if ( pawn.Police || pawn.SafeDistance <= 0 || pawn.PlayerIsFriend || !pawn.HasLineOfSight( Interest ) ) return false;
 
-			if ( pawn.HasUsableFirearm && pawn.Health >= pawn.FleeBelowHealth && pawn.Courage > Game.Random.Float() )
+			if ( pawn.WillReturnFire( Interest ) )
 				pawn.opponent = Interest;
 			else
 				pawn.observation = pawn.EscapeNoise( shot.Position, pawn.SafeDistance );
