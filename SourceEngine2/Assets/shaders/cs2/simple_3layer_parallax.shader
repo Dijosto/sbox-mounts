@@ -1,6 +1,9 @@
 import sbox.surface.v1;
 #include "cubemap_fog.slangh"
 
+// Evaluated once per surface sample and shared by the direct lights.
+static float3 directTransmission;
+
 [VertexLayout( VertexLayout.Common ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct LayeredParallax : ISurface
 {
@@ -86,10 +89,14 @@ public struct LayeredParallax : ISurface
 		o.Metalness = ( MetalnessTexture ? front.a : Metalness ) * frontMask;
 		o.AmbientOcclusion = i.Sample( AmbientOcclusion, i.Uv, OcclusionSampler ).r;
 		if ( TransmissiveBackfaceNdotl )
-		{
-			o.BackfaceTransmission = true;
-			o.Transmission = o.Albedo * i.Sample( TransmissiveMask, i.Uv, filtering ).r;
-		}
+			directTransmission = o.Albedo * i.Sample( TransmissiveMask, i.Uv, filtering ).r;
+	}
+
+	public float3 Light( SurfaceOutput o, SurfaceInput i, LightSample light )
+	{
+		if ( !TransmissiveBackfaceNdotl ) return 0;
+		float back = saturate( -dot( i.Normal, light.Direction ) );
+		return directTransmission * light.Color * ( back * light.Attenuation * light.Visibility );
 	}
 
 	float4 SampleLayer( SurfaceInput i, MaterialTexture2D layer, float2 uv, float bias, SamplerState filtering )
