@@ -10,6 +10,7 @@ public sealed partial class MountedPawn
 	public readonly record struct VoiceLine( string Path, float Duration );
 	[Property] public VoiceLine[] Surprised { get; set; }
 	[Property] public VoiceLine[] PhotoReaction { get; set; }
+	[Property] public bool RetaliatesWhenSplashed { get; set; }
 	[Property] public VoiceLine[] WetReaction { get; set; }
 	[Property] public string VomitSequence { get; set; }
 	[Property] public float VomitDuration { get; set; }
@@ -56,9 +57,9 @@ public sealed partial class MountedPawn
 	{
 		if ( BiteDamage > 0 ) { ReactToDogSplash( source ); return; }
 		if ( vomiting ) return;
-		if ( WetReaction is not null && IsLiveTarget( source ) )
+		if ( (RetaliatesWhenSplashed || WetReaction is not null) && IsLiveTarget( source ) )
 		{
-			Startle( source, CanWitness( source ) ? WetReaction : Surprised, retreat: true );
+			Startle( source, CanWitness( source ) ? WetReaction : Surprised, wet: true );
 			return;
 		}
 		if ( !Cat.IsValid() || Health <= 0 || !IsLiveTarget( source ) || danger.IsValid() || ActiveSchedule is EscapeSchedule ) return;
@@ -83,15 +84,16 @@ public sealed partial class MountedPawn
 		return duration ?? 0;
 	}
 
-	float? Startle( GameObject source, VoiceLine[] lines, bool photo = false, bool retreat = false )
+	float? Startle( GameObject source, VoiceLine[] lines, bool photo = false, bool wet = false )
 	{
-		if ( !Networking.IsHost || Health <= 0 || Stationary || SafeDistance <= 0 || !IsLiveTarget( source )
+		bool confront = wet && RetaliatesWhenSplashed;
+		if ( !Networking.IsHost || Health <= 0 || Stationary || (!confront && SafeDistance <= 0) || !IsLiveTarget( source )
 			|| opponent.IsValid() || danger.IsValid() || startledBy.IsValid() || ActiveSchedule is EscapeSchedule ) return null;
 		startledBy = source;
 		reactingToPhoto = photo;
-		flee = photo || !HasUsableWeapon || Health < FleeBelowHealth;
-		sick = retreat && !hasVomited && VomitDuration > 0 && Stomach < 1 && Game.Random.Float() >= Stomach * 0.9f;
-		retreatFirst = retreat && !flee && !sick;
+		flee = !confront && (photo || !HasUsableWeapon || Health < FleeBelowHealth);
+		sick = wet && !confront && !hasVomited && VomitDuration > 0 && Stomach < 1 && Game.Random.Float() >= Stomach * 0.9f;
+		retreatFirst = wet && !confront && !flee && !sick;
 		response = lines is { Length: > 0 } ? Game.Random.FromArray( lines ) : default;
 		EndCurrentSchedule();
 		return response.Duration;
