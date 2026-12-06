@@ -426,6 +426,16 @@ internal sealed class GameModel
 		/// </summary>
 		public Effect? Placed { get; init; }
 		public string[] PlacedSounds { get; init; } = [];
+
+		/// <summary>
+		/// How it goes round the tower that keeps it, if it does: so many degrees a second, this far out.
+		/// </summary>
+		public (float Turns, float Out)? Circles { get; init; }
+
+		/// <summary>
+		/// What goes round it, hitting the bloons it meets: how many, and how far out.
+		/// </summary>
+		public (Projectile Thrown, int Count, float Out)? Orbited { get; init; }
 		public Effect? Upgraded { get; init; }
 		public string[] UpgradedSounds { get; init; } = [];
 
@@ -921,6 +931,8 @@ internal sealed class GameModel
 		static readonly (string Class, string Near, int Apart)[] Unnamed =
 		[
 			("AttackFilterModel", "AttackModel", 3),
+			("OrbitingTowerModel", "ParagonAssetSwapModel", -3),
+			("OrbitModel", "ParagonAssetSwapModel", -2),
 			("ScaleProjectileModel", "ScaleDamageWithTimeModel", 1),
 			("CreateEffectWhileAttackingModel", "FigureEightPatternModel", -6),
 			("ProjectileCreateEffectOnEmitModel", "ProjectileFilterModel", -2),
@@ -1279,6 +1291,8 @@ internal sealed class GameModel
 			Flight flies = null, swoops = null;
 			float lasts = 0;
 			Effect? putDown = null, upgraded = null;
+			(float, float)? circles = null;
+			(Projectile, int, float)? orbited = null;
 			string[] placedSounds = [], upgradedSounds = [];
 			foreach ( int behaviour in Objects( fields[i].Behaviours ) )
 			{
@@ -1296,6 +1310,18 @@ internal sealed class GameModel
 				}
 				if ( held?.Known == "SpiritTowerMovementModel" ) flies = Roams( held, behaviour );
 				// An effect and a flag.
+				// Degrees a frame, how far out, a flag, an offset and a flag.
+				if ( held?.Known == "OrbitingTowerModel" )
+				{
+					int round = Fields( held, behaviour, 0, 18 );
+					circles = (F32( round ) * 60f, F32( round + 4 ));
+				}
+				// What goes round, how many and how far out.
+				if ( held?.Known == "OrbitModel" )
+				{
+					int round = Fields( held, behaviour, 0, 12 );
+					if ( ReadProjectile( I32( round ), 0 ) is { } circling ) orbited = (circling, I32( round + 4 ), F32( round + 8 ));
+				}
 				if ( held?.Known == "CreateEffectOnPlaceModel" ) putDown ??= EffectOf( I32( Fields( held, behaviour, 0, 5 ) ) );
 				if ( held?.Known == "CreateEffectOnUpgradeModel" ) upgraded ??= EffectOf( I32( Fields( held, behaviour, 0, 5 ) ) );
 				if ( held?.Known == "CreateSoundOnUpgradeModel" && upgradedSounds.Length == 0 ) upgradedSounds = SoundsAt( Fields( held, behaviour, 0, 36 ), 9 );
@@ -1349,7 +1375,7 @@ internal sealed class GameModel
 				// One that would stand off further than it reaches keeps to its tower's bloons, and goes right up to them.
 				else if ( drone.Flies is { Hovers: true, Reach: 0 } hovers && hovers.Stand >= reach ) helpers[h] = drone with { Flies = hovers with { Stand = 0, Reach = reach } };
 			}
-			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Placed = putDown, PlacedSounds = placedSounds, Upgraded = upgraded, UpgradedSounds = upgradedSounds };
+			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Circles = circles, Orbited = orbited, Placed = putDown, PlacedSounds = placedSounds, Upgraded = upgraded, UpgradedSounds = upgradedSounds };
 		}
 
 		delegate Buff ReadBuffOf( ref int at, string id, float radius, bool own, string[] only );

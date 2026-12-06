@@ -289,6 +289,19 @@ public sealed class Projectile : Component
 	}
 
 	/// <summary>
+	/// Has what goes round a tower hit the bloons it is on.
+	/// </summary>
+	internal static void Graze( GameObject thrower, GameModel.Projectile model, Vector3 at )
+	{
+		float width = model.Radius * BloonsTD6Mount.Scale;
+		foreach ( var bloon in thrower.Scene.GetAll<Bloon>().ToArray() )
+		{
+			if ( bloon.Stats is null || Hidden( bloon, model, thrower ) || bloon.WorldPosition.WithZ( 0 ).Distance( at.WithZ( 0 ) ) > bloon.Radius + width ) continue;
+			Touch( thrower, model, bloon, bloon.WorldPosition, (bloon.WorldPosition - thrower.WorldPosition).WithZ( 0 ).Normal, null, 0 );
+		}
+	}
+
+	/// <summary>
 	/// What a projectile does to a bloon it touches.
 	/// </summary>
 	static void Touch( GameObject thrower, GameModel.Projectile model, Bloon bloon, Vector3 at, Vector3 heading, List<Bloon> born, int depth )

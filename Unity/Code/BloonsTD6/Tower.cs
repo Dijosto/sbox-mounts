@@ -540,9 +540,48 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		helper.Body.Sequence.Looping = true;
 	}
 
+	// How fast what goes round a tower goes, in degrees a second, how high it is carried as a share of the
+	// tower's height, and how often it hits what it is on: the game's model gives none of them.
+	const float OrbitTurns = 240, OrbitHigh = 0.5f, OrbitHits = 0.1f;
+	readonly List<GameObject> orbiting = [];
+	GameModel.Projectile orbits;
+	float orbitTurned;
+	TimeUntil orbitHit;
+
+	// Shows what goes round the tower, and has it hit the bloons it meets.
+	void Orbit()
+	{
+		var round = Stats?.Orbited;
+		if ( round?.Thrown != orbits )
+		{
+			orbits = round?.Thrown;
+			foreach ( var gone in orbiting ) gone.Destroy();
+			orbiting.Clear();
+			for ( int i = 0; round is { } made && i < made.Count; i++ )
+			{
+				var one = new GameObject( GameObject, true, "Orbit" );
+				one.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+				if ( BloonsTD6Mount.ModelOf( made.Thrown.Display ) is { } path && Model.Load( path ) is { IsError: false } drawn ) one.AddComponent<ModelRenderer>().Model = drawn;
+				else GameEffect.Make( made.Thrown.Display, one );
+				orbiting.Add( one );
+			}
+		}
+		if ( round is not { } goes ) return;
+		orbitTurned += OrbitTurns * Time.Delta;
+		float high = Renderer.IsValid() && Renderer.Model is { } body ? body.Bounds.Size.z * OrbitHigh : 0;
+		bool hits = Networking.IsHost && orbitHit;
+		if ( hits ) orbitHit = OrbitHits;
+		for ( int i = 0; i < orbiting.Count; i++ )
+		{
+			var at = WorldPosition + Rotation.FromYaw( orbitTurned + 360f * i / orbiting.Count ).Forward * (goes.Out * BloonsTD6Mount.Scale) + Vector3.Up * high;
+			orbiting[i].WorldPosition = at;
+			orbiting[i].WorldRotation = Rotation.FromYaw( orbitTurned * 3 );
+			if ( hits && goes.Thrown.Damages ) Projectile.Graze( GameObject, goes.Thrown, at );
+		}
+	}
+
 	/// <summary>
 	/// Where a tower this one keeps is.
-	/// </summary>
 	Vector3 Where( int index ) => helpers[index] is { Free: true, Shown: var stood } ? (stood.IsValid() ? stood.WorldPosition : WorldPosition)
 		: WorldPosition + (index < Kept.Count ? Kept[index] : Vector3.Zero) + Vector3.Up * (Flies * BloonsTD6Mount.Scale);
 
@@ -648,10 +687,19 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		if ( attacking && Renderer.IsValid() && Renderer.Sequence.IsFinished ) Rest();
 		if ( still.IsValid() ) still.WorldRotation = Rotation.Identity;
 		Tend();
+		Orbit();
 		for ( int i = 0; i < helpers.Count; i++ )
 		{
 			var helper = helpers[i];
-			if ( Networking.IsHost && helper.Stats.Flies is { } roams && i < Kept.Count )
+			if ( Networking.IsHost && helper.Stats.Circles is { } circles )
+			{
+				// It goes round this tower, with the others that do spaced about it.
+				helper.Round += circles.Turns * Time.Delta;
+				var out_ = Rotation.FromYaw( helper.Round + 360f * i / helpers.Count ).Forward * (circles.Out * BloonsTD6Mount.Scale);
+				if ( !helper.Free && i < Kept.Count ) (Kept[i], Faced[i]) = (out_, Rotation.FromYaw( helper.Round + 360f * i / helpers.Count + 90 ));
+				else if ( helper.Shown.IsValid() && helper.Shown.GetComponent<Rigidbody>() is not { MotionEnabled: true } ) helper.Shown.WorldPosition = (WorldPosition + out_).WithZ( helper.Shown.WorldPosition.z );
+			}
+			else if ( Networking.IsHost && helper.Stats.Flies is { } roams && i < Kept.Count )
 			{
 				var (kept, faced) = (Kept[i], Faced[i]);
 				Fly( roams, ref kept, ref faced, ref helper.Round );
