@@ -126,8 +126,8 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			movement.RunSpeed = data.Speed;
 			bool witness = data.Walk is not null && !data.Immune && (data.BystanderResponse || data.PoliceResponse);
 			bool hearsDanger = !data.IgnoresSenses && !data.IgnoresHearing;
-			bool dogHearsDanger = data.BiteDamage > 0 && hearsDanger;
-			if ( farGun is not null || witness || dogHearsDanger ) root.AddComponent<SensesLayer>();
+			bool animalHearsDanger = hearsDanger && (data.BiteDamage > 0 || data.RunsScaredWhenHit);
+			if ( farGun is not null || witness || animalHearsDanger ) root.AddComponent<SensesLayer>();
 			if ( farGun is not null || data.CanCarryFirearms )
 			{
 				root.AddComponent<BaseNpcInventory>();

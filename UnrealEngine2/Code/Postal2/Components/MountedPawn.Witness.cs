@@ -656,6 +656,14 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			observation = null;
 			return pending;
 		}
+		if ( CowCalmDownChance >= 0 )
+		{
+			if ( Senses?.Disturbance is not { Kind: StimulusKinds.Gunshot or Weapons.Explosion.Noise } nearby || nearby == lastNoise ) return null;
+			lastNoise = nearby;
+			if ( ActiveSchedule is BackKickSchedule or ScaredCowSchedule ) return null;
+			scaredCowRuns = 2;
+			return GetSchedule<ScaredCowSchedule>();
+		}
 		if ( (WitnessRange <= 0 && Cat is not { HearsDanger: true }) || Senses?.Disturbance is not { Kind: StimulusKinds.Gunshot or PoliceOrder or Weapons.Kick.MissStimulus or Weapons.Explosion.Noise } noise || noise == lastNoise ) return null;
 		lastNoise = noise;
 		if ( calm > 0 || (ActiveSchedule?.Priority >= SchedulePriorities.Alert && ActiveSchedule is not WatchPersonSchedule) ) return null;
