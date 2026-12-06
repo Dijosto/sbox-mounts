@@ -761,8 +761,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		{
 			var pawn = (MountedPawn)Npc;
 			if ( !pawn.GunCrazy && Game.Random.Float() >= pawn.SwitchWeaponFrequency ) return;
-			if ( pawn.FarFirearm is { } path ) pawn.EquipWeapon( path );
-			else if ( pawn.CarriedFirearm() is { } carried && pawn.inventory.ActiveItem != carried ) pawn.inventory.Switch( carried );
+			pawn.DrawFirearm();
 		}
 
 		protected override TaskResult OnUpdate()

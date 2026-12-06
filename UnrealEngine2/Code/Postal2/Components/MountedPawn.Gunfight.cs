@@ -12,6 +12,7 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 	[Property] public float WeaponChangeDistance { get; set; }
 	[Property] public float FleeBelowHealth { get; set; }
 	[Property] public float HolsterFrequency { get; set; }
+	[Property] public bool DrawWeaponWhenIdle { get; set; }
 	[Property] public bool Authority { get; set; }
 	[Property] public bool FriendOfAuthority { get; set; }
 	[Property] public bool Animal { get; set; }
@@ -30,6 +31,12 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 		if ( !inventory.IsValid() ) return null;
 		if ( inventory.ActiveItem is Weapons.Firearm { UsableByNpcs: true } active ) return active;
 		return inventory.Items.OfType<Weapons.Firearm>().FirstOrDefault( weapon => weapon.UsableByNpcs );
+	}
+
+	void DrawFirearm()
+	{
+		if ( FarFirearm is { } path ) EquipWeapon( path );
+		else if ( CarriedFirearm() is { } carried && inventory.ActiveItem != carried ) inventory.Switch( carried );
 	}
 
 	BaseSchedule SelectGunfight()

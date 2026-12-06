@@ -249,6 +249,7 @@ internal sealed class PawnPrefab( string title, PawnCatalog.Defaults data, strin
 			}
 			npc.DogFriend = data.DogFriend;
 			npc.RefusesDonations = data.RefusesDonations;
+			npc.DrawWeaponWhenIdle = data.DrawWeaponWhenIdle;
 			npc.GunCrazy = data.GunCrazy;
 			npc.RiotMode = data.RiotMode;
 			npc.HolsterFrequency = data.HolsterFrequency;

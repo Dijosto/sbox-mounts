@@ -159,7 +159,8 @@ public sealed partial class MountedPawn
 		if ( ActiveSchedule is null )
 		{
 			remainingPatience = null;
-			if ( !RiotMode && HolsterFrequency > 0 && inventory.IsValid() && inventory.ActiveItem is BaseCombatWeapon
+			if ( DrawWeaponWhenIdle || RiotMode ) DrawFirearm();
+			else if ( HolsterFrequency > 0 && inventory.IsValid() && inventory.ActiveItem is BaseCombatWeapon
 				&& Game.Random.Float() <= HolsterFrequency ) inventory.Switch( null, allowHolster: true );
 		}
 		return Stationary ? GetSchedule<IdleSchedule>() : GetSchedule<WanderSchedule>();
