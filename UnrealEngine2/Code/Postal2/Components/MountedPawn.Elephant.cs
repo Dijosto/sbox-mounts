@@ -14,6 +14,15 @@ public sealed partial class MountedPawn
 
 	internal bool IsCharging => ActiveSchedule is ChargeSchedule;
 
+	void ReactToSpray()
+	{
+		if ( Health <= 0 || PanickingOnFire || IsCharging || ActiveSchedule is RearUpSchedule || observation is not null ) return;
+		float chance = Game.Random.Float();
+		if ( chance >= 0.1f ) return;
+		EndCurrentSchedule();
+		ReactToCharge( null, chance < 0.05f ? "gore" : "buck" );
+	}
+
 	internal void FinishCharge( bool stomp )
 	{
 		EndCurrentSchedule();
