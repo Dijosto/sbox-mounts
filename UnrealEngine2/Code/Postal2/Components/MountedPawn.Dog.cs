@@ -115,8 +115,6 @@ public sealed partial class MountedPawn
 			if ( ShouldCancel() ) return;
 			AddTask( new MoveToTask( target.GameObject, dog.GetComponent<NavMeshAgent>().Radius ) { Speed = dog.Movement.RunSpeed } );
 			AddTask( new CollectTask( this ) );
-			if ( target is FoodPickup ) AddTask( new WaitTask( 0.3f ) );
-			else if ( partner.GetComponent<PlayerController>() is { } player ) AddTask( new ReturnPickupTask( partner, dog.GetComponent<NavMeshAgent>().Radius + player.BodyRadius ) { Speed = dog.TrotSpeed } );
 		}
 
 		protected override void OnEnd()
@@ -156,7 +154,24 @@ public sealed partial class MountedPawn
 				var agent = dog.GetComponent<NavMeshAgent>();
 				var center = dog.WorldPosition + Vector3.Up * (agent.Height * 0.5f);
 				float reach = agent.Radius + 70 * Units.InchesPerUnit;
-				if ( item.GameObject.GetBounds().ClosestPoint( center ).DistanceSquared( center ) > reach * reach ) return TaskResult.Failed;
+				if ( item.GameObject.GetBounds().ClosestPoint( center ).DistanceSquared( center ) > reach * reach )
+				{
+					// The throw can roll away during the grab. Take the nearest loose pickup still within reach.
+					item = null;
+					float nearest = float.MaxValue;
+					foreach ( var obj in dog.Scene.FindInPhysics( new Sphere( center, reach ) ) )
+					{
+						var pickup = obj.GetComponentInParent<BaseInventoryItem>();
+						if ( pickup is not (Weapons.Weapon or FoodPickup) || pickup.Inventory.IsValid()
+							|| pickup.GetComponentInParent<MountedPawn>().IsValid() ) continue;
+						float distance = pickup.WorldPosition.DistanceSquared( center );
+						if ( distance >= nearest ) continue;
+						nearest = distance;
+						item = pickup;
+					}
+					if ( item is null ) return TaskResult.Failed;
+					fetch.target = item;
+				}
 				if ( item is FoodPickup )
 				{
 					dog.PlayFoodCrumbs();
@@ -168,6 +183,7 @@ public sealed partial class MountedPawn
 					dog.Vocalize( dog.Barks );
 					fetch.target = null; // Finish eating after the pickup has been consumed.
 					item.GameObject.Destroy();
+					fetch.AddTask( new WaitTask( 0.3f ) );
 					return TaskResult.Success;
 				}
 				var scale = item.WorldScale;
@@ -176,6 +192,8 @@ public sealed partial class MountedPawn
 				item.LocalRotation = Rotation.FromPitch( -16000 * (360f / 65536) );
 				item.WorldScale = scale;
 				dog.RewardCompanion( partner, 5 );
+				if ( partner.GetComponent<PlayerController>() is { } player )
+					fetch.AddTask( new ReturnPickupTask( partner, agent.Radius + player.BodyRadius ) { Speed = dog.TrotSpeed } );
 				return TaskResult.Success;
 			}
 		}
