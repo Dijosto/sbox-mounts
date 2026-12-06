@@ -48,10 +48,16 @@ internal static class ParticlePrefab
 		float emission = Convert.ToSingle( amount ?? 100 );
 
 		bool decay = false;
+		bool spin = false;
 		foreach ( var op in Operators( root, "m_Operators" ) )
 		{
-			if ( op is not Dictionary<string, object> entry || entry.GetValueOrDefault( "_class" ) as string != "C_OP_Decay" ) return null;
-			decay = true;
+			if ( op is not Dictionary<string, object> entry ) return null;
+			switch ( entry.GetValueOrDefault( "_class" ) )
+			{
+				case "C_OP_Decay": decay = true; break;
+				case "C_OP_SpinUpdate" when entry.Count == 1 && !spin: spin = true; break;
+				default: return null;
+			}
 		}
 		if ( Operators( root, "m_ForceGenerators" ).Length != 0
 			|| Operators( root, "m_Constraints" ).Length != 0 || Operators( root, "m_PreEmissionOperators" ).Length != 0 ) return null;
@@ -60,20 +66,23 @@ internal static class ParticlePrefab
 		ParticleFloat diameter = 2 * Number( root, "m_flConstantRadius", 1 );
 		ParticleFloat lifetime = Number( root, "m_flConstantLifespan", 1 );
 		ParticleFloat? roll = null;
+		ParticleFloat rollSpeed = 0;
 		foreach ( var op in Operators( root, "m_Initializers" ) )
 		{
 			if ( op is not Dictionary<string, object> entry ) return null;
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
 				case "C_INIT_InitFloat" when entry.Keys.All( key => key is "_class" or "m_InputValue" or "m_nOutputField" ):
+					int field = Convert.ToInt32( entry.GetValueOrDefault( "m_nOutputField" ) ?? 3 );
 					if ( entry.GetValueOrDefault( "m_InputValue" ) is not Dictionary<string, object> scalar
-						|| !TryRange( scalar, out var min, out var max ) ) return null;
-					switch ( Convert.ToInt32( entry.GetValueOrDefault( "m_nOutputField" ) ?? 3 ) )
+						|| !TryScalar( scalar, field == 3 ? 2 : 1, out var value ) ) return null;
+					switch ( field )
 					{
-						case 1: lifetime = new( min, max ); break;
-						case 3: diameter = new( 2 * min, 2 * max ); break;
-						case 4: roll = new ParticleFloat( min, max ); break;
-						case 7: alpha = new( min, max ); break;
+						case 1: lifetime = value; break;
+						case 3: diameter = value; break;
+						case 4: roll = value; break;
+						case 5: rollSpeed = value; break;
+						case 7: alpha = value; break;
 						default: return null;
 					}
 					break;
@@ -98,11 +107,9 @@ internal static class ParticlePrefab
 			var effect = go.AddComponent<ParticleEffect>();
 			effect.MaxParticles = (int)Number( root, "m_nMaxParticles", 1000 );
 			effect.Lifetime = decay ? lifetime : float.MaxValue;
-			if ( roll.HasValue )
-			{
-				effect.ApplyRotation = true;
-				effect.InitialRoll = roll.Value;
-			}
+			effect.ApplyRotation = roll.HasValue || spin;
+			effect.InitialRoll = roll.GetValueOrDefault();
+			if ( spin ) effect.AngularVelocity = new ParticleVector3 { Z = rollSpeed };
 			effect.ApplyAlpha = effect.ApplyColor = effect.ApplyShape = true;
 			var color = root.GetValueOrDefault( "m_ConstantColor" ) as Array;
 			if ( color is { Length: 4 } )
@@ -161,29 +168,39 @@ internal static class ParticlePrefab
 		return builder.Create();
 	}
 
-	static bool TryRange( Dictionary<string, object> input, out float min, out float max )
+	static bool TryScalar( Dictionary<string, object> input, float scale, out ParticleFloat value )
 	{
-		min = max = 0;
+		value = default;
 		if ( input.GetValueOrDefault( "m_nMapType" ) is not (null or "PF_MAP_TYPE_DIRECT") ) return false;
 		switch ( input.GetValueOrDefault( "m_nType" ) )
 		{
 			case "PF_TYPE_LITERAL":
-				min = max = Number( input, "m_flLiteralValue", 0 );
+				value = scale * Number( input, "m_flLiteralValue", 0 );
 				return true;
 			case "PF_TYPE_RANDOM_UNIFORM" when input.GetValueOrDefault( "m_nRandomMode" ) is null or "PF_RANDOM_MODE_CONSTANT":
-				min = Number( input, "m_flRandomMin", 0 );
-				max = Number( input, "m_flRandomMax", 1 );
-				if ( input.GetValueOrDefault( "m_bHasRandomSignFlip" ) is true )
+				float min = scale * Number( input, "m_flRandomMin", 0 );
+				float max = scale * Number( input, "m_flRandomMax", 1 );
+				if ( input.GetValueOrDefault( "m_bHasRandomSignFlip" ) is not true )
+					value = new( min, max );
+				else if ( min == 0 )
+					value = new( -max, max );
+				else
 				{
-					// A signed draw from [0, max] is uniform across [-max, max].
-					if ( min != 0 || max < 0 ) return false;
-					min = -max;
+					// Each half of the seed range selects one sign and spans the authored magnitudes.
+					value = new ParticleFloat
+					{
+						Type = ParticleFloat.ValueType.Curve,
+						Evaluation = ParticleFloat.EvaluationType.Seed,
+						CurveA = new Curve( Linear( 0, -max ), Linear( 0.5f, -min ), Linear( 0.5f, min ), Linear( 1, max ) )
+					};
 				}
 				return true;
 			default:
 				return false;
 		}
 	}
+
+	static Curve.Frame Linear( float time, float value ) => new( time, value ) { Mode = Curve.HandleMode.Linear };
 
 	static string SpriteTexture( Dictionary<string, object> renderer )
 	{
