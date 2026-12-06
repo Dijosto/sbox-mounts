@@ -56,12 +56,22 @@ public sealed partial class MountedPawn
 	bool TryRestNearPerson()
 	{
 		if ( Cat.RestTime <= 0 || Game.Random.Float() >= 0.1f ) return false;
-		bool company = Senses.FindNearestVisible( "player" ).IsValid()
-			|| Senses.FindNearestVisible( "npc" )?.GetComponent<BaseNpc>() is { Health: > 0 } and not MountedPawn { Cat: not null };
-		if ( !company ) return false;
+		if ( !Senses.FindNearestVisible( "player" ).IsValid() && !HasNearbyCompanion() ) return false;
 		EndCurrentSchedule();
 		Cat.Resting = true;
 		return true;
+	}
+
+	bool HasNearbyCompanion()
+	{
+		var rangeSquared = Senses.SightRange * Senses.SightRange;
+		foreach ( var npc in Scene.GetSystem<NpcSystem>().Npcs )
+		{
+			if ( npc.Health > 0 && npc is not MountedPawn { Cat: not null }
+				&& WorldPosition.DistanceSquared( npc.WorldPosition ) <= rangeSquared && HasLineOfSight( npc.GameObject ) )
+				return true;
+		}
+		return false;
 	}
 
 	bool TrySniffCat()
