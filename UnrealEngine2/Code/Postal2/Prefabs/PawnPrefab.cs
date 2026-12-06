@@ -477,6 +477,12 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			if ( data.Zombie )
 			{
 				npc.AttackYells = data.ZombieYells;
+				if ( data.SpitClass is { } projectile )
+				{
+					npc.Spit = new( GameObject.GetPrefab( $"mount://{Host.Ident}/entities/projectiles/{projectile}.prefab" ), visual.GetBoneObject( data.HeadBone ),
+						data.SpitRange * Units.InchesPerUnit, data.SpitChance, new Vector2( data.SpitMinSpeed, data.SpitMaxSpeed ) * Units.InchesPerUnit,
+						data.SpitDamage, data.LeadSpit, data.SpitSounds );
+				}
 				npc.SwipeDamage = data.SwipeDamage;
 				npc.SmashDamage = data.SmashDamage;
 				npc.SmashChance = data.SmashChance;

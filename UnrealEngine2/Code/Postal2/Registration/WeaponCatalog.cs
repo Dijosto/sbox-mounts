@@ -324,6 +324,15 @@ internal sealed partial class WeaponCatalog
 		var registeredAmmo = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 		if ( classes.ContainsKey( "PLInventory/PLHandsWeapon" ) ) weapons.Add( "PLInventory/PLHandsWeapon" );
 		var assets = new WeaponAssets( this, files );
+		foreach ( var key in new[] { "BasePeople/VomitProjectile", "PLFX/PLVomitProjectile", "Postal2Holidays/SkeletonProjectileZombie" } )
+		{
+			if ( !classes.ContainsKey( key ) ) continue;
+			var trail = assets.RegisterSpriteEffect( context, Inherited( key, e => e.FluidTrail ), true );
+			var blast = assets.RegisterExplosion( context, Inherited( key, e => e.ExplosionClass ), null, 0, spit: true );
+			context.Add( ResourceType.PrefabFile, $"entities/projectiles/{key}.prefab", new VomitProjectilePrefab(
+				Inherited( key, e => e.Model ), Inherited( key, e => e.Scale ).Value, Inherited( key, e => e.ProjectileRadius ).Value,
+				Inherited( key, e => e.ProjectileMaxSpeed ).Value, Inherited( key, e => e.Acceleration ).Value, Inherited( key, e => e.Spin ).Value, classes["Engine/Projectile"].LifeSpan.Value, trail, blast ) );
+		}
 		DervishEffects SpinEffects( MountContext mountContext, string pawn ) => new(
 			assets.RegisterSpriteEffect( mountContext, Inherited( pawn, e => e.DustClass ), true ), assets.RegisterSpriteEffect( mountContext, Inherited( pawn, e => e.BloodMistClass ), true ),
 			assets.RegisterWeaponSound( mountContext, Inherited( pawn, e => e.DervishMoveSound ), true ), assets.RegisterWeaponSound( mountContext, Inherited( pawn, e => e.DervishAttackSound ), true ),

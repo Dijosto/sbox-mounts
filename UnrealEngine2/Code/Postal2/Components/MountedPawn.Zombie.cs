@@ -57,7 +57,12 @@ public sealed partial class MountedPawn
 			GetComponent<CarriedAccessories>()?.Drop();
 			Vocalize( ZombieMoans );
 		}
-		return InStrikeRange() && Strikes is { Count: > 0 } ? GetSchedule<ZombieStrikeSchedule>() : GetSchedule<ZombiePursuitSchedule>();
+		if ( InStrikeRange() && Strikes is { Count: > 0 } ) return GetSchedule<ZombieStrikeSchedule>();
+		var distance = WorldPosition.Distance( opponent.WorldPosition );
+		if ( distance < Spit.Range && Spit.Projectile.IsValid() && Strikes.ContainsKey( "z_spit" )
+			&& Game.Random.Float() < Spit.Chance * (distance < 2 * SwipeRange ? 0.25f : 1) && HasLineOfSight( opponent ) )
+			return GetSchedule<ZombieSpitSchedule>();
+		return GetSchedule<ZombiePursuitSchedule>();
 	}
 
 	bool InStrikeRange() => WorldPosition.DistanceSquared( opponent.WorldPosition ) < SwipeRange * SwipeRange;
@@ -102,11 +107,13 @@ public sealed partial class MountedPawn
 
 	sealed class ZombiePursuitSchedule : BaseSchedule
 	{
+		bool outsideSpitRange;
 		public override int Priority => SchedulePriorities.Combat;
 
 		protected override void OnStart()
 		{
 			var zombie = (MountedPawn)Npc;
+			outsideSpitRange = zombie.WorldPosition.Distance( zombie.opponent.WorldPosition ) >= zombie.Spit.Range;
 			Npc.Animation.SetLookTarget( zombie.opponent );
 			AddTask( new MoveToTask( zombie.opponent ) { Speed = Npc.Movement.WalkSpeed, FaceTarget = zombie.opponent } );
 		}
@@ -114,7 +121,8 @@ public sealed partial class MountedPawn
 		protected override bool ShouldCancel()
 		{
 			var zombie = (MountedPawn)Npc;
-			return !IsLiveTarget( zombie.opponent ) || (zombie.Strikes is { Count: > 0 } && zombie.InStrikeRange());
+			return !IsLiveTarget( zombie.opponent ) || (zombie.Strikes is { Count: > 0 } && zombie.InStrikeRange())
+				|| (outsideSpitRange && zombie.WorldPosition.Distance( zombie.opponent.WorldPosition ) < zombie.Spit.Range);
 		}
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
 	}

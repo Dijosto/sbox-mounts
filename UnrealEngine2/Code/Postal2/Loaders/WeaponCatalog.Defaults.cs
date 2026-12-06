@@ -14,6 +14,7 @@ internal sealed partial class WeaponCatalog
 		{
 			if ( pair.Value.Export.Size == 0 ) return false;
 			if ( pair.Value.Parent == "Postal2Game/xCatSilencer" ) return true;
+			if ( pair.Key is "BasePeople/VomitProjectile" or "PLFX/PLVomitProjectile" or "Postal2Holidays/SkeletonProjectileZombie" or "FX/VomitExplosion" or "Postal2Holidays/BoneExplosion" ) return true;
 			if ( pair.Key == "Inventory/BouncyProjectile" ) return true;
 			if ( pair.Key is "BaseFX/MeatExplosion" or "Postal2Game/ShockerSteamEmitter" or "FX/UrineBodyFeeder" or "FX/BloodBodyFeeder" or "FX/UrinePuddleNoBubbles" ) return true;
 			if ( pair.Key is "PLInventory/DualWieldInv" or "PLInventory/DualWieldPickup" ) return true;
@@ -23,7 +24,7 @@ internal sealed partial class WeaponCatalog
 			if ( pair.Key is "Postal2Game/xCatSilencer" or "Postal2Game/AnimalPawn" or "People/AWCatController" or "People/CatPawn" or "AWPStuff/CatRocketPawn" or "Inventory/CatRocket" or "AWPStuff/CatRocket2" or "People/CatGrenadePawn" or "Engine/Pawn" or "FPSGame/FPSPawn" or "Inventory/xCatGrenadeProjectile" or "EDStuff/CatRocketGrenade" or "AWPStuff/NukeProjectile" or "AWPStuff/NukeSeekingProjectile" or "AWPStuff/MiniNukeExplosion" or "FX/RocketExplosion" or "FX/DynamicFireStarterRing" or "FX/FirePillar" or "FX/NapalmExplosion" or "FX/FireNapalmPuddle" or "FX/MolotovExplosion" or "Inventory/MolotovProjectile" or "Inventory/MolotovAltProjectile" ) return true;
 			if ( pair.Key is "FX/ChemPillar" or "FX/PlagueExplosion" or "Inventory/PlagueProjectile" or "Inventory/PlagueBounceProjectile" ) return true;
 			if ( pair.Key is "AWPStuff/FlameProjectile" or "AWPStuffToo/DynamicFireStarterRingSmall" or "FX/FireStarterRing" or "FX/FirePuddle" ) return true;
-			if ( pair.Key is "AWInventory/GaryHeadProjectile" or "AWInventory/GaryHeadHomingProjectile" or "AWInventory/GaryHeadBurnProjectile" or "BasePeople/VomitProjectile" ) return true;
+			if ( pair.Key is "AWInventory/GaryHeadProjectile" or "AWInventory/GaryHeadHomingProjectile" or "AWInventory/GaryHeadBurnProjectile" ) return true;
 			if ( pair.Key is "BaseFX/Anth" or "FX/AnthBall" or "FX/AnthCloud" or "FX/AnthPuff" ) return true;
 			if ( pair.Key is "Postal2Game/FireTorsoEmitter" or "BaseFX/FireEmitter" or "FX/FireMatch" or "EDStuff/DynamiteExplosion" or "EDStuff/DynamiteProjectile" or "EDStuff/DynamiteAltProjectile" ) return true;
 			if ( pair.Key is "FX/FireNapalmStreak" or "FX/FireStreak" or "FX/NapalmPourFeeder" or "FX/FluidTrail" or "FX/FireStarterFollow" or "FX/NapalmStarterFollow" or "FX/NapalmTrail" or "FX/GasTrail" or "FX/FluidPosFeeder" or "FX/FluidFeeder" or "FX/GasPourFeeder" or "FX/PukePourFeeder" or "FX/UrinePourFeeder" or "FX/GasPuddle" or "FX/FluidPuddle" or "FX/UrinePuddle" or "FX/SteamEmitter" or "FX/FluidPourFeeder" or "Inventory/NapalmProjectile" or "Inventory/BoxLauncherProjectile" or "EDStuff/GrenadeLauncherProjectile" or "Inventory/LauncherSeekingProjectile" or "Inventory/LauncherSeekingProjectileTrad" or "PLInventory/EnsmallenHelper" ) return true;

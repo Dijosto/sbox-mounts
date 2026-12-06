@@ -82,6 +82,7 @@ public sealed partial class MountedPawn : Component.IAnimationEvent
 	void Component.IAnimationEvent.OnAnimationEvent( AnimationEvent data )
 	{
 		if ( !Networking.IsHost || data is not Base.AnimationNotify notify ) return;
+		if ( ActiveSchedule is ZombieSpitSchedule spit && Health > 0 && notify.Name == "NotifySpitBall" ) SpitBall( spit.Focus );
 		if ( ActiveSchedule is ZombieStrikeSchedule && Health > 0 && notify.Name is ("NotifySwipeLeft" or "NotifySwipeRight" or "NotifySmash") )
 			Strike( notify.Name == "NotifySmash" );
 		if ( notify.Name == "Notify_BackKick" && ActiveSchedule is BackKickSchedule ) StrikeBehind();

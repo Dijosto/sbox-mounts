@@ -387,7 +387,7 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 	internal static string FindShockClipPath( GameMount mount, string model, string core, string extra, string[] linked ) =>
 		FindClipPath( mount, model, "pl_s_shock", core, extra, linked ) ?? FindClipPath( mount, model, "s_shock", core, extra, linked );
 
-	internal static float SwipeSpeed( string name, bool fastSwipe ) => fastSwipe && name is ("z_swipeleft" or "z_swiperight") ? 1.5f : 1;
+	internal static float SwipeSpeed( string name, bool fastSwipe ) => fastSwipe && name is ("z_swipeleft" or "z_swiperight" or "z_spit") ? 1.5f : 1;
 
 	internal static string FindClipPath( GameMount mount, string model, string name, string core, string extra, string[] linked )
 	{
