@@ -11,6 +11,7 @@ internal sealed class WaterFoamSystem : GameObjectSystem<WaterFoamSystem>
 	readonly Dictionary<CameraComponent, View> views = [];
 	readonly List<CameraComponent> removed = [];
 	Material material, modulateMaterial;
+	GpuBuffer<int> indices;
 
 	public WaterFoamSystem( Scene scene ) : base( scene )
 	{
@@ -31,15 +32,18 @@ internal sealed class WaterFoamSystem : GameObjectSystem<WaterFoamSystem>
 		if ( Sprites.Count == 0 ) return;
 
 		material ??= Material.FromShader( "shaders/cs2/water_effect_sprite.shader" );
+		int maxCards = 0;
 		bool needsDepth = false;
 		bool hasModulate = false;
 		foreach ( var sprite in Sprites )
 		{
 			sprite.Prepare();
 			if ( sprite.Effect.Particles.Count == 0 ) continue;
+			maxCards = Math.Max( maxCards, sprite.Effect.Particles.Count );
 			needsDepth |= sprite.TestDepth;
 			hasModulate |= sprite.Modulate;
 		}
+		EnsureIndices( maxCards );
 		if ( hasModulate ) modulateMaterial ??= Material.FromShader( "shaders/cs2/water_effect_mod2x.shader" );
 		foreach ( var camera in Scene.GetAll<CameraComponent>() )
 		{
@@ -49,9 +53,26 @@ internal sealed class WaterFoamSystem : GameObjectSystem<WaterFoamSystem>
 			if ( needsDepth ) view.Commands.Attributes.GrabDepthTexture( "WaterSceneDepth" );
 			view.Commands.Clear( view.Texture, new Color( 0.5f, 0.5f, 0.5f ) );
 			view.Commands.SetRenderTarget( view.Target );
-			foreach ( var sprite in Sprites ) sprite.Draw( view.Commands, sprite.Modulate ? modulateMaterial : material );
+			foreach ( var sprite in Sprites ) sprite.Draw( view.Commands, sprite.Modulate ? modulateMaterial : material, indices );
 			view.Commands.ClearRenderTarget();
 		}
+	}
+
+	// Every emitter uses the same triangle order. Only the four corners change each frame.
+	void EnsureIndices( int cards )
+	{
+		if ( cards * 6 <= (indices?.ElementCount ?? 0) ) return;
+		var data = new int[Math.Max( cards * 6, (indices?.ElementCount ?? 0) * 2 )];
+		for ( int i = 0, vertex = 0; i < data.Length; i += 6, vertex += 4 )
+		{
+			data[i] = vertex;
+			data[i+1] = data[i+3] = vertex + 1;
+			data[i+2] = data[i+5] = vertex + 2;
+			data[i+4] = vertex + 3;
+		}
+		indices?.Dispose();
+		indices = new( data.Length, GpuBuffer.UsageFlags.Index );
+		indices.SetData( data.AsSpan() );
 	}
 
 	static Vector2Int SizeFor( CameraComponent camera )
@@ -64,6 +85,7 @@ internal sealed class WaterFoamSystem : GameObjectSystem<WaterFoamSystem>
 	{
 		foreach ( var (camera, view) in views ) view.Release( camera );
 		views.Clear();
+		indices?.Dispose();
 		base.Dispose();
 	}
 

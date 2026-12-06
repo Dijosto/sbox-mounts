@@ -88,7 +88,7 @@ public sealed class WaterFoamSprite : Component
 
 	internal void Prepare()
 	{
-		count = Effect.Particles.Count * 6;
+		count = Effect.Particles.Count * 4;
 		if ( count == 0 ) return;
 		if ( buffer is null || vertices.Length < count )
 		{
@@ -110,10 +110,8 @@ public sealed class WaterFoamSprite : Component
 			vertices[index] = CardVertex( particle.Position, corner, 0, 0, tint );
 			vertices[index+1] = CardVertex( particle.Position, corner + x, 1, 0, tint );
 			vertices[index+2] = CardVertex( particle.Position, corner + y, 0, 1, tint );
-			vertices[index+3] = vertices[index+1];
-			vertices[index+4] = CardVertex( particle.Position, corner + x + y, 1, 1, tint );
-			vertices[index+5] = vertices[index+2];
-			index += 6;
+			vertices[index+3] = CardVertex( particle.Position, corner + x + y, 1, 1, tint );
+			index += 4;
 		}
 		buffer.SetData( vertices.AsSpan( 0, count ) );
 	}
@@ -122,7 +120,7 @@ public sealed class WaterFoamSprite : Component
 		? new( position, new Vector4( u, v, offset.x, -offset.y ), tint )
 		: new( position + offset, new Vector4( u, v, 0, 0 ), tint );
 
-	internal void Draw( CommandList commands, Material material )
+	internal void Draw( CommandList commands, Material material, GpuBuffer<int> indices )
 	{
 		if ( count == 0 ) return;
 		commands.Attributes.Set( "SpriteTexture", texture );
@@ -133,7 +131,7 @@ public sealed class WaterFoamSprite : Component
 			commands.Attributes.Set( "SpriteAlphaLayer", alphaTexture ?? Texture.White );
 			commands.Attributes.Set( "SpriteAlphaLayerWeight", alphaTexture is null ? 0f : 1f );
 		}
-		commands.Draw( buffer, material, 0, count );
+		commands.DrawIndexed( buffer, indices, material, 0, count / 4 * 6 );
 	}
 
 	protected override void OnEnabled() => Scene.GetSystem<WaterFoamSystem>().Sprites.Add( this );
