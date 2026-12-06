@@ -197,13 +197,15 @@ public sealed partial class MountedPawn
 		return Animal ? GetSchedule<WanderSchedule>() : GetSchedule<BystanderWanderSchedule>();
 	}
 
-	Vector3? FindStepDestination( Vector3 goal )
+	Vector3? FindStepDestination( Vector3 goal, GameObject ignore = null )
 	{
 		var agent = GetComponent<NavMeshAgent>();
 		if ( !agent.IsValid() ) return null;
 		var center = Vector3.Up * (agent.Height * 0.5f);
-		var trace = Scene.Trace.Ray( WorldPosition + center, goal + center ).Radius( agent.Radius )
-			.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).Run();
+		var ray = Scene.Trace.Ray( WorldPosition + center, goal + center ).Radius( agent.Radius )
+			.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" );
+		if ( ignore.IsValid() ) ray = ray.IgnoreGameObjectHierarchy( ignore );
+		var trace = ray.Run();
 		return trace.StartedSolid ? null : Scene.NavMesh.GetClosestPoint( trace.EndPosition - center, agent.Radius );
 	}
 

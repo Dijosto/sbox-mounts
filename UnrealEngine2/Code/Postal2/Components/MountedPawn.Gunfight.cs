@@ -101,8 +101,10 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 		var engage = GetSchedule<CombatEngageSchedule>();
 		if ( ActiveSchedule != engage )
 		{
-			if ( !Stationary && active is Weapons.Firearm ) WarnBystanderInLineOfFire();
+			if ( ActiveSchedule is ClearShotSchedule moving ) return moving;
+			var clearShot = !Stationary && active is Weapons.Firearm ? CheckLineOfFire() : null;
 			ReportDrawnWeapon();
+			if ( clearShot is not null ) return clearShot;
 		}
 		engage.Target = opponent;
 		engage.Weapon = active;

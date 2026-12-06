@@ -9,28 +9,65 @@ public sealed partial class MountedPawn
 {
 	[Property] public float Compassion { get; set; }
 	[Property] public float Cowardice { get; set; }
+	[Property] public VoiceLine[] ClearShotLines { get; set; }
 
-	void WarnBystanderInLineOfFire()
+	BaseSchedule CheckLineOfFire()
 	{
 		var end = opponent.GetComponent<MountedPawn>()?.CollisionCenter ?? CalculateAimPoint( opponent );
 		var ray = Scene.Trace.Ray( CollisionCenter, end ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" );
 		var blocker = ray.Run().GameObject?.GetComponentInParent<MountedPawn>();
-		if ( !blocker.IsValid() || blocker.GameObject == opponent || blocker.Health <= 0 || blocker.Cowardice <= 0
-			|| blocker.ActiveSchedule is not WanderSchedule || blocker.HasViolentWeapon || blocker.observation is not null
-			|| (!blocker.Authority && !SameGang( blocker ) && Game.Random.Float() >= Compassion)
-			|| Game.Random.Float() >= blocker.Cowardice * 0.5f ) return;
-		if ( ray.IgnoreGameObjectHierarchy( opponent ).WithoutTags( "npc", "player" ).Run().Hit ) return;
+		if ( !blocker.IsValid() || blocker.GameObject == opponent || blocker.Health <= 0
+			|| (!blocker.Authority && !SameGang( blocker ) && Game.Random.Float() >= Compassion) ) return null;
+		if ( ray.IgnoreGameObjectHierarchy( opponent ).WithoutTags( "npc", "player" ).Run().Hit ) return null;
+		if ( WarnFrightenedBystander( blocker ) ) return null;
+
+		var radius = GetComponent<NavMeshAgent>().Radius;
+		var distance = blocker.GetComponent<NavMeshAgent>().Radius + radius + Game.Random.Float( 0, 4 * radius );
+		var side = Vector3.Cross( (end - CollisionCenter).Normal, Vector3.Up );
+		if ( Game.Random.Float() < 0.5f ) side = -side;
+		if ( FindStepDestination( blocker.WorldPosition + side * distance, blocker.GameObject ) is not { } point
+			|| point.DistanceSquared( WorldPosition ) <= ClearShotSchedule.ArrivalRange * ClearShotSchedule.ArrivalRange ) return null;
+
+		var move = GetSchedule<ClearShotSchedule>();
+		move.Destination = point;
+		move.Target = opponent;
+		move.CallOut = !SameGang( blocker ) || Game.Random.Float() < 0.3f;
+		return move;
+	}
+
+	bool WarnFrightenedBystander( MountedPawn blocker )
+	{
+		if ( blocker.Cowardice <= 0 || blocker.ActiveSchedule is not WanderSchedule || blocker.HasViolentWeapon
+			|| blocker.observation is not null || Game.Random.Float() >= blocker.Cowardice * 0.5f ) return false;
 
 		if ( Game.Random.Float() < blocker.Confidence )
 		{
 			blocker.FleeFromThreat( GameObject );
-			return;
+			return true;
 		}
 		var quake = blocker.GetSchedule<CrossfireSchedule>();
 		quake.Shooter = this;
 		quake.Target = opponent;
 		blocker.observation = quake;
 		blocker.EndCurrentSchedule();
+		return true;
+	}
+
+	sealed class ClearShotSchedule : BaseSchedule
+	{
+		internal const float ArrivalRange = 70 * Units.InchesPerUnit;
+		public Vector3 Destination;
+		public GameObject Target;
+		public bool CallOut;
+		public override int Priority => SchedulePriorities.Combat;
+		protected override bool ShouldCancel() => !IsLiveTarget( Target ) || ((MountedPawn)Npc).opponent != Target;
+		protected override void OnStart()
+		{
+			var pawn = (MountedPawn)Npc;
+			if ( CallOut && pawn.ClearShotLines is { Length: > 0 } lines )
+				pawn.PlayVoice( Game.Random.FromArray( lines ).Path, false );
+			AddTask( new MoveToTask( Destination, ArrivalRange ) { Speed = Npc.Movement.RunSpeed } );
+		}
 	}
 
 	sealed class CrossfireSchedule : BaseSchedule
