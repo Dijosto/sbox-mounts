@@ -15,17 +15,55 @@ public sealed partial class MountedPawn
 		if ( Report.Snicker is { Length: > 0 } snickers )
 			PlayVoice( Game.Random.FromArray( snickers ).Path, false, interrupt: true );
 
-		foreach ( var obj in Scene.FindInPhysics( new Sphere( WorldPosition, 2048 * Units.InchesPerUnit ) ) )
+		SearchForPolice( attacker, attacker.WorldPosition, SafeDistance );
+	}
+
+	void SearchForPolice( GameObject attacker, Vector3 dangerPosition, float distance )
+	{
+		const float searchRadius = 2048 * Units.InchesPerUnit;
+		foreach ( var obj in Scene.FindInPhysics( new Sphere( WorldPosition, searchRadius ) ) )
 		{
 			if ( obj.GetComponentInParent<MountedPawn>() is not { Police: true, PlayerIsFriend: false, Health: > 0 } officer || officer == this ) continue;
 			var report = GetSchedule<ReportDangerSchedule>();
 			report.Officer = officer;
 			report.Attacker = attacker;
-			report.Position = attacker.WorldPosition;
+			report.Position = IsLiveTarget( attacker ) && WorldPosition.DistanceSquared( attacker.WorldPosition ) < searchRadius * searchRadius
+				&& HasLineOfSight( attacker ) ? attacker.WorldPosition : dangerPosition;
 			observation = report;
 			return;
 		}
-		danger = attacker;
+		var escape = GetSchedule<FleeAndFindPoliceSchedule>();
+		escape.Attacker = attacker;
+		escape.DangerPosition = dangerPosition;
+		escape.Distance = System.MathF.Max( distance, (WorldPosition - dangerPosition).WithZ( 0 ).Length ) * 1.1f;
+		observation = escape;
+	}
+
+	sealed class FleeAndFindPoliceSchedule : EscapeSchedule
+	{
+		public Vector3 DangerPosition;
+
+		protected override void OnStart()
+		{
+			NoisePosition = DangerPosition;
+			base.OnStart();
+		}
+
+		protected override void AddEscapeMove( MoveToTask move )
+		{
+			if ( (move.TargetPosition.Value - Npc.WorldPosition).WithZ( 0 ).LengthSquared <= move.StopDistance * move.StopDistance ) return;
+			AddTask( move );
+			AddTask( new SearchAgainTask( this ) );
+		}
+
+		sealed class SearchAgainTask( FleeAndFindPoliceSchedule escape ) : WaitTask( Game.Random.Float( 0.1f, 0.6f ) )
+		{
+			protected override void OnEnd()
+			{
+				if ( Status == TaskResult.Success )
+					((MountedPawn)Npc).SearchForPolice( escape.Attacker, escape.DangerPosition, escape.Distance );
+			}
+		}
 	}
 
 	sealed class ReportDangerSchedule : BaseSchedule

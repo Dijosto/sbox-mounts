@@ -204,7 +204,7 @@ public sealed partial class MountedPawn
 		}
 	}
 
-	sealed class EscapeSchedule : BaseSchedule
+	class EscapeSchedule : BaseSchedule
 	{
 		public GameObject Attacker { get; set; }
 		public bool Hissing { get; set; }
@@ -245,8 +245,10 @@ public sealed partial class MountedPawn
 					var threat = (origin - pawn.WorldPosition).Normal;
 					pawn.ScaredRun = pawn.Animal || threat.Dot( pawn.WorldRotation.Forward ) < -0.5f ? 1 : Game.Random.Int( 2, 3 );
 				}
-				AddTask( new MoveToTask( target ) { Speed = Npc.Movement.RunSpeed } );
+				AddEscapeMove( new MoveToTask( target ) { Speed = Npc.Movement.RunSpeed } );
 			}
 		}
+
+		protected virtual void AddEscapeMove( MoveToTask move ) => AddTask( move );
 	}
 }
