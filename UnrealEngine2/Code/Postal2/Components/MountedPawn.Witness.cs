@@ -187,7 +187,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				else if ( pawn.CarriedFirearm() is { } carried ) pawn.inventory.Switch( carried );
 			}
 			Npc.Animation.SetLookTarget( player.GameObject );
-			AddTask( new WatchThreatTask( player, Weapon.Threat.Rank ) );
+			AddTask( new WatchThreatTask( player.GameObject, Weapon.Threat.Rank ) );
 		}
 
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
@@ -221,25 +221,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			}
 		}
 
-		sealed class WatchThreatTask( PlayerController player, int rank ) : BaseTask
-		{
-			readonly float interval = Game.Random.Float( 0, 0.5f ) + 0.1f - rank / 10f;
-			readonly int patience = Game.Random.Int( 0, 12 ) + rank + 5;
-			TimeUntil nextCheck;
-			int missed;
 
-			protected override TaskResult OnUpdate()
-			{
-				if ( !player.IsValid() || !IsLiveTarget( player.GameObject ) ) return TaskResult.Success;
-				if ( nextCheck > 0 ) return TaskResult.Running;
-				nextCheck = interval;
-				var held = player.GetComponent<BaseInventoryComponent>()?.ActiveItem;
-				if ( held is Weapons.Weapon { Violent: true } && ((MountedPawn)Npc).HasLineOfSight( player.GameObject ) )
-					missed = 0;
-				else if ( ++missed > patience ) return TaskResult.Success;
-				return TaskResult.Running;
-			}
-		}
 	}
 
 	sealed class WatchCowHeadSchedule : BaseSchedule
@@ -758,32 +740,40 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			else
 			{
 				AddTask( Interest.IsValid() ? new LookAtTask( Interest ) : new LookAtTask( Position ) );
-				AddTask( Interest.IsValid() ? new WatchShooterTask( Interest ) : new WaitTask( 1f ) );
+				AddTask( Interest.IsValid() && Interest.GetComponent<BaseNpcInventory>()?.ActiveItem is Weapons.Weapon { Threat.Rank: > 0 } weapon
+					? new WatchThreatTask( Interest, weapon.Threat.Rank ) : new WaitTask( 1f ) );
 			}
 		}
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
 	}
 
-	sealed class WatchShooterTask( GameObject shooter ) : WaitTask( 1f )
+	sealed class WatchThreatTask( GameObject shooter, int rank ) : BaseTask
 	{
+		readonly float interval = Game.Random.Float( 0, 0.5f ) + 0.1f - rank / 10f;
+		readonly int patience = Game.Random.Int( 0, 12 ) + rank + 5;
+		TimeUntil nextCheck;
+		int missed;
+
 		protected override TaskResult OnUpdate()
 		{
-			var result = base.OnUpdate();
-			if ( result != TaskResult.Success || !shooter.IsValid() ) return result;
+			if ( !IsLiveTarget( shooter ) ) return TaskResult.Success;
+			if ( nextCheck > 0 ) return TaskResult.Running;
+			nextCheck = interval;
 			var pawn = (MountedPawn)Npc;
-			if ( pawn.Stationary || pawn.HasViolentWeapon || shooter.GetComponent<BaseNpcInventory>()?.ActiveItem is not Weapons.Weapon weapon
-				|| weapon.Threat.Rank <= 0 ) return result;
+			if ( shooter.GetComponent<BaseInventoryComponent>()?.ActiveItem is not Weapons.Weapon { Violent: true } weapon || !pawn.HasLineOfSight( shooter ) )
+				return ++missed > patience ? TaskResult.Success : TaskResult.Running;
 
+			missed = 0;
+			if ( pawn.Stationary || pawn.HasViolentWeapon || weapon.Threat.Rank <= 0 ) return TaskResult.Running;
 			var offset = pawn.WorldPosition - shooter.WorldPosition;
-			var forward = shooter.WorldRotation.Forward;
-			if ( offset.Length > weapon.Threat.RecognitionDistance || forward.Dot( offset.Normal ) <= 0.995f || !pawn.HasLineOfSight( shooter )
-				|| Game.Random.Float() > pawn.Reactivity + (pawn.Reactivity + 1) * 0.5f ) return result;
+			var forward = shooter.GetComponent<PlayerController>()?.EyeTransform.Rotation.Forward ?? shooter.WorldRotation.Forward;
+			if ( offset.Length > weapon.Threat.RecognitionDistance || forward.Dot( offset.Normal ) <= 0.995f
+				|| Game.Random.Float() > pawn.Reactivity + (pawn.Reactivity + 1) * 0.5f ) return TaskResult.Running;
 
 			float range = pawn.SafeDistance * 1.1f;
-			offset = offset.WithZ( 0 );
 			pawn.observation = Game.Random.Float() > pawn.CurrentPatience ? pawn.EscapeNoise( shooter.WorldPosition, range )
-				: pawn.GiveSpace( shooter, forward, offset, range );
-			return result;
+				: pawn.GiveSpace( shooter, forward, offset.WithZ( 0 ), range );
+			return pawn.observation is null ? TaskResult.Running : TaskResult.Success;
 		}
 	}
 
