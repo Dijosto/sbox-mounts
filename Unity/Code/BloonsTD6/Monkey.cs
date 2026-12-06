@@ -45,7 +45,48 @@ public sealed class Monkey : Tower
 		{
 			if ( !Networking.IsHost || Definition is not { } kind || value == Paragon ) return;
 			if ( !value ) Variant = null;
-			else if ( BloonsTD6Mount.Game.Towers.ContainsKey( kind.Id + GameModel.ParagonOf ) ) Variant = kind.Id + GameModel.ParagonOf;
+			else if ( BloonsTD6Mount.Game.Towers.ContainsKey( kind.Id + GameModel.ParagonOf ) && Pay( PriceOf( kind.Id + GameModel.ParagonOf ) ) ) Variant = kind.Id + GameModel.ParagonOf;
+		}
+	}
+
+	// What the upgrade that makes a tower costs.
+	static int PriceOf( string tower ) => BloonsTD6Mount.Game.Upgrades.TryGetValue( tower, out var upgrade ) && BloonsTD6Mount.Game.Prices.TryGetValue( upgrade, out int price ) ? price : 0;
+
+	// What the steps of a path cost, from one to a further one.
+	int Price( int path, int from, int to )
+	{
+		if ( Definition is not { } kind ) return 0;
+		int price = 0;
+		Span<char> steps = ['0', '0', '0'];
+		for ( int step = from + 1; step <= to; step++ )
+		{
+			steps[path] = (char)('0' + step);
+			price += PriceOf( $"{kind.Id}-{steps}" );
+		}
+		return price;
+	}
+
+	// Takes what an upgrade costs from the cash, if upgrades cost any: they do while a spawner that says so
+	// is sending bloons. Without the cash for it there is no upgrade.
+	bool Pay( int price )
+	{
+		if ( price <= 0 || BloonSpawner.Charging( Scene ) is not { } spawner ) return true;
+		if ( spawner.Cash < price ) return false;
+		spawner.Cash -= price;
+		return true;
+	}
+
+	/// <summary>
+	/// The cash there is and what the next step of each path costs, while upgrades cost cash.
+	/// </summary>
+	[Property, ClientEditable, ReadOnly, Group( "Upgrades" ), Title( "Cash" )]
+	public string Costs
+	{
+		get
+		{
+			if ( BloonSpawner.Charging( Scene ) is not { } spawner ) return "Upgrades are free";
+			string Next( int path ) => Tier( path ) >= Furthest ? "-" : $"${Price( path, Tier( path ), Tier( path ) + 1 )}";
+			return $"${spawner.Cash} · next: top {Next( 0 )}, middle {Next( 1 )}, bottom {Next( 2 )}";
 		}
 	}
 
@@ -79,7 +120,9 @@ public sealed class Monkey : Tower
 	{
 		if ( !Networking.IsHost || Definition is not { } kind ) return;
 		Span<int> tiers = [Tier( 0 ), Tier( 1 ), Tier( 2 )];
-		tiers[path] = Math.Clamp( tier, 0, Furthest );
+		tier = Math.Clamp( tier, 0, Furthest );
+		if ( !Pay( Price( path, tiers[path], tier ) ) ) return;
+		tiers[path] = tier;
 		while ( true )
 		{
 			string id = tiers[0] + tiers[1] + tiers[2] == 0 ? kind.Id : $"{kind.Id}-{tiers[0]}{tiers[1]}{tiers[2]}";

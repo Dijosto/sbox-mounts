@@ -301,6 +301,11 @@ internal sealed class GameModel
 	public Dictionary<string, string> Upgrades { get; } = new( StringComparer.OrdinalIgnoreCase );
 
 	/// <summary>
+	/// What each upgrade costs, by its name.
+	/// </summary>
+	public Dictionary<string, int> Prices { get; } = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>
 	/// The tower a name is a step of, or null if it isn't one: DartMonkey of DartMonkey-210, Quincy of Quincy 7.
 	/// </summary>
 	/// <summary>
@@ -765,6 +770,9 @@ internal sealed class GameModel
 		Dictionary<string, Section> byClass;
 		readonly HashSet<string> complaints = [];
 
+		// The upgrade the game lists first.
+		const string FirstUpgrade = "Sharp Shots";
+
 		void WalkAll()
 		{
 			if ( byClass is not null ) return;
@@ -961,6 +969,32 @@ internal sealed class GameModel
 			{
 				game.Upgrades.Clear();
 				complaints.Add( $"upgrade names: {e.Message}" );
+			}
+			try
+			{
+				// The upgrades are named, and each has what it costs, what it takes to unlock, its picture,
+				// its path and how far along that it is, a number and two texts.
+				WalkAll();
+				if ( sections.FirstOrDefault( s => s.Names is { Length: > 0 } names && names[0] == FirstUpgrade ) is { } upgrades )
+				{
+					at = upgrades.Body;
+					for ( int i = 0; i < upgrades.Count; i++ )
+					{
+						int cost = I32( at );
+						at += 8;
+						Text( ref at, false );
+						at += 12;
+						Text( ref at, true );
+						Text( ref at, true );
+						if ( upgrades.Names[i] is { } upgrade ) game.Prices.TryAdd( upgrade, cost );
+					}
+					if ( at != upgrades.End ) throw new InvalidDataException( "The upgrades aren't laid out as expected." );
+				}
+			}
+			catch ( Exception e ) when ( e is InvalidDataException or IndexOutOfRangeException or ArgumentException )
+			{
+				game.Prices.Clear();
+				complaints.Add( $"upgrade prices: {e.Message}" );
 			}
 			game.Built.AddRange( builds );
 			problems.AddRange( complaints );

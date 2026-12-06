@@ -18,6 +18,35 @@ public sealed class BloonSpawner : Component, Component.IPressable
 	[Sync( SyncFlags.FromHost )] public bool Running { get; set; }
 	[Sync( SyncFlags.FromHost )] public int Round { get; set; }
 
+	// What the game starts a player with, and gives for each bloon popped.
+	const int StartingCash = 650, CashPerPop = 1;
+
+	/// <summary>
+	/// Whether upgrades cost cash while the bloons are being sent. Placing towers costs nothing.
+	/// </summary>
+	[Property, ClientEditable, Sync( SyncFlags.FromHost )] public bool UpgradesCostCash { get; set; } = true;
+
+	/// <summary>
+	/// The cash there is for upgrades: what the game starts with, and what popping bloons and picking up
+	/// what farms make has added to it.
+	/// </summary>
+	[Property, ClientEditable, Sync( SyncFlags.FromHost )] public int Cash { get; set; } = StartingCash;
+
+	/// <summary>
+	/// The spawner whose cash upgrades are paid from, if they cost any: one that is sending bloons.
+	/// </summary>
+	internal static BloonSpawner Charging( Scene scene ) => scene.GetAll<BloonSpawner>().FirstOrDefault( s => s.Running && s.UpgradesCostCash );
+
+	/// <summary>
+	/// Adds to the cash, for what was picked up or popped.
+	/// </summary>
+	internal static void Earn( Scene scene, float cash )
+	{
+		if ( Networking.IsHost && cash > 0 && Charging( scene ) is { } spawner ) spawner.Cash += (int)MathF.Round( cash );
+	}
+
+	internal static void Popped( Scene scene, int pops ) => Earn( scene, pops * CashPerPop );
+
 	// The bloons of the round, by when each is sent, and how many of them have been.
 	readonly List<(float At, string Bloon)> round = [];
 	int sent, turn;
@@ -31,7 +60,7 @@ public sealed class BloonSpawner : Component, Component.IPressable
 	}
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e ) => new IPressable.Tooltip(
-		Running ? $"Round {Round}" : "Bloon Spawner", Running ? "stop_circle" : "play_circle",
+		Running ? (UpgradesCostCash ? $"Round {Round} · ${Cash}" : $"Round {Round}") : "Bloon Spawner", Running ? "stop_circle" : "play_circle",
 		Running ? "Stop the bloons" : Starts().Any() ? "Send the bloons" : "Needs a track: place a Bloon Start" );
 
 	[Rpc.Host]
@@ -50,6 +79,7 @@ public sealed class BloonSpawner : Component, Component.IPressable
 		}
 		Round = 0;
 		next = 0;
+		Cash = StartingCash;
 	}
 
 	/// <summary>

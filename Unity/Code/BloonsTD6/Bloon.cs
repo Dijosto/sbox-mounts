@@ -295,7 +295,9 @@ public sealed class Bloon : BaseNpc
 		}
 
 		var left = new List<(GameModel.Bloon Bloon, float Health)>();
-		foreach ( var child in Stats.Children ) Release( BloonKind.Stats( child ), IsBlimp ? 0 : damage - health, cantPop, left );
+		int pops = 1;
+		foreach ( var child in Stats.Children ) Release( BloonKind.Stats( child ), IsBlimp ? 0 : damage - health, cantPop, left, ref pops );
+		BloonSpawner.Popped( Scene, pops );
 		for ( int i = 0; i < left.Count; i++ )
 		{
 			if ( BloonKind.Showing( left[i].Bloon ) is not { } kind || GameObject.GetPrefab( kind.Prefab ) is not { } prefab ) continue;
@@ -321,7 +323,7 @@ public sealed class Bloon : BaseNpc
 	/// What is left of a bloon let out by a pop, once the damage that popped its parent has carried over
 	/// into it: itself, or what it lets out in turn. A blimp passes none of it on.
 	/// </summary>
-	static void Release( GameModel.Bloon bloon, float damage, int cantPop, List<(GameModel.Bloon, float)> left )
+	static void Release( GameModel.Bloon bloon, float damage, int cantPop, List<(GameModel.Bloon, float)> left, ref int pops )
 	{
 		if ( bloon is null ) return;
 		if ( (bloon.Immune & cantPop) != 0 || damage < bloon.Health )
@@ -329,7 +331,8 @@ public sealed class Bloon : BaseNpc
 			left.Add( (bloon, (bloon.Immune & cantPop) != 0 ? bloon.Health : bloon.Health - damage) );
 			return;
 		}
-		foreach ( var child in bloon.Children ) Release( BloonKind.Stats( child ), bloon.Has( BloonKind.BlimpTag ) ? 0 : damage - bloon.Health, cantPop, left );
+		pops++;
+		foreach ( var child in bloon.Children ) Release( BloonKind.Stats( child ), bloon.Has( BloonKind.BlimpTag ) ? 0 : damage - bloon.Health, cantPop, left, ref pops );
 	}
 
 	protected override void OnDeath( IDamageable.DeathEvent e ) => Popped( WorldPosition, Radius * 2, IsBlimp, Stats is { Health: > 1 } && !IsBlimp );
