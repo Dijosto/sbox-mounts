@@ -153,7 +153,7 @@ public struct FancyWater : ISurface
 			angle += 3.5 / (n + 1);
 		}
 
-		float foamAmount = saturate( lerp( FoamMin, FoamMax, paint.g ) );
+		float foamAmount = i.Skybox ? 0 : saturate( lerp( FoamMin, FoamMax, paint.g ) );
 		float fogStrength = WaterFogStrength;
 		if ( InteractionEffects && WaterEffectsActive && i.FrontFace )
 		{
@@ -165,8 +165,9 @@ public struct FancyWater : ISurface
 		float2 foamUv = i.Position.xy / max( FoamScale, 0.001 ) + phase * ( FoamWobble * 0.05 * (1 - foamAmount) );
 		// Foam density comes from the blue channel at two overlapping scales.
 		float density = max( i.Sample( Foam, foamUv ).b, i.Sample( Foam, foamUv.yx * 0.731 ).b );
+		density = saturate( density + 0.125 * sin( noise.x * 0.5 + 0.5 ) );
 		float foam = 0.25 * foamAmount * density + 0.75 * saturate( foamAmount + density - 1 );
-		float debrisAmount = lerp( DebrisMin, DebrisMax, paint.b );
+		float debrisAmount = i.Skybox ? 0 : lerp( DebrisMin, DebrisMax, paint.b );
 		float2 debrisUv = i.Position.xy / max( DebrisScale, 0.001 ) + phase * DebrisWobble * 0.1;
 		float4 debris = i.Sample( Debris, debrisUv );
 		float debrisMask = saturate( (debris.a + debrisAmount - 1) * DebrisEdgeSharpness );
@@ -184,7 +185,7 @@ public struct FancyWater : ISurface
 		float3 decay = exp( (WaterDecayColor - 1) * WaterDecayStrength * depth );
 		float fog = 1 - exp( -depth * fogStrength );
 		float3 body = SrgbGammaToLinear( WaterFogColor ) * decay;
-		o.Albedo = lerp( lerp( body * fog, SrgbGammaToLinear( FoamColor ), foam ), debris.rgb * SrgbGammaToLinear( DebrisTint ), debrisMask );
+		o.Albedo = lerp( lerp( body * fog, SrgbGammaToLinear( FoamColor ) * (1 + 0.5 * foam), foam ), debris.rgb * SrgbGammaToLinear( DebrisTint ), debrisMask );
 		if ( Refraction )
 		{
 			float2 offset = float2( dot( surfaceNormal, float2( -i.View.y, i.View.x ) ), dot( surfaceNormal, i.View.xy ) );
