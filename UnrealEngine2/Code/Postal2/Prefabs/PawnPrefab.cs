@@ -267,7 +267,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			npc.Disgusted = data.Disgusted;
 			npc.PhotoReaction = data.PhotoReaction;
 			npc.RetaliatesWhenSplashed = data.RetaliatesWhenSplashed;
-			if ( data.RetaliatesWhenSplashed || (witness && !data.PoliceResponse) ) npc.WetReaction = data.WetReaction;
+			if ( data.RetaliatesWhenSplashed || witness ) npc.WetReaction = data.WetReaction;
 			if ( witness )
 			{
 				if ( data.VomitSequence is { } sequence && LocomotionGraph.FindClipPath( Host, path, sequence, data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is { } clipPath )

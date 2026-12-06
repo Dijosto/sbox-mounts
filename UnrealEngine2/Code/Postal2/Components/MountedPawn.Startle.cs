@@ -59,6 +59,11 @@ public sealed partial class MountedPawn
 		if ( vomiting ) return;
 		if ( (RetaliatesWhenSplashed || WetReaction is not null) && IsLiveTarget( source ) )
 		{
+			if ( Police && ActiveSchedule is CombatEngageSchedule )
+			{
+				if ( WetReaction is { Length: > 0 } lines ) PlayVoice( Game.Random.FromArray( lines ).Path, false );
+				return;
+			}
 			Startle( source, CanWitness( source ) ? WetReaction : Surprised, wet: true );
 			return;
 		}
