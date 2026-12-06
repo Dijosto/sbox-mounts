@@ -91,6 +91,7 @@ public sealed partial class MountedPawn
 		GameObject partner, mouth;
 		public bool StartedPickup { get; private set; }
 		public bool Carrying => target.IsValid() && mouth.IsValid() && target.GameObject.Parent == mouth;
+		public bool IsFetchingFoodFrom( GameObject attacker ) => partner == attacker && target is FoodPickup;
 		public override int Priority => SchedulePriorities.Ambient;
 		protected override bool ShouldCancel() => !partner.IsValid() || !mouth.IsValid()
 			|| (target is not null && (!target.IsValid() || target.Inventory.IsValid()));
