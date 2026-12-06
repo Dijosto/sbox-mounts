@@ -881,7 +881,8 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			{
 				if ( ActiveSchedule is FetchSchedule { Carrying: true } ) return;
 				if ( affection > 0 && victim == Hero ) { HelpCompanion( attacker, defending: true ); return; }
-				if ( affection > 0 && dog.Hero == Hero ) { HelpCompanion( victim, defending: false ); return; }
+				if ( dog.Hero == Hero && Hero.IsValid() && Hero.GetComponent<PlayerController>().IsValid()
+					&& HelpCompanion( victim, defending: false ) ) return;
 				if ( ActiveSchedule?.Priority >= SchedulePriorities.Alert && ActiveSchedule is not WatchPersonSchedule { Staring: true } ) return;
 				if ( HatesGang( attacker ) ) quarry = attacker;
 				else observation = WatchPerson( attacker, alerted: true );

@@ -31,14 +31,16 @@ public sealed partial class MountedPawn
 		nextAffectionLoss = 30;
 	}
 
-	void HelpCompanion( GameObject target, bool defending )
+	bool HelpCompanion( GameObject target, bool defending )
 	{
-		if ( affection <= 0 || !Hero.IsValid() || target == Hero || ActiveSchedule is FetchSchedule { Carrying: true } ) return;
-		if ( !IsLiveTarget( target ) || target == quarry || ActiveSchedule is DogAttackSchedule attack && attack.Target == target ) return;
-		if ( target.GetComponent<MountedPawn>() is { } pawn && (pawn.Hero == Hero || (!defending && pawn.PlayerIsFriend)) ) return;
+		if ( affection <= 0 || !Hero.IsValid() || target == Hero || ActiveSchedule is FetchSchedule { Carrying: true } ) return false;
+		if ( !IsLiveTarget( target ) ) return false;
+		if ( target.GetComponent<MountedPawn>() is { } pawn && (pawn.Hero == Hero || (!defending && pawn.PlayerIsFriend)) ) return false;
+		if ( target == quarry || ActiveSchedule is DogAttackSchedule attack && attack.Target == target ) return true;
 		EndCurrentSchedule();
 		danger = null;
 		quarry = target;
+		return true;
 	}
 
 	void UpdateCompanion()
