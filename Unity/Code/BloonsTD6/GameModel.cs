@@ -121,7 +121,14 @@ internal sealed class GameModel
 		/// <summary>
 		/// Whether it does anything to a bloon, itself or by what it makes.
 		/// </summary>
-		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0;
+		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null;
+
+		/// <summary>
+		/// What it does for a tower it is thrown at, and for how long: for good if no time. Such a one is
+		/// thrown at towers, not bloons.
+		/// </summary>
+		public Buff Brew;
+		public float BrewFor;
 
 		/// <summary>
 		/// What it is worth, if it is cash, and how near it is picked up from, in the game's units.
@@ -136,9 +143,9 @@ internal sealed class GameModel
 		/// <summary>
 		/// The same, doing more damage and going through more bloons.
 		/// </summary>
-		public Projectile Stronger( float damage, float pierce )
+		public Projectile Stronger( float damage, float pierce, bool popsLead = false )
 		{
-			return this with { Damage = Damage + damage, Pierce = Pierce + pierce };
+			return this with { Damage = Damage + damage, Pierce = Pierce + pierce, CantPop = popsLead ? CantPop & ~Lead : CantPop };
 		}
 
 		/// <summary>
@@ -208,7 +215,7 @@ internal sealed class GameModel
 	/// ones. <see cref="Only"/> names the kinds of tower it is for, if not all, and of several with one
 	/// <see cref="Id"/> a tower has one.
 	/// </summary>
-	public sealed record Buff( string Id, float Radius, bool Own, string[] Only, float RangeTimes, float RangeAdd, float RateTimes, float Pierce, bool SeesCamo, float Damage = 0 );
+	public sealed record Buff( string Id, float Radius, bool Own, string[] Only, float RangeTimes, float RangeAdd, float RateTimes, float Pierce, bool SeesCamo, float Damage = 0, bool PopsLead = false );
 
 	/// <summary>
 	/// Upgrades a tower makes cheaper for the towers in its reach, or everywhere: by a share of their price,
@@ -792,7 +799,9 @@ internal sealed class GameModel
 			("IncreaseRangeModel", "ImmunityModel", 1),
 			("TurboModel", "UCAVModel", -1),
 			("PerRoundCashBonusTowerModel", "PetRabbitMergeModel", -1),
-			("SlowBloonsZoneModel", "SniperAmmoSwapTowerBehaviorModel", -1)
+			("SlowBloonsZoneModel", "SniperAmmoSwapTowerBehaviorModel", -1),
+			("AddBerserkerBrewToProjectileModel", "AddBehaviorToSingleBloonModel", 2),
+			("AddAcidicMixtureToProjectileModel", "AcidPoolModel", 1)
 		];
 
 		Dictionary<string, Section> byClass;
@@ -1895,6 +1904,39 @@ internal sealed class GameModel
 				// How near it is picked up from, and how long after it lands.
 				case "PickupModel":
 					projectile.Collects = F32( Fields( section, id, Pass, 9 ) );
+					break;
+				// A brew for a tower: how many throws it lasts, the towers it isn't for, its name, how long it
+				// lasts, how much more damage and how many more bloons, the shares faster and further, a time
+				// and three lists, then a picture and four names.
+				case "AddBerserkerBrewToProjectileModel":
+					(projectile.Brew, projectile.BrewFor) = Uneven( section, id, Pass, ( ref int next ) =>
+					{
+						next += 4;
+						Text( ref next, true );
+						string name = Text( ref next, true );
+						var brew = (new Buff( name ?? section.Known, -1, false, null, F32( next + 16 ), 0, 1 - F32( next + 12 ), F32( next + 8 ), false, F32( next + 4 ) ), MathF.Max( F32( next ), 0 ));
+						next += 36;
+						Text( ref next, false );
+						Text( ref next, true );
+						Text( ref next, true );
+						Text( ref next, true );
+						next += 4;
+						return brew;
+					} );
+					break;
+				// A mixture for a tower, with which it pops lead: its name, how many throws it lasts, three
+				// lists, a picture, the towers it isn't for and two names.
+				case "AddAcidicMixtureToProjectileModel":
+					projectile.Brew = Uneven( section, id, Pass, ( ref int next ) =>
+					{
+						string name = Text( ref next, true );
+						next += 16;
+						Text( ref next, false );
+						Text( ref next, true );
+						Text( ref next, true );
+						Text( ref next, true );
+						return new Buff( name ?? section.Known, -1, false, null, 0, 0, 1, 0, false, 0, true );
+					} );
 					break;
 				case "CreateSoundOnPickupModel":
 					Sounds( projectile, When.Spent, SoundsAt( Fields( section, id, Pass, 4 ), 1 ) );

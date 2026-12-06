@@ -690,6 +690,13 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	// as long it takes between attacks, how many more bloons what it throws goes through, and whether it sees
 	// camo bloons.
 	float reaches = 1, further, slower = 1, through, harder;
+	bool leads;
+
+	// What has been thrown to this tower to help it, and until when.
+	readonly List<(GameModel.Buff Does, TimeUntil Ends)> given = [];
+
+	// How long a brew with no time of its own lasts: until well after the next is thrown.
+	const float BrewLasts = 1.5f;
 
 	// What an ability of this tower is doing for towers, and until when.
 	readonly List<(GameModel.Buff Does, TimeUntil Ends)> lent = [];
@@ -727,7 +734,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				if ( bloon.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) <= reach ) bloon.Zone( zone.Speed, Helped * 1.5f );
 			}
 		}
-		(reaches, further, slower, through, sees, harder) = (1, 0, 1, 0, false, 0);
+		(reaches, further, slower, through, sees, harder, leads) = (1, 0, 1, 0, false, 0, false);
+		given.RemoveAll( g => g.Ends );
 		string family = GameModel.FamilyOf( tower.Id ), set = GameModel.SetOf + tower.Set;
 		var had = new HashSet<string>();
 		foreach ( var other in Scene.GetAllComponents<Tower>() )
@@ -750,10 +758,48 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				harder += buff.Damage;
 			}
 		}
+		foreach ( var (buff, _) in given )
+		{
+			if ( !had.Add( buff.Id ) ) continue;
+			reaches += buff.RangeTimes;
+			slower *= buff.RateTimes;
+			through += buff.Pierce;
+			harder += buff.Damage;
+			leads |= buff.PopsLead;
+		}
 	}
 
 	// How far an attack reaches with what other towers add to it, in the game's units.
 	float Reach( GameModel.Attack attack ) => attack.Range * reaches + further;
+
+	/// <summary>
+	/// Throws a brew to a tower in reach that attacks and hasn't that brew, the nearest: it has what the brew
+	/// does from then, for as long as the brew lasts.
+	/// </summary>
+	bool Brews( GameModel.Weapon weapon, GameModel.Attack attack, Vector3 from, GameModel.Buff brew )
+	{
+		float range = Reach( attack ) * BloonsTD6Mount.Scale;
+		Tower to = null;
+		foreach ( var other in Scene.GetAll<Tower>() )
+		{
+			if ( other == this || other.Stats is not { } stats || !stats.Attacks.Any( a => a.Weapons.Any( w => w.Projectile.Damages ) ) ) continue;
+			if ( other.given.Any( g => g.Does.Id == brew.Id && !g.Ends ) ) continue;
+			float apart = other.WorldPosition.Distance( WorldPosition );
+			if ( apart <= range && (to is null || apart < to.WorldPosition.Distance( WorldPosition )) ) to = other;
+		}
+		if ( to is null ) return false;
+		to.given.Add( (brew, weapon.Projectile.BrewFor > 0 ? weapon.Projectile.BrewFor : weapon.Interval * BrewLasts) );
+		to.helped = 0;
+		var aim = (to.WorldPosition - from).WithZ( 0 ).Normal;
+		if ( !aim.IsNearZeroLength ) WorldRotation = Rotation.LookAt( aim );
+		if ( animated > AnimationGap )
+		{
+			animated = 0;
+			Attacked( -1 );
+		}
+		Projectile.Launch( GameObject, weapon.Projectile, from, aim, null, to.EyePosition, range, 0 );
+		return true;
+	}
 
 	// The round each weapon that makes what is picked up last made it in, and how many it has made in it.
 	readonly Dictionary<GameModel.Weapon, (int Round, int Made)> grown = [];
@@ -837,6 +883,11 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			{
 				if ( ready.Count <= index ) ready.Add( 0 );
 				int mine = index++;
+				if ( weapon.Projectile.Brew is { } brew )
+				{
+					if ( ready[mine] && Brews( weapon, attack, from, brew ) ) ready[mine] = weapon.Interval * slower;
+					continue;
+				}
 				if ( weapon.Projectile.Pays )
 				{
 					Grow( weapon, attack, from );
@@ -930,7 +981,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				float apart = (emission.Spread > 0 ? emission.Spread / Math.Max( emission.Count - 1, 1 ) : Abreast) * BloonsTD6Mount.Scale;
 				start += side * (apart * (i - (emission.Count - 1) / 2f));
 			}
-			Projectile.Launch( GameObject, harder > 0 ? thrown.Stronger( harder, 0 ) : thrown, start, Projectile.Heading( emission, i, aim ), target, goal, range, 0, helper >= 0 && helpers[helper].Stats.Flies is not null, through );
+			Projectile.Launch( GameObject, harder > 0 || leads ? thrown.Stronger( harder, 0, leads ) : thrown, start, Projectile.Heading( emission, i, aim ), target, goal, range, 0, helper >= 0 && helpers[helper].Stats.Flies is not null, through );
 		}
 	}
 
