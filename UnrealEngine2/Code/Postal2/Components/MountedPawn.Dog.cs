@@ -107,6 +107,7 @@ public sealed partial class MountedPawn
 			mouth = dog.Mouth;
 			dog.fetchTarget = null;
 			dog.fetchPartner = null;
+			if ( ShouldCancel() ) return;
 			AddTask( new MoveToTask( target.GameObject, dog.GetComponent<NavMeshAgent>().Radius ) { Speed = dog.Movement.RunSpeed } );
 			AddTask( new CollectTask( this ) );
 			if ( target is FoodPickup ) AddTask( new WaitTask( 0.3f ) );
