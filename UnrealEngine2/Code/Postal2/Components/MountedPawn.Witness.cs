@@ -673,7 +673,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		{
 			if ( ActiveSchedule is FetchSchedule { Carrying: true } || !IsLiveTarget( noise.Source ) ) return null;
 			var shooter = noise.Source.GetComponent<BaseNpc>();
-			var combatTarget = shooter is MountedPawn gunner ? gunner.opponent : (shooter?.ActiveSchedule as CombatEngageSchedule)?.Target;
+			var combatTarget = GunfireTarget( shooter );
 			if ( affection > 0 && noise.Source == Hero && IsLiveTarget( combatTarget ) )
 			{
 				quarry = combatTarget;
@@ -712,7 +712,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			bool player = source.GetComponent<PlayerController>().IsValid();
 			var shooter = source.GetComponent<BaseNpc>();
 			bool sameGang = SameGang( shooter as MountedPawn );
-			var attacked = (shooter?.ActiveSchedule as CombatEngageSchedule)?.Target;
+			var attacked = GunfireTarget( shooter );
 			var target = sameGang ? attacked : source;
 			bool responds = sameGang || Defends( attacked ) || ((player || (GunCrazy && shooter.IsValid())) && HasLineOfSight( source ));
 			if ( responds )
@@ -796,6 +796,8 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		arrest.Suspect = source;
 		return arrest.CanApproach( this ) && arrest.InRange( this ) ? arrest : Investigate( source.WorldPosition, Movement.RunSpeed );
 	}
+
+	static GameObject GunfireTarget( BaseNpc shooter ) => shooter is MountedPawn pawn ? pawn.opponent : (shooter?.ActiveSchedule as CombatEngageSchedule)?.Target;
 
 	bool SameGang( MountedPawn other ) => Gang is { Length: > 0 } && Gang == other?.Gang;
 
