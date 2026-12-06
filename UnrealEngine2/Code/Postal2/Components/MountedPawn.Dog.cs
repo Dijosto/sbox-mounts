@@ -206,6 +206,7 @@ public sealed partial class MountedPawn
 	sealed class ReadyForThrowSchedule : BaseSchedule
 	{
 		GameObject partner;
+		public bool Waiting { get; private set; }
 		public override int Priority => SchedulePriorities.Ambient;
 		protected override bool ShouldCancel() => !IsLiveTarget( partner );
 
@@ -221,22 +222,35 @@ public sealed partial class MountedPawn
 					AddTask( new MoveToTask( point, 70 * Units.InchesPerUnit ) { Speed = dog.TrotSpeed } );
 			}
 			dog.readyForThrow = default;
-			AddTask( new PlayTask( "fetch_jump", dog.JumpDuration, partner ) );
+			AddTask( new JumpForThrowTask( this, dog.JumpDuration ) );
 			int barks = Game.Random.Int( 2, 4 );
 			for ( int i = 0; i < barks; i++ )
 				AddTask( new PlayTask( "bark", dog.BarkDuration ) );
 			AddTask( new PlayTask( null, 2 ) );
 		}
-		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
+		sealed class JumpForThrowTask( ReadyForThrowSchedule fetch, float duration ) : PlayTask( "fetch_jump", duration )
+		{
+			protected override void OnStart()
+			{
+				fetch.Waiting = true;
+				Npc.Animation.SetLookTarget( fetch.partner );
+				base.OnStart();
+			}
+		}
+
+		protected override void OnEnd()
+		{
+			Waiting = false;
+			Npc.Animation.ClearLookTarget();
+		}
 	}
 
-	sealed class PlayTask( string gesture, float duration, GameObject lookAt = null ) : WaitTask( duration )
+	class PlayTask( string gesture, float duration ) : WaitTask( duration )
 	{
 		protected override void OnStart()
 		{
 			base.OnStart();
 			var dog = (MountedPawn)Npc;
-			if ( lookAt.IsValid() ) dog.Animation.SetLookTarget( lookAt );
 			if ( gesture is not null ) dog.PlayGesture( gesture );
 			if ( gesture == "bark" ) dog.Vocalize( dog.Barks, interrupt: true );
 			if ( gesture is null ) dog.Vocalize( dog.IdleSounds );
