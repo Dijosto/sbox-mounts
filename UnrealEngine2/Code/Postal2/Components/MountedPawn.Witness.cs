@@ -492,9 +492,11 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				if ( approaching && pawn.Movement.Status != MovementLayer.MovementStatus.Moving )
 					StopApproach();
 				var shot = pawn.Senses.Disturbance;
-				if ( !warning.leader.IsValid() || warning.leader.Health <= 0 )
+				var leader = warning.leader;
+				bool leaderEngaged = leader.IsValid() && leader.Health > 0 && leader != pawn && leader.opponent == suspect;
+				if ( leader != pawn && !leaderEngaged && !(leader.IsValid() && leader.Health > 0
+					&& leader.ActiveSchedule is PoliceWarningSchedule other && other.leader == leader && other.Weapon == warning.Weapon) )
 					warning.leader = warning.FindLeader( pawn );
-				bool leaderEngaged = warning.leader.IsValid() && warning.leader != pawn && warning.leader.opponent == suspect;
 				if ( shot is { Kind: StimulusKinds.Gunshot } && shot != initialNoise
 					&& (shot.Value.Source == suspect || (leaderEngaged && shot.Value.Source == warning.leader.GameObject)) )
 				{
@@ -503,8 +505,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 					return TaskResult.Success;
 				}
 				if ( warning.leader != pawn )
-					return leaderEngaged || warning.leader.IsValid() && warning.leader.ActiveSchedule is PoliceWarningSchedule other
-						&& other.leader == warning.leader && other.Weapon == warning.Weapon ? TaskResult.Running : TaskResult.Success;
+					return TaskResult.Running;
 				if ( nextOrder > 0 ) return TaskResult.Running;
 				bool visible = pawn.HasLineOfSight( suspect );
 				if ( warning.Weapon is Weapons.GasCan { IsPouring: false } heldCan && !noticedGas )
