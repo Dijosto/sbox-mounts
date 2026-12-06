@@ -57,13 +57,25 @@ public sealed partial class MountedPawn
 		}
 	}
 
+	void ReactToZombieHit( IDamageable.DamageEvent hit )
+	{
+		if ( hit.Instigator == GameObject || (hit.Instigator.IsValid() && !AllowsZombieOpponent( hit.Instigator )) ) return;
+		var info = hit.DamageInfo;
+		if ( ActiveSchedule is ZombieStrikeSchedule or ZombieSpitSchedule && info.Tags.Has( "blunt" ) && !info.Tags.Has( "slash" )
+			&& info.Weapon?.GetComponent<Weapons.Sledge>() is null && info.Weapon?.GetComponent<Weapons.ThrownSledge>() is null ) return;
+		var position = WorldTransform.PointToLocal( info.Position );
+		PlayGesture( position.x < 0 ? "z_hitback" : position.y < 0 ? "z_hitright" : "z_hitleft" );
+	}
+
+	bool AllowsZombieOpponent( GameObject target ) => (Hero.IsValid() || !target.Tags.Has( "postal2_cowboss" ))
+		&& (target.GetComponent<MountedPawn>() is not { Zombie: true } zombie || !zombie.opponent.IsValid()
+			|| zombie.opponent == GameObject || zombie.opponent == Hero);
+
 	bool CanHunt( GameObject target )
 	{
 		if ( !target.IsValid() || target == Hero || target == GameObject || target.Tags.Has( "postal2_headdog" )
-			|| (!Hero.IsValid() && target.Tags.Has( "postal2_cowboss" )) ) return false;
-		if ( target.GetComponent<BaseNpc>() is not { } npc ) return target.GetComponent<PlayerController>().IsValid();
-		return npc.Health > 0 && (npc is not MountedPawn { Zombie: true } zombie || !zombie.opponent.IsValid()
-			|| zombie.opponent == GameObject || zombie.opponent == Hero);
+			|| !AllowsZombieOpponent( target ) ) return false;
+		return target.GetComponent<BaseNpc>() is { } npc ? npc.Health > 0 : target.GetComponent<PlayerController>().IsValid();
 	}
 
 	bool Hunt( GameObject target )

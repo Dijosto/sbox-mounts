@@ -1,11 +1,12 @@
 using Sandbox.Animation;
 using Sandbox.Mounting;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace UnrealEngine2.Postal2.Npcs;
 
 internal sealed class LocomotionGraph( string model, float walkSpeed, float trotSpeed, float trotRate, float runSpeed, string idleName,
-	string walkName, string alternateWalk, string turnName, string runName, float walkRate, float runRate, float scaredRunRate, string[] scaredRuns, string coreAnimation, bool humanHits, string[] animalHits, float pounceRate, bool armed, bool trained, string extraAnimation, string[] linkedAnimations, string[] gestures, bool canCall, bool canRest, bool canTalk, bool personStuns, bool canGraze, bool fastSwipe ) : ResourceLoader<GameMount>
+	string walkName, string alternateWalk, string turnName, string runName, float walkRate, float runRate, float scaredRunRate, string[] scaredRuns, string coreAnimation, bool humanHits, string[] animalHits, float pounceRate, bool armed, bool trained, string extraAnimation, string[] linkedAnimations, string[] gestures, bool canCall, bool canRest, bool canTalk, bool personStuns, bool canGraze, bool fastSwipe, bool zombieHits ) : ResourceLoader<GameMount>
 {
 	protected override object Load()
 	{
@@ -52,6 +53,8 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		var cowerRate = cower is null ? default : builder.FloatParameter( "shock_cower_rate", -1, 10 );
 		var markClip = canRest ? FindClip( "piss" ) : null;
 		var markRate = markClip is null ? default : builder.FloatParameter( "mark_rate", 0, 1 );
+		var recoilNames = zombieHits ? new[] { "z_hitleft", "z_hitright", "z_hitback" } : [];
+		var recoilClips = System.Array.ConvertAll( recoilNames, name => (clip: FindClip( name ), trigger: builder.BoolParameter( name )) );
 		var gestureTriggers = System.Array.ConvertAll( gestures, name => (name, trigger: builder.BoolParameter( name )) );
 		var kissClip = canTalk ? FindClip( "kiss2" ) : null;
 		var kissTrigger = kissClip is not null ? builder.BoolParameter( "kiss2" ) : default;
@@ -316,6 +319,23 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 			glance.AddTransition( active, off, builder.Or( glance.Completed( active ), talkEnd ), new GraphBuilder.TransitionSettings { Duration = 0.2f } );
 			movement = builder.Layers( movement ).AddLayer( glance, new() { BoneMask = builder.BoneMask( "MALE01 head" ),
 				Weight = glanceWeight, IgnoreEvents = true } );
+		}
+		if ( recoilClips.Length > 0 )
+		{
+			var recoil = builder.StateMachine();
+			var off = recoil.AddOffState();
+			var blend = new GraphBuilder.TransitionSettings { Duration = 0.2f };
+			var states = recoilClips.Where( hit => hit.clip is not null ).Select( hit => (
+				state: recoil.AddState( builder.Clip( hit.clip, new() { Looping = false, SampleRootMotion = false, ResetTime = hit.trigger } ) ), hit.trigger ) ).ToArray();
+			foreach ( var hit in states )
+			{
+				recoil.AddTransition( off, hit.state, hit.trigger, blend );
+				foreach ( var other in states )
+					if ( other.state != hit.state ) recoil.AddTransition( other.state, hit.state, hit.trigger, blend );
+				recoil.AddTransition( hit.state, off, recoil.Completed( hit.state ), blend );
+			}
+			movement = builder.Layers( movement ).AddLayer( recoil, new() { BoneMask = builder.BoneMask( "MALE01 spine1" ),
+				Weight = builder.Constant( 0.5f ), IgnoreEvents = true } );
 		}
 		if ( !hasHits ) return Build( movement );
 
