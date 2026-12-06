@@ -97,6 +97,20 @@ public sealed partial class MountedPawn
 	}
 
 	GameObject shockSource;
+	TimeUntil shockEnds;
+
+	void ShockCat( GameObject source )
+	{
+		if ( !shockSource.IsValid() ) EndCurrentSchedule();
+		shockSource = source;
+		shockEnds = 1;
+		PlayVoice( Cat.Hiss, false, interrupt: true );
+	}
+
+	sealed class WaitForShockTask( MountedPawn pawn ) : BaseTask
+	{
+		protected override TaskResult OnUpdate() => pawn.shockEnds > 0 ? TaskResult.Running : TaskResult.Success;
+	}
 
 	sealed class ShockedCatSchedule : BaseSchedule
 	{
@@ -110,8 +124,7 @@ public sealed partial class MountedPawn
 			pawn.GetComponent<Rigidbody>().Velocity = Vector3.Zero;
 			pawn.Animation.ClearLookTarget();
 			pawn.Cat.Shocked = true;
-			pawn.PlayVoice( pawn.Cat.Hiss, false, interrupt: true );
-			AddTask( new WaitTask( 1 ) );
+			AddTask( new WaitForShockTask( pawn ) );
 		}
 
 		protected override void OnEnd()
