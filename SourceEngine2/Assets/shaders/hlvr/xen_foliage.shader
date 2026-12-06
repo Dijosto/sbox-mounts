@@ -10,6 +10,7 @@ public struct XenFoliage : ISurface
 
 	[Feature] bool MetalnessTexture;
 	[Feature] bool SelfIllum;
+	[Feature, ParameterKey( "SelfIllumCustomFlowTimer" )] bool UseCustomFlowTimer;
 	[Feature, AlphaTest] bool AlphaTest;
 	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
@@ -22,6 +23,7 @@ public struct XenFoliage : ISurface
 	float SelfIllumFlowAmount;
 	float SelfIllumFlowFrequency = 1;
 	float SelfIllumFlowSpeed;
+	float SelfIllumCustomFlowTimer;
 	float AmbientOcclusionDirectDiffuse = 1;
 	float AmbientOcclusionDirectSpecular = 1;
 	float AlphaTestReference = 0.5;
@@ -50,7 +52,8 @@ public struct XenFoliage : ISurface
 
 		if ( SelfIllum )
 		{
-			float phase = i.Time * SelfIllumFlowSpeed + masks.b * exp2( SelfIllumFlowFrequency );
+			float time = UseCustomFlowTimer ? SelfIllumCustomFlowTimer : i.Time;
+			float phase = time * SelfIllumFlowSpeed + masks.b * exp2( SelfIllumFlowFrequency );
 			float wave = i.Sample( SelfIllumFlowWaveform, float2( phase, 0 ) ).r;
 			float intensity = SelfIllumOverallScale * exp2( SelfIllumBrightness ) * lerp( 1, wave, SelfIllumFlowAmount );
 			o.Emission = SrgbGammaToLinear( SelfIllumTint ) * i.VertexTint.rgb * ( masks.r * intensity );
