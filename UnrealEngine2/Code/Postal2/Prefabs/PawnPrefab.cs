@@ -185,7 +185,7 @@ internal sealed class PawnPrefab( string title, PawnCatalog.Defaults data, strin
 			}
 			if ( data.PersonController && data.Walk is not null && !data.Immune ) root.AddComponent<BystanderContact>();
 			npc.WitnessRange = hearsDanger && (witness || data.BiteDamage > 0) ? witnessRange : 0;
-			if ( npc.Cat is { HearsDanger: true } || (witness && !data.DogFriend && hearsDanger) )
+			if ( hearsDanger && (data.Feline || data.BiteDamage > 0 || (witness && !data.DogFriend)) )
 			{
 				npc.DogAttackRange = Host.AnimalAttackRange;
 				npc.AttackAnimal = data.AttackAnimal;

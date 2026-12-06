@@ -707,7 +707,16 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			&& dog.ActiveSchedule is DogAttackSchedule attack && attack.Target == victim )
 		{
 			if ( WorldPosition.DistanceSquared( dog.WorldPosition ) > DogAttackRange * DogAttackRange ) return;
-			if ( Cat is { HearsDanger: true } )
+			if ( BiteDamage > 0 )
+			{
+				if ( ActiveSchedule is FetchSchedule { Carrying: true } ) return;
+				if ( affection > 0 && victim == Hero ) { HelpCompanion( attacker, defending: true ); return; }
+				if ( affection > 0 && dog.Hero == Hero ) { HelpCompanion( victim, defending: false ); return; }
+				if ( ActiveSchedule?.Priority >= SchedulePriorities.Alert && ActiveSchedule is not WatchPersonSchedule { Staring: true } ) return;
+				if ( HatesGang( attacker ) ) quarry = attacker;
+				else observation = WatchPerson( attacker, alerted: true );
+			}
+			else if ( Cat is { HearsDanger: true } )
 			{
 				if ( ActiveSchedule?.Priority >= SchedulePriorities.Survival ) return;
 				observation = EscapeNoise( dog.WorldPosition );
@@ -728,13 +737,6 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			return;
 		}
 		if ( WitnessRange <= 0 || WorldPosition.DistanceSquared( victim.WorldPosition ) > WitnessRange * WitnessRange ) return;
-		if ( BiteDamage > 0 && affection > 0 && actor is MountedPawn bitingDog
-			&& bitingDog.ActiveSchedule is DogAttackSchedule bite && bite.Target == victim && hit.DamageInfo.Tags.Has( "slash" ) )
-		{
-			if ( victim == Hero ) HelpCompanion( attacker, defending: true );
-			else if ( bitingDog.Hero == Hero ) HelpCompanion( victim, defending: false );
-			return;
-		}
 		if ( actor is MountedPawn other && ((Gang is { Length: > 0 } && Gang == other.Gang) || (Police && (other.Authority || other.FriendOfAuthority))) ) return;
 		bool shot = hit.DamageInfo.Tags.Has( "bullet" ) || hit.DamageInfo.Tags.Has( "buckshot" );
 		if ( !shot )
