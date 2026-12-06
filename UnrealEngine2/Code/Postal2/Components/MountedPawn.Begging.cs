@@ -113,6 +113,7 @@ public sealed partial class MountedPawn
 
 	bool IsWatchedBy( GameObject attacker )
 	{
+		if ( attacker.GetComponent<MountedPawn>() is { } watcher ) return watcher.CanWitness( GameObject );
 		var forward = attacker.GetComponent<PlayerController>()?.EyeTransform.Rotation.Forward ?? attacker.WorldRotation.Forward;
 		return forward.Dot( WorldPosition - attacker.WorldPosition ) >= 0 && HasLineOfSight( attacker );
 	}
