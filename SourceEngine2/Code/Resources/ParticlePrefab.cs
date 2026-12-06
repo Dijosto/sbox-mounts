@@ -25,6 +25,8 @@ internal static class ParticlePrefab
 		bool additive = false;
 		float brightness = 1;
 		float spriteScale = 1;
+		float? refraction = null;
+		float spriteAlpha = 1, centerY = 0, feather = 0;
 		float? lifetimeAnimationRate = null;
 		bool snapToFrame = false;
 		if ( ident == "cs2" && renderers.FirstOrDefault() is Dictionary<string, object> firstRenderer
@@ -40,8 +42,18 @@ internal static class ParticlePrefab
 		{
 			if ( renderers is not [Dictionary<string, object> renderer] || renderer.GetValueOrDefault( "_class" ) as string != "C_OP_RenderSprites"
 				|| renderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true ) return null;
-			// Refractive cards sample scene color. Drawing the normal map as artwork gives the wrong result.
-			if ( renderer.GetValueOrDefault( "m_bRefract" ) is true ) return null;
+			if ( renderer.GetValueOrDefault( "m_bRefract" ) is true )
+			{
+				if ( ident != "cs2" || renderer.GetValueOrDefault( "m_nOrientationType" ) is not (null or "PARTICLE_ORIENTATION_SCREEN_ALIGNED")
+					|| renderer.GetValueOrDefault( "m_nOutputBlendMode" ) is not (null or "PARTICLE_OUTPUT_BLEND_MODE_ALPHA")
+					|| renderer.GetValueOrDefault( "m_bAdditive" ) is true || renderer.GetValueOrDefault( "m_bDisableZBuffering" ) is true
+					|| renderer.GetValueOrDefault( "m_nFeatheringMode" ) is not "PARTICLE_DEPTH_FEATHERING_ON_OPTIONAL"
+					|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRefractAmount" ), out var strength )
+					|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flFeatheringMaxDist" ), out feather )
+					|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flCenterYOffset" ) ?? 0, out centerY )
+					|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flAlphaScale" ) ?? 1, out spriteAlpha ) ) return null;
+				refraction = strength;
+			}
 			if ( SpriteTexture( renderer ) is { } spritePath ) texture = spritePath;
 			else return null;
 			if ( !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flOverbrightFactor" ) ?? 1, out brightness ) ) return null;
@@ -232,7 +244,7 @@ internal static class ParticlePrefab
 		}
 
 		Sprite sprite = null;
-		if ( texture is not null )
+		if ( texture is not null && refraction is null )
 		{
 			sprite = GameResource.Load<Sprite>( $"mount://{ident}/{texture}/static.sprite" );
 			if ( sprite is null ) return null;
@@ -322,6 +334,17 @@ internal static class ParticlePrefab
 			source.Burst = Number( root, "m_nInitialParticles", 0 ) + (instantaneous ? emission : 0);
 			source.Rate = instantaneous ? 0 : emission;
 			waterSprite?.Invoke( go );
+			if ( refraction is { } strength )
+			{
+				var card = go.AddComponent<RefractiveParticleSprite>();
+				card.NormalSheet = $"mount://{ident}/{texture}";
+				card.Strength = strength;
+				card.AlphaScale = spriteAlpha;
+				card.CenterY = centerY;
+				card.FeatherDistance = feather;
+				card.RadiusScale = spriteScale;
+				return;
+			}
 			if ( sprite is null ) return;
 			var draw = go.AddComponent<ParticleSpriteRenderer>();
 			draw.Sprite = sprite;
