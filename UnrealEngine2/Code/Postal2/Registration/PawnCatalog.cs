@@ -70,6 +70,11 @@ internal sealed partial class PawnCatalog
 		public MountedPawn.GreetingDialogue Greeting, SmallTalk;
 		public MountedPawn.HotGreetingDialogue HotGreeting;
 		public MountedPawn.InsultDialogue InsultReplies;
+		public bool CellUser;
+		public string CellPhoneClass, CellRing, CellBeep;
+		public float IdleCellChance;
+		public MountedPawn.VoiceLine[] CellGreetings, CellTalk;
+		public bool CanCall => BystanderResponse && CellUser && !Fat && !NoExtendedAnims && IdleCellChance > 0 && CellPhoneClass is not null;
 		public string[] FartSounds;
 		public float IdleFartChance, IdleSneezeChance, Talkative, Confidence, TalkBeforeFighting;
 		public byte ViolenceTolerance;
@@ -206,7 +211,7 @@ internal sealed partial class PawnCatalog
 				var dialog = data.Cop ? (female ? "BasePeople/DialogFemaleCop" : "BasePeople/DialogMaleCop")
 					: data.Dialog ?? $"BasePeople/{voice}{variant}";
 				var lines = Voice( dialog, files, mount, voices );
-				data = data with { PleasureResponses = lines[55].Lines, Sneezes = lines[54].Lines, HurtSounds = lines[0].Paths, Screams = lines[1].Paths, FireScreams = lines[23].Paths, Surprised = lines[2].Lines, WatchingCrazy = lines[41].Lines, Pleas = lines[skinGroup is 'B' or 'M' or 'A' or 'H' ? 44 : 42].Lines, Crying = lines[43].Lines, FrightenedApologies = lines[45].Lines, TrashTalk = lines[46].Lines, Report = new( lines[47].Lines, lines[48].Lines, lines[49].Lines, lines[51].Lines ), PhotoReaction = lines[3].Lines,
+				data = data with { CellGreetings = lines[56].Lines, CellTalk = lines[57].Lines, PleasureResponses = lines[55].Lines, Sneezes = lines[54].Lines, HurtSounds = lines[0].Paths, Screams = lines[1].Paths, FireScreams = lines[23].Paths, Surprised = lines[2].Lines, WatchingCrazy = lines[41].Lines, Pleas = lines[skinGroup is 'B' or 'M' or 'A' or 'H' ? 44 : 42].Lines, Crying = lines[43].Lines, FrightenedApologies = lines[45].Lines, TrashTalk = lines[46].Lines, Report = new( lines[47].Lines, lines[48].Lines, lines[49].Lines, lines[51].Lines ), PhotoReaction = lines[3].Lines,
 					PetitionReplies = new( Agreement: lines[4].Lines, Apology: lines[5].Lines, Refusal: lines[6].Lines, Bothered: lines[7].Lines ), WetReaction = lines[8].Lines, NauseaSounds = lines[9].Paths, VomitSounds = lines[10].Paths,
 					InsultReplies = new( lines[20].Lines, lines[21].Lines, lines[22].Paths ), AttackAnimal = lines[19].Paths, CallCat = lines[15].Paths, HateCat = lines[16].Paths, TellOffLines = lines[14].Lines, Greeting = new( Questions: lines[11].Lines, Replies: lines[12].Lines, FollowUps: lines[13].Lines ),
 					Female = female, HotGreeting = new( lines[35].Lines, lines[36].Lines, lines[37].Lines ), SmallTalk = new( Questions: lines[17].Lines, Replies: lines[14].Lines, FollowUps: lines[18].Lines ),
@@ -240,7 +245,7 @@ internal sealed partial class PawnCatalog
 			string[] scaredRuns = humanEscape ? (data.Feminine ? ["sf_run1", "sf_run1a", "sf_run2"] : ["s_run1t1", "s_run1t2"])
 				: data.ScaredRunRate > 0 ? ["run_scared"] : null;
 			context.Add( ResourceType.AnimationGraph, graph, new LocomotionGraph( data.Model, walk, data.Speed * data.TrottingPct, data.TrotRate, data.Speed,
-				data.Idle, data.Walk, alternateWalk, data.Turn, run, data.WalkRate, data.RunRate, humanEscape ? data.RunRate : data.ScaredRunRate, scaredRuns, data.CoreAnimation, person && data.Idle == "s_base1" && !data.Immune, data.HitPoses, data.BiteDamage > 0 || data.ShakesOffFire ? data.PounceRate : 0, farGun is not null || data.CanCarryFirearms, data.Trained, data.ExtraAnimation, data.LinkedAnimations, gestures, data.Feline, data.BystanderResponse && !data.NoExtendedAnims ) );
+				data.Idle, data.Walk, alternateWalk, data.Turn, run, data.WalkRate, data.RunRate, humanEscape ? data.RunRate : data.ScaredRunRate, scaredRuns, data.CoreAnimation, person && data.Idle == "s_base1" && !data.Immune, data.HitPoses, data.BiteDamage > 0 || data.ShakesOffFire ? data.PounceRate : 0, farGun is not null || data.CanCarryFirearms, data.Trained, data.ExtraAnimation, data.LinkedAnimations, gestures, data.CanCall, data.Feline, data.BystanderResponse && !data.NoExtendedAnims ) );
 			var prefab = new PawnPrefab( title, key.Replace( '/', '.' ), data, graph, death, headSkins ?? [data.HeadSkin],
 				new Transform( data.HeadOffset, headRotation, data.HeadScale * data.HeadDrawScale ), staticHead, closeGun, farGun, witnessRange, weapons.VomitStream );
 			prefab.Tags.Add( "npc" );
@@ -390,6 +395,11 @@ internal sealed partial class PawnCatalog
 					case "Rebel": data.Rebel = reader.ReadSingle(); break;
 					case "TalkBeforeFighting": data.TalkBeforeFighting = reader.ReadSingle(); break;
 					case "FartSounds" when tag.Type == 9: data.FartSounds = reader.ReadArray( 1, ReadSound ); break;
+					case "bCellUser": data.CellUser = tag.BoolValue; break;
+					case "IdleCellPct": data.IdleCellChance = reader.ReadSingle(); break;
+					case "CellPhoneClass": data.CellPhoneClass = ReadObject(); break;
+					case "CellRing": data.CellRing = ReadSound(); break;
+					case "CellBeep": data.CellBeep = ReadSound(); break;
 					case "IdleFartPct": data.IdleFartChance = reader.ReadSingle(); break;
 					case "IdleSneezePct": data.IdleSneezeChance = reader.ReadSingle(); break;
 					case "Talkative": data.Talkative = reader.ReadSingle(); break;

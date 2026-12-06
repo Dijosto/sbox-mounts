@@ -279,6 +279,8 @@ internal sealed partial class WeaponCatalog
 	public void Register( MountContext context, BaseFileSystem files )
 	{
 		ReadDefaults( files );
+		if ( classes.ContainsKey( "Inventory/CellPhoneWeapon" ) )
+			RegisterWorldModel( context, "Inventory/CellPhoneWeapon", "Inventory/CellPhoneWeapon", false );
 		if ( classes.TryGetValue( "PLInventory/DualWieldPickup", out var can ) && can.Inventory is { } inventory && classes.TryGetValue( inventory, out var drink ) )
 		{
 			var pickup = new CaffeinergyPrefab( drink.Title, can.Model, drink.Icon, drink.DrinkSound );

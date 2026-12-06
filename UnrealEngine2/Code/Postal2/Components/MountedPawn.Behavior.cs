@@ -191,7 +191,9 @@ public sealed partial class MountedPawn
 				&& Game.Random.Float() <= HolsterFrequency ) inventory.Switch( null, allowHolster: true );
 			ReportDrawnWeapon();
 		}
+		if ( ActiveSchedule is PhoneCallSchedule ongoing ) return ongoing;
 		if ( Stationary ) return GetSchedule<IdleSchedule>();
+		if ( ActiveSchedule is null && Phone.IsValid() && Game.Random.Float() < Call.Chance ) return GetSchedule<PhoneCallSchedule>();
 		return Animal ? GetSchedule<WanderSchedule>() : GetSchedule<BystanderWanderSchedule>();
 	}
 

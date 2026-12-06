@@ -5,7 +5,7 @@ using System.Collections.Generic;
 namespace UnrealEngine2.Postal2.Npcs;
 
 internal sealed class LocomotionGraph( string model, float walkSpeed, float trotSpeed, float trotRate, float runSpeed, string idleName,
-	string walkName, string alternateWalk, string turnName, string runName, float walkRate, float runRate, float scaredRunRate, string[] scaredRuns, string coreAnimation, bool humanHits, string[] animalHits, float pounceRate, bool armed, bool trained, string extraAnimation, string[] linkedAnimations, string[] gestures, bool canRest, bool canTalk ) : ResourceLoader<GameMount>
+	string walkName, string alternateWalk, string turnName, string runName, float walkRate, float runRate, float scaredRunRate, string[] scaredRuns, string coreAnimation, bool humanHits, string[] animalHits, float pounceRate, bool armed, bool trained, string extraAnimation, string[] linkedAnimations, string[] gestures, bool canCall, bool canRest, bool canTalk ) : ResourceLoader<GameMount>
 {
 	protected override object Load()
 	{
@@ -39,6 +39,7 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		var jumpTrigger = dogBite ? builder.BoolParameter( "fetch_jump" ) : default;
 		var barkTrigger = dogBite ? builder.BoolParameter( "bark" ) : default;
 		var pickupTrigger = dogBite ? builder.BoolParameter( "fetch_pickup" ) : default;
+		var phonePhase = canCall ? builder.FloatParameter( "cell_phase", 0, 4 ) : default;
 		var gestureTriggers = System.Array.ConvertAll( gestures, name => (name, trigger: builder.BoolParameter( name )) );
 		var kissClip = canTalk ? FindClip( "kiss2" ) : null;
 		var kissTrigger = kissClip is not null ? builder.BoolParameter( "kiss2" ) : default;
@@ -172,6 +173,25 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 				posture.AddTransition( upright, knees, begging, blend );
 				posture.AddTransition( knees, upright, builder.Not( begging ), blend );
 				movement = posture.Build();
+			}
+			if ( canCall && FindClip( "s_load_sh" ) is { } drawPhone && FindClip( "s_idle_cellon2" ) is { } answer && FindClip( "s_idle_cell" ) is { } phone && FindClip( "s_idle_cellout" ) is { } hangup )
+			{
+				var call = builder.StateMachine();
+				var drawPose = builder.Clip( drawPhone, new() { Speed = 2, Looping = false, SampleRootMotion = false } );
+				var poses = new GraphBuilder.Node[] { movement,
+					builder.Layers( motion ).AddLayer( drawPose, new() { BoneMask = builder.BoneMask( "MALE01 spine1" ) } ),
+					builder.Clip( answer, new() { Speed = 1.1f, SampleRootMotion = false } ),
+					builder.Clip( phone, new() { Speed = 0.8f, Looping = true, SampleRootMotion = false } ),
+					builder.Clip( hangup, new() { SampleRootMotion = false } ) };
+				var stages = System.Array.ConvertAll( poses, pose => call.AddState( pose ) );
+				for ( int i = 0; i < stages.Length; i++ )
+				{
+					var enter = call.CreateTransition( stages[i], new() { Duration = 0.2f } );
+					var route = new GraphBuilder.StateMachineBuilder.TransitionRouteSettings { Condition = builder.Compare( phonePhase, GraphBuilder.FloatComparison.NearEqual, i, 0.01f ), CanBeForced = true };
+					for ( int j = 0; j < stages.Length; j++ )
+						if ( i != j ) call.AddTransition( stages[j], stages[i], enter, route );
+				}
+				movement = call.Build();
 			}
 			var normal = states.AddState( movement );
 			foreach ( var (gesture, trigger) in gestureTriggers )

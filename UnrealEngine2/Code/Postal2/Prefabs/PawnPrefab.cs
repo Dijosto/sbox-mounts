@@ -231,6 +231,19 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 					npc.Conscience = data.Conscience;
 					npc.KickDead = data.KickDead;
 				}
+				if ( data.CanCall && data.CellRing is not null && data.CellBeep is not null
+					&& visual.GetBoneObject( "MALE01 r hand" ) is { } hand
+					&& GameObject.GetPrefab( $"mount://{Host.Ident}/entities/parts/{data.CellPhoneClass}_world.prefab" ) is { } phone
+					&& LocomotionGraph.FindClipPath( Host, path, "s_idle_cellout", data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is { } hangup
+					&& Clip.Load( hangup ) is { } hangupClip
+					&& LocomotionGraph.FindClipPath( Host, path, "s_load_sh", data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is { } drawPhone
+					&& Clip.Load( drawPhone ) is { } drawClip )
+				{
+					npc.Phone = phone.Clone( new CloneConfig { Parent = hand, StartEnabled = false } );
+					npc.Phone.LocalTransform = Transform.Zero;
+					npc.Call = new( data.IdleCellChance, new( data.CellRing, Host.ReadSoundDuration( data.CellRing ) ),
+						data.CellBeep, drawClip.Duration * 0.5f, hangupClip.Duration, data.CellGreetings, data.CellTalk );
+				}
 				npc.IdleFartChance = data.IdleFartChance;
 				npc.FartSounds = data.FartSounds;
 				npc.PleasureResponses = data.PleasureResponses;
