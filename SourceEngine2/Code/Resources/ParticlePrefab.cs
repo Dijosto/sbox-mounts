@@ -117,6 +117,7 @@ internal static class ParticlePrefab
 		(int Min, int Max)? sequence = null;
 		ParticleFloat rollSpeed = 0;
 		ParticleSphere sphere = null;
+		ParticleVector3? positionOffset = null;
 		(Vector3 Min, Vector3 Max)? localVelocity = null;
 		foreach ( var op in Operators( root, "m_Initializers" ) )
 		{
@@ -162,6 +163,20 @@ internal static class ParticlePrefab
 				case "C_INIT_CreateWithinBox" when entry.Count == 1:
 				case "C_INIT_PositionOffset" when entry.Count == 1:
 					break;
+				case "C_INIT_PositionOffset" when positionOffset is null:
+					Vector3 offsetMin = default, offsetMax = default;
+					foreach ( var (key, parameter) in entry )
+					{
+						if ( key == "_class" ) continue;
+						if ( key == "m_OffsetMin" && ParticleLiteral.Vector( parameter, out offsetMin ) ) continue;
+						if ( key == "m_OffsetMax" && ParticleLiteral.Vector( parameter, out offsetMax ) ) continue;
+						return null;
+					}
+					positionOffset = new ParticleVector3
+					{
+						X = new( offsetMin.x, offsetMax.x ), Y = new( offsetMin.y, offsetMax.y ), Z = new( offsetMin.z, offsetMax.z )
+					};
+					break;
 				case "C_INIT_CreateWithinSphereTransform" when sphere is null:
 					sphere = ParticleSphere.Read( entry );
 					if ( sphere is null ) return null;
@@ -196,6 +211,7 @@ internal static class ParticlePrefab
 			effect.ApplyRotation = yaw.HasValue || roll.HasValue || spin;
 			effect.InitialYaw = yaw.GetValueOrDefault();
 			effect.InitialRoll = roll.GetValueOrDefault();
+			if ( positionOffset is { } offset ) go.AddComponent<ParticlePositionOffset>().Offset = offset;
 			if ( move && localVelocity is { } velocity )
 			{
 				var initializer = go.AddComponent<ParticleLocalVelocity>();
