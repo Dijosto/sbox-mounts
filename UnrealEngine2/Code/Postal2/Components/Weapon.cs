@@ -25,6 +25,16 @@ public abstract class Weapon : BaseCombatWeapon, Component.ICollisionListener
 	// A proxy's third-person camera belongs to the local viewer. Use the remote holder's eyes.
 	public override Ray AimRay => Holder is PlayerController { IsProxy: true } player ? player.EyeTransform.ForwardRay : base.AimRay;
 
+	protected override void CreateWorldModel()
+	{
+		base.CreateWorldModel();
+		if ( Holder is Npcs.MountedPawn npc && WorldModel.IsValid() && npc.Renderer.GetBoneObject( "MALE01 r hand" ) is { } hand )
+		{
+			WorldModel.Parent = hand;
+			WorldModel.LocalTransform = global::Transform.Zero;
+		}
+	}
+
 	[Property] public int? MultiplayerPickupAmmo { get; set; }
 	[Property] public bool MagazineOnlyPickup { get; set; }
 	[Sync( SyncFlags.FromHost )] int? droppedReserve { get; set; }

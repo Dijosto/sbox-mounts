@@ -99,7 +99,8 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 		if ( !Renderer.IsValid() ) return;
 		var parameters = Renderer.Animation.Parameters;
 		var weapon = current as BaseCombatWeapon;
-		bool armed = weapon.IsValid() && (FarFirearm is not null || weapon is Weapons.Firearm);
+		bool armed = weapon.IsValid() && weapon is not Weapons.Weapon { Violent: false }
+			&& (FarFirearm is not null || weapon is Weapons.Firearm);
 		if ( armed ) parameters.TrySet( "gun_style", weapon.HoldType == WeaponHolds.Pistol ? 0f : 1f );
 		parameters.TrySet( "gun_weight", armed ? 1f : 0f );
 	}

@@ -17,16 +17,6 @@ public partial class Firearm : CatWeapon
 			Scene.GetSystem<NpcSystem>().EmitStimulus( StimulusKinds.Gunshot, player.WorldPosition, player.GameObject, GunshotRange );
 	}
 
-	protected override void CreateWorldModel()
-	{
-		base.CreateWorldModel();
-		if ( Holder is Npcs.MountedPawn npc && WorldModel.IsValid() && npc.Renderer.GetBoneObject( "MALE01 r hand" ) is { } hand )
-		{
-			WorldModel.Parent = hand;
-			WorldModel.LocalTransform = global::Transform.Zero;
-		}
-	}
-
 	[Property] public Vector3 FireOffset { get; set; }
 
 	// A shot can reach the host before its matching eye rotation.
