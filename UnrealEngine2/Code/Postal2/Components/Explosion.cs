@@ -1,10 +1,14 @@
 using Sandbox;
+using Sandbox.Npcs;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
 public class Explosion : Component
 {
 	[Property] public RadiusDamage DelayedDamage { get; set; }
+	internal const string Noise = "postal2.explosion";
+	[Property] public float HearingRange { get; set; }
+	[Property] public float NotifyDelay { get; set; }
 	[Property] public float Delay { get; set; }
 	[Property] public GameObject[] Layers { get; set; }
 	[Property] public GameObject[] GroundLayers { get; set; }
@@ -15,6 +19,7 @@ public class Explosion : Component
 	[Sync( SyncFlags.FromHost )] Impact Hit { get; set; }
 	[Sync( SyncFlags.FromHost )] internal SoundEvent ImpactSound { get; set; }
 	TimeUntil? damageTime;
+	TimeUntil? notifyTime;
 
 	internal void Ignite( GameObject attacker, bool hitPawn, bool ground )
 	{
@@ -45,9 +50,17 @@ public class Explosion : Component
 
 	protected override void OnFixedUpdate()
 	{
-		if ( !Networking.IsHost || damageTime is not { } time || time > 0 ) return;
-		damageTime = null;
-		Apply( DelayedDamage ?? GetComponent<RadiusDamage>() );
+		if ( !Networking.IsHost ) return;
+		var blast = DelayedDamage ?? GetComponent<RadiusDamage>();
+		if ( damageTime is { } time && time <= 0 )
+		{
+			damageTime = null;
+			Apply( blast );
+			notifyTime = NotifyDelay;
+		}
+		if ( notifyTime is not { } notify || notify > 0 ) return;
+		notifyTime = null;
+		if ( HearingRange > 0 ) Scene.GetSystem<NpcSystem>().EmitStimulus( Noise, WorldPosition, blast.Attacker, HearingRange );
 		GameObject.Destroy();
 	}
 

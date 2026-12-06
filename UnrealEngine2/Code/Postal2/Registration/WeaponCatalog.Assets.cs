@@ -41,7 +41,7 @@ internal sealed partial class WeaponCatalog
 
 		readonly HashSet<string> explosions = new();
 
-		public string RegisterExplosion( MountContext context, string effect, int? common, int ground, Entry hud = null, int? pawnLayers = null )
+		public string RegisterExplosion( MountContext context, string effect, int? common, int ground, Entry hud = null, int? pawnLayers = null, bool delayedAlert = false )
 		{
 			string path = $"effects/{effect}.prefab";
 			if ( !explosions.Add( path ) ) return path;
@@ -56,7 +56,11 @@ internal sealed partial class WeaponCatalog
 				catalog.Inherited( effect, e => e.BlastRadius ).Value * Units.InchesPerUnit, catalog.Inherited( effect, e => e.BlastForce ).Value * Units.InchesPerUnit,
 				[.. paths[..groundStart], .. paths[pawnEnd..]], paths[groundStart..groundEnd], paths[groundEnd..pawnEnd],
 				catalog.Inherited( effect, e => e.BlastAirSound ), catalog.Inherited( effect, e => e.BlastGroundSound ) )
-			{ FlashFill = hud?.FlashFill, FlashOverlay = hud?.FlashOverlay, FlashRing = hud?.FlashRing } );
+			{
+				HearingRange = catalog.ExplosionHearingRange( effect ),
+				NotifyDelay = delayedAlert ? catalog.Inherited( effect, e => e.BlastNotifyDelay ) ?? 0 : 0,
+				FlashFill = hud?.FlashFill, FlashOverlay = hud?.FlashOverlay, FlashRing = hud?.FlashRing
+			} );
 			return path;
 		}
 

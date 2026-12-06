@@ -14,6 +14,12 @@ internal sealed partial class WeaponCatalog
 	Weapon.SightThreat WeaponThreat( string key ) => new( Inherited( key, e => e.ViolenceRank ) ?? 0,
 		(Inherited( key, e => e.RecognitionDist ) ?? 0) * Units.InchesPerUnit, Inherited( key, e => e.Gross ) ?? false, Inherited( key, e => e.MeleeWeapon ) ?? false );
 
+	float ExplosionHearingRange( string effect )
+	{
+		var marker = Inherited( effect, e => e.ExplosionMarker );
+		return string.IsNullOrEmpty( marker ) ? 0 : (Inherited( marker, e => e.ProjectileRadius ) ?? 0) * Units.InchesPerUnit;
+	}
+
 	sealed record Source( string Name, string Path, UnrealPackage Package );
 
 	sealed class Entry( string parent, Source source, int index )
@@ -25,7 +31,8 @@ internal sealed partial class WeaponCatalog
 		public bool? Edible, AllowMovement, BumpStartsFight;
 		public int? NotifyTime;
 		public string DesireMarker;
-		public string NoHitMarker;
+		public string NoHitMarker, ExplosionMarker;
+		public float? BlastNotifyDelay;
 		public float? AskRadius, AiRating;
 		public byte? ViolenceRank;
 		public bool? Gross, MeleeWeapon;

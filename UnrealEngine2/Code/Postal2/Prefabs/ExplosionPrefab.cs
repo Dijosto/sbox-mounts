@@ -6,6 +6,8 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 internal class ExplosionPrefab( float delay, float amount, float radius, float force, string[] layers, string[] groundLayers, string[] pawnLayers, string airSound, string groundSound ) : ResourceLoader<GameMount>
 {
+	public float HearingRange { get; init; }
+	public float NotifyDelay { get; init; }
 	public bool Burns { get; init; }
 	public string FlashFill { get; init; }
 	public string FlashOverlay { get; init; }
@@ -37,6 +39,8 @@ internal class ExplosionPrefab( float delay, float amount, float radius, float f
 			else explosion = root.AddComponent<Explosion>();
 			Configure( root );
 			explosion.Delay = delay;
+			explosion.HearingRange = HearingRange;
+			explosion.NotifyDelay = NotifyDelay;
 			explosion.Layers = LoadLayers( layers );
 			explosion.GroundLayers = LoadLayers( groundLayers );
 			explosion.PawnLayers = LoadLayers( pawnLayers );

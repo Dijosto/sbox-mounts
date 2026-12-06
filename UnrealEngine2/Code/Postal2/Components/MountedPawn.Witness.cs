@@ -566,9 +566,20 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			observation = null;
 			return pending;
 		}
-		if ( (WitnessRange <= 0 && Cat is not { HearsDanger: true }) || Senses?.Disturbance is not { Kind: StimulusKinds.Gunshot or PoliceOrder or Weapons.Kick.MissStimulus } noise || noise == lastNoise ) return null;
+		if ( (WitnessRange <= 0 && Cat is not { HearsDanger: true }) || Senses?.Disturbance is not { Kind: StimulusKinds.Gunshot or PoliceOrder or Weapons.Kick.MissStimulus or Weapons.Explosion.Noise } noise || noise == lastNoise ) return null;
 		lastNoise = noise;
 		if ( calm > 0 || (ActiveSchedule?.Priority >= SchedulePriorities.Alert && ActiveSchedule is not WatchPersonSchedule) ) return null;
+		if ( noise.Kind == Weapons.Explosion.Noise )
+		{
+			if ( Animal || Police || SafeDistance <= 0 ) return null;
+			bool friendly = noise.Source.IsValid() && (SameGang( noise.Source.GetComponent<MountedPawn>() )
+				|| (PlayerIsFriend && noise.Source.GetComponent<PlayerController>().IsValid()));
+			float distance = (WorldPosition - noise.Position).WithZ( 0 ).Length;
+			float safe = HasViolentWeapon ? System.MathF.Max( 150 * Units.InchesPerUnit, SafeDistance * 0.5f ) : SafeDistance;
+			if ( !friendly && noise.Source.IsValid() && distance < safe && (!HasViolentWeapon || Courage <= Game.Random.Float()) )
+				return EscapeNoise( noise.Position, safe );
+			return Watch( noise.Position );
+		}
 		if ( Cat is { HearsDanger: true } ) return EscapeNoise( noise.Position );
 		if ( BiteDamage > 0 )
 		{

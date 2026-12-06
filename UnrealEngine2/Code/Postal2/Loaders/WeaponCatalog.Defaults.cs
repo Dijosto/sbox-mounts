@@ -252,6 +252,8 @@ internal sealed partial class WeaponCatalog
 				case "SpeedVariance" when tag.Type == 4: entry.PourVariance = reader.ReadSingle(); break;
 				case "MinSpeedForBounce": entry.MinimumBounceSpeed = reader.ReadSingle(); break;
 				case "DetonateTime": entry.Fuse = reader.ReadSingle(); break;
+				case "ExplosionMarkerMade": entry.ExplosionMarker = Reference(); break;
+				case "DelayToNotifyTime": entry.BlastNotifyDelay = reader.ReadSingle(); break;
 				case "DelayToHurtTime": entry.BlastDelay = reader.ReadSingle(); break;
 				case "GasRadius": entry.GasRadius = reader.ReadSingle(); break;
 				case "GasDamage": entry.GasDamage = reader.ReadSingle(); break;
