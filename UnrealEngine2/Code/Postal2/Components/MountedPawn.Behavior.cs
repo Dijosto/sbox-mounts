@@ -134,7 +134,7 @@ public sealed partial class MountedPawn
 		if ( Cat.IsValid() && ActiveSchedule is not RestNearPersonSchedule && !danger.IsValid() && Senses.VisibleThreats.Count > 0 )
 		{
 			var runner = Senses.VisibleThreats[0];
-			return EscapeFrom( runner, Senses.SightRange );
+			return EscapeOrFightDog( EscapeFrom( runner, Senses.SightRange ) );
 		}
 		if ( danger.IsValid() )
 		{
@@ -147,7 +147,7 @@ public sealed partial class MountedPawn
 				escape.Distance = WorldPosition.Distance( escape.NoisePosition ?? danger.WorldPosition ) + Senses.SightRange;
 			}
 			danger = null;
-			return escape;
+			return EscapeOrFightDog( escape );
 		}
 		if ( insultedBy.IsValid() ) return GetSchedule<InsultSchedule>();
 		if ( lookForTrouble ) return GetSchedule<LookForTroubleSchedule>();

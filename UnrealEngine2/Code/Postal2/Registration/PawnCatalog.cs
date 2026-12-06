@@ -56,7 +56,7 @@ internal sealed partial class PawnCatalog
 		public bool CanIgnite => !Immune && !CowBoss && !IgnoresIgnition && FireScale > 0;
 		public DervishEffects DervishEffects;
 		public bool AlwaysDervishes;
-		public float DervishChance, DervishTime, DervishSpeed, DervishDamage, DervishScale, DervishLimit, TakesDervishDamage = 1;
+		public float DervishChance, DervishChaserChance, DervishTime, DervishSpeed, DervishDamage, DervishScale, DervishLimit, TakesDervishDamage = 1;
 		public string DervishModel, DervishEnd;
 		public bool CanBeBlinded => PersonController && !Animal && Walk is not null && !Immune;
 		public bool CanGuard => PersonController && !Animal && Walk is not null && BlockMeleeFreq > 0 && BlockMeleeTime > 0;
@@ -588,6 +588,7 @@ internal sealed partial class PawnCatalog
 					case "GroundSpeedMax": data.GroundSpeedMax = reader.ReadSingle() * Units.InchesPerUnit; break;
 					case "WalkAnimRate": data.WalkRate = reader.ReadSingle(); break;
 					case "RunAnimRate": data.RunRate = reader.ReadSingle(); break;
+					case "DervishChaserFreq": data.DervishChaserChance = reader.ReadSingle(); break;
 					case "DervishAfterHurtFreq": data.DervishChance = reader.ReadSingle(); break;
 					case "DervishTimeMax": data.DervishTime = reader.ReadSingle(); break;
 					case "DervishGroundSpeed": data.DervishSpeed = reader.ReadSingle() * Units.InchesPerUnit; break;

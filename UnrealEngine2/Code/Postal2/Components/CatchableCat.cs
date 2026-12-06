@@ -6,7 +6,7 @@ namespace UnrealEngine2.Postal2.Npcs;
 
 public sealed class CatchableCat : Component, Component.ICollisionListener
 {
-	public record struct DervishSettings( bool AlwaysEligible, float HurtChance, float Duration, float Speed, float Damage, float DamageScale,
+	public record struct DervishSettings( bool AlwaysEligible, float HurtChance, float ChaserChance, float Duration, float Speed, float Damage, float DamageScale,
 		float AttachTimeout, string EndSound, Model NormalModel, Graph NormalGraph, Model SpinModel, Graph SpinGraph );
 
 	[Property] public DervishSettings? Dervish { get; set; }

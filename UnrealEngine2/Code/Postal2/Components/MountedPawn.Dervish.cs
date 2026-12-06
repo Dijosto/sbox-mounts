@@ -21,10 +21,23 @@ public sealed partial class MountedPawn
 		if ( !(Cat.HasUsedCatnip || settings.AlwaysEligible) || Game.Random.Float() >= settings.HurtChance ) return false;
 		EndCurrentSchedule();
 		danger = null;
-		var chase = GetSchedule<DervishSchedule>();
-		chase.Attacker = attacker;
-		observation = chase;
+		observation = SpinAt( attacker );
 		return true;
+	}
+
+	BaseSchedule EscapeOrFightDog( EscapeSchedule escape )
+	{
+		if ( Cat?.Dervish is not { } settings || escape.NoisePosition.HasValue || !escape.Attacker.Tags.Has( "postal2_dog" )
+			|| !IsLiveTarget( escape.Attacker ) || Game.Random.Float() >= settings.ChaserChance ) return escape;
+		hissBeforeEscape = false;
+		return SpinAt( escape.Attacker );
+	}
+
+	DervishSchedule SpinAt( GameObject target )
+	{
+		var chase = GetSchedule<DervishSchedule>();
+		chase.Attacker = target;
+		return chase;
 	}
 
 	sealed class DervishSchedule : BaseSchedule

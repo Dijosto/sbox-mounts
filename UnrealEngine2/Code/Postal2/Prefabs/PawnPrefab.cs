@@ -145,7 +145,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				{
 					root.AddComponent<FlyingLayer>( false );
 					(npc.Cat.DervishDust, npc.Cat.DervishMist) = data.DervishEffects.Build( root, Host.Ident );
-					npc.Cat.Dervish = new( data.AlwaysDervishes, data.DervishChance, data.DervishTime, data.DervishSpeed, data.DervishDamage, data.DervishScale,
+					npc.Cat.Dervish = new( data.AlwaysDervishes, data.DervishChance, data.DervishChaserChance, data.DervishTime, data.DervishSpeed, data.DervishDamage, data.DervishScale,
 						data.DervishLimit, data.DervishEnd, visual.Model, visual.Animation.Graph, Model.Load( $"mount://{Host.Ident}/{data.DervishModel}" ),
 						Graph.Load( $"mount://{Host.Ident}/animations/projectiles/dervish.ag" ) );
 				}
