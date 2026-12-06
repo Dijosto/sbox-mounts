@@ -10,7 +10,7 @@ public abstract class Weapon : BaseCombatWeapon, Component.ICollisionListener
 		public SoundFile LoadSound() => Path is null || Application.IsHeadless ? null : SoundFile.Load( Path );
 	}
 	internal const float FireTweenDuration = 0.05f;
-	public record struct SightThreat( byte Rank, float RecognitionDistance, bool Gross = false, bool Melee = false );
+	public record struct SightThreat( byte Rank, float RecognitionDistance, bool Gross = false, bool Melee = false, float? TraceDistance = null );
 	[Property] public SightThreat Threat { get; set; }
 	[Property] public bool BumpStartsFight { get; set; }
 	public bool Violent => Threat.Rank > 0;

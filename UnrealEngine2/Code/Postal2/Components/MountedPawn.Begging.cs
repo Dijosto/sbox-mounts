@@ -52,9 +52,7 @@ public sealed partial class MountedPawn
 		{
 			if ( nextLine > 0 ) return TaskResult.Running;
 			var pawn = (MountedPawn)Npc;
-			var forward = attacker.GetComponent<PlayerController>()?.EyeTransform.Rotation.Forward ?? attacker.WorldRotation.Forward;
-			if ( pleas > Game.Random.Float( 0, 10 ) && (attacker.GetComponent<BaseInventoryComponent>()?.ActiveItem is not BaseCombatWeapon
-				or Weapons.Weapon { Violent: false } || forward.Dot( (pawn.WorldPosition - attacker.WorldPosition).Normal ) < 0 || !pawn.HasLineOfSight( attacker )) )
+			if ( pleas > Game.Random.Float( 0, 10 ) && !IsThreatened( pawn ) )
 			{
 				pawn.danger = attacker;
 				return TaskResult.Success;
@@ -71,6 +69,16 @@ public sealed partial class MountedPawn
 			if ( line.Path is not null ) pawn.PlayVoice( line.Path, false, interrupt: true );
 			nextLine = line.Duration + Game.Random.Float( 0, 2 );
 			return TaskResult.Running;
+		}
+
+		bool IsThreatened( MountedPawn pawn )
+		{
+			var weapon = attacker.GetComponent<BaseInventoryComponent>()?.ActiveItem;
+			if ( weapon is not BaseCombatWeapon || weapon is Weapons.Weapon { Violent: false } ) return false;
+			var offset = pawn.WorldPosition - attacker.WorldPosition;
+			if ( weapon is Weapons.Weapon { Threat.TraceDistance: { } reach } && offset.LengthSquared > 4 * reach * reach ) return false;
+			var forward = attacker.GetComponent<PlayerController>()?.EyeTransform.Rotation.Forward ?? attacker.WorldRotation.Forward;
+			return forward.Dot( offset.Normal ) >= 0 && pawn.HasLineOfSight( attacker );
 		}
 	}
 }

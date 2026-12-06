@@ -12,7 +12,8 @@ internal sealed partial class WeaponCatalog
 	internal Npcs.VomitStream.Settings VomitStream { get; private set; }
 
 	Weapon.SightThreat WeaponThreat( string key ) => new( Inherited( key, e => e.ViolenceRank ) ?? 0,
-		(Inherited( key, e => e.RecognitionDist ) ?? 0) * Units.InchesPerUnit, Inherited( key, e => e.Gross ) ?? false, Inherited( key, e => e.MeleeWeapon ) ?? false );
+		(Inherited( key, e => e.RecognitionDist ) ?? 0) * Units.InchesPerUnit, Inherited( key, e => e.Gross ) ?? false, Inherited( key, e => e.MeleeWeapon ) ?? false,
+		Inherited( key, e => e.TraceDistance ) * Units.InchesPerUnit );
 
 	float ExplosionHearingRange( string effect )
 	{
