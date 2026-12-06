@@ -102,7 +102,7 @@ public struct LightmappedGeneric : ISurface
 		uv = TextureTransforms ? SecondaryTextureUv( uv, Layer1TexCoordScale, Layer1TexCoordCenter, Layer1TexCoordOffset, Layer1TexCoordRotation ) : uv;
 		float2 normalUv = TextureTransforms ? SecondaryTextureUv( uv, Layer1NormalTexCoordScale, Layer1NormalTexCoordCenter, Layer1NormalTexCoordOffset, Layer1NormalTexCoordRotation ) : uv;
 		float4 color = i.Sample( Color, uv, filtering );
-		color.rgb *= Layer1Tint;
+		color.rgb *= SrgbGammaToLinear( Layer1Tint );
 		float3 normalRoughness = i.Sample( Layer1NormalRoughness, normalUv, filtering ).rgb;
 		float ao = i.Sample( Layer1AmbientOcclusion, uv, OcclusionSampler ).r;
 		float weight = 0;
@@ -132,7 +132,7 @@ public struct LightmappedGeneric : ISurface
 			float2 layer2Uv = TextureTransforms ? SecondaryTextureUv( uv, Layer2TexCoordScale, Layer2TexCoordCenter, Layer2TexCoordOffset, Layer2TexCoordRotation ) : uv;
 			float2 normal2Uv = TextureTransforms ? SecondaryTextureUv( uv, Layer2NormalTexCoordScale, Layer2NormalTexCoordCenter, Layer2NormalTexCoordOffset, Layer2NormalTexCoordRotation ) : uv;
 			float4 second = i.Sample( Layer2Color, layer2Uv, filtering );
-			second.rgb *= Layer2Tint;
+			second.rgb *= SrgbGammaToLinear( Layer2Tint );
 			color = lerp( color, second, weight );
 			normalRoughness = lerp( normalRoughness, i.Sample( Layer2NormalRoughness, normal2Uv, filtering ).rgb, weight );
 			ao = lerp( ao, i.Sample( Layer2AmbientOcclusion, layer2Uv, OcclusionSampler ).r, weight );
