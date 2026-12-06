@@ -41,7 +41,9 @@ void TestWaterDepth( SpritePixel i )
 	SceneDepth.GetDimensions( width, height );
 	float2 uv = i.Clip.xy / i.Clip.w * float2( 0.5, -0.5 ) + 0.5;
 	uint2 pixel = min( uint2( saturate( uv ) * uint2( width, height ) ), uint2( width - 1, height - 1 ) );
-	if ( i.Position.z < SceneDepth.Load( int3( pixel, 0 ) ).r ) discard;
+	// The effects target has its own viewport. Compare in the opaque scene's depth range.
+	float spriteDepth = lerp( g_flViewportMinZ, g_flViewportMaxZ, i.Clip.z / i.Clip.w );
+	if ( spriteDepth < SceneDepth.Load( int3( pixel, 0 ) ).r ) discard;
 }
 
 [Blend( BlendMode.Mod2x ), TwoSided, NoDepthWrite, NoDepthTest]
