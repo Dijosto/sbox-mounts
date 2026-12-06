@@ -11,7 +11,7 @@ namespace Unity.BloonsTD6;
 /// within its range, the way the game's model says it does at the step of its upgrades it is at. Nothing
 /// hurts it, as nothing does in the game.
 /// </summary>
-public abstract class Tower : BaseNpc
+public abstract class Tower : BaseNpc, Component.IPressable
 {
 	public const string MonkeyFaction = "btd6_monkey";
 
@@ -68,7 +68,55 @@ public abstract class Tower : BaseNpc
 	/// Whether the tower uses what it can do now and then, such as call down a storm, as soon as it can and
 	/// there is a bloon to use it on.
 	/// </summary>
-	[Property, ClientEditable, Group( "Abilities" ), Sync( SyncFlags.FromHost )] public bool UsesAbilities { get; set; } = true;
+	[Property, ClientEditable, Group( "Abilities" ), Title( "Use By Itself" ), Sync( SyncFlags.FromHost )] public bool UsesAbilities { get; set; } = true;
+
+	/// <summary>
+	/// Ticking one uses that ability now, if it is ready: a button. Pressing the tower uses the first that is.
+	/// </summary>
+	[Property, ClientEditable, Group( "Abilities" ), Title( "Use First Now" )]
+	public bool UseFirst { get => false; set => Ask( 0, value ); }
+
+	[Property, ClientEditable, Group( "Abilities" ), Title( "Use Second Now" )]
+	public bool UseSecond { get => false; set => Ask( 1, value ); }
+
+	[Property, ClientEditable, Group( "Abilities" ), Title( "Use Third Now" )]
+	public bool UseThird { get => false; set => Ask( 2, value ); }
+
+	/// <summary>
+	/// Each ability and whether it is ready, or how many seconds until it is.
+	/// </summary>
+	[Property, ClientEditable, ReadOnly, Group( "Abilities" ), Title( "Ready" ), Sync( SyncFlags.FromHost )]
+	public string Readiness { get; set; } = "";
+
+	// The abilities asked for by hand, a bit each, until they are used.
+	int asked;
+
+	void Ask( int ability, bool use )
+	{
+		if ( use && Networking.IsHost ) asked |= 1 << ability;
+	}
+
+	[Rpc.Host]
+	void AskFirstReady()
+	{
+		for ( int i = 0; i < cooled.Count; i++ )
+		{
+			if ( !cooled[i] ) continue;
+			asked |= 1 << i;
+			return;
+		}
+	}
+
+	bool IPressable.Press( IPressable.Event e )
+	{
+		if ( Stats is not { Abilities.Length: > 0 } ) return false;
+		AskFirstReady();
+		return true;
+	}
+
+	bool IPressable.CanPress( IPressable.Event e ) => Stats is { Abilities.Length: > 0 };
+
+	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e ) => Stats is { Abilities.Length: > 0 } ? new IPressable.Tooltip( "Use ability", "bolt", Readiness ) : null;
 
 	/// <summary>
 	/// What the game calls the abilities this has.
@@ -588,7 +636,8 @@ public abstract class Tower : BaseNpc
 				used.Add( 0 );
 				wielded.Add( [] );
 			}
-			bool begun = UsesAbilities && cooled[i] && Begin( tower, ability, from );
+			bool byHand = (asked & 1 << i) != 0;
+			bool begun = cooled[i] && ((byHand && Begin( tower, ability, from, true )) || (UsesAbilities && Begin( tower, ability, from, false )));
 			if ( begun )
 			{
 				cooled[i] = ability.Cooldown;
@@ -598,6 +647,13 @@ public abstract class Tower : BaseNpc
 			if ( !begun && used[i] ) continue;
 			Wield( ability.Attacks, tower.Flies, wielded[i], from, -1 );
 			own &= !ability.Instead;
+		}
+		asked = 0;
+		if ( told )
+		{
+			told = Helped;
+			string readiness = string.Join( " · ", tower.Abilities.Select( ( a, i ) => $"{a.Name}: {(cooled[i] ? "ready" : $"{MathF.Ceiling( cooled[i].Relative )}s")}" ) );
+			if ( readiness != Readiness ) Readiness = readiness;
 		}
 		if ( own ) Wield( tower.Attacks, tower.Flies, ready, from, -1 );
 		for ( int i = 0; i < helpers.Count; i++ )
@@ -618,7 +674,7 @@ public abstract class Tower : BaseNpc
 
 	// Whether a tower near it has it see camo bloons, which is for what it throws to know.
 	internal bool SeesAll => sees;
-	TimeUntil helped;
+	TimeUntil helped, told;
 
 	// How often a tower looks for the towers that help it, in seconds.
 	const float Helped = 0.5f;
@@ -692,17 +748,20 @@ public abstract class Tower : BaseNpc
 	/// seen and heard, lets go what it lets go once, stands by the tower the towers it makes, and hurts every
 	/// bloon there is if it does that. Its attacks are for the tower to use while it lasts.
 	/// </summary>
-	bool Begin( GameModel.Tower tower, GameModel.Ability ability, Vector3 from )
+	bool Begin( GameModel.Tower tower, GameModel.Ability ability, Vector3 from, bool byHand )
 	{
 		Bloon target = null;
 		foreach ( var attack in ability.Attacks ) target ??= Target( from, attack, tower.Flies );
 		var reach = new GameModel.Attack( tower.Attacks.Length > 0 ? tower.Attacks.Max( a => a.Range ) : Anywhere, [], true );
 		if ( ability.Attacks.Length == 0 ) target = Target( from, reach, tower.Flies );
-		if ( target is null ) return false;
+		if ( target is null && !byHand ) return false;
 
 		if ( ability.Shown is { } shown ) Projectile.Shown( shown.Asset, WorldPosition, WorldRotation, shown.Lifespan, shown.Scale );
 		if ( ability.Sounds.Length > 0 ) Projectile.Heard( ability.Sounds[Game.Random.Next( ability.Sounds.Length )], from );
-		foreach ( var weapon in ability.Once ) Use( weapon, reach, from, target, -1 );
+		foreach ( var weapon in ability.Once )
+		{
+			if ( target is not null ) Use( weapon, reach, from, target, -1 );
+		}
 		foreach ( var made in ability.Makes )
 		{
 			// One that stands for good is made once.
