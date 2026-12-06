@@ -568,15 +568,6 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		if ( (WitnessRange <= 0 && Cat is not { HearsDanger: true }) || Senses?.Disturbance is not { Kind: StimulusKinds.Gunshot or PoliceOrder or Weapons.Kick.MissStimulus } noise || noise == lastNoise ) return null;
 		lastNoise = noise;
 		if ( calm > 0 || (ActiveSchedule?.Priority >= SchedulePriorities.Alert && ActiveSchedule is not WatchPersonSchedule) ) return null;
-		if ( noise.Kind == Weapons.Kick.MissStimulus )
-			return !Animal && noise.Source.IsValid() && CanWitness( noise.Source ) ? Watch( noise.Position, noise.Source ) : null;
-		if ( noise.Kind == PoliceOrder )
-		{
-			if ( Animal ) return null;
-			if ( Police ) return Investigate( noise.Position );
-			if ( HasViolentWeapon && Courage > Game.Random.Float() ) return null;
-			return Watch( noise.Position );
-		}
 		if ( Cat is { HearsDanger: true } )
 		{
 			var escape = GetSchedule<EscapeSchedule>();
@@ -594,7 +585,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				return GetSchedule<DogAttackSchedule>();
 			}
 			bool defending = affection > 0 && Hero.IsValid() && shooter?.ActiveSchedule is CombatEngageSchedule fight && fight.Target == Hero;
-			if ( defending || GunCrazy || HatesGang( noise.Source ) )
+			if ( defending || (GunCrazy && noise.Kind == StimulusKinds.Gunshot) || HatesGang( noise.Source ) )
 			{
 				quarry = noise.Source;
 				return GetSchedule<DogAttackSchedule>();
@@ -606,6 +597,9 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			}
 			return WatchPerson( noise.Source, alerted: true );
 		}
+		if ( noise.Kind == Weapons.Kick.MissStimulus )
+			return !Animal && noise.Source.IsValid() && CanWitness( noise.Source ) ? Watch( noise.Position, noise.Source ) : null;
+		if ( noise.Kind == PoliceOrder && (Animal || (!Police && HasViolentWeapon && Courage > Game.Random.Float())) ) return null;
 		return Police ? Investigate( noise.Position ) : Watch( noise.Position );
 	}
 
