@@ -49,6 +49,56 @@ public struct EnvironmentBlend : ISurface
 	}
 
 #include "environment_wetness.slangh"
+	float PuddleHeight = 0.5;
+	float WetEdgeSoftness = 0.2;
+	float HorizontalSurfaceTolerance = 32;
+
+	void ApplyNewBlendWetness( SurfaceInput<Varyings> i, inout SurfaceOutput o, float2 paint, float height, float darkening )
+	{
+		float wetPaint = saturate( min( min( paint.x, MapWetness.x ), 1 - 2 * saturate( MapWetness.y - 0.5 ) ) );
+		float excess = saturate( wetPaint - 0.75 );
+		float coverage = wetPaint + 4 * excess * excess;
+		float fade = saturate( coverage * 20 );
+		if ( fade == 0 ) return;
+
+		float top = pow( saturate( i.Normal.z ), HorizontalSurfaceTolerance );
+		float depth = wetPaint - height - 0.65 + PuddleHeight;
+		float puddle = saturate( depth / max( PuddleBlendSoftness, 0.000001 ) + 0.5 ) * top * fade;
+		float edge = saturate( ( depth + WetEdgeSpread ) / max( WetEdgeSoftness, 0.000001 ) + 0.5 ) * WetEdgeStrength * fade;
+		float noise = i.Sample( RainRipples, i.Position.xy * 0.006 ).a;
+		float wet = saturate( 2 * coverage - 0.5 * lerp( 0.5, noise, saturate( top * 20 ) ) - 0.5 * height + 0.25 );
+		wet = max( wet * WetnessStrength * fade * ( 1 - saturate( 2 * MapWetness.y ) ), max( puddle, edge ) );
+
+		float3 waterNormal = float3( 0, 0, 1 );
+		float rippleRoughness = 0;
+		float splash = 0;
+		if ( wet > 0.5 )
+		{
+			float ripples = RippleStrength * MapRain.y;
+			if ( ripples > 0 && puddle > 0 )
+			{
+				waterNormal.xy += PuddleRipples( i, paint.x, rippleRoughness ) * ( top * ripples );
+				rippleRoughness *= ripples;
+			}
+			float rain = RainStrength * MapRain.x * MapRain.x;
+			if ( rain > 0 && top > 0 )
+			{
+				float3 impact = RainImpacts( i.Position.xy, i.Time, rain, puddle, height ) * top;
+				waterNormal.xy += impact.xy;
+				splash = impact.z;
+			}
+		}
+
+		float sediment = puddle * saturate( depth * puddle * PuddleSedimentOpacity * 12 );
+		float3 absorption = saturate( pow( o.Albedo, 0.25 ) * ( wet * o.Roughness * 8 ) ) * darkening;
+		float3 albedo = lerp( o.Albedo, pow( o.Albedo, 1.3 ) * 0.8, absorption ) * lerp( 1, o.AmbientOcclusion, puddle );
+		o.Albedo = lerp( albedo, SrgbGammaToLinear( PuddleSedimentColor ), sediment ) * ( 1 + splash ) + 0.1 * splash;
+		o.Normal = normalize( lerp( o.Normal, normalize( waterNormal ), puddle ) );
+		float roughnessWeight = max( puddle, ( 1 - o.Roughness * o.Roughness ) * wet );
+		o.Roughness = saturate( lerp( o.Roughness, PuddleRoughness, roughnessWeight ) + rippleRoughness + 0.5 * length( fwidth( o.Normal ) ) );
+		o.AmbientOcclusion = lerp( o.AmbientOcclusion, 1, puddle );
+	}
+
 
 	[Srgb] Texture2D Color1;
 	[Srgb] Texture2D Color2;
@@ -720,8 +770,11 @@ public struct EnvironmentBlend : ISurface
 		o.Roughness = channels.y;
 		o.Metalness = channels.z;
 		o.AmbientOcclusion = channels.x;
-		if ( Wetness && paint.z > 0 && WetnessStrength + PuddleStrength > 0 )
-			ApplyWetness( i, o, paint.zw, wetHeight, wetDarkening );
+		if ( Wetness && paint.z > 0 )
+		{
+			if ( NewBlending ) ApplyNewBlendWetness( i, o, paint.zw, wetHeight, wetDarkening );
+			else if ( WetnessStrength + PuddleStrength > 0 ) ApplyWetness( i, o, paint.zw, wetHeight, wetDarkening );
+		}
 		o.Opacity = AlphaTest ? color.a : 1;
 		o.AlphaTestReference = AlphaTestReference;
 	}
