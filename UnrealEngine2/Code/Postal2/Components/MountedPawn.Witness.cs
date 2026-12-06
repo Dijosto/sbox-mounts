@@ -129,19 +129,19 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 
 		var safeRange = SafeDistance * (0.3f * threat.Rank);
 		if ( distance >= safeRange - 70 * Units.InchesPerUnit ) return;
-		if ( GiveSpace( player, offset, distance, safeRange ) is not { } schedule ) return;
+		if ( GiveSpace( player.GameObject, forward, offset, distance, safeRange ) is not { } schedule ) return;
 		observation = schedule;
 		EndCurrentSchedule();
 	}
 
-	GiveSpaceSchedule GiveSpace( PlayerController player, Vector3 offset, float distance, float safeRange )
+	GiveSpaceSchedule GiveSpace( GameObject source, Vector3 forward, Vector3 offset, float distance, float safeRange )
 	{
 		var side = Vector3.Cross( Vector3.Up, offset.Normal );
-		if ( side.Dot( player.EyeTransform.Rotation.Forward ) > 0 ) side = -side;
+		if ( side.Dot( forward ) > 0 ) side = -side;
 		if ( Movement.ProjectPoint( WorldPosition + side * ((safeRange - distance) * 0.5f) ) is not { } point ) return null;
 		var shy = GetSchedule<GiveSpaceSchedule>();
 		shy.Destination = point;
-		shy.Player = player.GameObject;
+		shy.Source = source;
 		shy.Run = distance < safeRange * 0.3f || Game.Random.Float() > Patience;
 		return shy;
 	}
@@ -542,13 +542,13 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	sealed class GiveSpaceSchedule : BaseSchedule
 	{
 		public Vector3 Destination;
-		public GameObject Player;
+		public GameObject Source;
 		public bool Run;
 		public override int Priority => SchedulePriorities.Alert;
 		protected override void OnStart()
 		{
-			AddTask( new MoveToTask( Destination ) { Speed = Run ? Npc.Movement.RunSpeed : Npc.Movement.WalkSpeed, FaceTarget = Run ? null : Player } );
-			AddTask( new LookAtTask( Player ) );
+			AddTask( new MoveToTask( Destination ) { Speed = Run ? Npc.Movement.RunSpeed : Npc.Movement.WalkSpeed, FaceTarget = Run ? null : Source } );
+			AddTask( new LookAtTask( Source ) );
 		}
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
 	}
@@ -696,10 +696,33 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			else
 			{
 				AddTask( Interest.IsValid() ? new LookAtTask( Interest ) : new LookAtTask( Position ) );
-				AddTask( new WaitTask( 1f ) );
+				AddTask( Interest.IsValid() ? new WatchShooterTask( Interest ) : new WaitTask( 1f ) );
 			}
 		}
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
+	}
+
+	sealed class WatchShooterTask( GameObject shooter ) : WaitTask( 1f )
+	{
+		protected override TaskResult OnUpdate()
+		{
+			var result = base.OnUpdate();
+			if ( result != TaskResult.Success || !shooter.IsValid() ) return result;
+			var pawn = (MountedPawn)Npc;
+			if ( pawn.Stationary || pawn.HasViolentWeapon || shooter.GetComponent<BaseNpcInventory>()?.ActiveItem is not Weapons.Weapon weapon
+				|| weapon.Threat.Rank <= 0 ) return result;
+
+			var offset = pawn.WorldPosition - shooter.WorldPosition;
+			var forward = shooter.WorldRotation.Forward;
+			if ( offset.Length > weapon.Threat.RecognitionDistance || forward.Dot( offset.Normal ) <= 0.995f || !pawn.HasLineOfSight( shooter )
+				|| Game.Random.Float() > pawn.Reactivity + (pawn.Reactivity + 1) * 0.5f ) return result;
+
+			float range = pawn.SafeDistance * 1.1f;
+			offset = offset.WithZ( 0 );
+			pawn.observation = Game.Random.Float() > pawn.Patience ? pawn.EscapeNoise( shooter.WorldPosition, range )
+				: pawn.GiveSpace( shooter, forward, offset, offset.Length, range );
+			return result;
+		}
 	}
 
 	sealed class WatchPlayerTask( GameObject player, float duration ) : WaitTask( duration )

@@ -130,7 +130,7 @@ public sealed partial class MountedPawn
 			var offset = (WorldPosition - player.WorldPosition).WithZ( 0 );
 			var distance = offset.Length;
 			if ( distance > SafeDistance - 70 * Units.InchesPerUnit ) distance = 256 * Units.InchesPerUnit;
-			if ( GiveSpace( player, offset, distance, SafeDistance ) is { } shy ) return shy;
+			if ( GiveSpace( player.GameObject, player.EyeTransform.Rotation.Forward, offset, distance, SafeDistance ) is { } shy ) return shy;
 		}
 		if ( hurtByOwner && Hero.IsValid() ) return GetSchedule<CompanionSchedule>();
 		if ( fetchTarget.IsValid() && !fetchTarget.Inventory.IsValid() && (!IsLiveTarget( quarry ) || fetchTarget is FoodPickup && fetchPartner == quarry) )
