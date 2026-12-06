@@ -229,6 +229,12 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 							laughs.Add( new( name, clip.Duration ) );
 					npc.LaughGestures = laughs.ToArray();
 				}
+				npc.ApplauseLines = data.ApplauseLines;
+				if ( !data.NoExtendedAnims && LocomotionGraph.FindClipPath( Host, path, "s_applause", data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is { } applause && Clip.Load( applause ) is { } applauseClip )
+				{
+					npc.ApplauseDuration = applauseClip.Duration;
+					npc.ClappingSound = data.ClappingSound;
+				}
 				if ( !data.NoExtendedAnims && LocomotionGraph.FindBodyKick( Host, path, data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is { } kick )
 				{
 					npc.BodyKickDuration = kick.Duration / LocomotionGraph.BodyKickSpeed;

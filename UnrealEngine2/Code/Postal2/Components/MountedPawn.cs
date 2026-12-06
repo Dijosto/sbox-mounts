@@ -48,6 +48,7 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 
 	protected override void OnDestroy()
 	{
+		clapping?.Stop();
 		if ( inventory.IsValid() ) inventory.ActiveItemChanged -= UpdateWeaponPose;
 		base.OnDestroy();
 	}
@@ -110,7 +111,7 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 		if ( sounds is { Length: > 0 } ) PlayVoice( Game.Random.FromArray( sounds ), idle, interrupt );
 	}
 
-	class VoiceLineTask( VoiceLine line ) : WaitTask( line.Duration )
+	class VoiceLineTask( VoiceLine line, float? duration = null ) : WaitTask( duration ?? line.Duration )
 	{
 		protected override void OnStart()
 		{

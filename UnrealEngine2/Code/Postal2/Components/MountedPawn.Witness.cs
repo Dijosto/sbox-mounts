@@ -810,11 +810,12 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		return investigate;
 	}
 
-	WatchNoiseSchedule Watch( Vector3 point, GameObject interest = null )
+	WatchNoiseSchedule Watch( Vector3 point, GameObject interest = null, GameObject victim = null )
 	{
 		var watch = GetSchedule<WatchNoiseSchedule>();
 		watch.Position = point;
 		watch.Interest = interest;
+		watch.Victim = victim;
 		return watch;
 	}
 
@@ -822,6 +823,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	{
 		public Vector3 Position { get; set; }
 		public GameObject Interest { get; set; }
+		public GameObject Victim { get; set; }
 		Stimulus? lastShot;
 
 		protected override bool ShouldCancel()
@@ -1066,14 +1068,14 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		lastThreat = attacker;
 		calm = 3f;
 		if ( friend )
-			observation = HasLineOfSight( attacker ) ? Watch( victim.WorldPosition, attacker ) : Investigate( attacker.WorldPosition, Movement.RunSpeed );
+			observation = HasLineOfSight( attacker ) ? Watch( victim.WorldPosition, attacker, victim ) : Investigate( attacker.WorldPosition, Movement.RunSpeed );
 		else if ( HasUsableWeapon && Health >= FleeBelowHealth && (Police || Game.Random.Float() < Courage) )
 		{
 			bool helpingGang = SameGang( victim.GetComponent<MountedPawn>() );
 			if ( Police || GunCrazy || helpingGang || attacker.GetComponent<PlayerController>().IsValid() )
 				opponent = attacker;
 			else
-				observation = Watch( attacker.WorldPosition );
+				observation = Watch( attacker.WorldPosition, victim: victim );
 		}
 		else if ( SafeDistance > 0 )
 		{
