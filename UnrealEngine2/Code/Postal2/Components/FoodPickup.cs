@@ -11,15 +11,13 @@ public sealed class FoodPickup : BaseInventoryItem, Component.ICollisionListener
 
 	protected override bool OnDrop()
 	{
-		var player = Inventory?.GetComponent<PlayerController>();
+		var owner = Inventory?.GameObject;
+		var player = owner?.GetComponent<PlayerController>();
 		if ( player.IsValid() ) WorldRotation = player.EyeTransform.Rotation;
 		if ( !base.OnDrop() ) return false;
 		CanBeKicked = true;
-		if ( player.IsValid() )
-		{
-			thrower = player.GameObject;
-			WorldPosition = player.EyeTransform.Position + player.EyeTransform.Rotation.Forward * player.BodyRadius;
-		}
+		thrower = player.IsValid() || owner?.GetComponent<Sandbox.Npcs.BaseNpc>().IsValid() == true ? owner : null;
+		if ( player.IsValid() ) WorldPosition = player.EyeTransform.Position + player.EyeTransform.Rotation.Forward * player.BodyRadius;
 		return true;
 	}
 
