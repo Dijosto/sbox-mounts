@@ -44,12 +44,14 @@ public struct GenericSurface : ISurface
 		float tintMask = UseTintMask ? i.Sample( TintMask, i.Uv, g_GenericDefault ).g : 1.0;
 		albedo = lerp( albedo, albedo * ColorTint * i.VertexTint.rgb, tintMask );
 
-		// Generic DXT5 normals store X in alpha and Y in green. Compensate for the combiner's Y flip.
-		float3 normalTs = ComputeNormalFromRGTexture( i.Sample( Normal, i.Uv, g_GenericDefault ).ag );
-		normalTs.y = -normalTs.y;
-		normalTs.xy *= BumpStrength;
-		normalTs = normalize( normalTs );
-		o.Normal = TransformNormal( normalTs, i.Normal, i.TangentU, i.TangentV );
+		if ( !Unlit )
+		{
+			// Generic DXT5 normals store X in alpha and Y in green. Compensate for the combiner's Y flip.
+			float3 normalTs = ComputeNormalFromRGTexture( i.Sample( Normal, i.Uv, g_GenericDefault ).ag );
+			normalTs.y = -normalTs.y;
+			normalTs.xy *= BumpStrength;
+			o.Normal = TransformNormal( normalize( normalTs ), i.Normal, i.TangentU, i.TangentV );
+		}
 
 		o.Roughness = 0;
 		o.Metalness = 0;
