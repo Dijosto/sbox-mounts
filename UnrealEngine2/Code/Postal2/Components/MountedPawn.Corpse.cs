@@ -80,8 +80,12 @@ public sealed partial class MountedPawn
 			}
 			if ( !pawn.hasVomited && pawn.VomitDuration > 0 && Game.Random.Float() >= pawn.Stomach )
 				AddTask( new VomitTask() );
-			else if ( pawn.Carnage is { Length: > 0 } )
-				AddTask( new SurprisedLineTask( Body, Game.Random.FromArray( pawn.Carnage ) ) );
+			else
+			{
+				if ( pawn.Carnage is { Length: > 0 } lines )
+					AddTask( new SurprisedLineTask( Body, Game.Random.FromArray( lines ) ) );
+				AddTask( new WaitTask( Game.Random.Float() ) );
+			}
 			AddTask( new FleeBodyTask( Body ) );
 		}
 
