@@ -29,19 +29,28 @@ SpritePixel MainVs( SpriteVertex v )
 	return o;
 }
 
-[Blend( BlendMode.Mod2x ), TwoSided, NoDepthWrite, NoDepthTest]
-[shader( "pixel" )]
-float4 MainPs( SpritePixel i ) : SV_Target0
+[Attribute( "WaterSpriteTestDepth" )] bool WaterSpriteTestDepth;
+[Attribute( "WaterSpriteOverbright" )] float WaterSpriteOverbright;
+
+void TestWaterDepth( SpritePixel i )
 {
+	if ( !WaterSpriteTestDepth ) return;
 	// The reduced-resolution effects target shares the projection of the opaque scene.
 	uint width, height;
 	SceneDepth.GetDimensions( width, height );
 	float2 uv = i.Clip.xy / i.Clip.w * float2( 0.5, -0.5 ) + 0.5;
 	uint2 pixel = min( uint2( saturate( uv ) * uint2( width, height ) ), uint2( width - 1, height - 1 ) );
 	if ( i.Position.z < SceneDepth.Load( int3( pixel, 0 ) ).r ) discard;
+}
+
+[Blend( BlendMode.Mod2x ), TwoSided, NoDepthWrite, NoDepthTest]
+[shader( "pixel" )]
+float4 MainPs( SpritePixel i ) : SV_Target0
+{
+	TestWaterDepth( i );
 
 	float4 sprite = SpriteTexture.Sample( SpriteSampler, i.Uv );
 	float opacity = saturate( sprite.a * i.Tint.a );
-	float3 color = lerp( 0.5, sprite.rgb, i.Tint.rgb * opacity );
+	float3 color = lerp( 0.5, sprite.rgb * WaterSpriteOverbright, i.Tint.rgb * opacity );
 	return float4( saturate( color ), opacity );
 }

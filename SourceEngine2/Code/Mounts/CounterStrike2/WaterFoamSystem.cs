@@ -32,12 +32,15 @@ internal sealed class WaterFoamSystem : GameObjectSystem<WaterFoamSystem>
 
 		material ??= Material.FromShader( "shaders/cs2/water_effect_sprite.shader" );
 		bool needsDepth = false;
+		bool hasModulate = false;
 		foreach ( var sprite in Sprites )
 		{
 			sprite.Prepare();
-			needsDepth |= sprite.Modulate && sprite.Effect.Particles.Count > 0;
+			if ( sprite.Effect.Particles.Count == 0 ) continue;
+			needsDepth |= sprite.TestDepth;
+			hasModulate |= sprite.Modulate;
 		}
-		if ( needsDepth ) modulateMaterial ??= Material.FromShader( "shaders/cs2/water_effect_mod2x.shader" );
+		if ( hasModulate ) modulateMaterial ??= Material.FromShader( "shaders/cs2/water_effect_mod2x.shader" );
 		foreach ( var camera in Scene.GetAll<CameraComponent>() )
 		{
 			if ( !views.TryGetValue( camera, out var view ) )

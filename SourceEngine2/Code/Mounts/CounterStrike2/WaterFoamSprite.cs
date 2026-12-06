@@ -16,6 +16,8 @@ public sealed class WaterFoamSprite : Component
 	[Property] public float RadiusScale { get; set; } = 1;
 	[Property] public bool Modulate { get; set; }
 	[Property] public bool ScreenAligned { get; set; }
+	[Property] public bool TestDepth { get; set; }
+	[Property] public float Overbright { get; set; } = 1;
 
 	GpuBuffer<Vertex> buffer;
 	Vertex[] vertices;
@@ -35,18 +37,18 @@ public sealed class WaterFoamSprite : Component
 			|| color.GetValueOrDefault( "m_nType" ) is not "PVEC_TYPE_LITERAL_COLOR"
 			|| color.GetValueOrDefault( "m_LiteralColor" ) is not Array { Length: 3 } rgb
 			|| !SourceEngine2.ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flAlphaScale" ) ?? 1, out var alpha )
-			|| !SourceEngine2.ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out var radius ) ) return false;
+			|| !SourceEngine2.ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out var radius )
+			|| !SourceEngine2.ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flOverbrightFactor" ) ?? 1, out var overbright ) ) return false;
 
 		string texture;
 		if ( first.Count == 0 && layers.Length == 1 ) texture = "materials/particle/base_sprite.vtex";
-		else if ( first.Count == 2 && first.GetValueOrDefault( "m_nTextureBlendMode" ) is "SPRITECARD_TEXTURE_BLEND_REPLACE"
+		else if ( (first.Count == 1 || first.Count == 2 && first.GetValueOrDefault( "m_nTextureBlendMode" ) is "SPRITECARD_TEXTURE_BLEND_REPLACE")
 			&& first.GetValueOrDefault( "m_hTexture" ) is string path ) texture = path;
 		else return false;
 
 		var blend = renderer.GetValueOrDefault( "m_nOutputBlendMode" );
 		bool modulate = blend is "PARTICLE_OUTPUT_BLEND_MODE_MOD2X";
 		if ( !modulate && blend is not "PARTICLE_OUTPUT_BLEND_MODE_ADD" ) return false;
-		if ( modulate == (renderer.GetValueOrDefault( "m_bDisableZBuffering" ) is true) ) return false;
 		string layer = null;
 		if ( layers.Length == 2 )
 		{
@@ -68,6 +70,8 @@ public sealed class WaterFoamSprite : Component
 			sprite.AlphaLayer = layer;
 			sprite.RadiusScale = radius;
 			sprite.Modulate = modulate;
+			sprite.TestDepth = renderer.GetValueOrDefault( "m_bDisableZBuffering" ) is not true;
+			sprite.Overbright = overbright;
 			sprite.ScreenAligned = orientation is not "PARTICLE_ORIENTATION_WORLD_Z_ALIGNED";
 			sprite.Tint = tint;
 			sprite.AlphaScale = alpha;
@@ -115,6 +119,8 @@ public sealed class WaterFoamSprite : Component
 	{
 		if ( count == 0 ) return;
 		commands.Attributes.Set( "SpriteTexture", texture );
+		commands.Attributes.Set( "WaterSpriteTestDepth", TestDepth );
+		commands.Attributes.Set( "WaterSpriteOverbright", Overbright );
 		if ( !Modulate )
 		{
 			commands.Attributes.Set( "SpriteAlphaLayer", alphaTexture ?? Texture.White );
