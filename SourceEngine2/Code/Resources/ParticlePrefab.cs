@@ -146,6 +146,7 @@ internal static class ParticlePrefab
 
 		ParticleFloat alpha = 1;
 		ParticleGradient? randomColor = null;
+		float tintAmount = 0;
 		ParticleFloat diameter = 2 * Number( root, "m_flConstantRadius", 1 );
 		ParticleFloat lifetime = Number( root, "m_flConstantLifespan", 1 );
 		ParticleFloat? roll = null;
@@ -180,10 +181,12 @@ internal static class ParticlePrefab
 					break;
 				case "C_INIT_RandomColor" when randomColor is null:
 					if ( entry.Keys.Any( k => k is not ("_class" or "m_ColorMin" or "m_ColorMax" or "m_flTintPerc" or "m_nFieldOutput") )
-						|| Number( entry, "m_flTintPerc", 0 ) > 0 || Number( entry, "m_nFieldOutput", 6 ) != 6
+						|| Number( entry, "m_nFieldOutput", 6 ) != 6
 						|| !ParticleLiteral.Color24( entry.GetValueOrDefault( "m_ColorMin" ), out var low )
 						|| !ParticleLiteral.Color24( entry.GetValueOrDefault( "m_ColorMax" ), out var high ) ) return null;
-					randomColor = low == high ? low : new ParticleGradient { Type = ParticleGradient.ValueType.Range,
+					tintAmount = Number( entry, "m_flTintPerc", 0 );
+				if ( !float.IsFinite( tintAmount ) || tintAmount is < 0 or > 1 ) return null;
+				randomColor = low == high ? low : new ParticleGradient { Type = ParticleGradient.ValueType.Range,
 						Evaluation = ParticleGradient.EvaluationType.Particle, ConstantA = low, ConstantB = high };
 					break;
 				case "C_INIT_RandomSequence" when sequence is null && entry.Keys.All( key => key is "_class" or "m_nSequenceMin" or "m_nSequenceMax" or "m_WeightedList" ):
@@ -277,7 +280,9 @@ internal static class ParticlePrefab
 				initializer.Choices = sequenceChoices;
 			}
 			if ( spin ) effect.AngularVelocity = new ParticleVector3 { Z = rollSpeed };
-			effect.ApplyColor = effect.ApplyShape = true;
+			effect.ApplyShape = true;
+			effect.ApplyColor = tintAmount == 0;
+			if ( tintAmount > 0 ) go.AddComponent<ParticleLightTint>().Amount = tintAmount;
 			effect.ApplyAlpha = fadeIn is null && fadeOut is null && alphaScale is null;
 			if ( alphaScale is { } scale )
 			{
