@@ -3,19 +3,24 @@ import sbox.surface.v1;
 
 static float clearGlassFraction;
 
-public struct GlassPaint
+public struct GlassVertex
 {
 	public float4 Color : COLOR0;
+	public float4 Shard : TEXCOORD4;
 }
 
-[VertexLayout( VertexLayout.Common ), StreamWhen( Stream.Color, PaintVertexColors ), Translucent, NoDepthWrite, ShaderFlag( "translucent" ),
+[VertexLayout( VertexLayout.Common ), StreamWhen( Stream.Color, PaintVertexColors ), StreamWhen( Stream.VertexPaintBlend, VertexBreakAnimation ), Translucent, NoDepthWrite, ShaderFlag( "translucent" ),
 	Blend( BlendMode.Premultiplied ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct GlassPanel : ISurface
 {
-	typealias Varyings = GlassPaint;
+	typealias Varyings = GlassVertex;
 
 	[Feature] bool PaintVertexColors;
 	[Feature] bool VertexBreakAnimation;
+	float BreakTime;
+	float3 BreakShotPosition;
+	float BreakShotSize = 100;
+	float BreakBounceFloor;
 	[Srgb] Texture2D GlassDust;
 	[Srgb] Texture2D GlassTintColor;
 	Texture2D Normal;
@@ -30,12 +35,67 @@ public struct GlassPanel : ISurface
 
 	bool FogEnabled = true;
 
-	public void Vertex( inout WorldVertexInput v, inout GlassPaint paint )
+	static void RotateShard( float3 axis, float angle, inout float3 offset, inout float3 normal )
 	{
+		float s, c;
+		sincos( angle, s, c );
+		offset = c * offset + s * cross( axis, offset ) + (1 - c) * dot( axis, offset ) * axis;
+		normal = c * normal + s * cross( axis, normal ) + (1 - c) * dot( axis, normal ) * axis;
+	}
+
+	void AnimateShard( inout WorldVertexInput v, float4 shard )
+	{
+		// TEXCOORD4 is shared by all vertices of a shard: its local pivot and random seed.
+		float3 pivot = shard.xyz;
+		float seed = shard.w;
+		float time = min( BreakTime, 3 );
+		float3 delta = float3( 0, BreakShotPosition.yz ) - pivot;
+		float distance = length( delta );
+		float3 direction = delta / max( distance, 1e-6 );
+		float radius = saturate( distance / max( BreakShotSize, 1e-6 ) );
+		float side = fmod( seed, 0.01 ) <= 0.005 ? 1 : -1;
+		float3 center = pivot;
+		center.x -= side * 1200 * time * pow( 1 - radius, 16 );
+		center += direction * (center.x * 0.3 * side);
+
+		float3 offset = v.ObjectPosition - pivot;
+		float3 normal = v.ObjectNormal;
+		float3 axis = cross( float3( side, 0, 0 ), direction );
+		float fall = max( 0, time - lerp( radius * 0.25, radius, seed ) );
+		RotateShard( axis, radians( 20 ) * abs( center.x ), offset, normal );
+		RotateShard( axis, radians( 100 ) * fall * side, offset, normal );
+
+		float3 bitangent = cross( v.ObjectNormal, v.ObjectTangent.xyz ) * v.ObjectTangent.w;
+		float3x3 objectFrame = float3x3( v.ObjectTangent.xyz, bitangent, v.ObjectNormal );
+		float3x3 worldFrame = float3x3( v.TangentU, v.TangentV, v.Normal );
+		float3x3 toWorld = mul( transpose( worldFrame ), objectFrame );
+		float3 gravity = normalize( -toWorld[2] );
+		center += gravity * (375 * fall * fall);
+		if ( center.z < -BreakBounceFloor && abs( center.x ) < 8 )
+		{
+			float height = max( 0, pivot.z + BreakBounceFloor );
+			float bounce = max( 0, fall - sqrt( height / 375 ) );
+			float speed = sqrt( 1500 * height ) * (1 - seed);
+			center.z = -BreakBounceFloor;
+			center.x += side * 0.1 * speed * bounce;
+			center += gravity * (bounce * (375 * bounce - 0.5 * speed));
+			RotateShard( float3( side, 0, 0 ), radians( 800 ) * bounce * (1 - seed), offset, normal );
+		}
+
+		float size = smoothstep( -BreakBounceFloor - 20, -BreakBounceFloor, center.z ) * (1 - smoothstep( 5, 250, abs( center.x ) ));
+		float scale = length( v.Position - v.ObjectOrigin ) / max( length( v.ObjectPosition ), 1e-6 );
+		v.Position += mul( toWorld, center + offset * size - v.ObjectPosition ) * scale;
+		v.Normal = normalize( mul( toWorld, normal ) );
+		v.TangentV = cross( v.Normal, v.TangentU ) * v.ObjectTangent.w;
+	}
+
+	public void Vertex( inout WorldVertexInput v, inout GlassVertex paint )
+	{
+		if ( VertexBreakAnimation && BreakTime > 0 ) AnimateShard( v, paint.Shard );
 		if ( !VertexBreakAnimation && ( !PaintVertexColors || !any( paint.Color ) ) ) paint.Color = 1;
 	}
 
-	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<GlassPaint> i )
+	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<GlassVertex> i )
 	{
 		if ( !FogEnabled || !UsesMapCubemapFog() ) return shaded;
 
@@ -46,7 +106,7 @@ public struct GlassPanel : ISurface
 		return shaded;
 	}
 
-	public void Evaluate( SurfaceInput<GlassPaint> i, inout SurfaceOutput o )
+	public void Evaluate( SurfaceInput<GlassVertex> i, inout SurfaceOutput o )
 	{
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
 		float2 uv = i.Uv * TexCoordScale + TexCoordOffset;
