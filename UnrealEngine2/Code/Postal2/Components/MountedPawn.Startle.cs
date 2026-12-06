@@ -91,7 +91,7 @@ public sealed partial class MountedPawn
 
 	float? Startle( GameObject source, VoiceLine[] lines, bool photo = false, bool wet = false )
 	{
-		bool confront = wet && RetaliatesWhenSplashed;
+		bool confront = wet && (Police || RetaliatesWhenSplashed);
 		if ( !Networking.IsHost || Health <= 0 || Stationary || (!confront && SafeDistance <= 0) || !IsLiveTarget( source )
 			|| opponent.IsValid() || danger.IsValid() || startledBy.IsValid() || ActiveSchedule is EscapeSchedule ) return null;
 		startledBy = source;
@@ -99,6 +99,12 @@ public sealed partial class MountedPawn
 		flee = !confront && (photo || !HasUsableWeapon || Health < FleeBelowHealth);
 		sick = wet && !confront && !hasVomited && VomitDuration > 0 && Stomach < 1 && Game.Random.Float() >= Stomach * 0.9f;
 		retreatFirst = wet && !confront && !flee && !sick;
+		if ( wet && Police )
+		{
+			Anger = System.MathF.Min( 1, Anger + 0.5f * Temper );
+			retreatFirst = Game.Random.Float() > Anger;
+			if ( retreatFirst ) Anger = System.MathF.Min( 1, Anger + Temper );
+		}
 		response = lines is { Length: > 0 } ? Game.Random.FromArray( lines ) : default;
 		EndCurrentSchedule();
 		return response.Duration;
@@ -196,7 +202,7 @@ public sealed partial class MountedPawn
 		{
 			var pawn = (MountedPawn)Npc;
 			if ( pawn.flee ) pawn.danger = Source;
-			else pawn.opponent = Source;
+			else if ( !pawn.Police || !pawn.retreatFirst ) pawn.opponent = Source;
 
 			AddTask( new LookAtTask( Source ) );
 			var line = pawn.response;
@@ -212,11 +218,35 @@ public sealed partial class MountedPawn
 				var away = (pawn.WorldPosition - Source.WorldPosition).WithZ( 0 ).Normal;
 				if ( pawn.Movement.ProjectPoint( pawn.WorldPosition + away * (300 * Units.InchesPerUnit) ) is { } point )
 					AddTask( new MoveToTask( point ) { Speed = pawn.Movement.RunSpeed } );
+				if ( pawn.Police ) AddTask( new ResumeArrestTask( this, Source ) );
 			}
 		}
 
 		public override bool Interruptible => false;
 		protected override bool ShouldCancel() => !IsLiveTarget( Source );
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
+
+		sealed class ResumeArrestTask( StartleReactionSchedule reaction, GameObject suspect, bool approached = false ) : BaseTask
+		{
+			protected override TaskResult OnUpdate()
+			{
+				var pawn = (MountedPawn)Npc;
+				var arrest = pawn.GetSchedule<PrepareArrestSchedule>();
+				arrest.Suspect = suspect;
+				if ( arrest.CanApproach( pawn ) ) pawn.observation = arrest;
+				else if ( suspect.GetComponent<BaseInventoryComponent>()?.ActiveItem is Weapon weapon && (weapon.Violent || weapon is Urethra) )
+				{
+					var warning = pawn.GetSchedule<PoliceWarningSchedule>();
+					warning.Weapon = weapon;
+					pawn.observation = warning;
+				}
+				else if ( !approached && pawn.HasLineOfSight( suspect ) )
+				{
+					reaction.AddTask( new MoveToTask( suspect, 300 * Units.InchesPerUnit ) { Speed = pawn.Movement.RunSpeed } );
+					reaction.AddTask( new ResumeArrestTask( reaction, suspect, true ) );
+				}
+				return TaskResult.Success;
+			}
+		}
 	}
 }

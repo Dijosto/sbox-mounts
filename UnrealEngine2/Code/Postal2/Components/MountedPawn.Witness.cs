@@ -21,7 +21,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	[Property] public float Anger { get; set; }
 	[Property] public float Reactivity { get; set; }
 	[Property] public float Temper { get; set; }
-	public record struct PoliceCommands( VoiceLine[] Freeze, VoiceLine[] DropWeapon, VoiceLine[] Disobeyed, VoiceLine[] PouringGas, VoiceLine[] UnderArrest, VoiceLine[] HoldStill, VoiceLine[] Miranda, VoiceLine[] Investigate, VoiceLine[] Thanks );
+	public record struct PoliceCommands( VoiceLine[] Freeze, VoiceLine[] DropWeapon, VoiceLine[] Disobeyed, VoiceLine[] PouringGas, VoiceLine[] UnderArrest, VoiceLine[] HoldStill, VoiceLine[] Miranda, VoiceLine[] Investigate, VoiceLine[] Thanks, VoiceLine[] PullUpPants );
 	[Property] public VoiceLine[] Disgusted { get; set; }
 	[Property] public PoliceCommands Commands { get; set; }
 	[Property] public float GunfireHearingRange { get; set; }
@@ -516,7 +516,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				}
 				if ( askedToFreeze == moving ) pawn.Anger = System.MathF.Min( 1, pawn.Anger + pawn.Temper );
 				askedToFreeze = moving;
-				var lines = moving ? pawn.Commands.Freeze : pawn.Commands.DropWeapon;
+				var lines = moving ? pawn.Commands.Freeze : warning.Weapon is Weapons.Urethra ? pawn.Commands.PullUpPants : pawn.Commands.DropWeapon;
 				if ( lines is not { Length: > 0 } ) return TaskResult.Success;
 				warning.issuedOrder = true;
 				suspect.GetComponent<MountedPawn>()?.OrderedToStop( pawn.GameObject );
