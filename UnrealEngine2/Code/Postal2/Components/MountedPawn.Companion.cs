@@ -43,7 +43,7 @@ public sealed partial class MountedPawn
 	{
 		if ( affection <= 0 || !Hero.IsValid() || target == Hero || ActiveSchedule is FetchSchedule { Carrying: true } ) return false;
 		if ( !IsLiveTarget( target ) ) return false;
-		if ( target.GetComponent<MountedPawn>() is { } pawn && (pawn.Hero == Hero || (!defending && pawn.PlayerIsFriend)) ) return false;
+		if ( target.GetComponent<MountedPawn>() is { } pawn && (pawn.Hero == Hero || (!defending && pawn.PlayerIsFriend && Hero.GetComponent<PlayerController>().IsValid())) ) return false;
 		if ( target == quarry || ActiveSchedule is DogAttackSchedule attack && attack.Target == target ) return true;
 		EndCurrentSchedule();
 		danger = null;
