@@ -59,12 +59,17 @@ internal static class ParticlePrefab
 		float drag = 0;
 		Vector3 gravity = default;
 		ParticleFloat? radiusScale = null;
+		Dictionary<string, object> fade = null;
 		foreach ( var op in Operators( root, "m_Operators" ) )
 		{
 			if ( op is not Dictionary<string, object> entry ) return null;
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
 				case "C_OP_Decay": decay = true; break;
+				case "C_OP_FadeOut" when fade is null:
+					if ( entry.Keys.Any( key => key is not ("_class" or "m_flFadeOutTimeMin" or "m_flFadeOutTimeMax" or "m_bEaseInAndOut" or "m_bProportional") ) ) return null;
+					fade = entry;
+					break;
 				case "C_OP_BasicMovement" when !move:
 					if ( entry.Keys.Any( key => key is not ("_class" or "m_Gravity" or "m_fDrag") ) ) return null;
 					if ( entry.TryGetValue( "m_Gravity", out var force ) && !ParticleLiteral.Vector( force, out gravity ) ) return null;
@@ -140,7 +145,15 @@ internal static class ParticlePrefab
 			effect.ApplyRotation = roll.HasValue || spin;
 			effect.InitialRoll = roll.GetValueOrDefault();
 			if ( spin ) effect.AngularVelocity = new ParticleVector3 { Z = rollSpeed };
-			effect.ApplyAlpha = effect.ApplyColor = effect.ApplyShape = true;
+			effect.ApplyColor = effect.ApplyShape = true;
+			effect.ApplyAlpha = fade is null;
+			if ( fade is not null )
+			{
+				var controller = go.AddComponent<ParticleFadeOut>();
+				controller.Duration = new( Number( fade, "m_flFadeOutTimeMin", 0.25f ), Number( fade, "m_flFadeOutTimeMax", 0.25f ) );
+				controller.Ease = fade.GetValueOrDefault( "m_bEaseInAndOut" ) is not false;
+				controller.Proportional = fade.GetValueOrDefault( "m_bProportional" ) is not false;
+			}
 			var color = root.GetValueOrDefault( "m_ConstantColor" ) as Array;
 			if ( color is { Length: 4 } )
 				effect.Tint = new Color( Convert.ToSingle( color.GetValue( 0 ) ) / 255, Convert.ToSingle( color.GetValue( 1 ) ) / 255, Convert.ToSingle( color.GetValue( 2 ) ) / 255, Convert.ToSingle( color.GetValue( 3 ) ) / 255 );
