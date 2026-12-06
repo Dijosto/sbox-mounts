@@ -23,6 +23,7 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 	protected override string ResolveShader( string shader ) => shader switch
 	{
 		"vr_standard.vfx" or "vr_complex.vfx" => "shaders/standard.shader",
+		"vr_xen_foliage.vfx" => "shaders/hlvr/xen_foliage.shader",
 		"vr_skin.vfx" => "shaders/hlvr/skin.shader",
 		"vr_eyeball.vfx" => "shaders/eyeball.shader",
 		"tools_generic.vfx" => "shaders/tools/tools_generic.shader",
