@@ -156,6 +156,7 @@ public sealed partial class MountedPawn
 		if ( catPartner.IsValid() ) return GetSchedule<InvestigateCatSchedule>();
 		if ( ActiveSchedule is null && !Stationary && !Hero.IsValid() && RestDurations.Loop > 0 && Game.Random.Float() < 0.4f )
 			return GetSchedule<IdleDogSchedule>();
+		if ( ActiveSchedule is null ) remainingPatience = null;
 		return Stationary ? GetSchedule<IdleSchedule>() : GetSchedule<WanderSchedule>();
 	}
 

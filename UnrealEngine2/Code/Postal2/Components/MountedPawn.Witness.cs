@@ -16,6 +16,8 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	[Property] public bool GunCrazy { get; set; }
 	[Property] public byte ViolenceTolerance { get; set; }
 	[Property] public float Patience { get; set; }
+	float? remainingPatience;
+	float CurrentPatience => remainingPatience ?? Patience;
 	[Property] public float Anger { get; set; }
 	[Property] public float Reactivity { get; set; }
 	[Property] public float Temper { get; set; }
@@ -145,7 +147,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		var shy = GetSchedule<GiveSpaceSchedule>();
 		shy.Destination = point;
 		shy.Source = source;
-		shy.Run = distance < safeRange * 0.3f || Game.Random.Float() > Patience;
+		shy.Run = distance < safeRange * 0.3f || Game.Random.Float() > CurrentPatience;
 		return shy;
 	}
 
@@ -567,6 +569,8 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		public override int Priority => SchedulePriorities.Alert;
 		protected override void OnStart()
 		{
+			var pawn = (MountedPawn)Npc;
+			if ( !Run ) pawn.remainingPatience = System.MathF.Max( 0, pawn.CurrentPatience - 0.05f );
 			AddTask( new MoveToTask( Destination ) { Speed = Run ? Npc.Movement.RunSpeed : Npc.Movement.WalkSpeed, FaceTarget = Run ? null : Source } );
 			AddTask( new LookAtTask( Source ) );
 		}
@@ -777,7 +781,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 
 			float range = pawn.SafeDistance * 1.1f;
 			offset = offset.WithZ( 0 );
-			pawn.observation = Game.Random.Float() > pawn.Patience ? pawn.EscapeNoise( shooter.WorldPosition, range )
+			pawn.observation = Game.Random.Float() > pawn.CurrentPatience ? pawn.EscapeNoise( shooter.WorldPosition, range )
 				: pawn.GiveSpace( shooter, forward, offset, range );
 			return result;
 		}
