@@ -33,6 +33,7 @@ internal sealed class CatProjectilePrefab( string model, string graph, string[] 
 		body.EnableImpactDamage = false;
 		var cat = root.AddComponent<CatProjectile>();
 		var launch = cat.Voice = root.AddComponent<SoundPointComponent>();
+		cat.NoticeRange = ((GameMount)Host).CatImpactNoticeRange;
 		cat.IntroDuration = Host.ReadSampleDuration( introSample );
 		cat.FlightSound = GameResource.Load<SoundEvent>( $"mount://{Host.Ident}/{flightSound}" );
 		launch.SoundEvent = GameResource.Load<SoundEvent>( $"mount://{Host.Ident}/{launchSound}" );

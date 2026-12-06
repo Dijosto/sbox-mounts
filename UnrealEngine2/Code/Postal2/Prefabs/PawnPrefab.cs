@@ -219,9 +219,10 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.BlockTime = data.BlockMeleeTime;
 				npc.BlockClipDuration = block.Duration;
 			}
-			if ( witness && data.BystanderResponse )
+			if ( witness && data.PersonController )
 			{
-				if ( !data.NoExtendedAnims && !data.TellsOffPetitioners )
+				npc.NoticesCatImpacts = !data.IgnoresSenses;
+				if ( !data.NoExtendedAnims )
 				{
 					var laughs = new List<MountedPawn.ReplyGesture>();
 					foreach ( var name in PawnCatalog.LaughGestures )
@@ -235,6 +236,9 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 					npc.ApplauseDuration = applauseClip.Duration;
 					npc.ClappingSound = data.ClappingSound;
 				}
+			}
+			if ( witness && data.BystanderResponse )
+			{
 				if ( !data.NoExtendedAnims && LocomotionGraph.FindBodyKick( Host, path, data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is { } kick )
 				{
 					npc.BodyKickDuration = kick.Duration / LocomotionGraph.BodyKickSpeed;

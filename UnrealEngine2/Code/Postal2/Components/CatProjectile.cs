@@ -19,6 +19,7 @@ public sealed class CatProjectile : Component, Component.ICollisionListener
 	[RequireComponent] public Rigidbody Body { get; set; }
 	[Sync( SyncFlags.FromHost )] int Skin { get; set; }
 	[Property] public float Fuse { get; set; }
+	[Property] public float NoticeRange { get; set; }
 	[Property] public float Lifetime { get; set; }
 	[Property] public SoundPointComponent Voice { get; set; }
 	[Property] public float IntroDuration { get; set; }
@@ -93,6 +94,8 @@ public sealed class CatProjectile : Component, Component.ICollisionListener
 			var damage = new DamageInfo( 15, owner, GameObject ) { Origin = WorldPosition, Position = collision.Contact.Point, Impulse = Body.Mass * velocity };
 			damage.Tags.Add( "blunt" );
 			target.OnDamage( damage );
+			if ( target is Component victim && victim.IsValid() && (victim is Sandbox.Npcs.BaseNpc || victim.GetComponent<PlayerController>().IsValid()) )
+				Npcs.MountedPawn.NoticeCatImpact( victim.GameObject, owner, collision.Contact.Point, NoticeRange );
 		}
 		if ( !explosive ) PlayImpact( collision.Contact.Point, collision.Contact.Normal );
 		GameObject.Destroy();

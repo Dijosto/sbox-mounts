@@ -19,14 +19,20 @@ public sealed partial class MountedPawn
 	[Property] public string[] VomitSounds { get; set; }
 	[Property] public float Curiosity { get; set; }
 	bool vomiting, hasVomited, sick, lookForTrouble;
-	GameObject startledBy, vomitedOnBy;
+	GameObject startledBy, sicknessSource;
 
 	internal void HitByVomit( GameObject source )
 	{
 		if ( BiteDamage > 0 ) { ReactToDogSplash( source ); return; }
+		ForceVomit( source );
+	}
+
+	void ForceVomit( GameObject source, bool attacked = false )
+	{
 		if ( Health <= 0 || Stationary || vomiting || VomitDuration <= 0 || ActiveSchedule is VomitReactionSchedule
 			|| (ActiveSchedule is StartleReactionSchedule && sick) || !IsLiveTarget( source ) ) return;
-		vomitedOnBy = source;
+		sicknessSource = source;
+		if ( attacked ) opponent = source;
 		EndCurrentSchedule();
 	}
 
@@ -38,8 +44,8 @@ public sealed partial class MountedPawn
 		protected override void OnStart()
 		{
 			var pawn = (MountedPawn)Npc;
-			if ( !pawn.Police && !pawn.opponent.IsValid() ) pawn.danger = pawn.vomitedOnBy;
-			pawn.vomitedOnBy = null;
+			if ( !pawn.Police && !pawn.opponent.IsValid() ) pawn.danger = pawn.sicknessSource;
+			pawn.sicknessSource = null;
 			AddTask( new VomitTask() );
 		}
 	}
@@ -112,7 +118,7 @@ public sealed partial class MountedPawn
 
 	BaseSchedule SelectStartleReaction()
 	{
-		if ( IsLiveTarget( vomitedOnBy ) ) return GetSchedule<VomitReactionSchedule>();
+		if ( IsLiveTarget( sicknessSource ) ) return GetSchedule<VomitReactionSchedule>();
 		if ( !startledBy.IsValid() ) return null;
 		if ( opponent.IsValid() || danger.IsValid() || !IsLiveTarget( startledBy ) )
 		{

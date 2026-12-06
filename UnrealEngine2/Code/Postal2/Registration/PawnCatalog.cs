@@ -131,6 +131,7 @@ internal sealed partial class PawnCatalog
 		var resolved = new Dictionary<string, Defaults>( StringComparer.OrdinalIgnoreCase );
 		if ( entries.ContainsKey( "BasePeople/Dude" ) ) mount.PlayerVisibilityRange = Resolve( "BasePeople/Dude" ).ReportLooksRadius * Units.InchesPerUnit;
 		mount.GunshotRange = Resolve( "Postal2Game/GunfireMarker" ).Radius;
+		if ( entries.ContainsKey( "Postal2Game/DeadCatHitGuyMarker" ) ) mount.CatImpactNoticeRange = Resolve( "Postal2Game/DeadCatHitGuyMarker" ).Radius;
 		if ( entries.ContainsKey( "Postal2Game/GrossThingMarker" ) ) mount.GrossThingRange = Resolve( "Postal2Game/GrossThingMarker" ).Radius;
 		if ( entries.ContainsKey( "MoreGame/AuthorityOrderMarker" ) ) mount.PoliceOrderRange = Resolve( "MoreGame/AuthorityOrderMarker" ).Radius;
 		if ( entries.ContainsKey( "MoreGame/AnimalAttackMarker" ) ) mount.AnimalAttackRange = Resolve( "MoreGame/AnimalAttackMarker" ).Radius;
@@ -236,9 +237,10 @@ internal sealed partial class PawnCatalog
 			if ( paradiseLost is not null ) data = data with { LinkedAnimations = [.. data.LinkedAnimations ?? [], paradiseLost] };
 			string[] gestures = data.TellsOffPetitioners ? ["s_angry", "s_midfinger"] : data.Feline ? ["hiss", "sniff"] : data.VomitSequence is { } vomit ? [vomit] : [];
 			if ( data.BystanderResponse && !data.NoExtendedAnims && !data.TellsOffPetitioners )
-				gestures = [.. gestures, "s_angry", "s_midfinger", .. LaughGestures];
+				gestures = [.. gestures, "s_angry", "s_midfinger"];
+			if ( data.PersonController && !data.NoExtendedAnims ) gestures = [.. gestures, "s_applause", .. LaughGestures];
 			if ( data.BiteDamage > 0 ) gestures = [.. gestures, "limp"];
-			if ( data.BystanderResponse && !data.NoExtendedAnims ) gestures = [.. gestures, "s_applause", "body_kick", "c_beg1", "c_beg2"];
+			if ( data.BystanderResponse && !data.NoExtendedAnims ) gestures = [.. gestures, "body_kick", "c_beg1", "c_beg2"];
 			if ( data.BystanderResponse && !data.NoExtendedAnims && data.IdleSneezeChance > 0 ) gestures = [.. gestures, "pl_s_sneeze", "pl_walk_sneeze"];
 			if ( data.CanGuard ) gestures = [.. gestures, "s_block"];
 			if ( data.CanPatFire ) gestures = [.. gestures, "s_flames"];
