@@ -348,7 +348,10 @@ internal sealed class PawnPrefab( string title, PawnCatalog.Defaults data, strin
 				npc.Barks = data.Barks;
 				npc.SniffSound = data.Sniff;
 				npc.Growls = data.Growls;
-				npc.JumpDuration = Clip.Load( $"{path}/pounce.anim" ).Duration / data.PounceRate;
+				float pounceDuration = Clip.Load( $"{path}/pounce.anim" ).Duration;
+				npc.JumpDuration = pounceDuration / data.PounceRate;
+				npc.CatchDuration = pounceDuration / 3;
+				npc.CatchChance = data.CatchChance;
 				npc.StandDuration = Clip.Load( $"{path}/{data.Idle}.anim" ).Duration;
 				npc.BarkDuration = Clip.Load( $"{path}/bark.anim" ).Duration;
 			}

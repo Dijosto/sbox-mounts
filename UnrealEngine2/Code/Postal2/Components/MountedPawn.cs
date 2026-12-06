@@ -68,6 +68,7 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 		Armor = System.MathF.Max( 0, Armor - ArmorAbsorption( hit.DamageInfo ) );
 		if ( Health <= 0 )
 		{
+			DropCaughtProjectile();
 			if ( DeathSounds is { Length: > 0 } ) PlaySoundAt( Game.Random.FromArray( DeathSounds ), EyePosition );
 			return;
 		}

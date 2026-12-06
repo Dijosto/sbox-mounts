@@ -42,7 +42,7 @@ internal sealed partial class PawnCatalog
 		public float FireScale = 1, ShockScale = 1;
 		public string Dialog, Gang, HateGangTag, MeanBark, Whimper, MouthBone;
 		public int BiteDamage;
-		public float PounceRate;
+		public float PounceRate, CatchChance;
 		public bool NoExtendedAnims, CannotTrain, IgnoresSenses, IgnoresHearing, Feline;
 		public float GroundSpeedMax, PounceSpeed;
 		public string Hiss, Sniff, Purr, CatPickupSound;
@@ -65,6 +65,7 @@ internal sealed partial class PawnCatalog
 		public bool DrawWeaponWhenIdle;
 		public bool PlayerHater, RiotMode, FriendlyCatCalls;
 		public MountedPawn.VoiceLine[] RecognizesEnemy;
+		public bool CatchesProjectiles;
 		public bool IgnoresTalker, RecognizesTaintedFood, TellsOffPetitioners, RefusesDonations, PlayerIsEnemy, PlayerIsFriend, BystanderResponse, GunCrazy, PersonController, DogFriend, SparesDogFriends;
 		public MountedPawn.GreetingDialogue Greeting, SmallTalk;
 		public MountedPawn.HotGreetingDialogue HotGreeting;
@@ -213,7 +214,7 @@ internal sealed partial class PawnCatalog
 			{
 				var controller = Resolve( data.Controller );
 				if ( data.PounceRate > 0 && !data.Immune )
-					data = data with { BiteDamage = controller.BiteDamage, MouthBone = controller.MouthBone };
+					data = data with { BiteDamage = controller.BiteDamage, MouthBone = controller.MouthBone, CatchChance = controller.CatchesProjectiles ? data.CatchChance : 0 };
 				data = data with { IgnoresTalker = controller.IgnoresTalker, RecognizesTaintedFood = controller.RecognizesTaintedFood, IgnoresIgnition = controller.IgnoresIgnition, SparesDogFriends = controller.SparesDogFriends, TellsOffPetitioners = controller.TellsOffPetitioners, RefusesDonations = controller.RefusesDonations, PersonController = controller.PersonController, BystanderResponse = controller.BystanderResponse, PoliceResponse = controller.PoliceResponse, CollisionBoltons = controller.CollisionBoltons ?? data.CollisionBoltons, CollisionClass = controller.CollisionClass ?? data.CollisionClass,
 					GunCrazy = data.GunCrazy || controller.GunCrazy, DrawWeaponWhenIdle = controller.DrawWeaponWhenIdle, HolsterFrequency = controller.BystanderResponse && !controller.DrawWeaponWhenIdle ? controller.HolsterFrequency : 0, SwitchWeaponFrequency = controller.SwitchWeaponFrequency, RunsFromFire = controller.RunsFromFire, ShakesOffFire = controller.ShakesOffFire, SuperChamp = controller.SuperChamp, HurtSounds = controller.HurtSounds.Length > 0 ? controller.HurtSounds : data.HurtSounds, IdleSounds = controller.IdleSounds ?? data.IdleSounds,
 					FriendlyCatCalls = controller.FriendlyCatCalls, CatPickupSound = controller.CatPickupSound, IdleInterval = controller.IdleInterval == default ? data.IdleInterval : controller.IdleInterval,
@@ -270,7 +271,7 @@ internal sealed partial class PawnCatalog
 				case "PLPawns/PLZombieController": data.TellsOffPetitioners = true; break;
 				case "PLPawns/FarciiController": data.RefusesDonations = true; break;
 				case "People/AWCatController": data.FriendlyCatCalls = true; break;
-				case "People/AWDogController": data.SparesDogFriends = true; break;
+				case "People/AWDogController": data.SparesDogFriends = true; data.CatchesProjectiles = true; break;
 				case "AIPack/RWSController": case "AWPawns/AWRWSController": data.RecognizesTaintedFood = true; break;
 				case "AIPack/RobberController": data.IgnoresTalker = data.DrawWeaponWhenIdle = data.GunCrazy = true; break;
 				case "AIPack/BystanderController": data.BystanderResponse = true; break;
@@ -406,6 +407,7 @@ internal sealed partial class PawnCatalog
 					case "bPlayerIsFriend": data.PlayerIsFriend = tag.BoolValue; break;
 					case "FriendDamageThreshold": data.FriendDamageThreshold = reader.ReadSingle(); break;
 					case "MouthBone": data.MouthBone = reader.ReadObjectName(); break;
+					case "CatchProjFreq": data.CatchChance = reader.ReadSingle(); break;
 					case "PounceDamage" when tag.Type == 2: data.BiteDamage = reader.ReadInt32(); break;
 					case "WhimperSound": data.Whimper = ReadSound(); break;
 					case "MeanBark": data.MeanBark = ReadSound(); break;

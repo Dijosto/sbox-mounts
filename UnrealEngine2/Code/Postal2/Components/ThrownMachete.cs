@@ -77,6 +77,12 @@ public sealed class ThrownMachete : Component
 		if ( hit.Hit )
 		{
 			var pawn = (Component)hit.GameObject.GetComponentInParent<BaseNpc>() ?? hit.GameObject.GetComponentInParent<PlayerController>();
+			if ( pawn is Npcs.MountedPawn dog && dog.TryCatchProjectile( GetComponent<ModelRenderer>(), pickup ) )
+			{
+				if ( Weapon.IsValid() ) Weapon.Inventory?.Remove( Weapon );
+				GameObject.Destroy();
+				return;
+			}
 			bool blocked = pawn is Npcs.MountedPawn defender && defender.BlocksMeleeFrom( WorldPosition );
 			bool damageable = !blocked && hit.GameObject.GetComponentInParent<IDamageable>() is not null;
 			lastPawn = pawn?.GameObject;

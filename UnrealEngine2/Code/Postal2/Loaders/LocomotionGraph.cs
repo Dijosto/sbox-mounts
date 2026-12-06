@@ -34,6 +34,7 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		var draw = armed ? builder.BoolParameter( "gun_draw" ) : default;
 		var fire = armed ? builder.BoolParameter( "gun_fire" ) : default;
 		var reload = armed ? builder.BoolParameter( "gun_reload" ) : default;
+		var catchTrigger = dogBite ? builder.BoolParameter( "catch_projectile" ) : default;
 		var jumpTrigger = dogBite ? builder.BoolParameter( "pounce" ) : default;
 		var barkTrigger = dogBite ? builder.BoolParameter( "bark" ) : default;
 		var pickupTrigger = dogBite ? builder.BoolParameter( "fetch_pickup" ) : default;
@@ -247,6 +248,7 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 			machine.AddTransition( action, moving, machine.Completed( action ), new GraphBuilder.TransitionSettings { Duration = 0.1f } );
 		}
 		DogAction( "pounce", 1, pickupTrigger, 0.2f );
+		DogAction( "pounce", 3, catchTrigger, 0.1f );
 		DogAction( "pounce", pounceRate, jumpTrigger, 0.2f );
 		DogAction( "bark", 1, barkTrigger, 0.3f );
 		DogAction( "attack", 1.5f, biteTrigger, 0.2f );

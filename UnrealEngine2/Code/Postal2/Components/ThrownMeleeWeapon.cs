@@ -74,6 +74,11 @@ public abstract class ThrownMeleeWeapon : Component
 		if ( !hit.Hit ) return;
 
 		var defender = hit.GameObject.GetComponentInParent<Npcs.MountedPawn>();
+		if ( defender.IsValid() && defender.TryCatchProjectile( GetComponent<ModelRenderer>(), pickup ) )
+		{
+			GameObject.Destroy();
+			return;
+		}
 		bool blocked = defender.IsValid() && defender.BlocksMeleeFrom( WorldPosition );
 		if ( blocked ) velocity = -velocity;
 		OnImpact( hit, blocked, blocked ? (defender.CollisionCenter - WorldPosition).Normal : hit.Normal );
