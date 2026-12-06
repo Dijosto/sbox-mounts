@@ -27,6 +27,7 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 		"vr_xen_foliage.vfx" => "shaders/hlvr/xen_foliage.shader",
 		"vr_skin.vfx" => "shaders/hlvr/skin.shader",
 		"vr_eyeball.vfx" => "shaders/eyeball.shader",
+		"generic.vfx" => "shaders/cs2/generic_surface.shader",
 		"tools_generic.vfx" => "shaders/tools/tools_generic.shader",
 		"tools_sprite.vfx" => "shaders/tools/tools_sprite.shader",
 		"sky.vfx" => "shaders/sky.shader",
