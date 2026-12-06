@@ -16,7 +16,6 @@ public struct FancyWater : ISurface
 	Texture2D Foam;
 	[Srgb] Texture2D Debris;
 	Texture2D DebrisNormal;
-	TextureCube LowEndCubeMap;
 	[Engine( EngineResource.FrameBufferCopy )] Texture2D Background;
 	[Sampler( Filter.Bilinear, Address.Clamp )] SamplerState ClampSampler;
 	[Feature] bool Refraction;
@@ -33,7 +32,6 @@ public struct FancyWater : ISurface
 	[Feature, Range( 0, 2 )] int ReflectionType;
 	float FresnelExponent = 5;
 	float EnvironmentMapBrightness = 1;
-	float LowEndCubeMapIntensity = 1;
 	float SSRBrightness = 1;
 	int WaveIterations = 3;
 	float2 WaveScale = 1;
@@ -207,9 +205,7 @@ public struct FancyWater : ISurface
 		if ( ReflectionType > 0 )
 		{
 			light.IndirectSpecular = 0;
-			float3 ray = reflect( -i.View, o.Normal );
-			float3 reflection = i.SampleLevel( LowEndCubeMap, ray, sqrt( o.Roughness ) * 6, ClampSampler ).rgb;
-			reflection *= dot( light.IndirectDiffuse, float3( 0.2125, 0.7154, 0.0721 ) ) * EnvironmentMapBrightness * LowEndCubeMapIntensity;
+			float3 reflection = lighting.Environment( o.Normal, o.Roughness ) * EnvironmentMapBrightness;
 			if ( ReflectionType == 2 )
 			{
 				float4 screen = lighting.ScreenReflection( o.Roughness );
