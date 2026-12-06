@@ -107,12 +107,13 @@ public struct FancyWater : ISurface
 		return ReadWaterEffects( i.ScreenUv );
 	}
 
-	void WaterEffectNormals<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, float3 effects, out float2 ripple, out float2 foamSlope )
+	void WaterEffectNormals<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, float3 effects, out float2 ripple, out float2 foamSlope, out float2 siltOffset )
 	{
 		ripple = 0;
 		foamSlope = 0;
+		siltOffset = 0;
 		if ( !InteractionEffects || !WaterEffectsActive || !i.FrontFace ) return;
-		if ( effects.r * WaterEffectsRippleStrength == 0 && effects.g == 0 && i.Varyings.Weights.g == 0 && FoamMin == 0 ) return;
+		if ( effects.r * WaterEffectsRippleStrength == 0 && effects.g == 0 && effects.b == 0 && i.Varyings.Weights.g == 0 && FoamMin == 0 ) return;
 
 		// Sample along the projected world X and negative Y axes, keeping the stencil width fixed on screen.
 		float4 center = lighting.ProjectPosition( i.Position );
@@ -121,12 +122,17 @@ public struct FancyWater : ISurface
 		float2 dx = (x.xy / x.w - center.xy / center.w) * float2( 0.5, -0.5 );
 		float2 dy = (y.xy / y.w - center.xy / center.w) * float2( 0.5, -0.5 );
 		float2 scale = max( float2( length( dx ), length( dy ) ), 1e-8 );
-		float2 hx = ReadWaterEffects( i.ScreenUv + dx * (0.005 / scale.x) ).rg;
-		float2 hy = ReadWaterEffects( i.ScreenUv + dy * (0.005 / scale.y) ).rg;
+		float3 hx = ReadWaterEffects( i.ScreenUv + dx * (0.005 / scale.x) );
+		float3 hy = ReadWaterEffects( i.ScreenUv + dy * (0.005 / scale.y) );
 		float2 rippleGradient = float2( effects.r - hx.r, hy.r - effects.r ) * scale / 0.0004;
 		float2 foamGradient = float2( effects.g - hx.g, hy.g - effects.g ) * scale / 0.0004;
 		ripple = normalize( float3( rippleGradient, 1 ) ).xy * (4 * abs( effects.r ) * WaterEffectsRippleStrength);
 		foamSlope = normalize( float3( foamGradient, 1 ) ).xy;
+		if ( effects.b > 0 )
+		{
+			float2 gradient = float2( effects.b - hx.b, hy.b - effects.b ) * scale / 0.0004;
+			siltOffset = normalize( float3( gradient, 1 ) ).xy * pow( effects.b, 3.5 );
+		}
 	}
 
 	float2 WaveNoise( float2 pixel )
@@ -137,7 +143,7 @@ public struct FancyWater : ISurface
 		return 2 * BlueNoise.Load( int3( uint2( pixel ) & mask, 0 ) ).rg - 1;
 	}
 
-	float3 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float3 effects, float2 ripple, float2 foamSlope, float2 noise, out float2 refractionUv, out float3 transmission, out float distanceEffect )
+	float3 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float3 effects, float2 ripple, float2 foamSlope, float2 siltOffset, float2 noise, out float2 refractionUv, out float3 transmission, out float distanceEffect )
 	{
 		refractionUv = i.ScreenUv;
 		transmission = 0;
@@ -183,7 +189,7 @@ public struct FancyWater : ISurface
 		float sceneDepth = max( 0, dot( i.ScenePosition - i.Position, i.CameraDirection ) ) * 0.01;
 		float motion = saturate( (sceneDepth - 0.02) * 10 );
 		float2 foamUv = i.Position.xy / max( FoamScale, 0.001 );
-		float2 wobble = phase * (FoamWobble * 0.05 * (1 - paintedFoam));
+		float2 wobble = phase * (FoamWobble * 0.05 * (1 - paintedFoam)) - siltOffset / max( FoamScale, 0.001 );
 		float time = 3 * i.Time + 0.1 * sin( 0.5 * i.Time );
 		float2 drift1 = float2( sin( time + i.Position.y * 0.07 ), cos( time + i.Position.x * 0.07 ) );
 		float2 drift2 = float2( sin( time + i.Position.y * 0.06 ), cos( time + i.Position.x * 0.06 ) );
@@ -196,11 +202,21 @@ public struct FancyWater : ISurface
 		density = saturate( density + 0.125 * sin( noise.x * 0.5 + 0.5 ) );
 		float foam = 0.25 * foamAmount * density + 0.75 * saturate( foamAmount + density - 1 );
 		float debrisAmount = i.Skybox ? 0 : lerp( DebrisMin, DebrisMax, paint.b );
-		float2 debrisUv = i.Position.xy / max( DebrisScale, 0.001 ) + phase * DebrisWobble * 0.1;
-		float4 debris = i.Sample( Debris, debrisUv );
+		float siltDepth = pow( silt, 1.5 );
+		float debrisScale = max( DebrisScale, 0.001 );
+		float2 debrisUv = i.Position.xy / debrisScale;
+		float2 drift = phase * (DebrisWobble * 0.1 * (1 - debrisAmount)) + drift1 * ((0.1 + silt) * 0.02);
+		if ( silt > 0 )
+		{
+			float2 axis = abs( siltOffset.y ) > abs( siltOffset.x ) ? float2( 0, siltOffset.y ) : float2( siltOffset.x, 0 );
+			drift -= axis * (400 / debrisScale);
+			drift -= viewSlope * (0.1 * siltDepth * (1 + sin( silt * 50 ) * 4 * saturate( 0.1 - siltDepth )));
+		}
+		debrisUv += drift * saturate( (sceneDepth - 0.02) * 4 );
+		float4 debris = Debris.SampleBias( WaveSampler, debrisUv, siltDepth * 3 );
 		float debrisThreshold = 1 - debrisAmount * saturate( 1.4 - silt / lerp( 1, 0.4, debris.a ) );
 		float debrisCoverage = saturate( (debris.a - debrisThreshold) * DebrisEdgeSharpness );
-		float submergence = max( 0, 2 * pow( silt, 1.5 ) - (2 * debris.a - 1) );
+		float submergence = max( 0, 2 * siltDepth - (2 * debris.a - 1) );
 		float debrisMask = debrisCoverage * saturate( 1 - 10 * submergence );
 		foam = saturate( foam - debrisMask );
 		float2 debrisNormal = (i.Sample( DebrisNormal, debrisUv ).rg - 0.5) * float2( 1, -1 );
@@ -342,7 +358,7 @@ public struct FancyWater : ISurface
 		float2 uv;
 		float3 transmission;
 		float distanceEffect;
-		EvaluateWater( i, o, WaterEffectsAtSurface( i ), 0, 0, WaveNoise( i.ScreenPosition.xy ), uv, transmission, distanceEffect );
+		EvaluateWater( i, o, WaterEffectsAtSurface( i ), 0, 0, 0, WaveNoise( i.ScreenPosition.xy ), uv, transmission, distanceEffect );
 		if ( Refraction ) o.Emission = RefractedColor( uv * i.FrameBufferUvScale ) * transmission;
 	}
 
@@ -362,9 +378,9 @@ public struct FancyWater : ISurface
 		float3 transmission;
 		float distanceEffect;
 		float3 effects = WaterEffectsAtSurface( i );
-		float2 ripple, foamSlope;
-		WaterEffectNormals( i, lighting, effects, ripple, foamSlope );
-		float3 cover = EvaluateWater( i, o, effects, ripple, foamSlope, noise, uv, transmission, distanceEffect );
+		float2 ripple, foamSlope, siltOffset;
+		WaterEffectNormals( i, lighting, effects, ripple, foamSlope, siltOffset );
+		float3 cover = EvaluateWater( i, o, effects, ripple, foamSlope, siltOffset, noise, uv, transmission, distanceEffect );
 		float3 bank = 0;
 		float bias = 0;
 		if ( !i.Skybox )
