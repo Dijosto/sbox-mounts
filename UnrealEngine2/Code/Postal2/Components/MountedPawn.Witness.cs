@@ -87,10 +87,11 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			return;
 		}
 		if ( other is { Authority: true } || (!concerning && (Police || !threat.Gross)) ) return;
-		if ( ActiveSchedule is not WanderSchedule && !(Police && ActiveSchedule is InvestigateSchedule)
-			&& !(ActiveSchedule is WatchThreatSchedule && other is null && !Police && threat.Rank > ViolenceTolerance) ) return;
 		var rangeSquared = threat.RecognitionDistance * threat.RecognitionDistance;
 		var distanceSquared = WorldPosition.DistanceSquared( source.WorldPosition );
+		if ( ActiveSchedule is not WanderSchedule && !(Police && ActiveSchedule is InvestigateSchedule)
+			&& !(ActiveSchedule is IdentifyWeaponSchedule inspectWeapon && inspectWeapon.Weapon == weapon && distanceSquared < rangeSquared)
+			&& !(ActiveSchedule is WatchThreatSchedule && other is null && !Police && threat.Rank > ViolenceTolerance) ) return;
 		if ( distanceSquared >= rangeSquared * (Police ? 4 : 1) ) return;
 		var offset = (WorldPosition - source.WorldPosition).WithZ( 0 );
 		var distance = offset.Length;
@@ -543,6 +544,11 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		public override int Priority => SchedulePriorities.Alert;
 		protected override bool ShouldCancel() => !Weapon.IsValid() || !Weapon.IsActive || Weapon.Holder is not PlayerController player
 			|| Npc.WorldPosition.DistanceSquared( player.WorldPosition ) < Weapon.Threat.RecognitionDistance * Weapon.Threat.RecognitionDistance;
+		protected override void OnCancelled()
+		{
+			if ( Weapon.IsValid() && Weapon.IsActive && Weapon.Holder is PlayerController )
+				((MountedPawn)Npc).NoticeDrawnWeapon( Weapon );
+		}
 		protected override void OnStart()
 		{
 			if ( ShouldCancel() ) return;
