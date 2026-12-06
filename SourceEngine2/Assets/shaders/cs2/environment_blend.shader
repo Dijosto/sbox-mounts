@@ -575,7 +575,7 @@ public struct EnvironmentBlend : ISurface
 			w = Weight( layer2, float2( baseSoftness, softness ), heights, scale, zero, MaskWithHeight2, levels );
 		float mask1 = TintMask( h1.g, TintMaskContrast1, TintMaskBrightness1 );
 		float mask2 = TintMask( h2.g, TintMaskContrast2, TintMaskBrightness2 );
-		float3 modelTint = SrgbGammaToLinear( i.VertexTint.rgb );
+		float3 modelTint = i.VertexTint.rgb;
 		float4 color1 = EnvironmentColor( SampleLayer( i, Color1, uv1, UVSet1, TexCoordScale1, projection ), TextureColorTint1, mask1, AverageColor1, TextureColorContrast1, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
 		color1.rgb = ApplyModelTint( color1.rgb, modelTint, mask1, ModelTint1 ? ModelTintAmount : 0 );
 		float4 color2 = EnvironmentColor( SampleLayer( i, Color2, uv2, UVSet2, TexCoordScale2, projection ), TextureColorTint2, mask2, AverageColor2, TextureColorContrast2, TextureColorBrightness2, TextureColorSaturation2, ColorCorrectionMode2 );

@@ -44,7 +44,7 @@ public struct SimpleSurface : ISurface
 			+ TexCoordCenter + TexCoordOffset + TexCoordScrollSpeed * i.Time;
 		float4 color = i.Sample( Color, uv );
 		float3 packed = i.Sample( Normal, uv ).rgb;
-		o.Albedo = color.rgb * SrgbGammaToLinear( ColorTint ) * lerp( 1, SrgbGammaToLinear( i.VertexTint.rgb ), ModelTintAmount ) * i.Varyings.Tint.rgb;
+		o.Albedo = color.rgb * SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount ) * i.Varyings.Tint.rgb;
 		o.Normal = i.NormalFromHemiOctahedron( packed.rg );
 		o.Roughness = packed.b;
 		o.Metalness = MetalnessTexture ? color.a : Metalness;

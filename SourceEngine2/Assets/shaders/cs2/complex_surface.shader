@@ -114,7 +114,7 @@ public struct ComplexSurface : ISurface
 	{
 		float2 uv = i.Varyings.Primary;
 		float4 color = i.Sample( Color, uv );
-		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1, SrgbGammaToLinear( i.VertexTint.rgb ), ModelTintAmount ) * i.Varyings.Tint.rgb;
+		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount ) * i.Varyings.Tint.rgb;
 		float mask = UseTintMask ? i.Sample( TintMask, LayerUv( uv, i.Uv2, UseSecondaryUvForTintMask ) ).r : 1;
 		o.Albedo = color.rgb * lerp( 1, tint, mask );
 

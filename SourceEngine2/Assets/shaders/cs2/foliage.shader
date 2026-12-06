@@ -53,7 +53,7 @@ public struct Foliage : ISurface
 	{
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
 		float4 color = i.Sample( Color, i.Uv );
-		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1.0, SrgbGammaToLinear( i.VertexTint.rgb ), ModelTintAmount );
+		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount );
 		float tintMask = UseTintMask ? i.Sample( TintMask, i.Uv ).r : 1.0;
 		o.Albedo = color.rgb * lerp( 1.0, tint, tintMask );
 
