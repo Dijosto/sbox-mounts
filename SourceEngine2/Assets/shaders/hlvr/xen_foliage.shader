@@ -5,6 +5,7 @@ public struct XenPaint
 	public float4 Weight : TEXCOORD4;
 	public float4 Width : TEXCOORD5;
 	public float3 Projection;
+	public float2 DetailUv;
 }
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.VertexPaintTint ), ShaderFlag( "NeedsLightProbe" )]
@@ -24,6 +25,15 @@ public struct XenFoliage : ISurface
 	Texture2D Normal;
 	Texture2D MaskParameters;
 	Texture2D SelfIllumFlowWaveform;
+
+	[Feature] bool DetailTexture;
+	Texture2D Detail;
+	Texture2D NormalDetail;
+	Texture2D DetailMask;
+	float2 DetailTexCoordScale = 1;
+	float2 DetailTexCoordOffset;
+	float DetailTexCoordRotation;
+	float DetailNormalStrength = 1;
 
 	[Feature] bool MetalnessTexture;
 	[Feature] bool SelfIllum;
@@ -48,6 +58,13 @@ public struct XenFoliage : ISurface
 
 	public void Vertex( inout WorldVertexInput v, inout XenPaint paint )
 	{
+		if ( DetailTexture )
+		{
+			float s, c;
+			sincos( radians( DetailTexCoordRotation ), s, c );
+			float2 uv = v.Uv * TexCoordScale + TexCoordOffset - 0.5;
+			paint.DetailUv = mul( float2x2( c, -s, s, c ), uv ) * DetailTexCoordScale + 0.5 + DetailTexCoordOffset;
+		}
 		if ( Blend )
 		{
 			paint.Width.x = max( paint.Width.x * 0.5, 0.1 );
@@ -60,6 +77,12 @@ public struct XenFoliage : ISurface
 		return axis == 0 ? -p.yz : axis == 1 ? p.xz : p.xy;
 	}
 
+	static float3 UnpackHemiOctahedron( float2 packed )
+	{
+		float2 xy = float2( packed.x + packed.y - 1.00392163, packed.x - packed.y );
+		return normalize( float3( xy, 1 - abs( xy.x ) - abs( xy.y ) ) );
+	}
+
 	public void Evaluate( SurfaceInput<XenPaint> i, inout SurfaceOutput o )
 	{
 		float2 uv = i.Uv * TexCoordScale + TexCoordOffset;
@@ -70,7 +93,22 @@ public struct XenFoliage : ISurface
 		float4 masks = i.Sample( MaskParameters, uv );
 
 		o.Albedo = color.rgb * i.VertexTint.rgb * SrgbGammaToLinear( ColorTint );
-		o.Normal = i.NormalFromHemiOctahedron( normal.rg );
+		float3 tangentNormal = UnpackHemiOctahedron( normal.rg );
+		float fade = saturate( (256 - i.ViewDistance) / 32 );
+		if ( DetailTexture && fade > 0 )
+		{
+			float amount = i.Sample( DetailMask, uv ).r * fade;
+			float2 detailUv = i.Varyings.DetailUv, dx = i.VaryingsDdx.DetailUv, dy = i.VaryingsDdy.DetailUv;
+			float3 detail = i.SampleGrad( Detail, detailUv, dx, dy ).rgb * (254.0 / 255.0);
+			float3 baseGamma = pow( o.Albedo, 1.0 / 2.2 );
+			float3 overlay = lerp( 1 - 2 * (1 - baseGamma) * (1 - detail), 2 * baseGamma * detail, step( baseGamma, 0.5 ) );
+			o.Albedo = lerp( o.Albedo, pow( overlay, 2.2 ), amount );
+
+			float3 bump = UnpackHemiOctahedron( i.SampleGrad( NormalDetail, detailUv, dx, dy ).rg );
+			bump = lerp( float3( 0, 0, 1 ), bump, amount * DetailNormalStrength );
+			tangentNormal = float3( tangentNormal.xy + bump.xy * tangentNormal.z, tangentNormal.z ) * bump.z;
+		}
+		o.Normal = TransformNormal( tangentNormal, i.Normal, i.TangentU, i.TangentV );
 		o.Roughness = normal.b;
 		o.Metalness = MetalnessTexture ? color.a : 0;
 		o.AmbientOcclusion = masks.a;
@@ -102,8 +140,7 @@ public struct XenFoliage : ISurface
 				float2 dy = PlaneUv( i.VaryingsDdy.Projection, axis );
 				albedo += axes[axis] * i.SampleGrad( ColorB, plane, dx, dy ).rgb;
 				float3 packed = i.SampleGrad( NormalB, plane, dx, dy ).rgb;
-				float2 xy = float2( packed.r + packed.g - 1.00392163, packed.r - packed.g );
-				float3 n = normalize( float3( xy, 1 - abs( xy.x ) - abs( xy.y ) ) );
+				float3 n = UnpackHemiOctahedron( packed.rg );
 				// Each projected plane contributes only its tangent perturbation.
 				float3 offset = axis == 0 ? float3( -n.x, 0, n.y ) : axis == 1 ? float3( n.x, 0, -n.y ) : float3( n.x, -n.y, 0 );
 				perturbation += axes[axis] * offset;
