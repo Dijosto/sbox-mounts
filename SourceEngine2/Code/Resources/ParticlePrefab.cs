@@ -20,17 +20,23 @@ internal static class ParticlePrefab
 			&& Operators( root, "m_Constraints" ).Length == 0 )
 			return Build( ident, path, children, null );
 
-		if ( renderers is not [Dictionary<string, object> renderer] || renderer.GetValueOrDefault( "_class" ) as string != "C_OP_RenderSprites"
-			|| renderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true
-			|| SpriteTexture( renderer ) is not { } texture ) return null;
-
-		bool additive = renderer.GetValueOrDefault( "m_bAdditive" ) is true;
-		switch ( renderer.GetValueOrDefault( "m_nOutputBlendMode" ) )
+		string texture = null;
+		bool additive = false;
+		float brightness = 1;
+		if ( renderers.Length > 0 )
 		{
-			case "PARTICLE_OUTPUT_BLEND_MODE_ADD": additive = true; break;
-			case "PARTICLE_OUTPUT_BLEND_MODE_ALPHA": additive = false; break;
-			case null: break;
-			default: return null;
+			if ( renderers is not [Dictionary<string, object> renderer] || renderer.GetValueOrDefault( "_class" ) as string != "C_OP_RenderSprites"
+				|| renderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true
+				|| SpriteTexture( renderer ) is not { } spritePath ) return null;
+			texture = spritePath;
+			brightness = Number( renderer, "m_flOverbrightFactor", 1 );
+			switch ( renderer.GetValueOrDefault( "m_nOutputBlendMode" ) )
+			{
+				case "PARTICLE_OUTPUT_BLEND_MODE_ADD": additive = true; break;
+				case "PARTICLE_OUTPUT_BLEND_MODE_ALPHA": break;
+				case null: additive = renderer.GetValueOrDefault( "m_bAdditive" ) is true; break;
+				default: return null;
+			}
 		}
 
 		var emitters = Operators( root, "m_Emitters" );
@@ -120,8 +126,12 @@ internal static class ParticlePrefab
 			}
 		}
 
-		var sprite = GameResource.Load<Sprite>( $"mount://{ident}/{texture}/static.sprite" );
-		if ( sprite is null ) return null;
+		Sprite sprite = null;
+		if ( texture is not null )
+		{
+			sprite = GameResource.Load<Sprite>( $"mount://{ident}/{texture}/static.sprite" );
+			if ( sprite is null ) return null;
+		}
 		return Build( ident, path, children, go =>
 		{
 			var effect = go.AddComponent<ParticleEffect>();
@@ -135,7 +145,7 @@ internal static class ParticlePrefab
 			if ( color is { Length: 4 } )
 				effect.Tint = new Color( Convert.ToSingle( color.GetValue( 0 ) ) / 255, Convert.ToSingle( color.GetValue( 1 ) ) / 255, Convert.ToSingle( color.GetValue( 2 ) ) / 255, Convert.ToSingle( color.GetValue( 3 ) ) / 255 );
 			effect.Alpha = alpha;
-			effect.Brightness = Number( renderer, "m_flOverbrightFactor", 1 );
+			effect.Brightness = brightness;
 			effect.InitialScale = diameter;
 			effect.Force = gravity != Vector3.Zero;
 			effect.ForceDirection = gravity;
@@ -148,6 +158,7 @@ internal static class ParticlePrefab
 			source.Duration = instantaneous ? 0 : float.MaxValue;
 			source.Burst = Number( root, "m_nInitialParticles", 0 ) + (instantaneous ? emission : 0);
 			source.Rate = instantaneous ? 0 : emission;
+			if ( sprite is null ) return;
 			var draw = go.AddComponent<ParticleSpriteRenderer>();
 			draw.Sprite = sprite;
 			draw.Additive = additive;
