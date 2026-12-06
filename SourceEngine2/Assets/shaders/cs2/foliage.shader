@@ -86,6 +86,8 @@ public struct Foliage : ISurface
 	float3 AverageColor;
 	float3 AverageTransmissiveColor;
 	bool ApplyColorCorrectionToTransmissiveColor;
+	float TextureNormalContrast = 1;
+	float2 TexCoordScrollSpeed;
 	float TextureRoughnessBrightness = 1;
 	float TextureRoughnessContrast = 1;
 	float AlphaTestReference = 0.5;
@@ -232,6 +234,7 @@ public struct Foliage : ISurface
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
+		i.Uv += TexCoordScrollSpeed * i.Time;
 		if ( TextureAddressModeU == 2 && TextureAddressModeV == 2 )
 			EvaluateFoliage( i, o, ClampSampler );
 		else if ( TextureAddressModeU == 4 && TextureAddressModeV == 0 )
@@ -253,7 +256,9 @@ public struct Foliage : ISurface
 		o.Albedo = max( 0, CorrectColor( color.rgb * lerp( 1.0, tint, tintMask ), AverageColor ) );
 
 		float3 packed = i.Sample( Normal, i.Uv, filtering ).rgb;
-		o.Normal = i.NormalFromHemiOctahedron( packed.rg );
+		float3 tangentNormal = DecodeHemiOctahedronNormal( packed.rg );
+		tangentNormal.xy *= float2( TextureNormalContrast, -TextureNormalContrast );
+		o.Normal = normalize( tangentNormal.x * normalize( i.TangentU ) + tangentNormal.y * normalize( i.TangentV ) + tangentNormal.z * i.Normal );
 		if ( DontFlipBackfaceNormals && !i.FrontFace )
 			o.Normal = reflect( o.Normal, i.Normal );
 		o.Roughness = saturate( ( ( packed.b - 0.5 ) * TextureRoughnessContrast + 0.5 ) * TextureRoughnessBrightness );
