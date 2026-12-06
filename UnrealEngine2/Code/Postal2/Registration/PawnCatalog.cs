@@ -55,6 +55,7 @@ internal sealed partial class PawnCatalog
 		public bool IgnoresIgnition, RunsFromFire, ShakesOffFire, TakesHitsWithoutDamage, SuperChamp;
 		public bool CanIgnite => !Immune && !CowBoss && !IgnoresIgnition && FireScale > 0;
 		public DervishEffects DervishEffects;
+		public float AccessorySpin;
 		public bool WeekendCat, BystanderPawn;
 		public float DervishChance, DervishChaserChance, DervishTime, DervishSpeed, DervishDamage, DervishScale, DervishLimit, TakesDervishDamage = 1;
 		public string DervishModel, DervishEnd;
@@ -106,7 +107,7 @@ internal sealed partial class PawnCatalog
 		public float Acceleration, Speed, WalkingPct, TrottingPct, Health, Radius, Height, Scale = 1, WalkRate = 1, TrotRate, RunRate = 2.5f, ScaredRunRate;
 	}
 
-	internal record struct Accessory( string Bone, string Mesh, string StaticMesh, string Skin, float Scale, bool OnHead, bool Inactive );
+	internal record struct Accessory( string Bone, string Mesh, string StaticMesh, string Skin, float Scale, bool OnHead, bool Inactive, bool CanDrop );
 
 	internal static readonly string[] LaughGestures = ["s_laugh", "pl_laugh2", "pl_laugh3"];
 	readonly Dictionary<string, Entry> entries = new( StringComparer.OrdinalIgnoreCase );
@@ -143,6 +144,7 @@ internal sealed partial class PawnCatalog
 		if ( entries.ContainsKey( "MoreGame/AnimalAttackMarker" ) ) mount.AnimalAttackRange = Resolve( "MoreGame/AnimalAttackMarker" ).Radius;
 		var bodyMarker = Resolve( "Postal2Game/DeadBodyMarker" );
 		mount.DeadBodyMarker = (bodyMarker.Radius, bodyMarker.NotifyTime);
+		mount.AccessorySpin = Resolve( "Postal2Game/BoltonPart" ).AccessorySpin;
 		var witnessRange = Resolve( "Postal2Game/PawnShotMarker" ).Radius;
 		foreach ( var key in entries.Keys )
 		{
@@ -527,6 +529,7 @@ internal sealed partial class PawnCatalog
 					case "RelativeRotation": data.RelativeRotation = ReadRotation(); break;
 					case "PrePivot": data.PrePivot = ReadPosition(); break;
 					case "TakeDamageModifier": data.DamageScale = reader.ReadSingle(); break;
+					case "SpinStartRate": data.AccessorySpin = reader.ReadSingle() * (System.MathF.Tau / 65536); break;
 					case "Boltons":
 						var parts = new Accessory[System.Math.Max( data.Accessories.Length, tag.ArrayIndex + 1 )];
 						Array.Copy( data.Accessories, parts, data.Accessories.Length );
@@ -541,6 +544,7 @@ internal sealed partial class PawnCatalog
 								"Skin" => part with { Skin = ReadMaterial() },
 								"DrawScale" => part with { Scale = reader.ReadSingle() },
 								"bAttachToHead" => part with { OnHead = field.BoolValue },
+								"bCanDrop" => part with { CanDrop = field.BoolValue },
 								"bInActive" => part with { Inactive = field.BoolValue },
 								_ => part
 							};

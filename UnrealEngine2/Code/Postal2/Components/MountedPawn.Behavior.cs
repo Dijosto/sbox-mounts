@@ -307,7 +307,11 @@ public sealed partial class MountedPawn
 		protected override void OnStart()
 		{
 			if ( ShouldCancel() ) return;
-			if ( Npc is MountedPawn { SafeDistance: > 0, Animal: false } bystander ) bystander.TossWeapon();
+			if ( Npc is MountedPawn { SafeDistance: > 0, Animal: false } bystander )
+			{
+				bystander.GetComponent<CarriedAccessories>()?.Drop();
+				bystander.TossWeapon();
+			}
 			if ( Npc is MountedPawn { Cat: not null } cat )
 			{
 				if ( cat.hissBeforeEscape )

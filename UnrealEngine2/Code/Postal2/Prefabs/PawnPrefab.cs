@@ -66,6 +66,13 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				else continue;
 				if ( bone is null ) continue;
 				var obj = new GameObject( bone, true, "Accessory" );
+				if ( accessory.CanDrop )
+				{
+					obj.NetworkMode = NetworkMode.Object;
+					var carried = root.GetOrAddComponent<CarriedAccessories>();
+					carried.Items.Add( obj );
+					carried.Spin = Host.AccessorySpin;
+				}
 				if ( accessory.Scale != 0 ) obj.LocalScale = Vector3.One * accessory.Scale;
 				ModelRenderer item = accessory.Mesh is null ? obj.AddComponent<ModelRenderer>() : obj.AddComponent<SkinnedModelRenderer>();
 				item.Model = Model.Load( $"mount://{Host.Ident}/{mesh}" );
