@@ -351,6 +351,7 @@ internal sealed class PawnPrefab( string title, PawnCatalog.Defaults data, strin
 			if ( data.BystanderResponse )
 			{
 				npc.FleeBelowHealth = data.Health * (1 - data.PainThreshold);
+				npc.ReportLooksRadius = data.ReportLooksRadius * Units.InchesPerUnit;
 				npc.SafeDistance = System.MathF.Max( 150, data.SafeRange * (2 - data.PainThreshold.Clamp( 0, 1 )) ) * Units.InchesPerUnit;
 				npc.FriendlyDamageRemaining = data.PlayerIsFriend ? data.FriendDamageThreshold : 0;
 			}

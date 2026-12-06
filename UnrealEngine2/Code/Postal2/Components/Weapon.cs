@@ -223,6 +223,6 @@ public abstract class Weapon : BaseCombatWeapon, Component.ICollisionListener
 		if ( !Networking.IsHost || !IsActive || Holder is not PlayerController player || (Threat.Rank == 0 && !Threat.Gross && this is not (GasCan or CowHeadWeapon)) || Threat.RecognitionDistance <= 0 || nextSightReport > 0 ) return;
 		nextSightReport = 0.5f;
 		foreach ( var obj in Scene.FindInPhysics( new Sphere( player.WorldPosition, 2 * Threat.RecognitionDistance ) ) )
-			obj.GetComponent<Npcs.MountedPawn>()?.NoticeDrawnWeapon( player, this );
+			obj.GetComponent<Npcs.MountedPawn>()?.NoticeDrawnWeapon( this );
 	}
 }
