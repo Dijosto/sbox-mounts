@@ -68,10 +68,19 @@ public sealed partial class MountedPawn
 		if ( !player.IsValid() && !pawn.IsValid() ) return;
 		if ( Rearing is not null )
 		{
-			if ( hit.AcceptedDamage > 0 && ActiveSchedule is not RearUpSchedule )
+			if ( hit.AcceptedDamage <= 0 || ActiveSchedule is RearUpSchedule || observation is RearUpSchedule ) return;
+			if ( ActiveSchedule is ChargeSchedule charge )
+			{
+				if ( charge.Target == attacker ) return;
+				EndCurrentSchedule();
+				ChargeAt( attacker );
+			}
+			else
 			{
 				EndCurrentSchedule();
-				observation = GetSchedule<RearUpSchedule>();
+				var rear = GetSchedule<RearUpSchedule>();
+				rear.Attacker = attacker;
+				observation = rear;
 			}
 			return;
 		}
