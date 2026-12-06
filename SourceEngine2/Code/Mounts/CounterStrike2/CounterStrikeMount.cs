@@ -67,6 +67,18 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 	protected override Sandbox.SceneObject CreateMapSceneObject( Sandbox.SceneWorld world, Sandbox.MapLoader.ObjectEntry entity ) =>
 		entity.TypeName == "path_particle_rope_clientside" ? StaticParticleCable.Create( world, entity ) : null;
 
+	protected override void ConfigureBreakPiece( Sandbox.Gib piece, Vector3? impactPosition )
+	{
+		foreach ( var material in piece.Model.Materials )
+		{
+			if ( material?.ShaderName != "shaders/cs2/glass.shader" || material.GetFeature( "F_VERTEX_BREAK_ANIMATION" ) == 0 ) continue;
+			var glass = piece.GameObject.AddComponent<ShatteredGlass>();
+			glass.ImpactPosition = impactPosition.HasValue ? piece.WorldTransform.PointToLocal( impactPosition.Value ) : Vector3.Zero;
+			glass.BrokenAt = Sandbox.Time.Now;
+			break;
+		}
+	}
+
 	protected override void ConfigureMaterial( Sandbox.Material material )
 	{
 		if ( material.ShaderName is "shaders/cs2/foliage.shader" or "shaders/cs2/static_overlay.shader" )

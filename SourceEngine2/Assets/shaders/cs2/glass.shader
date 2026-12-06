@@ -21,6 +21,7 @@ public struct GlassPanel : ISurface
 	float3 BreakShotPosition;
 	float BreakShotSize = 100;
 	float BreakBounceFloor;
+	[Attribute( "$ent_renderbounds" )] float3 EntityRenderBounds;
 	[Srgb] Texture2D GlassDust;
 	[Srgb] Texture2D GlassTintColor;
 	Texture2D Normal;
@@ -71,18 +72,19 @@ public struct GlassPanel : ISurface
 		float3x3 toWorld = mul( transpose( worldFrame ), objectFrame );
 		float3 gravity = normalize( -toWorld[2] );
 		center += gravity * (375 * fall * fall);
-		if ( center.z < -BreakBounceFloor && abs( center.x ) < 8 )
+		float floorDepth = EntityRenderBounds.z > 0 ? EntityRenderBounds.z * 0.5 + 0.25 : BreakBounceFloor;
+		if ( center.z < -floorDepth && abs( center.x ) < 8 )
 		{
-			float height = max( 0, pivot.z + BreakBounceFloor );
+			float height = max( 0, pivot.z + floorDepth );
 			float bounce = max( 0, fall - sqrt( height / 375 ) );
 			float speed = sqrt( 1500 * height ) * (1 - seed);
-			center.z = -BreakBounceFloor;
+			center.z = -floorDepth;
 			center.x += side * 0.1 * speed * bounce;
 			center += gravity * (bounce * (375 * bounce - 0.5 * speed));
 			RotateShard( float3( side, 0, 0 ), radians( 800 ) * bounce * (1 - seed), offset, normal );
 		}
 
-		float size = smoothstep( -BreakBounceFloor - 20, -BreakBounceFloor, center.z ) * (1 - smoothstep( 5, 250, abs( center.x ) ));
+		float size = smoothstep( -floorDepth - 20, -floorDepth, center.z ) * (1 - smoothstep( 5, 250, abs( center.x ) ));
 		float scale = length( v.Position - v.ObjectOrigin ) / max( length( v.ObjectPosition ), 1e-6 );
 		v.Position += mul( toWorld, center + offset * size - v.ObjectPosition ) * scale;
 		v.Normal = normalize( mul( toWorld, normal ) );
