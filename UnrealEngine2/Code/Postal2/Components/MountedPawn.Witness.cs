@@ -86,7 +86,8 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				Confront( other.opponent );
 			return;
 		}
-		if ( other is { Authority: true } || (!concerning && (Police || !threat.Gross)) ) return;
+		bool noticesPants = !Police && weapon is Weapons.Urethra && PantsDownRemarks is not null;
+		if ( other is { Authority: true } || (!concerning && !noticesPants && (Police || !threat.Gross)) ) return;
 		var rangeSquared = threat.RecognitionDistance * threat.RecognitionDistance;
 		var distanceSquared = WorldPosition.DistanceSquared( source.WorldPosition );
 		if ( ActiveSchedule is not WanderSchedule && !(Police && ActiveSchedule is InvestigateSchedule)
@@ -134,7 +135,18 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			return;
 		}
 
-		if ( threat.Gross && Game.Random.Float() < 0.25f )
+		if ( noticesPants )
+		{
+			if ( source != opponent && Game.Random.Float() < Curiosity )
+			{
+				var watch = GetSchedule<CommentOnPantsSchedule>();
+				watch.Weapon = weapon;
+				observation = watch;
+				EndCurrentSchedule();
+				return;
+			}
+		}
+		else if ( threat.Gross && Game.Random.Float() < 0.25f )
 		{
 			var watch = GetSchedule<DisgustSchedule>();
 			watch.Player = source;
@@ -845,7 +857,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				AddTask( new WaitTask( Game.Random.Float() ) );
 				var lines = ((MountedPawn)Npc).Surprised;
 				AddTask( new SurprisedLineTask( Interest, lines is { Length: > 0 } ? Game.Random.FromArray( lines ) : default, gesture: true ) );
-				// WatchPlayer waits 5â€“13 counts, then exits on the check after the count is exceeded.
+				// WatchPlayer waits 5ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“13 counts, then exits on the check after the count is exceeded.
 				AddTask( new WatchPlayerTask( Interest, Game.Random.Float( 1, 2 ) * (Game.Random.Int( 5, 13 ) + 2) ) );
 			}
 			else
