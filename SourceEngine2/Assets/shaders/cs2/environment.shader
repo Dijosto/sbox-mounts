@@ -90,7 +90,7 @@ public struct EnvironmentSurface : ISurface
 
 	public void Vertex( inout WorldVertexInput v, inout Varyings paint )
 	{
-		paint.Tint.rgb = lerp( 1.0, paint.Tint.rgb, paint.HasTint * paint.Tint.a );
+		paint.Tint.rgb = ColorTint * lerp( 1.0, paint.Tint.rgb, paint.HasTint * paint.Tint.a );
 	}
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
@@ -103,9 +103,10 @@ public struct EnvironmentSurface : ISurface
 		float3 normal = i.Sample( Normal1, uv ).rgb;
 
 		float4 masks = i.Sample( Height1, uv );
-		float tintMask = saturate( ( ( masks.g - 0.5 ) * TintMaskContrast1 + 0.5 ) * TintMaskBrightness1 );
+		float tintMask = MaterialReference ? saturate( ( ( masks.g - 0.5 ) * TintMaskContrast1 + 0.5 ) * TintMaskBrightness1 ) : saturate( masks.g );
 		color = EnvironmentColor( color, TextureColorTint1, tintMask, AverageColor1, TextureColorContrast1, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
-		o.Albedo = ApplyModelTint( color.rgb, i.VertexTint.rgb, tintMask, ModelTint1 ? ModelTintAmount : 0 ) * ColorTint * i.Varyings.Tint.rgb;
+		o.Albedo = ApplyModelTint( color.rgb, i.VertexTint.rgb, tintMask, !MaterialReference || ModelTint1 ? ModelTintAmount : 0 )
+			* lerp( 1.0, i.Varyings.Tint.rgb, tintMask );
 		o.Normal = EnvironmentNormal( i, normal.rg, TexCoordRotation1 );
 		if ( MaterialReference && TextureNormalContrast1 != 1 )
 			o.Normal = normalize( lerp( i.Normal, o.Normal, TextureNormalContrast1 ) );
