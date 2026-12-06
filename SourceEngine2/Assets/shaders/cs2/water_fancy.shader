@@ -16,9 +16,15 @@ public struct FancyWater : ISurface
 	Texture2D Foam;
 	[Srgb] Texture2D Debris;
 	Texture2D DebrisNormal;
+	TextureCube LowEndCubeMap;
 	[Engine( EngineResource.FrameBufferCopy )] Texture2D Background;
 	[Sampler( Filter.Bilinear, Address.Clamp )] SamplerState ClampSampler;
 	[Feature] bool Refraction;
+	[Feature, Range( 0, 2 )] int ReflectionType;
+	float FresnelExponent = 5;
+	float EnvironmentMapBrightness = 1;
+	float LowEndCubeMapIntensity = 1;
+	float SSRBrightness = 1;
 	int WaveIterations = 3;
 	float2 WaveScale = 1;
 	float WaterInitialDirection;
@@ -34,7 +40,8 @@ public struct FancyWater : ISurface
 	float WaterRoughnessMin;
 	float WaterRoughnessMax = 1;
 	float Glossiness = 0.95;
-	float Reflectance = 0.04;
+	float Reflectance = 0.2;
+	float DebrisReflectance = 0.1;
 	float FoamMin;
 	float FoamMax = 1;
 	float FoamScale = 1;
@@ -55,7 +62,7 @@ public struct FancyWater : ISurface
 	float RefractionLimit = 0.2;
 	float UnderwaterDarkening = 0.6;
 
-	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
+	float2 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		float3 paint = saturate( i.Varyings.Weights.rgb );
 		float amplitude = lerp( WaterRoughnessMin, WaterRoughnessMax, paint.r );
@@ -108,14 +115,41 @@ public struct FancyWater : ISurface
 			o.Emission = refracted * decay * (1 - fog) * (1 - foam) * (1 - debrisMask);
 		}
 		o.Opacity = 1;
+		return float2( foam, debrisMask );
+	}
+
+	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
+	{
+		EvaluateWater( i, o );
 	}
 
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
 	{
 		i.ScenePosition = lighting.ScenePosition( i.ScreenPosition.xy );
-		Evaluate( i, o );
+		float2 cover = EvaluateWater( i, o );
 		o = lighting.ApplyDecals( o );
-		float3 color = lighting.LightMaterial( o ).Color( o );
+		SurfaceLight light = lighting.LightMaterial( o );
+		float3 color;
+		if ( ReflectionType > 0 )
+		{
+			light.IndirectSpecular = 0;
+			float3 ray = reflect( -i.View, o.Normal );
+			float3 reflection = i.SampleLevel( LowEndCubeMap, ray, sqrt( o.Roughness ) * 6, ClampSampler ).rgb;
+			reflection *= dot( light.IndirectDiffuse, float3( 0.2125, 0.7154, 0.0721 ) ) * EnvironmentMapBrightness * LowEndCubeMapIntensity;
+			if ( ReflectionType == 2 )
+			{
+				float4 screen = lighting.ScreenReflection( o.Roughness );
+				reflection = lerp( reflection, screen.rgb * SSRBrightness, saturate( screen.a ) );
+			}
+			float baseReflectance = lerp( Reflectance, DebrisReflectance, cover.y );
+			float grazing = pow( 1 - saturate( dot( i.View, o.Normal ) ), FresnelExponent );
+			float visibility = 1 - saturate( cover.x + cover.y ) * 0.75 - cover.x * 2;
+			color = lerp( light.Color( o ), reflection, saturate( lerp( baseReflectance, 1, grazing ) * visibility * 1.5 ) );
+		}
+		else
+		{
+			color = light.Color( o );
+		}
 		if ( lighting.FogEnabled() ) color = lighting.VolumetricFog( lighting.Fog( color ) );
 		return float4( color, o.Opacity );
 	}
