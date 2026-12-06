@@ -568,13 +568,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		if ( (WitnessRange <= 0 && Cat is not { HearsDanger: true }) || Senses?.Disturbance is not { Kind: StimulusKinds.Gunshot or PoliceOrder or Weapons.Kick.MissStimulus } noise || noise == lastNoise ) return null;
 		lastNoise = noise;
 		if ( calm > 0 || (ActiveSchedule?.Priority >= SchedulePriorities.Alert && ActiveSchedule is not WatchPersonSchedule) ) return null;
-		if ( Cat is { HearsDanger: true } )
-		{
-			var escape = GetSchedule<EscapeSchedule>();
-			escape.NoisePosition = noise.Position;
-			escape.Distance = WorldPosition.Distance( noise.Position ) + Senses.SightRange;
-			return escape;
-		}
+		if ( Cat is { HearsDanger: true } ) return EscapeNoise( noise.Position );
 		if ( BiteDamage > 0 )
 		{
 			if ( ActiveSchedule is FetchSchedule { Carrying: true } || !IsLiveTarget( noise.Source ) ) return null;
@@ -601,6 +595,14 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			return !Animal && noise.Source.IsValid() && CanWitness( noise.Source ) ? Watch( noise.Position, noise.Source ) : null;
 		if ( noise.Kind == PoliceOrder && (Animal || (!Police && HasViolentWeapon && Courage > Game.Random.Float())) ) return null;
 		return Police ? Investigate( noise.Position ) : Watch( noise.Position );
+	}
+
+	EscapeSchedule EscapeNoise( Vector3 origin )
+	{
+		var escape = GetSchedule<EscapeSchedule>();
+		escape.NoisePosition = origin;
+		escape.Distance = WorldPosition.Distance( origin ) + Senses.SightRange;
+		return escape;
 	}
 
 	InvestigateSchedule Investigate( Vector3 point, float? speed = null )
@@ -685,7 +687,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	{
 		var victim = hit.Victim;
 		var attacker = hit.Instigator;
-		if ( !Networking.IsHost || Health <= 0 || WitnessRange <= 0 || hit.AcceptedDamage <= 0
+		if ( !Networking.IsHost || Health <= 0 || (WitnessRange <= 0 && DogAttackRange <= 0) || hit.AcceptedDamage <= 0
 			|| victim == GameObject || !victim.IsValid()
 			|| opponent.IsValid() ) return;
 		if ( !victim.GetComponent<BaseNpc>().IsValid() && !victim.GetComponent<PlayerController>().IsValid() ) return;
@@ -705,7 +707,12 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			&& dog.ActiveSchedule is DogAttackSchedule attack && attack.Target == victim )
 		{
 			if ( WorldPosition.DistanceSquared( dog.WorldPosition ) > DogAttackRange * DogAttackRange ) return;
-			if ( !Police && PlayerIsFriend && dog.Hero.IsValid() && dog.Hero.GetComponent<PlayerController>().IsValid() )
+			if ( Cat is { HearsDanger: true } )
+			{
+				if ( ActiveSchedule?.Priority >= SchedulePriorities.Survival ) return;
+				observation = EscapeNoise( dog.WorldPosition );
+			}
+			else if ( !Police && PlayerIsFriend && dog.Hero.IsValid() && dog.Hero.GetComponent<PlayerController>().IsValid() )
 				observation = Watch( dog.WorldPosition );
 			else if ( HasUsableFirearm )
 			{
@@ -720,7 +727,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			EndCurrentSchedule();
 			return;
 		}
-		if ( WorldPosition.DistanceSquared( victim.WorldPosition ) > WitnessRange * WitnessRange ) return;
+		if ( WitnessRange <= 0 || WorldPosition.DistanceSquared( victim.WorldPosition ) > WitnessRange * WitnessRange ) return;
 		if ( BiteDamage > 0 && affection > 0 && actor is MountedPawn bitingDog
 			&& bitingDog.ActiveSchedule is DogAttackSchedule bite && bite.Target == victim && hit.DamageInfo.Tags.Has( "slash" ) )
 		{
