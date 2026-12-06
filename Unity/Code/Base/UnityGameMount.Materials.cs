@@ -10,6 +10,9 @@ public abstract partial class UnityGameMount
 {
 	const string UnlitShader = "shaders/unity/unlit.shader";
 
+	// Shaders for what Unity's draw with no picture of their own: a beam of light, and a pattern that flows.
+	const string BeamShader = "shaders/unity/beam.shader", FlowShader = "shaders/unity/flow.shader";
+
 	// The names shaders give their main texture and tint, most common first.
 	static readonly string[] colorTextures = ["_MainTex", "_BaseMap", "_Main_Texture", "_MainTexture", "_BaseTex", "_Texture2D"];
 	static readonly string[] tints = ["_Color", "_BaseColor", "_TintColor"];
@@ -81,6 +84,78 @@ public abstract partial class UnityGameMount
 		}
 	}
 
+	/// <summary>
+	/// A material of one of the shaders that make their picture up, for which the mount has a shader that
+	/// makes one like it: beams of light, ripples, foam and lightning. Null for any other.
+	/// </summary>
+	Material CreateMadeUp( UnityAsset asset, UnityStruct data, UnityStruct properties, Dictionary<string, float> floats, string name )
+	{
+		string shader = ReadShaderState( asset.Resolve( data.Pointer( "m_Shader" ) ) ).Name;
+		bool beam = shader == "Shader Graphs/BeamLightMesh", ripples = shader == "Shader Graphs/WaterRipples", foam = shader == "Shader Graphs/ShoreFoam";
+		bool lightning = shader is "DartlingLightning" or "Lightning";
+		if ( !beam && !ripples && !foam && !lightning ) return null;
+
+		var colors = new Dictionary<string, Color>();
+		foreach ( UnityStruct entry in properties.Array( "m_Colors" ) ) colors[entry.String( "first" )] = entry.Rgba( "second" );
+		Vector3 Colour( string named, Color otherwise )
+		{
+			var color = colors.GetValueOrDefault( named, otherwise );
+			return new( color.r, color.g, color.b );
+		}
+
+		var material = Material.Create( name, beam ? BeamShader : FlowShader );
+		material.Set( "g_tColor", Texture.White );
+		material.Set( "g_flTintOpacity", 1f );
+		material.SetFeature( "F_TRANSLUCENT", 1 );
+		material.SetFeature( "F_RENDER_BACKFACES", 1 );
+		material.SetFeature( "F_UNITY_ADDITIVE", beam || lightning ? 1 : 0 );
+		material.Set( "g_flAlphaRef", -1f );
+		if ( beam )
+		{
+			material.Set( "g_vGlowLight", Colour( "_Glow_Light", Color.White ) );
+			material.Set( "g_vGlowDark", Colour( "_Glow_Dark", Color.White ) );
+			material.Set( "g_flBeamWidth", floats.GetValueOrDefault( "_Beam_Width", 0.14f ) );
+			material.Set( "g_flCentre", floats.GetValueOrDefault( "_CentreBrightness", 5 ) );
+			material.Set( "g_flScroll", colors.GetValueOrDefault( "_Speed", new Color( 0, 6, 0, 0 ) ).g );
+			return material;
+		}
+
+		// The pattern is the first picture the material has.
+		foreach ( UnityStruct entry in properties.Array( "m_TexEnvs" ) )
+		{
+			var slot = entry.Struct( "second" );
+			if ( slot.Pointer( "m_Texture" ).IsNull || LoadTexture( asset.Resolve( slot.Pointer( "m_Texture" ) ) ) is not { } texture ) continue;
+			material.Set( "g_tColor", texture );
+			break;
+		}
+		if ( ripples )
+		{
+			material.Set( "g_vFlowLight", Colour( "_Ripple_Colour", Color.White ) );
+			material.Set( "g_vFlowDark", Colour( "_Ripple_Colour", Color.White ) * 0.8f );
+			material.Set( "g_flRings", floats.GetValueOrDefault( "_Ripple_Frequency", 30 ) );
+			material.Set( "g_flRingSpeed", MathF.Abs( floats.GetValueOrDefault( "_Ripple_Speed", 2 ) ) * 2 );
+		}
+		else if ( foam )
+		{
+			material.Set( "g_vFlowLight", Colour( "_Wave_Colour", Color.White ) );
+			material.Set( "g_vFlowDark", Colour( "_WaterLight", Color.White ) );
+			material.Set( "g_flFlowTiling", 4f );
+			material.Set( "g_vFlowA", new Vector2( 0, floats.GetValueOrDefault( "_Wave_Scroll_Speed", 0.3f ) * 0.3f ) );
+			material.Set( "g_vFlowB", new Vector2( 0.02f, -0.05f ) );
+		}
+		else
+		{
+			// Lightning runs along its strip, in the material's colour if it has one of its own.
+			var tint = colors.TryGetValue( "_Color0", out var own ) && own.r + own.g + own.b > 0 ? own : Color.White;
+			var runs = colors.GetValueOrDefault( "_LightningSpd", new Color( 0, -1, 0, 0 ) );
+			material.Set( "g_vFlowLight", new Vector3( MathF.Max( tint.r, 0.6f ), MathF.Max( tint.g, 0.6f ), MathF.Max( tint.b, 0.6f ) ) );
+			material.Set( "g_vFlowDark", new Vector3( tint.r, tint.g, tint.b ) );
+			material.Set( "g_vFlowA", new Vector2( runs.r, runs.g ) );
+			material.Set( "g_vFlowB", new Vector2( runs.r * 1.6f, runs.g * 1.6f ) );
+		}
+		return material;
+	}
+
 	// Unity's texture formats that hold no alpha: RGB24, RGB565, DXT1, ETC and ETC2.
 	internal static readonly int[] OpaqueFormats = [3, 7, 10, 34, 45];
 
@@ -91,6 +166,7 @@ public abstract partial class UnityGameMount
 		var floats = new Dictionary<string, float>();
 		foreach ( UnityStruct entry in properties.Array( "m_Floats" ) ) floats[entry.String( "first" )] = entry.Float( "second" );
 
+		if ( CreateMadeUp( asset, data, properties, floats, name ) is { } madeUp ) return madeUp;
 		var material = Material.Create( name, UnlitShader );
 
 		var colorTexture = FindColorTexture( properties );
