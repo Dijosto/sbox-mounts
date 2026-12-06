@@ -60,6 +60,12 @@ public sealed partial class MountedPawn
 
 	void NoticeAttacker( IDamageable.DamageEvent hit )
 	{
+		if ( Zombie )
+		{
+			if ( !Stationary && hit.AcceptedDamage > 0 && opponent != hit.Instigator && Hunt( hit.Instigator ) )
+				EndCurrentSchedule();
+			return;
+		}
 		if ( (SafeDistance <= 0 && BiteDamage <= 0 && FarFirearm is null && !Cat.IsValid() && CowCalmDownChance < 0 && Rearing is null) || Stationary ) return;
 		var attacker = hit.Instigator;
 		if ( !attacker.IsValid() || attacker == GameObject ) return;

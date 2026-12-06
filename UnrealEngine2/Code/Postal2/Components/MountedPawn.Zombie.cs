@@ -66,15 +66,21 @@ public sealed partial class MountedPawn
 			|| zombie.opponent == GameObject || zombie.opponent == Hero);
 	}
 
+	bool Hunt( GameObject target )
+	{
+		if ( !CanHunt( target ) ) return false;
+		opponent = target;
+		GetComponent<CarriedAccessories>()?.Drop();
+		Vocalize( ZombieMoans );
+		return true;
+	}
+
 	BaseSchedule SelectZombiePursuit()
 	{
 		if ( !IsLiveTarget( opponent ) || opponent == Hero || opponent.GetComponent<BaseNpc>() is { Health: <= 0 } )
 		{
-			var target = Senses?.FindBestTarget();
-			opponent = CanHunt( target ) ? target : null;
-			if ( opponent is null ) return null;
-			GetComponent<CarriedAccessories>()?.Drop();
-			Vocalize( ZombieMoans );
+			opponent = null;
+			if ( !Hunt( Senses?.FindBestTarget() ) ) return null;
 		}
 		if ( InStrikeRange() && Strikes is { Count: > 0 } ) return GetSchedule<ZombieStrikeSchedule>();
 		var distance = WorldPosition.Distance( opponent.WorldPosition );
