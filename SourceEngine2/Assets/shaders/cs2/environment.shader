@@ -15,7 +15,7 @@ public struct EnvironmentPaint
 	public float HasTint : HAS_COLOR0;
 }
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.Color ), Stream( Stream.SecondaryUv ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ),
+[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.Color ), Stream( Stream.SecondaryUv ), Subsurface( SubsurfaceModel.Wrap ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ),
 	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" ), ShaderFlagOf( "NoZPrepass", "DisableZPrepass" )]
 public struct EnvironmentSurface : ISurface
 {
@@ -27,6 +27,9 @@ public struct EnvironmentSurface : ISurface
 	float RippleStrength = 1;
 	float RainStrength = 1;
 	float WetnessDarkeningStrength1 = 1;
+	bool WetnessUseHeightmapAdjustments;
+	float HeightMapScale1 = 1;
+	float HeightMapZeroPoint1 = 0.5;
 	bool PuddlesOnVerticalSurfaces;
 	float PuddleStrength = 1;
 	float PuddleBlendSoftness = 0.08;
@@ -122,7 +125,10 @@ public struct EnvironmentSurface : ISurface
 		o.AmbientOcclusion = EnvironmentOcclusion( occlusion, AmbientOcclusionLevels1 );
 		float2 wetPaint = i.Varyings.Weights.zw;
 		if ( Wetness && wetPaint.x > 0 && WetnessStrength + PuddleStrength > 0 )
-			ApplyWetness( i, o, wetPaint, masks.r, WetnessDarkeningStrength1 );
+		{
+			float height = WetnessUseHeightmapAdjustments ? max( 0, ( masks.r + 0.5 - HeightMapZeroPoint1 ) * HeightMapScale1 ) : masks.r;
+			ApplyWetness( i, o, wetPaint, height, WetnessDarkeningStrength1 );
+		}
 		o.Opacity = AlphaTest ? color.a : 1;
 		o.AlphaTestReference = AlphaTestReference;
 		o.AntiAliasedEdgeStrength = AntiAliasedEdgeStrength;
