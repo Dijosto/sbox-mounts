@@ -33,6 +33,45 @@ internal sealed class UnityMesh
 	/// </summary>
 	public Matrix4x4[] BindPoses;
 
+	// The file Unity keeps the meshes it builds in under, and where its square and its floor are in it.
+	const string BuiltInFile = "unity default resources";
+	const long BuiltInQuad = 10210, BuiltInPlane = 10209;
+
+	// Half the width of Unity's square, and of its floor.
+	const float HalfQuad = 0.5f, HalfPlane = 5;
+
+	/// <summary>
+	/// One of the meshes Unity builds in, which no bundle holds: its square, upright and facing back along Z, or
+	/// its floor, lying flat and facing up. Null if the pointer isn't to one of them.
+	/// </summary>
+	public static UnityMesh BuiltIn( UnityAsset holder, ObjectPointer pointer )
+	{
+		var externals = holder.File.Data.Externals;
+		if ( pointer.FileId <= 0 || pointer.FileId > externals.Length ) return null;
+		if ( !externals[pointer.FileId - 1].Contains( BuiltInFile, StringComparison.OrdinalIgnoreCase ) ) return null;
+		bool flat = pointer.PathId == BuiltInPlane;
+		if ( !flat && pointer.PathId != BuiltInQuad ) return null;
+
+		float half = flat ? HalfPlane : HalfQuad;
+		var normal = flat ? new Vector3( 0, 1, 0 ) : new Vector3( 0, 0, -1 );
+		var mesh = new UnityMesh
+		{
+			Name = flat ? "Plane" : "Quad",
+			VertexCount = 4,
+			Positions = new Vector3[4],
+			Normals = [normal, normal, normal, normal],
+			TexCoords = [new( 0, 0 ), new( 1, 0 ), new( 0, 1 ), new( 1, 1 )],
+			Indices = flat ? [0, 2, 1, 2, 3, 1] : [0, 3, 1, 3, 0, 2],
+			SubMeshes = [new( 0, 6, 0 )]
+		};
+		for ( int i = 0; i < 4; i++ )
+		{
+			float across = (i % 2 == 0 ? -half : half), along = (i < 2 ? -half : half);
+			mesh.Positions[i] = flat ? new Vector3( across, 0, along ) : new Vector3( across, along, 0 );
+		}
+		return mesh;
+	}
+
 	// Vertex channels, in the order Unity lists them.
 	const int Position = 0, Normal = 1, Color = 3, TexCoord0 = 4, BlendWeight = 12, BlendIndices = 13;
 

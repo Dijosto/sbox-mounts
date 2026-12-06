@@ -73,7 +73,7 @@ internal sealed class BloonPrefab( BloonKind kind ) : EntityPrefab( kind.Title, 
 	}
 }
 
-internal sealed class MonkeyPrefab( MonkeyKind kind, string model ) : EntityPrefab( kind.Title, model )
+internal sealed class MonkeyPrefab( MonkeyKind kind, string model, string flown = null ) : EntityPrefab( kind.Title, model )
 {
 	// A monkey throws from this far up its height.
 	const float ThrowFrom = 0.6f;
@@ -95,6 +95,13 @@ internal sealed class MonkeyPrefab( MonkeyKind kind, string model ) : EntityPref
 		monkey.Renderer = renderer;
 		monkey.DisplayName = kind.Title;
 		monkey.EyeHeight = bounds.Mins.z + bounds.Size.z * ThrowFrom;
+
+		// What a tower flies is in the prefab so that its picture shows it. The tower puts its own in the air when it starts.
+		if ( flown is null || Model.Load( flown ) is not { IsError: false } aircraft ) return;
+		var pictured = new GameObject( root, true, Tower.Pictured ) { LocalPosition = Vector3.Up * (Tower.Flies * BloonsTD6Mount.Scale) };
+		var shown = pictured.AddComponent<SkinnedModelRenderer>();
+		shown.Model = aircraft;
+		shown.UseAnimGraph = false;
 	}
 }
 

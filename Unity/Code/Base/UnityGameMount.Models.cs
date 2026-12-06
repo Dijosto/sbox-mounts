@@ -38,6 +38,11 @@ public abstract partial class UnityGameMount
 		public bool IsSprite => Mesh.ClassId == ClassId.Sprite;
 
 		/// <summary>
+		/// The mesh, when it is one Unity builds in and no bundle holds.
+		/// </summary>
+		public UnityMesh BuiltIn { get; init; }
+
+		/// <summary>
 		/// The submeshes drawn, when the mesh is one Unity merged out of many objects' meshes while building the game.
 		/// Such a mesh is already where the scene has it, whatever the object's own transform.
 		/// </summary>
@@ -299,8 +304,13 @@ public abstract partial class UnityGameMount
 				if ( !filter.IsValid || !renderer.IsValid ) continue;
 				var drawing = renderer.Read();
 				if ( !drawing.Bool( "m_Enabled" ) ) continue;
-				var shape = filter.Resolve( filter.Read().Pointer( "m_Mesh" ) );
-				if ( shape.ClassId != ClassId.Mesh ) continue;
+				var pointer = filter.Read().Pointer( "m_Mesh" );
+				var shape = filter.Resolve( pointer );
+				if ( shape.ClassId != ClassId.Mesh )
+				{
+					if ( UnityMesh.BuiltIn( filter, pointer ) is { } builtIn ) parts.Add( new( node, renderer, default, false ) { BuiltIn = builtIn } );
+					continue;
+				}
 				var merged = drawing.Struct( "m_StaticBatchInfo" );
 				parts.Add( new( node, renderer, shape, false ) { FirstSubMesh = merged?.Int( "firstSubMesh" ) ?? 0, SubMeshCount = merged?.Int( "subMeshCount" ) ?? 0 } );
 			}
@@ -364,7 +374,7 @@ public abstract partial class UnityGameMount
 			var materials = renderer.Array( "m_Materials" );
 			var sprite = part.IsSprite ? UnitySprite.Read( part.Mesh ) : null;
 			if ( part.IsSprite && sprite is null ) return;
-			var source = sprite?.Mesh ?? UnityMesh.Read( part.Mesh );
+			var source = part.BuiltIn ?? sprite?.Mesh ?? UnityMesh.Read( part.Mesh );
 			var flip = new System.Numerics.Vector3( renderer.Bool( "m_FlipX" ) ? -1 : 1, renderer.Bool( "m_FlipY" ) ? -1 : 1, 1 );
 			var placement = part.Merged ? Matrix4x4.Identity : part.Node.World;
 

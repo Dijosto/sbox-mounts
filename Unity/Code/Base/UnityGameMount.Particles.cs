@@ -115,10 +115,10 @@ public abstract partial class UnityGameMount
 			}
 			if ( !system.IsValid ) continue;
 
-			// A system is made if it draws sprites or leaves trails. One drawing a mesh of the game's draws
-			// something the engine's sprites can't. The square Unity builds in is drawn as a sprite.
+			// A system is made if it draws sprites or meshes, or leaves trails. The square Unity builds in is
+			// drawn as a sprite.
 			var particles = UnityParticles.Read( system, renderer );
-			if ( !particles.Emits || !(EffectWriter.DrawsSprites( particles ) || EffectWriter.LeavesTrails( particles )) ) continue;
+			if ( !particles.Emits || !(EffectWriter.DrawsSprites( particles ) || EffectWriter.DrawsMeshes( particles ) || EffectWriter.LeavesTrails( particles )) ) continue;
 
 			systems.Add( (node, particles) );
 			assets.Add( system );
@@ -140,6 +140,59 @@ public abstract partial class UnityGameMount
 		}
 
 		lock ( effects ) return effects[root] = new( systems, fed, length );
+	}
+
+	readonly Dictionary<(UnityAsset Mesh, UnityAsset Material), Model> particleMeshes = [];
+
+	/// <summary>
+	/// A model of one mesh in one material, for particles that are meshes: as big in inches as the mesh is in
+	/// Unity's units, since each particle scales it by its own size. It is drawn as a particle's sprite is: the
+	/// material's picture, tinted, blended or added. Null if the mesh is empty.
+	/// </summary>
+	Model LoadParticleMesh( UnityAsset asset, UnityAsset material, UnityAsset texture, Color tint, bool additive )
+	{
+		lock ( particleMeshes )
+		{
+			if ( particleMeshes.TryGetValue( (asset, material), out var known ) ) return known;
+		}
+
+		var source = UnityMesh.Read( asset );
+		Model model = null;
+		if ( source.VertexCount > 0 && source.Indices.Length >= 3 )
+		{
+			var vertices = new Vertex[source.VertexCount];
+			var bounds = BBox.FromPositionAndSize( ToEngineDirection( source.Positions[0] ), 0 );
+			for ( int i = 0; i < vertices.Length; i++ )
+			{
+				var position = ToEngineDirection( source.Positions[i] );
+				bounds = bounds.AddPoint( position );
+				vertices[i] = new()
+				{
+					Position = position,
+					Normal = source.Normals is null ? Vector3.Up : ToEngineDirection( source.Normals[i] ).Normal,
+					Uv = source.TexCoords is null ? default : new Vector2( source.TexCoords[i].x, 1 - source.TexCoords[i].y ),
+					Color = Color32.White
+				};
+			}
+
+			var indices = new List<int>();
+			foreach ( var subMesh in source.SubMeshes )
+			{
+				// Mirroring an axis turns every triangle to face the other way.
+				for ( int i = 0; i + 2 < subMesh.IndexCount; i += 3 )
+				{
+					indices.Add( source.Indices[subMesh.FirstIndex + i] + subMesh.BaseVertex );
+					indices.Add( source.Indices[subMesh.FirstIndex + i + 2] + subMesh.BaseVertex );
+					indices.Add( source.Indices[subMesh.FirstIndex + i + 1] + subMesh.BaseVertex );
+				}
+			}
+
+			var mesh = new Mesh( LoadBlendedMaterial( texture, tint, additive ) ) { Bounds = bounds };
+			mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
+			mesh.CreateIndexBuffer( indices.Count, indices.ToArray() );
+			model = Model.Builder.WithName( $"{source.Name}.particle" ).AddMesh( mesh ).Create();
+		}
+		lock ( particleMeshes ) return particleMeshes[(asset, material)] = model;
 	}
 
 	/// <summary>
@@ -268,6 +321,9 @@ public abstract partial class UnityGameMount
 		public static bool DrawsSprites( UnityParticles particles ) => particles.Drawn is { Mode: not UnityParticles.RenderModes.None } drawn
 			&& drawn.Material.ClassId == ClassId.Material && !(drawn.Mode == UnityParticles.RenderModes.Mesh && drawn.Mesh.IsValid);
 
+		public static bool DrawsMeshes( UnityParticles particles ) => particles.Drawn is { Mode: UnityParticles.RenderModes.Mesh } drawn
+			&& drawn.Material.ClassId == ClassId.Material && drawn.Mesh.ClassId == ClassId.Mesh;
+
 		public static bool LeavesTrails( UnityParticles particles ) => particles.Trails is { } trails && trails.Material.ClassId == ClassId.Material;
 
 		public ParticleEffect Write( GameObject root, UnityHierarchy.Node node, UnityParticles particles, bool fed )
@@ -316,6 +372,15 @@ public abstract partial class UnityGameMount
 			WriteColor( effect, particles, look.Tint );
 			WriteMotion( effect, particles, rotation, length );
 			if ( sprites ) WriteRenderer( host, particles, look, picture, length );
+			var skin = DrawsMeshes( particles ) ? ReadLook( particles.Drawn.Material ) : default;
+			if ( DrawsMeshes( particles ) && Host.LoadParticleMesh( particles.Drawn.Mesh, particles.Drawn.Material, skin.Texture, skin.Tint, skin.Additive ) is { } shape )
+			{
+				// A mesh aligned to its system is turned as the system is.
+				var meshes = host.AddComponent<ParticleModelRenderer>();
+				meshes.Choices = [shape];
+				meshes.RotateWithGameObject = particles.Drawn.Alignment == UnityParticles.Alignments.Local;
+				meshes.CastShadows = false;
+			}
 			WriteTrails( host, particles, length );
 			WriteDrift( host, particles, length );
 

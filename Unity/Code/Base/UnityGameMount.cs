@@ -136,16 +136,24 @@ public abstract partial class UnityGameMount : BaseGameMount
 		// Something that draws a mesh or a sprite draws nothing without one: many of the game's prefabs are given
 		// theirs as it runs.
 		bool meshed = false, mesh = false, sprited = false, sprite = false, particles = false;
+		List<UnityAsset> filters = null;
 		for ( int i = Math.Max( first, 0 ); i < first + count && i < preload.Length; i++ )
 		{
-			int classId = file.Resolve( ((UnityStruct)preload[i]).AsPointer() ).ClassId;
+			var loaded = file.Resolve( ((UnityStruct)preload[i]).AsPointer() );
+			int classId = loaded.ClassId;
+			if ( classId == ClassId.MeshFilter ) (filters ??= []).Add( loaded );
 			meshed |= classId is ClassId.MeshFilter or ClassId.SkinnedMeshRenderer;
 			mesh |= classId == ClassId.Mesh;
 			sprited |= classId == ClassId.SpriteRenderer;
 			sprite |= classId is ClassId.Sprite or ClassId.Texture2D;
 			particles |= classId == ClassId.ParticleSystem;
 		}
-		return ((meshed && mesh) || (sprited && sprite), particles);
+		bool drawn = (meshed && mesh) || (sprited && sprite);
+
+		// One of the meshes Unity builds in isn't among what is loaded: what draws it says so itself.
+		for ( int i = 0; !drawn && filters is not null && i < filters.Count; i++ )
+			drawn = UnityMesh.BuiltIn( filters[i], filters[i].Read().Pointer( "m_Mesh" ) ) is not null;
+		return (drawn, particles);
 	}
 
 	/// <summary>

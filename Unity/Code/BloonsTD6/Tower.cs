@@ -19,7 +19,10 @@ public abstract class Tower : BaseNpc
 	const float AnimationGap = 0.2f;
 
 	// What a monkey flies hovers this far above its pad, in the game's units.
-	const float Flies = 20;
+	internal const float Flies = 20;
+
+	// The object a tower's prefab shows what it flies by, for its picture.
+	internal const string Pictured = "Aircraft";
 
 	// A plane circles its pad this far out, in the game's units: the radius every circle pattern in the game's model has.
 	const float Circle = 80;
@@ -86,6 +89,10 @@ public abstract class Tower : BaseNpc
 		if ( BloonsTD6Mount.ModelOf( tower.Body ?? tower.Display ) is { } path && Model.Load( path ) is { IsError: false } model ) Renderer.Model = model;
 		foreach ( var part in parts ) part.Destroy();
 		parts.Clear();
+		foreach ( var child in GameObject.Children.ToArray() )
+		{
+			if ( child.Name == Pictured && !child.Flags.Contains( GameObjectFlags.NotSaved ) ) child.Destroy();
+		}
 		still = null;
 		if ( tower.Body is not null ) still = Wear( tower.Display, 0 );
 		foreach ( var part in tower.Parts ) Wear( part, 0 );

@@ -170,6 +170,14 @@ public abstract partial class UnityGameMount
 	internal Material LoadSpriteMaterial( UnityAsset texture, UnityAsset renderMaterial, Color tint )
 	{
 		bool additive = renderMaterial.ClassId == ClassId.Material && IsAdditive( ShaderName( renderMaterial.Resolve( renderMaterial.Read().Pointer( "m_Shader" ) ) ) );
+		return LoadBlendedMaterial( texture, tint, additive );
+	}
+
+	/// <summary>
+	/// A material that is one picture, tinted, blended with what is behind it or added to it, and seen from both sides.
+	/// </summary>
+	internal Material LoadBlendedMaterial( UnityAsset texture, Color tint, bool additive )
+	{
 		var key = (texture, additive, tint);
 		lock ( spriteMaterials )
 		{

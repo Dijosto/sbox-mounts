@@ -111,7 +111,12 @@ public sealed class BloonsTD6Mount : UnityGameMount
 		MonkeyKind.List( Game );
 
 		foreach ( var kind in BloonKind.All ) Add( context, "npcs", kind.Name, new BloonPrefab( kind ), "npc" );
-		foreach ( var kind in MonkeyKind.All ) Add( context, "npcs", kind.Name, new MonkeyPrefab( kind, displays[Game.Towers[kind.Id].Body ?? Game.Towers[kind.Id].Display] ), "npc" );
+		// A tower that flies something is pictured by what it flies: its pad says little of what it is.
+		foreach ( var kind in MonkeyKind.All )
+		{
+			var tower = Game.Towers[kind.Id];
+			Add( context, "npcs", kind.Name, new MonkeyPrefab( kind, displays[tower.Body ?? tower.Display], ModelOf( tower.Aircraft ) ), "npc" );
+		}
 		foreach ( var item in ItemPrefab.All ) Add( context, "items", item.Name, new ItemPrefab( item ), "item" );
 	}
 
