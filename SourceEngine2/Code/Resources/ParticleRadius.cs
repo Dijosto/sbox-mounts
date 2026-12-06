@@ -32,25 +32,27 @@ internal static class ParticleRadius
 			var mode = ease ? Curve.HandleMode.Flat : Curve.HandleMode.Linear;
 			curve = new Curve( new Curve.Frame( 0, start ) { Mode = mode }, new Curve.Frame( 1, end ) { Mode = mode } );
 		}
-		else
-		{
-			// The native bias is t / (k + (1-k)t). Space Hermite knots geometrically
-			// in its denominator so steep biases retain precision at either endpoint.
-			double k = (1.0 - bias) / bias;
-			int segments = Math.Max( 1, (int)Math.Ceiling( Math.Abs( Math.Log( k ) ) / Math.Log( 1.25 ) ) );
-			var frames = new Curve.Frame[segments + 1];
-			for ( int i = 0; i <= segments; i++ )
-			{
-				double den = Math.Pow( k, 1.0 - (double)i / segments );
-				double t = (den - k) / (1 - k);
-				float slope = (float)((end - start) * k / (den * den));
-				frames[i] = new Curve.Frame( (float)t, (float)(start + (end - start) * t / den), -slope, slope );
-			}
-			curve = new Curve( frames );
-		}
+		else curve = BiasedCurve( start, end, bias );
 		scale = new ParticleFloat { Type = ParticleFloat.ValueType.Curve, Evaluation = ParticleFloat.EvaluationType.Life, CurveA = curve };
 		return true;
 
 		float Number( string key, float fallback ) => Convert.ToSingle( op.GetValueOrDefault( key ) ?? fallback );
+	}
+
+	internal static Curve BiasedCurve( float start, float end, float bias )
+	{
+		// The native bias is t / (k + (1-k)t). Space Hermite knots geometrically
+		// in its denominator so steep biases retain precision at either endpoint.
+		double k = (1.0 - bias) / bias;
+		int segments = Math.Max( 1, (int)Math.Ceiling( Math.Abs( Math.Log( k ) ) / Math.Log( 1.25 ) ) );
+		var frames = new Curve.Frame[segments + 1];
+		for ( int i = 0; i <= segments; i++ )
+		{
+			double den = Math.Pow( k, 1.0 - (double)i / segments );
+			double t = (den - k) / (1 - k);
+			float slope = (float)((end - start) * k / (den * den));
+			frames[i] = new Curve.Frame( (float)t, (float)(start + (end - start) * t / den), -slope, slope );
+		}
+		return new Curve( frames );
 	}
 }

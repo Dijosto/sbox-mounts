@@ -79,6 +79,7 @@ internal static class ParticlePrefab
 		bool spin = false;
 		bool move = false;
 		float drag = 0;
+		float maxSpeed = -1;
 		Vector3 gravity = default;
 		ParticleFloat? radiusScale = null;
 		Curve? alphaScale = null;
@@ -111,6 +112,11 @@ internal static class ParticlePrefab
 					move = true;
 					break;
 				case "C_OP_SpinUpdate" when entry.Count == 1 && !spin: spin = true; break;
+				case "C_OP_MaxVelocity" when move && maxSpeed < 0:
+					if ( entry.Keys.Any( k => k is not ("_class" or "m_flMaxVelocity") )
+						|| !ParticleLiteral.Scalar( entry.GetValueOrDefault( "m_flMaxVelocity" ) ?? 0, out maxSpeed )
+						|| !float.IsFinite( maxSpeed ) || maxSpeed < 0 ) return null;
+					break;
 				case "C_OP_InterpolateRadius" when radiusScale is null:
 					if ( !ParticleRadius.TryRead( entry, out var scale ) ) return null;
 					radiusScale = scale;
@@ -118,8 +124,11 @@ internal static class ParticlePrefab
 				default: return null;
 			}
 		}
-		if ( Operators( root, "m_ForceGenerators" ).Length != 0
-			|| Operators( root, "m_Constraints" ).Length != 0 || Operators( root, "m_PreEmissionOperators" ).Length != 0 ) return null;
+		Vector3 frequency = default, noiseScale = default;
+		var forces = Operators( root, "m_ForceGenerators" );
+		if ( forces.Length > 0 && (!move || forces is not [Dictionary<string, object> noise]
+			|| !ParticleForces.ReadNoise( noise, out frequency, out noiseScale )) ) return null;
+		if ( Operators( root, "m_Constraints" ).Length != 0 || Operators( root, "m_PreEmissionOperators" ).Length != 0 ) return null;
 
 		ParticleFloat alpha = 1;
 		ParticleFloat diameter = 2 * Number( root, "m_flConstantRadius", 1 );
@@ -275,10 +284,20 @@ internal static class ParticlePrefab
 			effect.Alpha = alpha;
 			effect.Brightness = brightness;
 			effect.InitialScale = diameter;
-			effect.Force = gravity != Vector3.Zero;
+			bool applyForces = maxSpeed >= 0 || noiseScale != Vector3.Zero;
+			effect.Force = !applyForces && gravity != Vector3.Zero;
 			effect.ForceDirection = gravity;
 			effect.ForceSpace = ParticleEffect.SimulationSpace.World;
-			if ( drag > 0 ) go.AddComponent<ParticleDrag>().Drag = Math.Min( drag, 1 );
+			if ( applyForces )
+			{
+				var movement = go.AddComponent<ParticleForces>();
+				movement.Gravity = gravity;
+				movement.Drag = Math.Clamp( drag, 0, 1 );
+				movement.Frequency = frequency;
+				movement.Scale = noiseScale;
+				movement.MaximumSpeed = maxSpeed;
+			}
+			else if ( drag > 0 ) go.AddComponent<ParticleDrag>().Drag = Math.Min( drag, 1 );
 			if ( radiusScale.HasValue ) effect.Scale = radiusScale.Value;
 			var source = sphere?.Create( go, move ) ?? go.AddComponent<ParticleBoxEmitter>();
 			if ( source is ParticleBoxEmitter box ) box.Size = Vector3.Zero;
@@ -339,6 +358,18 @@ internal static class ParticlePrefab
 		if ( input.GetValueOrDefault( "m_nMapType" ) is not (null or "PF_MAP_TYPE_DIRECT") ) return false;
 		switch ( input.GetValueOrDefault( "m_nType" ) )
 		{
+			case "PF_TYPE_RANDOM_BIASED" when input.GetValueOrDefault( "m_nBiasType" ) is null or "PF_BIAS_TYPE_STANDARD"
+				&& input.GetValueOrDefault( "m_nRandomMode" ) is null or "PF_RANDOM_MODE_CONSTANT"
+				&& input.GetValueOrDefault( "m_bHasRandomSignFlip" ) is not true:
+				float bias = (Number( input, "m_flBiasParameter", 0 ) + 1) * 0.5f;
+				float low = scale * Number( input, "m_flRandomMin", 0 );
+				float high = scale * Number( input, "m_flRandomMax", 1 );
+				if ( !float.IsFinite( bias ) || high < low ) return false;
+				if ( bias <= 0 || low == high ) value = low;
+				else if ( bias >= 1 ) value = high;
+				else if ( bias == 0.5f ) value = new ParticleFloat( low, high );
+				else value = new ParticleFloat { Type = ParticleFloat.ValueType.Curve, Evaluation = ParticleFloat.EvaluationType.Seed, CurveA = ParticleRadius.BiasedCurve( low, high, bias ) };
+				return true;
 			case "PF_TYPE_LITERAL":
 				value = scale * Number( input, "m_flLiteralValue", 0 );
 				return true;
