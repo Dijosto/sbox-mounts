@@ -115,6 +115,7 @@ internal static class ParticlePrefab
 		ParticleFloat? roll = null;
 		ParticleFloat? yaw = null;
 		(int Min, int Max)? sequence = null;
+		ParticleSequence.Choice[] sequenceChoices = null;
 		ParticleFloat rollSpeed = 0;
 		ParticleSphere sphere = null;
 		ParticleVector3? positionOffset = null;
@@ -141,10 +142,11 @@ internal static class ParticlePrefab
 				case "C_INIT_RandomAlpha":
 					alpha = new( Number( entry, "m_nAlphaMin", 0 ) / 255, Number( entry, "m_nAlphaMax", 255 ) / 255 );
 					break;
-				case "C_INIT_RandomSequence" when sequence is null && entry.Keys.All( key => key is "_class" or "m_nSequenceMin" or "m_nSequenceMax" ):
+				case "C_INIT_RandomSequence" when sequence is null && entry.Keys.All( key => key is "_class" or "m_nSequenceMin" or "m_nSequenceMax" or "m_WeightedList" ):
 					int first = Convert.ToInt32( entry.GetValueOrDefault( "m_nSequenceMin" ) );
 					int last = Convert.ToInt32( entry.GetValueOrDefault( "m_nSequenceMax" ) );
 					if ( first < 0 || last < first || last > 255 ) return null;
+					if ( !ParticleSequence.TryReadWeights( entry.GetValueOrDefault( "m_WeightedList" ), out sequenceChoices ) ) return null;
 					sequence = (first, last);
 					break;
 				case "C_INIT_RandomYawFlip" when yaw is null && entry.Keys.All( key => key is "_class" or "m_flPercent" ):
@@ -223,6 +225,7 @@ internal static class ParticlePrefab
 				var initializer = go.AddComponent<ParticleSequence>();
 				initializer.Min = range.Min;
 				initializer.Max = range.Max;
+				initializer.Choices = sequenceChoices;
 			}
 			if ( spin ) effect.AngularVelocity = new ParticleVector3 { Z = rollSpeed };
 			effect.ApplyColor = effect.ApplyShape = true;
