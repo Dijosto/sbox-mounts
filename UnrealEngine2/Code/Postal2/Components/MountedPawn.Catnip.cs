@@ -35,8 +35,12 @@ public sealed partial class MountedPawn
 		void PawAtTin()
 		{
 			AddTask( new LookAtTask( Npc.WorldPosition + (Npc.WorldPosition - destination).WithZ( 0 ) ) );
-			AddTask( new CoverTask( this, ((MountedPawn)Npc).Cat.CoverTime ) );
-			AddTask( new CatnipSleepTask() );
+			var cat = ((MountedPawn)Npc).Cat;
+			AddTask( new CoverTask( this, cat.CoverTime ) );
+			AddTask( new CatnipPoseTask( cat, true ) );
+			do AddTask( new PurrTask( cat.CatnipRestTime ) );
+			while ( Game.Random.Float() <= 0.35f );
+			AddTask( new CatnipPoseTask( cat, false ) );
 		}
 
 		protected override bool ShouldCancel() => !opened && (!Tin.IsValid() || Tin.WorldPosition.DistanceSquared( destination ) > 1);
@@ -44,7 +48,7 @@ public sealed partial class MountedPawn
 		protected override void OnEnd()
 		{
 			var cat = (MountedPawn)Npc;
-			cat.Cat.OnCatnip = false;
+			cat.Cat.CatnipSleeping = false;
 			cat.PlayGesture( "gesture_end" );
 			Npc.Animation.ClearLookTarget();
 			if ( !opened && Tin.IsValid() && Tin.WorldPosition.DistanceSquared( destination ) > 1 && !cat.danger.IsValid() )
@@ -77,25 +81,22 @@ public sealed partial class MountedPawn
 			}
 		}
 
-		sealed class CatnipSleepTask : BaseTask
+		sealed class CatnipPoseTask( CatchableCat cat, bool lieDown ) : WaitTask( lieDown ? cat.LieDownTime : cat.GetUpTime )
 		{
-			TimeUntil purr;
 			protected override void OnStart()
 			{
-				var cat = ((MountedPawn)Npc).Cat;
-				cat.OnCatnip = true;
-				purr = cat.LieDownTime;
+				base.OnStart();
+				cat.CatnipSleeping = lieDown;
 			}
+		}
 
-			protected override TaskResult OnUpdate()
+		sealed class PurrTask( float duration ) : WaitTask( duration )
+		{
+			protected override void OnStart()
 			{
-				if ( purr <= 0 )
-				{
-					var pawn = (MountedPawn)Npc;
-					pawn.PlayVoice( pawn.Cat.Purr, true, interrupt: true );
-					purr = pawn.Cat.CatnipRestTime;
-				}
-				return TaskResult.Running;
+				base.OnStart();
+				var pawn = (MountedPawn)Npc;
+				pawn.PlayVoice( pawn.Cat.Purr, true, interrupt: true );
 			}
 		}
 	}
