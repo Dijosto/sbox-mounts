@@ -51,11 +51,25 @@ internal static class ParticlePrefab
 
 		ParticleFloat alpha = 1;
 		ParticleFloat diameter = 2 * Number( root, "m_flConstantRadius", 1 );
+		ParticleFloat lifetime = Number( root, "m_flConstantLifespan", 1 );
+		ParticleFloat? roll = null;
 		foreach ( var op in Operators( root, "m_Initializers" ) )
 		{
 			if ( op is not Dictionary<string, object> entry ) return null;
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
+				case "C_INIT_InitFloat" when entry.Keys.All( key => key is "_class" or "m_InputValue" or "m_nOutputField" ):
+					if ( entry.GetValueOrDefault( "m_InputValue" ) is not Dictionary<string, object> scalar
+						|| !TryRange( scalar, out var min, out var max ) ) return null;
+					switch ( Convert.ToInt32( entry.GetValueOrDefault( "m_nOutputField" ) ?? 3 ) )
+					{
+						case 1: lifetime = new( min, max ); break;
+						case 3: diameter = new( 2 * min, 2 * max ); break;
+						case 4: roll = new ParticleFloat( min, max ); break;
+						case 7: alpha = new( min, max ); break;
+						default: return null;
+					}
+					break;
 				case "C_INIT_RandomAlpha":
 					alpha = new( Number( entry, "m_nAlphaMin", 0 ) / 255, Number( entry, "m_nAlphaMax", 255 ) / 255 );
 					break;
@@ -78,7 +92,12 @@ internal static class ParticlePrefab
 			var go = new GameObject( true, path[(path.LastIndexOf( '/' ) + 1)..] );
 			var effect = go.AddComponent<ParticleEffect>();
 			effect.MaxParticles = (int)Number( root, "m_nMaxParticles", 1000 );
-			effect.Lifetime = decay ? Number( root, "m_flConstantLifespan", 1 ) : float.MaxValue;
+			effect.Lifetime = decay ? lifetime : float.MaxValue;
+			if ( roll.HasValue )
+			{
+				effect.ApplyRotation = true;
+				effect.InitialRoll = roll.Value;
+			}
 			effect.ApplyAlpha = effect.ApplyColor = effect.ApplyShape = true;
 			var color = root.GetValueOrDefault( "m_ConstantColor" ) as Array;
 			if ( color is { Length: 4 } )
@@ -97,6 +116,30 @@ internal static class ParticlePrefab
 			draw.Additive = additive;
 		}
 		return builder.Create();
+	}
+
+	static bool TryRange( Dictionary<string, object> input, out float min, out float max )
+	{
+		min = max = 0;
+		if ( input.GetValueOrDefault( "m_nMapType" ) is not (null or "PF_MAP_TYPE_DIRECT") ) return false;
+		switch ( input.GetValueOrDefault( "m_nType" ) )
+		{
+			case "PF_TYPE_LITERAL":
+				min = max = Number( input, "m_flLiteralValue", 0 );
+				return true;
+			case "PF_TYPE_RANDOM_UNIFORM" when input.GetValueOrDefault( "m_nRandomMode" ) is null or "PF_RANDOM_MODE_CONSTANT":
+				min = Number( input, "m_flRandomMin", 0 );
+				max = Number( input, "m_flRandomMax", 1 );
+				if ( input.GetValueOrDefault( "m_bHasRandomSignFlip" ) is true )
+				{
+					// A signed draw from [0, max] is uniform across [-max, max].
+					if ( min != 0 || max < 0 ) return false;
+					min = -max;
+				}
+				return true;
+			default:
+				return false;
+		}
 	}
 
 	static string SpriteTexture( Dictionary<string, object> renderer )
