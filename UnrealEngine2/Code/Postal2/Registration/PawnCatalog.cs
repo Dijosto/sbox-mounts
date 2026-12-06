@@ -118,6 +118,7 @@ internal sealed partial class PawnCatalog
 		var resolved = new Dictionary<string, Defaults>( StringComparer.OrdinalIgnoreCase );
 		if ( entries.ContainsKey( "BasePeople/Dude" ) ) mount.PlayerVisibilityRange = Resolve( "BasePeople/Dude" ).ReportLooksRadius * Units.InchesPerUnit;
 		mount.GunshotRange = Resolve( "Postal2Game/GunfireMarker" ).Radius;
+		if ( entries.ContainsKey( "MoreGame/AuthorityOrderMarker" ) ) mount.PoliceOrderRange = Resolve( "MoreGame/AuthorityOrderMarker" ).Radius;
 		if ( entries.ContainsKey( "MoreGame/AnimalAttackMarker" ) ) mount.AnimalAttackRange = Resolve( "MoreGame/AnimalAttackMarker" ).Radius;
 		var bodyMarker = Resolve( "Postal2Game/DeadBodyMarker" );
 		mount.DeadBodyMarker = (bodyMarker.Radius, bodyMarker.NotifyTime);

@@ -16,6 +16,7 @@ public sealed class GameMount : Base.GameMount
 	internal float AnimalAttackRange { get; set; }
 	internal float PlayerVisibilityRange { get; set; }
 	internal float GunshotRange { get; set; }
+	internal float PoliceOrderRange { get; set; }
 	internal RangedFloat FirearmPitch { get; private set; }
 	Weapons.WeaponCatalog catalog;
 	Npcs.PawnCatalog pawns;

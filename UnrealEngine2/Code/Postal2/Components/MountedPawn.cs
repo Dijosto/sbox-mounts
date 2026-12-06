@@ -109,7 +109,7 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 		if ( sounds is { Length: > 0 } ) PlayVoice( Game.Random.FromArray( sounds ), idle, interrupt );
 	}
 
-	sealed class VoiceLineTask( VoiceLine line ) : WaitTask( line.Duration )
+	class VoiceLineTask( VoiceLine line ) : WaitTask( line.Duration )
 	{
 		protected override void OnStart()
 		{

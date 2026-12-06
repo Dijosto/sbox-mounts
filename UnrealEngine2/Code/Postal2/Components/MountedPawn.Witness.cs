@@ -21,10 +21,12 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	public record struct PoliceCommands( VoiceLine[] Freeze, VoiceLine[] DropWeapon, VoiceLine[] Disobeyed, VoiceLine[] PouringGas, VoiceLine[] UnderArrest, VoiceLine[] HoldStill, VoiceLine[] Miranda );
 	[Property] public VoiceLine[] Disgusted { get; set; }
 	[Property] public PoliceCommands Commands { get; set; }
+	[Property] public float OrderRange { get; set; }
 	[Property] public string Handcuffs { get; set; }
 	[Property] public float Courage { get; set; }
 	[Property] public string[] Screams { get; set; }
-	Stimulus? lastGunshot;
+	const string PoliceOrder = "postal2.police_order";
+	Stimulus? lastNoise;
 	GameObject lastThreat;
 	TimeUntil calm;
 	BaseSchedule observation;
@@ -285,6 +287,20 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		}
 	}
 
+	void AnnounceOrder()
+	{
+		if ( OrderRange > 0 ) EmitStimulus( PoliceOrder, OrderRange );
+	}
+
+	sealed class PoliceOrderTask( VoiceLine line ) : VoiceLineTask( line )
+	{
+		protected override void OnStart()
+		{
+			base.OnStart();
+			((MountedPawn)Npc).AnnounceOrder();
+		}
+	}
+
 	sealed class PrepareArrestSchedule : BaseSchedule
 	{
 		public PlayerController Player;
@@ -312,13 +328,13 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			var pawn = (MountedPawn)Npc;
 			if ( ShouldCancel() || pawn.Commands.UnderArrest is not { Length: > 0 } lines ) return;
 			Npc.Animation.SetLookTarget( Player.GameObject );
-			AddTask( new VoiceLineTask( Game.Random.FromArray( lines ) ) );
+			AddTask( new PoliceOrderTask( Game.Random.FromArray( lines ) ) );
 			AddTask( new MoveToTask( Player.GameObject, 100 * Units.InchesPerUnit ) { Speed = pawn.Movement.WalkSpeed } );
 			if ( pawn.Commands.HoldStill is { Length: > 0 } holdStill )
 				AddTask( new VoiceLineTask( Game.Random.FromArray( holdStill ) ) );
 			if ( pawn.Handcuffs is not null ) AddTask( new DrawCuffsTask() );
 			if ( pawn.Commands.Miranda is { Length: > 0 } rights )
-				AddTask( new VoiceLineTask( Game.Random.FromArray( rights ) ) );
+				AddTask( new PoliceOrderTask( Game.Random.FromArray( rights ) ) );
 		}
 		protected override void OnEnd()
 		{
@@ -404,7 +420,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				if ( shot is { Kind: StimulusKinds.Gunshot } && shot != initialNoise
 					&& (shot.Value.Source == player.GameObject || (leaderEngaged && shot.Value.Source == warning.leader.GameObject)) )
 				{
-					pawn.lastGunshot = shot;
+					pawn.lastNoise = shot;
 					pawn.Confront( player.GameObject );
 					return TaskResult.Success;
 				}
@@ -463,6 +479,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				var lines = moving ? pawn.Commands.Freeze : pawn.Commands.DropWeapon;
 				if ( lines is not { Length: > 0 } ) return TaskResult.Success;
 				warning.issuedOrder = true;
+				pawn.AnnounceOrder();
 				var line = Game.Random.FromArray( lines );
 				pawn.PlayVoice( line.Path, false, interrupt: true );
 				var stopDistance = (400 + 700 * (1 - pawn.Anger)) * Units.InchesPerUnit;
@@ -548,39 +565,46 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			observation = null;
 			return pending;
 		}
-		if ( (WitnessRange <= 0 && Cat is not { HearsDanger: true }) || Senses?.Disturbance is not { Kind: StimulusKinds.Gunshot } shot || shot == lastGunshot ) return null;
-		lastGunshot = shot;
+		if ( (WitnessRange <= 0 && Cat is not { HearsDanger: true }) || Senses?.Disturbance is not { Kind: StimulusKinds.Gunshot or PoliceOrder } noise || noise == lastNoise ) return null;
+		lastNoise = noise;
 		if ( calm > 0 || (ActiveSchedule?.Priority >= SchedulePriorities.Alert && ActiveSchedule is not WatchPersonSchedule) ) return null;
+		if ( noise.Kind == PoliceOrder )
+		{
+			if ( Animal ) return null;
+			if ( Police ) return Investigate( noise.Position );
+			if ( HasViolentWeapon && Courage > Game.Random.Float() ) return null;
+			return Watch( noise.Position );
+		}
 		if ( Cat is { HearsDanger: true } )
 		{
 			var escape = GetSchedule<EscapeSchedule>();
-			escape.NoisePosition = shot.Position;
-			escape.Distance = WorldPosition.Distance( shot.Position ) + Senses.SightRange;
+			escape.NoisePosition = noise.Position;
+			escape.Distance = WorldPosition.Distance( noise.Position ) + Senses.SightRange;
 			return escape;
 		}
 		if ( BiteDamage > 0 )
 		{
-			if ( ActiveSchedule is FetchSchedule { Carrying: true } || !IsLiveTarget( shot.Source ) ) return null;
-			var shooter = shot.Source.GetComponent<BaseNpc>();
-			if ( affection > 0 && shot.Source == Hero && shooter?.ActiveSchedule is CombatEngageSchedule ownerFight && IsLiveTarget( ownerFight.Target ) )
+			if ( ActiveSchedule is FetchSchedule { Carrying: true } || !IsLiveTarget( noise.Source ) ) return null;
+			var shooter = noise.Source.GetComponent<BaseNpc>();
+			if ( affection > 0 && noise.Source == Hero && shooter?.ActiveSchedule is CombatEngageSchedule ownerFight && IsLiveTarget( ownerFight.Target ) )
 			{
 				quarry = ownerFight.Target;
 				return GetSchedule<DogAttackSchedule>();
 			}
 			bool defending = affection > 0 && Hero.IsValid() && shooter?.ActiveSchedule is CombatEngageSchedule fight && fight.Target == Hero;
-			if ( defending || GunCrazy || HatesGang( shot.Source ) )
+			if ( defending || GunCrazy || HatesGang( noise.Source ) )
 			{
-				quarry = shot.Source;
+				quarry = noise.Source;
 				return GetSchedule<DogAttackSchedule>();
 			}
 			if ( ActiveSchedule is WatchPersonSchedule watch )
 			{
-				if ( watch.Staring ) observation = WatchPerson( shot.Source, alerted: true );
+				if ( watch.Staring ) observation = WatchPerson( noise.Source, alerted: true );
 				return null;
 			}
-			return WatchPerson( shot.Source, alerted: true );
+			return WatchPerson( noise.Source, alerted: true );
 		}
-		return Police ? Investigate( shot.Position ) : Watch( shot.Position );
+		return Police ? Investigate( noise.Position ) : Watch( noise.Position );
 	}
 
 	InvestigateSchedule Investigate( Vector3 point, float? speed = null )
