@@ -155,6 +155,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			return;
 		}
 		if ( !concerning ) return;
+		GetComponent<CarriedAccessories>()?.Drop();
 		if ( HasUsableWeapon && Game.Random.Float() < Courage )
 		{
 			if ( threat.Rank > ViolenceTolerance && (other is null || GunCrazy || Defends( other.opponent )) ) Confront( source );
