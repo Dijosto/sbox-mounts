@@ -166,10 +166,15 @@ public sealed partial class MountedPawn
 		{
 			base.OnStart();
 			escape.Hissing = true;
+			Npc.Animation.SetLookTarget( escape.Attacker );
 			((MountedPawn)Npc).PlayHiss();
 		}
 
-		protected override void OnEnd() => escape.Hissing = false;
+		protected override void OnEnd()
+		{
+			escape.Hissing = false;
+			Npc.Animation.ClearLookTarget();
+		}
 	}
 
 	sealed class EscapeSchedule : BaseSchedule
