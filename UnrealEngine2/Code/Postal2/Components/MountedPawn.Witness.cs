@@ -187,11 +187,6 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				AddTask( new WatchSmallWeaponTask( player, Weapon ) );
 				return;
 			}
-			if ( pawn.GunCrazy || Game.Random.Float() < pawn.SwitchWeaponFrequency )
-			{
-				if ( pawn.FarFirearm is { } path ) pawn.EquipWeapon( path );
-				else if ( pawn.CarriedFirearm() is { } carried ) pawn.inventory.Switch( carried );
-			}
 			Npc.Animation.SetLookTarget( player.GameObject );
 			AddTask( new WatchThreatTask( player.GameObject, Weapon.Threat.Rank ) );
 		}
@@ -761,6 +756,14 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		readonly int patience = Game.Random.Int( 0, 12 ) + rank + 5;
 		TimeUntil nextCheck;
 		int missed;
+
+		protected override void OnStart()
+		{
+			var pawn = (MountedPawn)Npc;
+			if ( !pawn.GunCrazy && Game.Random.Float() >= pawn.SwitchWeaponFrequency ) return;
+			if ( pawn.FarFirearm is { } path ) pawn.EquipWeapon( path );
+			else if ( pawn.CarriedFirearm() is { } carried && pawn.inventory.ActiveItem != carried ) pawn.inventory.Switch( carried );
+		}
 
 		protected override TaskResult OnUpdate()
 		{
