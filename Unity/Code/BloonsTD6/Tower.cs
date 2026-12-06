@@ -374,6 +374,12 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		foreach ( var part in tower.Parts ) Wear( part, 0 );
 		aircraft = Wear( tower.Aircraft, Flies * BloonsTD6Mount.Scale );
 		Keep( tower );
+		// What it is picked up and stands by takes in what it stands on, or it would sink into the ground by that much.
+		if ( still.IsValid() && still.GetComponent<SkinnedModelRenderer>() is { Model: { } stood } && Renderer.Model is { } turned && GetComponent<BoxCollider>() is { } box )
+		{
+			var whole = turned.Bounds.AddBBox( stood.Bounds.Translate( still.LocalPosition ) );
+			(box.Center, box.Scale) = (whole.Center, whole.Size);
+		}
 		if ( Renderer.Model is not { } worn ) return;
 
 		var names = Enumerable.Range( 0, worn.AnimationCount ).Select( worn.GetAnimationName ).ToArray();

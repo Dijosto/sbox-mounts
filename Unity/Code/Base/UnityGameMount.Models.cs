@@ -94,7 +94,18 @@ public abstract partial class UnityGameMount
 			var builder = Model.Builder.WithName( name );
 			var bones = animated && animate ? AddBones( builder, hierarchy, parts ) : null;
 			if ( solid || prop ) (solidVertices, solidIndices) = ([], []);
+			(drawn, corners) = (null, []);
 			foreach ( var part in parts ) AddPart( builder, hierarchy, part, bones );
+			if ( bones is not null && drawn is { } box && bones.Count + 2 <= MaxBones )
+			{
+				corners = new Transform[2];
+				for ( int i = 0; i < corners.Length; i++ )
+				{
+					var corner = i == 0 ? box.Mins : box.Maxs;
+					builder.AddBone( i == 0 ? "bounds_min" : "bounds_max", corner, rootPlace.Rotation, rootBone );
+					corners[i] = new Transform( rootPlace.Rotation.Inverse * (corner - rootPlace.Position), Rotation.Identity );
+				}
+			}
 			if ( bones is not null ) AddAnimations( builder, hierarchy, bones, included );
 			if ( prop ) AddHull( builder );
 			else if ( solidIndices is { Count: > 0 } )
@@ -149,6 +160,15 @@ public abstract partial class UnityGameMount
 		}
 
 		List<Vector3> solidVertices;
+
+		// The engine takes how big an animated model is from where its bones are, and doesn't draw one it
+		// takes to be out of sight: a model whose meshes reach well past its bones, or whose bones are all
+		// at one place, is drawn only if two more bones mark the corners of what it draws. They hang from
+		// its first bone: here is that bone, what the model draws, and where the two rest within the bone.
+		string rootBone;
+		Transform rootPlace;
+		BBox? drawn;
+		Transform[] corners = [];
 		List<int> solidIndices;
 
 		/// <summary>
@@ -362,6 +382,7 @@ public abstract partial class UnityGameMount
 				var name = used.Add( node.Name ) ? node.Name : $"{node.Name}_{index}";
 				used.Add( name );
 				names[index] = name;
+				if ( bones.Count == 0 ) (rootBone, rootPlace) = (name, new Transform( Host.ToEngine( node.World.Translation ), ToEngine( node.WorldRotation ) ));
 				bones[index] = bones.Count;
 				builder.AddBone( name, Host.ToEngine( node.World.Translation ), ToEngine( node.WorldRotation ), node.Parent >= 0 ? names[node.Parent] : null );
 			}
@@ -464,6 +485,7 @@ public abstract partial class UnityGameMount
 					: painted ? Host.LoadPaintedMaterial( part.Renderer.Resolve( pointer ) )
 					: Host.LoadMaterial( part.Renderer.Resolve( pointer ) );
 				Color32 Paint( int vertex ) => painted ? (Color32)new Color( source.Colors[vertex].x, source.Colors[vertex].y, source.Colors[vertex].z, 1 ) : Color32.White;
+				drawn = drawn is { } so ? so.AddBBox( bounds ) : bounds;
 				var mesh = new Mesh( material ) { Bounds = bounds };
 
 				if ( bones is null )

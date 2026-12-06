@@ -184,7 +184,9 @@ public abstract partial class UnityGameMount
 			var enginePositions = new Vector3[nodes.Count];
 			var engineRotations = new Rotation[nodes.Count];
 			var engineScales = new Vector3[nodes.Count];
-			var frame = new Transform[order.Length];
+			// The two bones that mark the corners of what the model draws stay where they rest.
+			var frame = new Transform[order.Length + corners.Length];
+			corners.CopyTo( frame, order.Length );
 			var animation = builder.AddAnimation( clip.Name, clip.FrameRate ).WithLooping( clip.Loops );
 			for ( int f = 0; f < clip.FrameCount; f++ )
 			{
