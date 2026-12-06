@@ -12,6 +12,20 @@ public sealed partial class MountedPawn
 	[Property] public float SwipeRange { get; set; }
 	[Property] public string[] ZombieMoans { get; set; }
 
+	[Property] public float WalkMoanChance { get; set; }
+	[Property] public float WalkCheckInterval { get; set; }
+
+	TimeUntil nextWalkMoan;
+
+	void CheckWalkMoan()
+	{
+		if ( nextWalkMoan > 0 || WalkCheckInterval <= 0 ) return;
+		nextWalkMoan = WalkCheckInterval;
+		if ( Movement.Status == Sandbox.Npcs.Layers.MovementLayer.MovementStatus.Moving
+			&& Hmm is { Length: > 0 } lines && Game.Random.Float() < WalkMoanChance )
+			PlayVoice( Game.Random.FromArray( lines ).Path, idle: true );
+	}
+
 	internal const float GestureFade = 0.1f;
 
 	[Property] public Dictionary<string, float> Strikes { get; set; }

@@ -60,7 +60,7 @@ internal sealed partial class PawnCatalog
 		public float AccessorySpin;
 		public bool WeekendCat, BystanderPawn, Zombie;
 		public string SpeciesTag;
-		public float ChargeFreq, WalkAttackTimeHalf, ChargeAttackTimeHalf, PathCheckTimeActor;
+		public float MoanFreq, PathCheckTimePoint, ChargeFreq, WalkAttackTimeHalf, ChargeAttackTimeHalf, PathCheckTimeActor;
 		public float SwipeRange, SwipeDamage = 15, SmashDamage = 30, SmashChance = 0.333f;
 		public bool FastSwipe, LeadSpit;
 		public float SpitRange, SpitChance, SpitMinSpeed, SpitMaxSpeed;
@@ -506,6 +506,8 @@ internal sealed partial class PawnCatalog
 					case "SwipeDamage": data.SwipeDamage = reader.ReadSingle(); break;
 					case "SmashDamage": data.SmashDamage = reader.ReadSingle(); break;
 					case "SmashChance": data.SmashChance = reader.ReadSingle(); break;
+					case "MoanFreq": data.MoanFreq = reader.ReadSingle(); break;
+					case "PathCheckTimePoint": data.PathCheckTimePoint = reader.ReadSingle(); break;
 					case "ChargeFreq": data.ChargeFreq = reader.ReadSingle(); break;
 					case "WalkAttackTimeHalf": data.WalkAttackTimeHalf = reader.ReadSingle(); break;
 					case "ChargeAttackTimeHalf": data.ChargeAttackTimeHalf = reader.ReadSingle(); break;

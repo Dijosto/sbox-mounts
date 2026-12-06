@@ -44,6 +44,7 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 			var style = (uint)GameObject.Id.GetHashCode() % (Zombie ? 10u : 2u);
 			Renderer.Animation.Parameters.TrySet( "walk_style", (float)style );
 		}
+		if ( Zombie ) nextWalkMoan = WalkCheckInterval;
 		if ( Networking.IsHost && Zombie && ReportLooksRadius > 0 ) reportZombieAt = 1;
 		if ( IdleInterval.y > 0 ) nextIdle = Game.Random.Float( IdleInterval.x, IdleInterval.y );
 	}
@@ -215,6 +216,7 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 			reportZombieAt = null;
 			if ( Networking.IsHost && Health > 0 ) ReportZombie();
 		}
+		if ( Networking.IsHost && Zombie && Health > 0 && ActiveSchedule is Sandbox.Npcs.Schedules.WanderSchedule ) CheckWalkMoan();
 		if ( coveringShooter is not null ) UpdateCoveringCrouch();
 		if ( Networking.IsHost && Cat.IsValid() ) CheckForCat();
 		if ( Networking.IsHost && Talkative > 0 ) CheckForPasserby();

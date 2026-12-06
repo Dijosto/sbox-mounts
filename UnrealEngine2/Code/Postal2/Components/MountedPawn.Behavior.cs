@@ -236,7 +236,7 @@ public sealed partial class MountedPawn
 		if ( Stationary ) return GetSchedule<IdleSchedule>();
 		if ( ActiveSchedule is null && Phone.IsValid() && Game.Random.Float() < Call.Chance ) return GetSchedule<PhoneCallSchedule>();
 		if ( ActiveSchedule is null && Grazing is not null && ChooseGrazing() is { } grazing ) return grazing;
-		return Animal ? GetSchedule<WanderSchedule>() : GetSchedule<BystanderWanderSchedule>();
+		return Animal || Zombie ? GetSchedule<WanderSchedule>() : GetSchedule<BystanderWanderSchedule>();
 	}
 
 	Vector3? FindStepDestination( Vector3 goal, GameObject ignore = null )
