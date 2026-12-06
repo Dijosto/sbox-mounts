@@ -1077,7 +1077,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		if ( BiteDamage > 0 )
 		{
 			if ( victim == Hero ) HelpCompanion( attacker, defending: true );
-			else if ( attacker == Hero ) HelpCompanion( victim, defending: false );
+			else if ( attacker == Hero ) HelpCompanion( actor is MountedPawn owner ? owner.opponent : victim, defending: false );
 			return;
 		}
 		bool friend = !Police && PlayerIsFriend && attacker.GetComponent<PlayerController>().IsValid();
