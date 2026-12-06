@@ -24,6 +24,9 @@ public struct Foliage : ISurface
 	Texture2D Normal;
 	Texture2D AmbientOcclusion;
 	Texture2D TintMask;
+	[Sampler( Filter.Anisotropic, Address.Clamp, 8 )] SamplerState ClampSampler;
+	int TextureAddressModeU;
+	int TextureAddressModeV;
 	MaterialTexture3D NoiseMap;
 	[Feature, Range( 0, 2 )] int VertexAnimation;
 	[Feature] bool FoliageAnimation;
@@ -227,19 +230,27 @@ public struct Foliage : ISurface
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
+		if ( TextureAddressModeU == 2 && TextureAddressModeV == 2 )
+			EvaluateFoliage( i, o, ClampSampler );
+		else
+			EvaluateFoliage( i, o, g_MaterialFiltering );
+	}
+
+	void EvaluateFoliage( SurfaceInput<Varyings> i, inout SurfaceOutput o, SamplerState filtering )
+	{
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
-		float4 color = i.Sample( Color, i.Uv );
+		float4 color = i.Sample( Color, i.Uv, filtering );
 		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount );
-		float tintMask = UseTintMask ? i.Sample( TintMask, i.Uv ).r : 1.0;
+		float tintMask = UseTintMask ? i.Sample( TintMask, i.Uv, filtering ).r : 1.0;
 		o.Albedo = max( 0, CorrectColor( color.rgb * lerp( 1.0, tint, tintMask ), AverageColor ) );
 
-		float3 packed = i.Sample( Normal, i.Uv ).rgb;
+		float3 packed = i.Sample( Normal, i.Uv, filtering ).rgb;
 		o.Normal = i.NormalFromHemiOctahedron( packed.rg );
 		if ( DontFlipBackfaceNormals && !i.FrontFace )
 			o.Normal = reflect( o.Normal, i.Normal );
 		o.Roughness = saturate( ( ( packed.b - 0.5 ) * TextureRoughnessContrast + 0.5 ) * TextureRoughnessBrightness );
 		float vertexAo = pow( clamp( i.Varyings.Color.a, 0.001, 1.0 ), VertexAmbientOcclusionPower );
-		o.AmbientOcclusion = i.Sample( AmbientOcclusion, i.Uv ).r * lerp( 1.0, vertexAo, VertexAmbientOcclusionAmount );
+		o.AmbientOcclusion = i.Sample( AmbientOcclusion, i.Uv, filtering ).r * lerp( 1.0, vertexAo, VertexAmbientOcclusionAmount );
 		o.AmbientOcclusionDirectDiffuse = 0;
 		o.DiffuseScale = 1.0 + HeightGradientAmount * pow( clamp( i.Varyings.Color.r, 0.001, 1.0 ), HeightGradientPower );
 
@@ -257,7 +268,7 @@ public struct Foliage : ISurface
 			directBacklightColor = o.Albedo;
 			if ( !UseAlbedoForTransmissive )
 			{
-				float3 transmission = i.Sample( TransmissiveColor, i.Uv ).rgb;
+				float3 transmission = i.Sample( TransmissiveColor, i.Uv, filtering ).rgb;
 				if ( ApplyColorCorrectionToTransmissiveColor )
 					transmission = CorrectColor( transmission, AverageTransmissiveColor );
 				directBacklightColor = transmission * tint;
