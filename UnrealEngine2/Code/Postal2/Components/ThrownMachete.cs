@@ -33,18 +33,7 @@ public sealed class ThrownMachete : Component
 		float forwardSpeed = player.IsValid() ? System.MathF.Max( 0, Vector3.Dot( player.Velocity, direction ) ) : 0;
 		velocity = direction * (Flight.Speed + 0.4f * forwardSpeed);
 		WorldRotation = Rotation.LookAt( -velocity );
-		if ( AlertSize.x <= 0 || AlertSize.y <= 0 ) return;
-
-		alert = new GameObject( GameObject, false, "Projectile alert" ) { NetworkMode = NetworkMode.Never };
-		alert.Tags.Add( "trigger" );
-		alert.WorldRotation = Rotation.Identity;
-		var trigger = alert.AddComponent<HullCollider>();
-		trigger.IsTrigger = true;
-		trigger.Type = HullCollider.PrimitiveType.Cylinder;
-		trigger.Radius = AlertSize.x;
-		trigger.Height = 2 * AlertSize.y;
-		trigger.OnObjectTriggerEnter = other => other.GetComponentInParent<Npcs.MountedPawn>()?.NoticeSwing( thrower, WorldPosition, projectile: true );
-		alert.Enabled = true;
+		alert = ProjectileAlert.Attach( GameObject, thrower, AlertSize );
 	}
 
 	protected override void OnFixedUpdate()

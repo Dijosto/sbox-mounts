@@ -24,6 +24,12 @@ internal sealed partial class WeaponCatalog
 		return string.IsNullOrEmpty( marker ) ? 0 : (Inherited( marker, e => e.ProjectileRadius ) ?? 0) * Units.InchesPerUnit;
 	}
 
+	Vector2 ProjectileAlertSize( Entry projectile )
+	{
+		if ( projectile.ProjectileAlert is not { } key ) return default;
+		return new Vector2( Inherited( key, e => e.ProjectileRadius ) ?? 0, Inherited( key, e => e.ProjectileHeight ) ?? 0 ) * Units.InchesPerUnit;
+	}
+
 	sealed record Source( string Name, string Path, UnrealPackage Package );
 
 	sealed class Entry( string parent, Source source, int index )
@@ -497,7 +503,6 @@ internal sealed partial class WeaponCatalog
 			if ( machete && !katana )
 			{
 				var projectile = classes["AWInventory/MacheteProjectile"];
-				var alert = classes.GetValueOrDefault( projectile.ProjectileAlert ?? "" );
 				context.Add( ResourceType.PrefabFile, "entities/projectiles/machete.prefab", new MacheteProjectilePrefab(
 					projectile.Model, assets.RegisterSpriteEffect( context, projectile.WakeClass, true ), projectile.FlightSound, projectile.FlightSoundInterval.Value,
 					assets.RegisterSpriteEffect( context, "FX/SparkHitScissors" ), assets.RegisterSpriteEffect( context, "FX/SparkHitProjectile" ),
@@ -506,7 +511,7 @@ internal sealed partial class WeaponCatalog
 						projectile.Spin.Value * (360f / 65536), projectile.ProjectileRadius.Value * Units.InchesPerUnit,
 						projectile.FlightInterval.Value, projectile.FlightIntervals.Value, projectile.SeekInterval.Value, projectile.ReturnAcceleration.Value * Units.InchesPerUnit,
 						projectile.ReturnRatio.Value, projectile.MaxReturnRatio.Value, projectile.ProjectileHeight.Value * Units.InchesPerUnit, projectile.BounceLimit.Value ),
-					new Vector2( alert?.ProjectileRadius ?? 0, alert?.ProjectileHeight ?? 0 ) * Units.InchesPerUnit,
+					ProjectileAlertSize( projectile ),
 					new( projectile.ProjectileDamage.Value, projectile.MultiplayerDamage.Value, projectile.MomentumTransfer.Value * Units.InchesPerUnit ) ) );
 			}
 			bool baton = hammer || key is "Inventory/BatonWeapon" or "PLInventory/PL_DildoWeapon";
@@ -562,7 +567,7 @@ internal sealed partial class WeaponCatalog
 						PrepVariation = Inherited( key, e => e.PrepVariation ).Value,
 						Attacks = attacks with { AlternateSpeed = 0 },
 						Throw = new( scythe, Inherited( key, e => e.ThrowPrepSpeed ).Value, attacks.AlternateSpeed, projectile.Model, projectile.ProjectileSpeed.Value,
-							projectile.ProjectileRadius.Value, projectile.Spin.Value, projectile.FlightInterval.Value, projectile.FlightIntervals.Value,
+							projectile.ProjectileRadius.Value, ProjectileAlertSize( projectile ), projectile.Spin.Value, projectile.FlightInterval.Value, projectile.FlightIntervals.Value,
 							projectile.FallAcceleration.Value, projectile.ProjectileDamage.Value, projectile.MultiplayerDamage.Value, projectile.MomentumTransfer.Value, projectile.FlightSound, projectile.FlightSoundInterval.Value,
 							projectile.ImpactSound, projectile.BodySound, classes["FX/SparkHitScissors"].ImpactSound, assets.RegisterSpriteEffect( context, projectile.WakeClass, true ),
 							assets.RegisterSpriteEffect( context, "FX/SparkHitProjectile" ), assets.RegisterSpriteEffect( context, "FX/SmokeHitPuffMelee" ) ),

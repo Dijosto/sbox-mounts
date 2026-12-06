@@ -24,6 +24,7 @@ public abstract class WindupMeleeWeapon : BloodMeleeWeapon
 	[Property] public float FlightInterval { get; set; }
 	[Property] public float FlightTime { get; set; }
 	[Property] public float FallAcceleration { get; set; }
+	[Property] public Vector2 AlertSize { get; set; }
 	[Property] public float ThrowRadius { get; set; }
 	[Property] public float ThrowDamage { get; set; }
 	[Property] public float ThrowMultiplayerDamage { get; set; }
