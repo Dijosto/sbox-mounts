@@ -195,6 +195,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			npc.Patience = data.Patience;
 			npc.Courage = data.Courage;
 			npc.Curiosity = data.Curiosity;
+			npc.Compassion = data.Compassion.Clamp( 0, 1 );
 			if ( witness && !data.IgnoresSenses && data.DonutLove > 0 )
 			{
 				npc.DonutLove = data.DonutLove;
@@ -251,6 +252,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.NoticesGrossThings = !data.IgnoresSenses;
 				npc.IdleSneezeChance = data.IdleSneezeChance;
 				npc.Sneezes = data.Sneezes;
+				npc.Cowardice = 1 - data.PainThreshold.Clamp( 0, 1 );
 				npc.Confidence = data.Confidence;
 				npc.Greeting = data.Greeting;
 				npc.SmallTalk = data.SmallTalk;

@@ -79,7 +79,7 @@ internal sealed partial class PawnCatalog
 		public string[] FartSounds;
 		public float IdleFartChance, IdleSneezeChance, Talkative, Confidence, TalkBeforeFighting;
 		public byte ViolenceTolerance;
-		public float BlockMeleeFreq, BlockMeleeTime, DonutLove, Conscience, Courage, Rebel, Curiosity, Patience, Anger, Temper, Reactivity;
+		public float Compassion, BlockMeleeFreq, BlockMeleeTime, DonutLove, Conscience, Courage, Rebel, Curiosity, Patience, Anger, Temper, Reactivity;
 		public MountedPawn.VoiceLine[] Carnage, Sneezes, PleasureResponses;
 		public MountedPawn.VoiceLine[] Hmm, AfterEating, Disgusted;
 		public string[] KickDead;
@@ -406,6 +406,7 @@ internal sealed partial class PawnCatalog
 					case "IdleSneezePct": data.IdleSneezeChance = reader.ReadSingle(); break;
 					case "Talkative": data.Talkative = reader.ReadSingle(); break;
 					case "Curiosity": data.Curiosity = reader.ReadSingle(); break;
+					case "Compassion": data.Compassion = reader.ReadSingle(); break;
 					case "Confidence": data.Confidence = reader.ReadSingle(); break;
 					case "ViolenceRankTolerance": data.ViolenceTolerance = reader.ReadByte(); break;
 					case "Anger": data.Anger = reader.ReadSingle(); break;
