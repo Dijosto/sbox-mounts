@@ -767,13 +767,18 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			if ( pawn.Stationary || pawn.HasViolentWeapon || weapon.Threat.Rank <= 0 ) return TaskResult.Running;
 			var offset = pawn.WorldPosition - shooter.WorldPosition;
 			var forward = shooter.GetComponent<PlayerController>()?.EyeTransform.Rotation.Forward ?? shooter.WorldRotation.Forward;
-			if ( offset.Length > weapon.Threat.RecognitionDistance || forward.Dot( offset.Normal ) <= 0.995f
-				|| Game.Random.Float() > pawn.Reactivity + (pawn.Reactivity + 1) * 0.5f ) return TaskResult.Running;
-
-			float range = pawn.SafeDistance * 1.1f;
-			pawn.observation = Game.Random.Float() > pawn.CurrentPatience ? pawn.EscapeNoise( shooter.WorldPosition, range )
-				: pawn.GiveSpace( shooter, forward, offset.WithZ( 0 ), range );
-			return pawn.observation is null ? TaskResult.Running : TaskResult.Success;
+			var horizontal = offset.WithZ( 0 );
+			if ( offset.Length <= weapon.Threat.RecognitionDistance && forward.Dot( offset.Normal ) > 0.995f
+				&& Game.Random.Float() <= pawn.Reactivity + (pawn.Reactivity + 1) * 0.5f )
+			{
+				float range = pawn.SafeDistance * 1.1f;
+				pawn.observation = Game.Random.Float() > pawn.CurrentPatience ? pawn.EscapeNoise( shooter.WorldPosition, range )
+					: pawn.GiveSpace( shooter, forward, horizontal, range );
+				if ( pawn.observation is not null ) return TaskResult.Success;
+			}
+			if ( horizontal.Length >= pawn.SafeDistance - 70 * Units.InchesPerUnit ) return TaskResult.Running;
+			pawn.FleeFromThreat( shooter );
+			return TaskResult.Success;
 		}
 	}
 
