@@ -27,7 +27,7 @@ public sealed partial class MountedPawn
 				Meow();
 				return false;
 			}
-			if ( ActiveSchedule is not (WanderSchedule or StandingCatSchedule or RestNearPersonSchedule) || Cat.SitTime <= 0 ) return false;
+			if ( ActiveSchedule is not (WanderSchedule or StandingCatSchedule or InvestigateCatSchedule or RestNearPersonSchedule) || Cat.SitTime <= 0 ) return false;
 			EndCurrentSchedule();
 			var rest = GetSchedule<RestNearPersonSchedule>();
 			rest.Speaker = speaker;
