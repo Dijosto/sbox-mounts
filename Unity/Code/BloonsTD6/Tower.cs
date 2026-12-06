@@ -776,6 +776,9 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	// How high above the ground what a plane drops is let go, in the game's units.
 	const float DropsFrom = 60;
 
+	// How many projectiles have left from the places the game gives for them, for taking the places in turn.
+	int marked;
+
 	// The most a weapon throws at once to make up for throws it had no time for.
 	const int MostThrows = 8;
 
@@ -1187,6 +1190,17 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			if ( !thrown.Waits && weapon.Spin == 0 && !(aimed - from).IsNearZeroLength ) aim = (aimed - from).Normal;
 		}
 
+		// Where the game gives places for what is thrown to leave from, each throw leaves from the next of them.
+		var markers = emission.Markers;
+		var level = aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ).Normal;
+		var stands = flown ? from : helper >= 0 ? Where( helper ) : WorldPosition;
+		Vector3 Leaves( int index )
+		{
+			var marker = markers[(marked + index) % markers.Length].Eject;
+			return stands + (level * marker.y + Vector3.Cross( Vector3.Up, level ) * marker.x + Vector3.Up * marker.z) * BloonsTD6Mount.Scale;
+		}
+		if ( markers.Length > 0 ) from = Leaves( 0 );
+
 		if ( weapon.Fired is { } fired ) Projectile.Shown( fired.Asset, from, Rotation.LookAt( aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ) ), fired.Lifespan, fired.Scale );
 		if ( weapon.Sounds.Length > 0 ) Projectile.Heard( weapon.Sounds[Game.Random.Next( weapon.Sounds.Length )], from );
 
@@ -1203,14 +1217,15 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		var side = Vector3.Cross( Vector3.Up, aim ).Normal;
 		for ( int i = 0; i < emission.Count; i++ )
 		{
-			var start = from;
-			if ( emission.Kind == GameModel.Emit.Parallel )
+			var start = markers.Length > 0 ? Leaves( i ) : from;
+			if ( markers.Length == 0 && emission.Kind == GameModel.Emit.Parallel )
 			{
 				float apart = (emission.Spread > 0 ? emission.Spread / Math.Max( emission.Count - 1, 1 ) : Abreast) * BloonsTD6Mount.Scale;
 				start += side * (apart * (i - (emission.Count - 1) / 2f));
 			}
 			Projectile.Launch( GameObject, harder > 0 || leads || bonuses.Count > 0 ? thrown.Stronger( harder, 0, leads, bonuses ) : thrown, start, Projectile.Heading( emission, i, aim ), target, goal, range, 0, helper >= 0 && helpers[helper].Stats.Flies is not null, through );
 		}
+		if ( markers.Length > 0 ) marked += emission.Count;
 	}
 
 	/// <summary>

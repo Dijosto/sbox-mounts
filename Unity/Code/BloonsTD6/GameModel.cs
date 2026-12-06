@@ -34,6 +34,21 @@ internal sealed class GameModel
 		public static readonly Emission One = new( Emit.Single, 1, 0 );
 
 		/// <summary>
+		/// Of projectiles let go side by side: how far ahead of the weapon they start, and how far to the side the first is.
+		/// </summary>
+		public float Ahead { get; init; }
+
+		/// <summary>
+		/// Where its projectiles leave from, if the game gives places for them: each sideways, ahead and up of
+		/// the tower and turned so far from the way it aims. One throw's projectiles are shared out among
+		/// them if <see cref="AcrossMarkers"/>: otherwise each throw leaves from the next in turn.
+		/// </summary>
+		public (Vector3 Eject, float Turned)[] Markers { get; init; } = [];
+		public bool AcrossMarkers { get; init; }
+		public float FirstAt { get; init; }
+		public bool InLine { get; init; }
+
+		/// <summary>
 		/// A line is a beam: it hits what lies between the tower and what it aims at, or as far as it reaches
 		/// if not <see cref="ToTarget"/>, and is drawn as <see cref="Beam"/>, a picture <see cref="BeamLength"/>
 		/// long in the game's units, for <see cref="BeamFor"/> seconds, with an effect at each end.
@@ -2741,7 +2756,7 @@ internal sealed class GameModel
 						return new( Emit.Random, I32( at + 4 ), F32( at ) );
 					case "ParallelEmissionModel":
 						at = Fields( section, id, Start, 17 );
-						return new( Emit.Parallel, I32( at + 8 ), F32( at ) );
+						return new( Emit.Parallel, I32( at + 8 ), F32( at ) ) { Ahead = F32( at + 4 ), InLine = data[at + 12] != 0, FirstAt = F32( at + 13 ) };
 					// Whether it ends at what is aimed at, its picture, how long that is and how long it is shown,
 					// a flag, the effects at its end and its start, and more that isn't used.
 					case "LineProjectileEmissionModel":
@@ -2760,8 +2775,16 @@ internal sealed class GameModel
 						at = Fields( section, id, Start, 8 );
 						return new( Emit.Arc, I32( at ), F32( at + 4 ) * Math.Max( I32( at ) - 1, 0 ) );
 					case "EmissionWithOffsetsModel":
+						// The places they leave from, how many, a flag, how far round they scatter, and whether they are shared out among the places.
 						at = Fields( section, id, Start, 14 );
-						return new( Emit.Parallel, I32( at + 4 ), 0 );
+						var markers = new List<(Vector3, float)>();
+						foreach ( int marker in Objects( I32( at ) ) )
+						{
+							if ( Holding( marker ) is not { Known: "ThrowMarkerOffsetModel" } placed ) continue;
+							int offset = Fields( placed, marker, 0, 16 );
+							markers.Add( (new Vector3( F32( offset ), F32( offset + 4 ), F32( offset + 8 ) ), F32( offset + 12 )) );
+						}
+						return new( Emit.Parallel, Math.Max( I32( at + 4 ), 1 ), 0 ) { Markers = [.. markers], AcrossMarkers = data[at + 13] != 0 };
 				}
 			}
 			catch ( InvalidDataException e )
