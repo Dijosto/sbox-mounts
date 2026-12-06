@@ -60,6 +60,7 @@ internal sealed partial class PawnCatalog
 		public float AccessorySpin;
 		public bool WeekendCat, BystanderPawn, Zombie;
 		public string SpeciesTag;
+		public float ChargeFreq, WalkAttackTimeHalf, ChargeAttackTimeHalf, PathCheckTimeActor;
 		public float SwipeRange, SwipeDamage = 15, SmashDamage = 30, SmashChance = 0.333f;
 		public bool FastSwipe, LeadSpit;
 		public float SpitRange, SpitChance, SpitMinSpeed, SpitMaxSpeed;
@@ -330,7 +331,8 @@ internal sealed partial class PawnCatalog
 					data.HitPoses = []; break; // These pawns override the inherited hit animation with an empty handler.
 				case "AWPawns/AWHeadDogPawn": data.SpeciesTag = "postal2_headdog"; data.Immune = true; break;
 				case "PLPawns/PLZombie": case "Postal2Holidays/SkeletonBase": data.FastSwipe = true; break;
-				case "BasePeople/AWZombie": data.Zombie = true; break;
+				case "BasePeople/AWZombie":
+					data.Zombie = true; data.Idle = "z_idle_stand"; data.Walk = "z_walk1"; data.Run = "z_charge"; break;
 				case "BasePeople/Bystanders": data.BystanderPawn = true; break;
 				case "BasePeople/Police": data.Cop = true; break;
 				case "PLPawns/LawmenBase": data.Cop = false; data.Dialog = "PLPawns/DialogMaleLawmen"; break;
@@ -504,6 +506,11 @@ internal sealed partial class PawnCatalog
 					case "SwipeDamage": data.SwipeDamage = reader.ReadSingle(); break;
 					case "SmashDamage": data.SmashDamage = reader.ReadSingle(); break;
 					case "SmashChance": data.SmashChance = reader.ReadSingle(); break;
+					case "ChargeFreq": data.ChargeFreq = reader.ReadSingle(); break;
+					case "WalkAttackTimeHalf": data.WalkAttackTimeHalf = reader.ReadSingle(); break;
+					case "ChargeAttackTimeHalf": data.ChargeAttackTimeHalf = reader.ReadSingle(); break;
+					case "PathCheckTimeActor": data.PathCheckTimeActor = reader.ReadSingle(); break;
+					case "ZWalkPct": data.WalkingPct = reader.ReadSingle(); break;
 					case "AttackRange" when data.Zombie:
 						var reach = reader.ReadRange( tag );
 						data.SwipeRange = reach.x;

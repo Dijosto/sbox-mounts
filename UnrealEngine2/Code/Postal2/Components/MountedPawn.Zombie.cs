@@ -20,6 +20,11 @@ public sealed partial class MountedPawn
 	[Property] public float SmashChance { get; set; }
 	[Property] public string[] AttackYells { get; set; }
 
+	public record struct ZombiePursuit( float ChargeChance, float WalkTimeHalf, float ChargeTimeHalf, float PathCheckTime );
+	[Property] public ZombiePursuit Pursuit { get; set; }
+	[Sync( SyncFlags.FromHost ), Change( nameof( OnChargeStyleChanged ) )] bool AlternateCharge { get; set; }
+	void OnChargeStyleChanged( bool before, bool after ) => Renderer?.Animation.Parameters.TrySet( "charge_style", after ? 1f : 0f );
+
 	TimeUntil? reportZombieAt;
 
 	void ReportZombie()
@@ -107,7 +112,9 @@ public sealed partial class MountedPawn
 
 	sealed class ZombiePursuitSchedule : BaseSchedule
 	{
-		bool outsideSpitRange;
+		MoveToTask move;
+		bool outsideSpitRange, charging;
+		TimeUntil nextCheck;
 		public override int Priority => SchedulePriorities.Combat;
 
 		protected override void OnStart()
@@ -115,14 +122,31 @@ public sealed partial class MountedPawn
 			var zombie = (MountedPawn)Npc;
 			outsideSpitRange = zombie.WorldPosition.Distance( zombie.opponent.WorldPosition ) >= zombie.Spit.Range;
 			Npc.Animation.SetLookTarget( zombie.opponent );
-			AddTask( new MoveToTask( zombie.opponent ) { Speed = Npc.Movement.WalkSpeed, FaceTarget = zombie.opponent } );
+			move = new MoveToTask( zombie.opponent ) { FaceTarget = zombie.opponent };
+			SetPace( zombie, !outsideSpitRange && Game.Random.Float() < zombie.Pursuit.ChargeChance );
+			AddTask( move );
+		}
+
+		void SetPace( MountedPawn zombie, bool charge )
+		{
+			charging = charge;
+			move.Speed = charge ? Npc.Movement.RunSpeed : Npc.Movement.WalkSpeed;
+			if ( charge ) zombie.AlternateCharge = Game.Random.Float() < 0.5f;
+			float half = charge ? zombie.Pursuit.ChargeTimeHalf : zombie.Pursuit.WalkTimeHalf;
+			nextCheck = 0.1f + Game.Random.Float( half, 2 * half );
 		}
 
 		protected override bool ShouldCancel()
 		{
 			var zombie = (MountedPawn)Npc;
-			return !IsLiveTarget( zombie.opponent ) || (zombie.Strikes is { Count: > 0 } && zombie.InStrikeRange())
-				|| (outsideSpitRange && zombie.WorldPosition.Distance( zombie.opponent.WorldPosition ) < zombie.Spit.Range);
+			if ( !IsLiveTarget( zombie.opponent ) || (zombie.Strikes is { Count: > 0 } && zombie.InStrikeRange())
+				|| (outsideSpitRange && zombie.WorldPosition.Distance( zombie.opponent.WorldPosition ) < zombie.Spit.Range) ) return true;
+			if ( nextCheck > 0 ) return false;
+			if ( zombie.HasLineOfSight( zombie.opponent ) ) return true;
+			if ( charging ) SetPace( zombie, false );
+			else if ( Game.Random.Float() < zombie.Pursuit.ChargeChance ) SetPace( zombie, true );
+			else nextCheck = zombie.Pursuit.PathCheckTime;
+			return false;
 		}
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
 	}

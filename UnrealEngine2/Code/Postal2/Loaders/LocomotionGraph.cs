@@ -10,12 +10,14 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 	protected override object Load()
 	{
 		var path = $"mount://{Host.Ident}/{model}";
-		var idle = LoadClip( idleName );
+		bool zombie = runName == "z_charge";
+		var idle = zombie ? FindClip( idleName ) : LoadClip( idleName );
 		if ( idle is null ) return null;
 		var builder = new GraphBuilder().WithSkeleton( idle.Skeleton );
 		var speed = walkName is null ? default : builder.FloatParameter( "move_groundspeed", 0, runSpeed );
 		var alternate = alternateWalk is null ? null : FindClip( alternateWalk );
-		var walkStyle = alternate is null ? default : builder.FloatParameter( "walk_style", 0, 1 );
+		var chargeStyle = zombie ? builder.FloatParameter( "charge_style", 0, 1 ) : default;
+		var walkStyle = alternate is null && !zombie ? default : builder.FloatParameter( "walk_style", 0, zombie ? 9 : 1 );
 		var pivotClip = turnName ?? (idleName == "s_base1" ? "s_turn1" : null);
 		var turn = walkName is not null && pivotClip is not null ? FindClip( pivotClip ) : null;
 		var turning = turn is null ? default : builder.FloatParameter( "move_rotationspeed", 0, 120 );
@@ -87,7 +89,7 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		}
 		if ( walkName is null ) return builder.Create( rest, Path );
 		var walk = FindClip( walkName ) ?? (idleName == "s_base1" ? FindClip( "s_walk1" ) : null);
-		var run = LoadClip( runName );
+		var run = zombie ? FindClip( runName ) : LoadClip( runName );
 		if ( walk is null || run is null ) return null;
 		var groundSpeed = builder.Spring( speed, new() { Hertz = 4, DampingRatio = 1 } );
 		var motion = builder.BlendSpace( groundSpeed, looping: true );
@@ -115,12 +117,21 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		motion.Add( 0, rest );
 		var walkSettings = new GraphBuilder.ClipSettings { SampleRootMotion = false, Speed = walkRate };
 		var walking = builder.Clip( walk, walkSettings );
-		if ( alternate is not null )
+		if ( zombie )
+		{
+			var walks = builder.BlendSpace( walkStyle, looping: true ).Add( 0, walking );
+			for ( int i = 1; i < 10; i++ )
+				if ( FindClip( $"z_walk{i + 1}" ) is { } gait ) walks.Add( i, builder.Clip( gait, walkSettings ) );
+			walking = walks;
+		}
+		else if ( alternate is not null )
 			walking = builder.Blend( walking, builder.Clip( alternate, walkSettings ), walkStyle );
 		motion.Add( walkSpeed, walking );
 		if ( trotRate > 0 && trotSpeed > walkSpeed && trotSpeed < runSpeed )
 			motion.Add( trotSpeed, builder.Clip( walk, new() { SampleRootMotion = false, Speed = trotRate } ) );
 		var running = builder.Clip( run, new() { SampleRootMotion = false, Speed = runRate } );
+		if ( zombie && FindClip( "z_charge_alt" ) is { } charge )
+			running = builder.Blend( running, builder.Clip( charge, new() { SampleRootMotion = false, Speed = runRate } ), chargeStyle );
 		if ( scaredRun is not null )
 		{
 			GraphBuilder.Node ScaredClip( Clip clip ) => builder.Clip( clip, new() { SampleRootMotion = false, Speed = scaredRunRate } );

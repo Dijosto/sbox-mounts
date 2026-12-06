@@ -41,7 +41,8 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 		{
 			lastYaw = Renderer.WorldRotation.Yaw();
 			// The network object ID gives each bystander the same walk on every peer.
-			Renderer.Animation.Parameters.TrySet( "walk_style", (float)(GameObject.Id.GetHashCode() & 1) );
+			var style = (uint)GameObject.Id.GetHashCode() % (Zombie ? 10u : 2u);
+			Renderer.Animation.Parameters.TrySet( "walk_style", (float)style );
 		}
 		if ( Networking.IsHost && Zombie && ReportLooksRadius > 0 ) reportZombieAt = 1;
 		if ( IdleInterval.y > 0 ) nextIdle = Game.Random.Float( IdleInterval.x, IdleInterval.y );

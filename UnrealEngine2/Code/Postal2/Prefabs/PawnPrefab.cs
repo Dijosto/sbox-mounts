@@ -476,6 +476,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			npc.ZombieMoans = data.ZombieMoans;
 			if ( data.Zombie )
 			{
+				npc.Pursuit = new( data.ChargeFreq, data.WalkAttackTimeHalf, data.ChargeAttackTimeHalf, data.PathCheckTimeActor );
 				npc.AttackYells = data.ZombieYells;
 				if ( data.SpitClass is { } projectile )
 				{
