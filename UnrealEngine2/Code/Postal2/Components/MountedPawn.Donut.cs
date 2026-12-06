@@ -135,7 +135,7 @@ public sealed partial class MountedPawn
 				wait = 0;
 				return;
 			}
-			pawn.Crouching = true;
+			pawn.SetCrouch( true );
 			wait = 0.5f;
 		}
 
@@ -151,6 +151,6 @@ public sealed partial class MountedPawn
 			return TaskResult.Running;
 		}
 
-		protected override void OnEnd() => ((MountedPawn)Npc).Crouching = false;
+		protected override void OnEnd() => ((MountedPawn)Npc).SetCrouch( false );
 	}
 }

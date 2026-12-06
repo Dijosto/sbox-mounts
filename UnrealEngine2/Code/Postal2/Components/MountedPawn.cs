@@ -189,6 +189,7 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
+		if ( coveringShooter is not null ) UpdateCoveringCrouch();
 		if ( Networking.IsHost && Cat.IsValid() ) CheckForCat();
 		if ( Networking.IsHost && Talkative > 0 ) CheckForPasserby();
 		if ( Networking.IsHost && Hero is not null ) UpdateCompanion();

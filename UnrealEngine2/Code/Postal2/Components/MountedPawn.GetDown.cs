@@ -12,6 +12,34 @@ public sealed partial class MountedPawn
 	[Property] public float CrouchRadius { get; set; }
 	[Sync( SyncFlags.FromHost ), Change( nameof( OnCrouchChanged ) )] bool Crouching { get; set; }
 
+	MountedPawn coveringShooter;
+
+	bool DuckForAlly( MountedPawn shooter )
+	{
+		if ( CrouchHeight <= 0 || ActiveSchedule is not (WanderSchedule or CombatEngageSchedule) || !Animation.IsGrounded ) return false;
+		if ( opponent.IsValid() && opponent.GetComponent<BaseInventoryComponent>()?.ActiveItem is Weapons.Urethra ) return false;
+		coveringShooter = shooter;
+		Crouching = true;
+		return true;
+	}
+
+	void UpdateCoveringCrouch()
+	{
+		if ( coveringShooter.IsValid() && IsLiveTarget( coveringShooter.GameObject ) && IsLiveTarget( coveringShooter.opponent )
+			&& ActiveSchedule is WanderSchedule or CombatEngageSchedule )
+		{
+			var line = new Line( coveringShooter.WorldPosition.WithZ( 0 ), coveringShooter.opponent.WorldPosition.WithZ( 0 ) );
+			if ( line.SqrDistance( WorldPosition.WithZ( 0 ) ) <= CrouchRadius * CrouchRadius ) return;
+		}
+		SetCrouch( false );
+	}
+
+	void SetCrouch( bool crouch )
+	{
+		coveringShooter = null;
+		Crouching = crouch;
+	}
+
 	void OnCrouchChanged( bool previous, bool crouched )
 	{
 		Renderer?.Animation.Parameters.TrySet( "crouching", crouched );
@@ -73,7 +101,7 @@ public sealed partial class MountedPawn
 
 		protected override void OnEnd()
 		{
-			((MountedPawn)Npc).Crouching = false;
+			((MountedPawn)Npc).SetCrouch( false );
 			Npc.Animation.ClearLookTarget();
 		}
 
@@ -84,7 +112,7 @@ public sealed partial class MountedPawn
 			protected override void OnStart()
 			{
 				var pawn = (MountedPawn)Npc;
-				pawn.Crouching = true;
+				pawn.SetCrouch( true );
 				nextLook = 3 - pawn.Reactivity - pawn.Rebel;
 			}
 			protected override TaskResult OnUpdate()

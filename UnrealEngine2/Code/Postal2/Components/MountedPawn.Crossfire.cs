@@ -20,7 +20,7 @@ public sealed partial class MountedPawn
 			|| (!blocker.Authority && !SameGang( blocker ) && Game.Random.Float() >= Compassion) ) return null;
 		if ( ray.IgnoreGameObjectHierarchy( opponent ).WithoutTags( "npc", "player" ).Run().Hit ) return null;
 		if ( blocker.ActiveSchedule is GetDownSchedule { Defiant: false } order && order.Shooter == GameObject || WarnFrightenedBystander( blocker ) ) return null;
-		if ( !SameGang( blocker ) && blocker.HearGetDown( this, weapon ) ) return null;
+		if ( SameGang( blocker ) ? blocker.DuckForAlly( this ) : blocker.HearGetDown( this, weapon ) ) return null;
 
 		var radius = GetComponent<NavMeshAgent>().Radius;
 		var distance = blocker.GetComponent<NavMeshAgent>().Radius + radius + Game.Random.Float( 0, 4 * radius );
