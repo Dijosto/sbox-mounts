@@ -28,7 +28,7 @@ public sealed class DonationCan : BystanderRequest
 	void Request( Vector3 forward )
 	{
 		if ( !IsActive || !IsHeld || stage != Stage.Idle || next > 0 || !(forward.LengthSquared is > 0.99f and < 1.01f) ) return;
-		listener = FindListener( forward, askingForDonation: true );
+		listener = FindListener( forward );
 		int attempts = 0;
 		if ( listener.IsValid() )
 		{
