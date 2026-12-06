@@ -1,4 +1,5 @@
 using Sandbox;
+using Sandbox.Npcs.Layers;
 using Sandbox.Npcs.Schedules;
 using Sandbox.Npcs.Tasks;
 
@@ -63,6 +64,13 @@ public sealed partial class MountedPawn
 
 			protected override void OnEnd() => ((MountedPawn)Npc).Feeding = false;
 		}
+	}
+
+	internal void StartleWhileWalking()
+	{
+		if ( Health <= 0 || ActiveSchedule is not WanderSchedule || Movement.Status != MovementLayer.MovementStatus.Moving ) return;
+		scaredCowRuns = 2;
+		EndCurrentSchedule();
 	}
 
 	internal void KickBehind( CowContact contact )
