@@ -40,7 +40,7 @@ public sealed partial class MountedPawn
 			const float range = 180 * Units.InchesPerUnit;
 			if ( offset.LengthSquared >= range * range ) return false;
 			var forward = Attacker.GetComponent<PlayerController>()?.EyeTransform.Rotation.Forward ?? Attacker.WorldRotation.Forward;
-			return forward.Dot( offset.Normal ) > -0.7f && pawn.HasLineOfSight( Attacker );
+			return forward.Dot( offset.Normal ) > ViewConeDot && pawn.HasLineOfSight( Attacker );
 		}
 
 		protected override void OnStart()

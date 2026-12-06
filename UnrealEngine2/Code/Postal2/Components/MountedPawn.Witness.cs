@@ -54,6 +54,8 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	bool ConcernedAboutWeapon( Weapons.Weapon weapon ) => weapon is not null
 		&& (weapon.Threat.Rank > ViolenceTolerance || (weapon.Violent && weapon.IsFiring));
 
+	const float ViewConeDot = -0.7f;
+
 	[Property] public float ReportLooksRadius { get; set; }
 
 	void ReportDrawnWeapon()
@@ -90,7 +92,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		var offset = (WorldPosition - source.WorldPosition).WithZ( 0 );
 		var distance = offset.Length;
 		var forward = (carrier is PlayerController player ? player.EyeTransform.Rotation : source.WorldRotation).Forward.WithZ( 0 ).Normal;
-		if ( distance < 1 || forward.Dot( offset.Normal ) <= -0.7f || !CanWitness( source ) ) return;
+		if ( distance < 1 || forward.Dot( offset.Normal ) <= ViewConeDot || !CanWitness( source ) ) return;
 		if ( Police )
 		{
 			if ( distanceSquared >= rangeSquared )
@@ -227,7 +229,8 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				if ( visible && weapon.Violent && !weapon.Threat.Melee )
 				{
 					float range = 2 * player.BodyRadius + 60 * Units.InchesPerUnit * weapon.Threat.Rank;
-					if ( pawn.WorldPosition.DistanceSquared( player.WorldPosition ) <= range * range )
+					var toOfficer = pawn.WorldPosition - player.WorldPosition;
+					if ( toOfficer.LengthSquared <= range * range && player.EyeTransform.Rotation.Forward.Dot( toOfficer.Normal ) > ViewConeDot )
 					{
 						var warning = pawn.GetSchedule<PoliceWarningSchedule>();
 						warning.Weapon = weapon;
