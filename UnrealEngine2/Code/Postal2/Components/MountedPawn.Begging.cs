@@ -10,6 +10,7 @@ public sealed partial class MountedPawn
 	[Property] public float BegChance { get; set; }
 	[Property] public VoiceLine[] Pleas { get; set; }
 	[Property] public VoiceLine[] Crying { get; set; }
+	[Property] public VoiceLine[] FrightenedApologies { get; set; }
 
 	[Sync( SyncFlags.FromHost ), Change( nameof( OnBeggingChanged ) )] bool Begging { get; set; }
 	void OnBeggingChanged( bool before, bool after ) => Renderer?.Animation.Parameters.TrySet( "begging", after );
@@ -17,6 +18,7 @@ public sealed partial class MountedPawn
 	sealed class BegSchedule : BaseSchedule
 	{
 		public GameObject Attacker;
+		bool hasBegged;
 		public override int Priority => SchedulePriorities.Survival;
 		protected override bool ShouldCancel() => !IsLiveTarget( Attacker );
 
@@ -26,6 +28,9 @@ public sealed partial class MountedPawn
 			pawn.Movement.Stop();
 			pawn.Begging = true;
 			pawn.Animation.SetLookTarget( Attacker );
+			if ( hasBegged && pawn.FrightenedApologies is { Length: > 0 } lines )
+				AddTask( new VoiceLineTask( Game.Random.FromArray( lines ) ) );
+			hasBegged = true;
 			AddTask( new PleadTask( Attacker ) );
 		}
 
