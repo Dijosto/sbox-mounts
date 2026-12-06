@@ -2,6 +2,7 @@ using Sandbox;
 using Sandbox.Animation;
 using Sandbox.Npcs;
 using Sandbox.Npcs.Schedules;
+using Sandbox.Npcs.Tasks;
 
 namespace UnrealEngine2.Postal2.Npcs;
 
@@ -106,6 +107,15 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 	void Vocalize( string[] sounds, bool idle = false, bool interrupt = false )
 	{
 		if ( sounds is { Length: > 0 } ) PlayVoice( Game.Random.FromArray( sounds ), idle, interrupt );
+	}
+
+	sealed class VoiceLineTask( VoiceLine line ) : WaitTask( line.Duration )
+	{
+		protected override void OnStart()
+		{
+			base.OnStart();
+			((MountedPawn)Npc).PlayVoice( line.Path, false, interrupt: true );
+		}
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]

@@ -18,7 +18,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	[Property] public float Anger { get; set; }
 	[Property] public float Reactivity { get; set; }
 	[Property] public float Temper { get; set; }
-	public record struct PoliceCommands( VoiceLine[] Freeze, VoiceLine[] DropWeapon, VoiceLine[] Disobeyed, VoiceLine[] PouringGas, VoiceLine[] UnderArrest );
+	public record struct PoliceCommands( VoiceLine[] Freeze, VoiceLine[] DropWeapon, VoiceLine[] Disobeyed, VoiceLine[] PouringGas, VoiceLine[] UnderArrest, VoiceLine[] HoldStill, VoiceLine[] Miranda );
 	[Property] public VoiceLine[] Disgusted { get; set; }
 	[Property] public PoliceCommands Commands { get; set; }
 	[Property] public float Courage { get; set; }
@@ -310,11 +310,13 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		{
 			var pawn = (MountedPawn)Npc;
 			if ( ShouldCancel() || pawn.Commands.UnderArrest is not { Length: > 0 } lines ) return;
-			var line = Game.Random.FromArray( lines );
 			Npc.Animation.SetLookTarget( Player.GameObject );
-			pawn.PlayVoice( line.Path, false, interrupt: true );
-			AddTask( new WaitTask( line.Duration ) );
+			AddTask( new VoiceLineTask( Game.Random.FromArray( lines ) ) );
 			AddTask( new MoveToTask( Player.GameObject, 100 * Units.InchesPerUnit ) { Speed = pawn.Movement.WalkSpeed } );
+			if ( pawn.Commands.HoldStill is { Length: > 0 } holdStill )
+				AddTask( new VoiceLineTask( Game.Random.FromArray( holdStill ) ) );
+			if ( pawn.Commands.Miranda is { Length: > 0 } rights )
+				AddTask( new VoiceLineTask( Game.Random.FromArray( rights ) ) );
 		}
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
 	}

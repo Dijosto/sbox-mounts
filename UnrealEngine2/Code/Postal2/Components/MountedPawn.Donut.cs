@@ -77,13 +77,13 @@ public sealed partial class MountedPawn
 				if ( pawn.VomitDuration > 0 )
 					AddTask( new VomitTask() );
 				else if ( pawn.Disgusted is { Length: > 0 } lines )
-					AddTask( new FoodLineTask( Game.Random.FromArray( lines ) ) );
+					AddTask( new VoiceLineTask( Game.Random.FromArray( lines ) ) );
 				return;
 			}
 
 			AddTask( new WaitTask( 0.3f ) );
 			if ( pawn.AfterEating is { Length: > 0 } )
-				AddTask( new FoodLineTask( Game.Random.FromArray( pawn.AfterEating ) ) );
+				AddTask( new VoiceLineTask( Game.Random.FromArray( pawn.AfterEating ) ) );
 		}
 
 		protected override void OnCancelled() => ReactToMissingFood();
@@ -106,7 +106,7 @@ public sealed partial class MountedPawn
 			var pawn = (MountedPawn)Npc;
 			pawn.GestureWhileTalking();
 			if ( pawn.Surprised is { Length: > 0 } )
-				AddTask( new FoodLineTask( Game.Random.FromArray( pawn.Surprised ) ) );
+				AddTask( new VoiceLineTask( Game.Random.FromArray( pawn.Surprised ) ) );
 			AddTask( new WaitTask( Game.Random.Float() ) );
 		}
 	}
@@ -122,15 +122,6 @@ public sealed partial class MountedPawn
 		protected override void OnEnd()
 		{
 			if ( Status == TaskResult.Success ) pawn.GetComponent<BaseNpcInventory>()?.Switch( null, allowHolster: true );
-		}
-	}
-
-	sealed class FoodLineTask( VoiceLine line ) : WaitTask( line.Duration )
-	{
-		protected override void OnStart()
-		{
-			base.OnStart();
-			((MountedPawn)Npc).PlayVoice( line.Path, false, interrupt: true );
 		}
 	}
 
