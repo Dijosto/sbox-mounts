@@ -14,6 +14,9 @@ public sealed partial class MountedPawn
 	[Sync( SyncFlags.FromHost ), Change( nameof( OnGuardChanged ) )] bool Guarding { get; set; }
 	void OnGuardChanged( bool previous, bool current ) => Renderer?.Animation.Parameters.TrySet( "s_block", current );
 
+	// Unreal measures pawn locations from the center of their collision cylinder.
+	internal Vector3 CollisionCenter => WorldPosition + Vector3.Up * (GetComponent<NavMeshAgent>().Height * 0.5f);
+
 	bool FacesSwing( Vector3 position ) => WorldRotation.Forward.Dot( (position - WorldPosition).WithZ( 0 ).Normal ) > 0.05f;
 
 	internal void NoticeSwing( GameObject attacker, Vector3 center, GameObject projectile = null )
@@ -26,8 +29,7 @@ public sealed partial class MountedPawn
 
 		if ( projectile is null )
 		{
-			var midpoint = WorldPosition + Vector3.Up * (GetComponent<NavMeshAgent>().Height * 0.5f);
-			var sight = Scene.Trace.Ray( center, midpoint ).IgnoreGameObjectHierarchy( attacker ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).Run();
+			var sight = Scene.Trace.Ray( center, CollisionCenter ).IgnoreGameObjectHierarchy( attacker ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).Run();
 			if ( sight.Hit || sight.StartedSolid ) return;
 		}
 

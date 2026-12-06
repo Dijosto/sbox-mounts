@@ -7,19 +7,23 @@ public sealed class ThrownSledge : ThrownMeleeWeapon
 	protected override void OnImpact( SceneTraceResult hit, bool blocked, Vector3 normal )
 	{
 		bool hitActor = !blocked && hit.GameObject.GetComponentInParent<IDamageable>() is not null;
-		if ( !hitActor && System.MathF.Abs( normal.z ) < 0.5f && System.MathF.Abs( Vector3.Dot( velocity.Normal, normal ) ) < 0.4f )
+		bool glancing = !hitActor && System.MathF.Abs( normal.z ) < 0.5f && System.MathF.Abs( Vector3.Dot( velocity.Normal, normal ) ) < 0.4f;
+		if ( glancing )
 		{
 			PlayImpact( hit.HitPosition, normal, true, false, bounceSound, Game.Random.Float( 0.96f, 1.04f ) );
 			velocity = Vector3.Reflect( velocity, normal );
-			return;
+			if ( !blocked ) return;
 		}
-		// Multiplayer uses the wall sample for actor hits too.
-		bool body = hitActor && !Networking.IsActive;
-		PlayImpact( hit.HitPosition, normal, !body, !hitActor || body, body ? bodySound : wallSound, Game.Random.Float( 0.96f, 1.04f ) );
-		if ( !blocked ) BaseCombatWeapon.ShootBullet( hit, damage, momentum, shooter, GameObject, ["melee", "blunt"], hitboxTags: false );
-		if ( hitActor )
+		else
 		{
-			AddBlood( hit );
+			bool body = hitActor && !Networking.IsActive;
+			PlayImpact( hit.HitPosition, normal, !body, !hitActor || body, body ? bodySound : wallSound, Game.Random.Float( 0.96f, 1.04f ) );
+			if ( !blocked ) BaseCombatWeapon.ShootBullet( hit, damage, momentum, shooter, GameObject, ["melee", "blunt"], hitboxTags: false );
+			if ( hitActor ) AddBlood( hit );
+		}
+		if ( hitActor || glancing )
+		{
+			// A deflection still finishes the pawn impact after ricocheting.
 			velocity *= -0.5f;
 			velocity.z += Game.Random.Float( 0, 100 ) * Units.InchesPerUnit;
 		}

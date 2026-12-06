@@ -76,7 +76,7 @@ public abstract class ThrownMeleeWeapon : Component
 		var defender = hit.GameObject.GetComponentInParent<Npcs.MountedPawn>();
 		bool blocked = defender.IsValid() && defender.BlocksMeleeFrom( WorldPosition );
 		if ( blocked ) velocity = -velocity;
-		OnImpact( hit, blocked, blocked ? (defender.WorldPosition - WorldPosition).Normal : hit.Normal );
+		OnImpact( hit, blocked, blocked ? (defender.CollisionCenter - WorldPosition).Normal : hit.Normal );
 	}
 
 	protected virtual SceneTrace FilterTrace( SceneTrace trace ) => trace;
