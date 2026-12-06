@@ -157,6 +157,7 @@ internal static class ParticlePrefab
 		ParticleSphere sphere = null;
 		ParticleVector3? positionOffset = null;
 		(Vector3 Min, Vector3 Max)? localVelocity = null;
+		float speedMin = 0, speedMax = 0;
 		foreach ( var op in Operators( root, "m_Initializers" ) )
 		{
 			if ( op is not Dictionary<string, object> entry ) return null;
@@ -235,6 +236,8 @@ internal static class ParticlePrefab
 					foreach ( var (key, parameter) in entry )
 					{
 						if ( key == "_class" ) continue;
+						if ( key == "m_fSpeedMin" && ParticleLiteral.Scalar( parameter, out speedMin ) && float.IsFinite( speedMin ) ) continue;
+						if ( key == "m_fSpeedMax" && ParticleLiteral.Scalar( parameter, out speedMax ) && float.IsFinite( speedMax ) ) continue;
 						if ( key == "m_LocalCoordinateSystemSpeedMin" && ParticleLiteral.Vector( parameter, out min ) ) continue;
 						if ( key == "m_LocalCoordinateSystemSpeedMax" && ParticleLiteral.Vector( parameter, out max ) ) continue;
 						return null;
@@ -262,7 +265,10 @@ internal static class ParticlePrefab
 			effect.InitialRoll = roll.GetValueOrDefault();
 			if ( positionOffset is { } offset ) go.AddComponent<ParticlePositionOffset>().Offset = offset;
 			if ( move && localVelocity is { } velocity )
+			{
+				effect.StartVelocity = speedMin == speedMax ? speedMin : new ParticleFloat( speedMin, speedMax );
 				ParticleLocalVelocity.Add( go, velocity.Min, velocity.Max );
+			}
 			if ( lifetimeAnimationRate is { } rate )
 			{
 				effect.SheetSequence = true;
