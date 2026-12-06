@@ -154,17 +154,27 @@ public struct FancyWater : ISurface
 		}
 
 		float foamAmount = i.Skybox ? 0 : saturate( lerp( FoamMin, FoamMax, paint.g ) );
+		float paintedFoam = foamAmount;
+		float silt = 0;
 		float fogStrength = WaterFogStrength;
 		if ( InteractionEffects && WaterEffectsActive && i.FrontFace )
 		{
 			float2 effects = saturate( WaterEffects.SampleLevel( ClampSampler, i.ScreenUv, 0 ).gb * 2 - 1 );
 			float disturbance = saturate( (effects.x + effects.y) * WaterEffectDisturbanceStrength * 0.5 );
 			foamAmount = saturate( foamAmount * (1 - disturbance) + effects.x * WaterEffectFoamStrength );
-			if ( Refraction ) fogStrength += 2 * effects.y * WaterEffectSiltStrength;
+			silt = effects.y;
+			if ( Refraction ) fogStrength += 2 * silt * WaterEffectSiltStrength;
 		}
-		float2 foamUv = i.Position.xy / max( FoamScale, 0.001 ) + phase * ( FoamWobble * 0.05 * (1 - foamAmount) );
-		// Foam density comes from the blue channel at two overlapping scales.
-		float density = max( i.Sample( Foam, foamUv ).b, i.Sample( Foam, foamUv.yx * 0.731 ).b );
+		float sceneDepth = max( 0, dot( i.ScenePosition - i.Position, i.CameraDirection ) ) * 0.01;
+		float motion = saturate( (sceneDepth - 0.02) * 10 );
+		float2 foamUv = i.Position.xy / max( FoamScale, 0.001 );
+		float2 wobble = phase * (FoamWobble * 0.05 * (1 - paintedFoam));
+		float time = 3 * i.Time + 0.1 * sin( 0.5 * i.Time );
+		float2 drift1 = float2( sin( time + i.Position.y * 0.07 ), cos( time + i.Position.x * 0.07 ) );
+		float2 drift2 = float2( sin( time + i.Position.y * 0.06 ), cos( time + i.Position.x * 0.06 ) );
+		float2 uv1 = foamUv + motion * (wobble + drift1 * ((0.05 + silt) * 0.03));
+		float2 uv2 = foamUv.yx * 0.731 + motion * (wobble.yx * 0.731 + drift2 * ((0.05 + silt) * 0.02));
+		float density = max( i.Sample( Foam, uv1 ).b, i.Sample( Foam, uv2 ).b );
 		density = saturate( density + 0.125 * sin( noise.x * 0.5 + 0.5 ) );
 		float foam = 0.25 * foamAmount * density + 0.75 * saturate( foamAmount + density - 1 );
 		float debrisAmount = i.Skybox ? 0 : lerp( DebrisMin, DebrisMax, paint.b );
@@ -172,7 +182,7 @@ public struct FancyWater : ISurface
 		float4 debris = i.Sample( Debris, debrisUv );
 		float debrisMask = saturate( (debris.a + debrisAmount - 1) * DebrisEdgeSharpness );
 		float2 debrisNormal = (i.Sample( DebrisNormal, debrisUv ).rg - 0.5) * float2( 1, -1 );
-		float depth = clamp( dot( i.ScenePosition - i.Position, i.CameraDirection ) * 0.01, 0, WaterMaxDepth );
+		float depth = min( sceneDepth, WaterMaxDepth );
 		float shallowBoost = 1 + 8 * saturate( 0.2 - depth );
 		float2 waveNormal = normal * (2 * amplitude * WavesNormalStrength * (1 + distanceEffect) * shallowBoost);
 		float2 surfaceNormal = lerp( waveNormal, debrisNormal * DebrisNormalStrength, debrisMask );
