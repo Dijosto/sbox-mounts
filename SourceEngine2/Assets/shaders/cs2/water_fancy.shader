@@ -16,6 +16,8 @@ public struct FancyWater : ISurface
 	Texture2D Foam;
 	[Srgb] Texture2D Debris;
 	Texture2D DebrisNormal;
+	TextureCube LowEndCubeMap;
+	[Attribute( "CS2LowQualityWater" )] bool LowQualityWater;
 	[Engine( EngineResource.FrameBufferCopy )] Texture2D Background;
 	[Attribute( "CS2WaterEffects" )] Texture2D WaterEffects;
 	[Attribute( "CS2WaterEffectsActive" )] bool WaterEffectsActive;
@@ -35,6 +37,7 @@ public struct FancyWater : ISurface
 	[Feature, Range( 0, 2 )] int ReflectionType;
 	float FresnelExponent = 5;
 	float EnvironmentMapBrightness = 1;
+	float LowEndCubeMapIntensity = 1;
 	float SSRBrightness = 1;
 	int SSRMaxForwardSteps = 20;
 	float SSRStepSize = 0.1;
@@ -311,7 +314,19 @@ public struct FancyWater : ISurface
 			float3 viewNormal = lighting.WorldToView( float3( o.Normal.xy * 6, o.Normal.z ) );
 			float3 reflectionNormal = lighting.ViewToWorld( normalize( viewNormal * float3( 1, 2, 2 ) ) );
 			float reflectionRoughness = lerp( max( 0.01, o.Roughness ), 1, clamp( distanceEffect, 0, 0.35 ) );
-			float3 reflection = lighting.Environment( reflectionNormal, reflectionRoughness ) * EnvironmentMapBrightness;
+			float3 reflection;
+			if ( LowQualityWater )
+			{
+				float3 direction = reflect( -i.View, o.Normal );
+				float mip = 6 * sqrt( reflectionRoughness );
+				float ambient = dot( light.IndirectDiffuse, float3( 0.2125, 0.7154, 0.0721 ) );
+				reflection = i.SampleLevel( LowEndCubeMap, direction, mip, WaveSampler ).rgb * (ambient * LowEndCubeMapIntensity);
+			}
+			else
+			{
+				reflection = lighting.Environment( reflectionNormal, reflectionRoughness );
+			}
+			reflection *= EnvironmentMapBrightness;
 			float2 slope = o.Normal.xy * 3;
 			float facing = saturate( dot( i.View, float3( slope, sqrt( 1 - saturate( dot( slope, slope ) ) ) ) ) );
 			if ( ReflectionType == 2 )
