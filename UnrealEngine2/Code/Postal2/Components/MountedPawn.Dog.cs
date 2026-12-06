@@ -343,7 +343,7 @@ public sealed partial class MountedPawn
 
 	internal void DogBumped( GameObject person, float height )
 	{
-		if ( Health <= 0 || !IsLiveTarget( person ) || height < GetComponent<NavMeshAgent>().Height ) return;
+		if ( Health <= 0 || !IsLiveTarget( person ) || GetComponent<Collider>() is not { } hull || height < hull.GetWorldBounds().Size.z ) return;
 		if ( ActiveSchedule is WanderSchedule or CompanionSchedule or IdleDogSchedule && person != Hero
 			&& person.GetComponent<MountedPawn>() is { } bystander && bystander.IsUnarmedUnderAttack() )
 		{
