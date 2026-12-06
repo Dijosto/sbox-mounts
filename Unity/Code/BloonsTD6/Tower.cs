@@ -610,7 +610,10 @@ public abstract class Tower : BaseNpc
 	// What the towers near this one do for it: how much further it reaches, by a share and by so much, how much
 	// as long it takes between attacks, how many more bloons what it throws goes through, and whether it sees
 	// camo bloons.
-	float reaches = 1, further, slower = 1, through;
+	float reaches = 1, further, slower = 1, through, harder;
+
+	// What an ability of this tower is doing for towers, and until when.
+	readonly List<(GameModel.Buff Does, TimeUntil Ends)> lent = [];
 	bool sees;
 
 	// Whether a tower near it has it see camo bloons, which is for what it throws to know.
@@ -629,24 +632,27 @@ public abstract class Tower : BaseNpc
 		if ( !helped ) return;
 		helped = Helped;
 		Join();
-		(reaches, further, slower, through, sees) = (1, 0, 1, 0, false);
+		(reaches, further, slower, through, sees, harder) = (1, 0, 1, 0, false, 0);
 		string family = GameModel.FamilyOf( tower.Id ), set = GameModel.SetOf + tower.Set;
 		var had = new HashSet<string>();
 		foreach ( var other in Scene.GetAllComponents<Tower>() )
 		{
-			if ( other.Stats is not { Buffs.Length: > 0 } gives ) continue;
+			other.lent.RemoveAll( l => l.Ends );
+			if ( other.Stats is not { } gives || (gives.Buffs.Length == 0 && other.lent.Count == 0) ) continue;
 			float apart = other.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) );
-			foreach ( var buff in gives.Buffs )
+			foreach ( var buff in gives.Buffs.Concat( other.lent.Select( l => l.Does ) ) )
 			{
 				if ( other == this && !buff.Own ) continue;
+				if ( other != this && buff.Only is [GameModel.Itself] ) continue;
 				if ( buff.Radius >= 0 && apart > (buff.Radius > 0 ? buff.Radius : gives.Range) * BloonsTD6Mount.Scale ) continue;
-				if ( buff.Only is { } only && !only.Contains( family ) && !only.Contains( set ) ) continue;
+				if ( buff.Only is { } only && only is not [GameModel.Itself] && !only.Contains( family ) && !only.Contains( set ) ) continue;
 				if ( !had.Add( buff.Id ) ) continue;
 				reaches += buff.RangeTimes;
 				further += buff.RangeAdd;
 				slower *= buff.RateTimes;
 				through += buff.Pierce;
 				sees |= buff.SeesCamo;
+				harder += buff.Damage;
 			}
 		}
 	}
@@ -702,6 +708,12 @@ public abstract class Tower : BaseNpc
 			// One that stands for good is made once.
 			if ( made.Lasts > 0 || !Raised.Contains( made.Built ) ) Raise( [made], WorldPosition + WorldRotation.Forward * (Leash * BloonsTD6Mount.Scale) );
 		}
+		foreach ( var (does, time) in ability.Helps )
+		{
+			lent.RemoveAll( l => l.Does == does );
+			lent.Add( (does, time) );
+		}
+		helped = 0;
 		if ( ability.Hurts > 0 )
 		{
 			foreach ( var bloon in Scene.GetAll<Bloon>().ToArray() )
@@ -819,7 +831,7 @@ public abstract class Tower : BaseNpc
 				float apart = (emission.Spread > 0 ? emission.Spread / Math.Max( emission.Count - 1, 1 ) : Abreast) * BloonsTD6Mount.Scale;
 				start += side * (apart * (i - (emission.Count - 1) / 2f));
 			}
-			Projectile.Launch( GameObject, thrown, start, Projectile.Heading( emission, i, aim ), target, goal, range, 0, helper >= 0 && helpers[helper].Stats.Flies is not null, through );
+			Projectile.Launch( GameObject, harder > 0 ? thrown.Stronger( harder, 0 ) : thrown, start, Projectile.Heading( emission, i, aim ), target, goal, range, 0, helper >= 0 && helpers[helper].Stats.Flies is not null, through );
 		}
 	}
 

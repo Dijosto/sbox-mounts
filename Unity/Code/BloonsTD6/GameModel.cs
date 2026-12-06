@@ -203,7 +203,12 @@ internal sealed class GameModel
 	/// ones. <see cref="Only"/> names the kinds of tower it is for, if not all, and of several with one
 	/// <see cref="Id"/> a tower has one.
 	/// </summary>
-	public sealed record Buff( string Id, float Radius, bool Own, string[] Only, float RangeTimes, float RangeAdd, float RateTimes, float Pierce, bool SeesCamo );
+	public sealed record Buff( string Id, float Radius, bool Own, string[] Only, float RangeTimes, float RangeAdd, float RateTimes, float Pierce, bool SeesCamo, float Damage = 0 );
+
+	/// <summary>
+	/// In place of the kinds of tower a <see cref="Buff"/> is for: it is for none but the tower that gives it.
+	/// </summary>
+	public const string Itself = "itself";
 
 	/// <summary>
 	/// Something a tower can do every <see cref="Cooldown"/> seconds. It attacks with <see cref="Attacks"/> for
@@ -213,7 +218,12 @@ internal sealed class GameModel
 	/// </summary>
 	public sealed record Ability( string Name, float Cooldown, Attack[] Attacks, float Lasts, bool Instead, Weapon[] Once, Tower[] Makes, int Hurts, Effect? Shown, string[] Sounds )
 	{
-		public bool Useful => Attacks.Length > 0 || Once.Length > 0 || Makes.Length > 0 || Hurts > 0;
+		/// <summary>
+		/// What it does for towers, each for so many seconds.
+		/// </summary>
+		public (Buff Does, float For)[] Helps { get; init; } = [];
+
+		public bool Useful => Attacks.Length > 0 || Once.Length > 0 || Makes.Length > 0 || Hurts > 0 || Helps.Length > 0;
 	}
 
 	/// <summary>
@@ -743,7 +753,13 @@ internal sealed class GameModel
 			("FilterInSetModel", "ProjectileModel", 14),
 			("CashModel", "ChilledModel", -1),
 			("PickupModel", "ProjectileFilterModel", -7),
-			("EmissionsPerRoundFilterModel", "CreateSoundOnProjectileCreatedModel", 12)
+			("EmissionsPerRoundFilterModel", "CreateSoundOnProjectileCreatedModel", 12),
+			("ActivateRateSupportZoneModel", "ActivateSlowZoneOnAbilityModel", -2),
+			("ActivateTowerDamageSupportZoneModel", "ArcaneMetamorphosisModel", -3),
+			("ActivatePierceSupportZoneModel", "ActivateLightningRodZapModel", 3),
+			("ActivateVisibilitySupportZoneModel", "ArcaneMetamorphosisModel", -2),
+			("IncreaseRangeModel", "ImmunityModel", 1),
+			("TurboModel", "UCAVModel", -1)
 		];
 
 		Dictionary<string, Section> byClass;
@@ -1026,7 +1042,7 @@ internal sealed class GameModel
 				if ( held?.Known == "PathMovementFromScreenCenterModel" ) flies = new( false, F32( Fields( held, behaviour, 0, CircledSize ) ), 0 );
 				if ( held?.Known == "DisplayModel" && Shown( held, behaviour ) is { Length: > 0 } part && part != fields[i].Display && !parts.Contains( part ) ) parts.Add( part );
 				body ??= Aims( behaviour );
-				if ( held?.Known == "AbilityModel" && ReadAbility( held, behaviour ) is { Useful: true } ability ) abilities.Add( ability );
+				if ( held?.Known == "AbilityModel" && ReadAbility( held, behaviour, FamilyOf( name ) ) is { Useful: true } ability ) abilities.Add( ability );
 				if ( ReadBuff( held, behaviour, GameModel.FamilyOf( name ) ) is { } buff ) buffs.Add( buff );
 				if ( !placed ) continue;
 				int before = helpers.Count;
@@ -1127,16 +1143,86 @@ internal sealed class GameModel
 
 				// One for only some towers is for those of the kinds it names. Told any other way, it is taken
 				// to be for its own kind.
-				var kinds = new List<string>();
-				bool told = true;
-				foreach ( int filter in Objects( int.Parse( buff.Only[0] ) ) )
+				return buff with { Id = buff.Id ?? section.Known, Only = Kinds( int.Parse( buff.Only[0] ), family ) };
+			}
+			catch ( InvalidDataException e )
+			{
+				complaints.Add( e.Message );
+				return null;
+			}
+		}
+
+		// The kinds of tower a list of filters lets through, or null if all.
+		string[] Kinds( int filters, string family )
+		{
+			var kinds = new List<string>();
+			bool told = true;
+			foreach ( int filter in Objects( filters ) )
+			{
+				if ( Holding( filter ) is { Known: "FilterInBaseTowerIdModel" } named && Strings( I32( Fields( named, filter, 0, 4 ) ) ) is { } names ) kinds.AddRange( names );
+				// Or the set of towers it is for, after a list of sets.
+				else if ( Holding( filter ) is { Known: "FilterInSetModel" } set ) kinds.Add( SetOf + I32( Fields( set, filter, 0, 8 ) + 4 ) );
+				else told = false;
+			}
+			return told ? (kinds.Count > 0 ? [.. kinds] : null) : [family];
+		}
+
+		readonly Dictionary<int, Dictionary<int, (Buff Does, float For, int Filters)>> zonesOf = [];
+
+		// How far a help that reaches every tower is said to reach.
+		const float EveryTower = 9999;
+
+		/// <summary>
+		/// What an ability does for the towers near for a while. Such a section holds two names of every
+		/// object, then of each: how far it reaches, what it does, how many towers at most, a name, two flags,
+		/// how long it lasts and which towers.
+		/// </summary>
+		(Buff Does, float For)? ReadZone( Section section, int id, string family )
+		{
+			try
+			{
+				if ( !zonesOf.TryGetValue( section.First, out var all ) )
 				{
-					if ( Holding( filter ) is { Known: "FilterInBaseTowerIdModel" } named && Strings( I32( Fields( named, filter, 0, 4 ) ) ) is { } names ) kinds.AddRange( names );
-					// Or the set of towers it is for, after a list of sets.
-					else if ( Holding( filter ) is { Known: "FilterInSetModel" } set ) kinds.Add( SetOf + I32( Fields( set, filter, 0, 8 ) + 4 ) );
-					else told = false;
+					int at = section.Body;
+					for ( int i = 0; i < section.Count; i++ )
+					{
+						at += 2;
+						Text( ref at, true );
+						Text( ref at, true );
+					}
+					all = [];
+					for ( int i = 0; i < section.Count; i++ )
+					{
+						float range = F32( at ), rate = 1, pierce = 0, damage = 0;
+						at += 4;
+						switch ( section.Known )
+						{
+							case "ActivateRateSupportZoneModel": rate = F32( at ); at += 4; break;
+							case "ActivatePierceSupportZoneModel": pierce = I32( at ); at += 4; break;
+							case "ActivateTowerDamageSupportZoneModel": damage = F32( at ); at += 4; break;
+						}
+						at += 4;
+						string name = Text( ref at, true );
+						at += 2;
+						float lasts = F32( at );
+						at += 4;
+						// Then what it is shown by and which towers, among flags and numbers that differ by kind.
+						int filters = 0;
+						switch ( section.Known )
+						{
+							case "ActivateRateSupportZoneModel": filters = I32( at + 4 ); at += 10; break;
+							case "ActivatePierceSupportZoneModel": filters = I32( at + 8 ); at += 13; break;
+							case "ActivateVisibilitySupportZoneModel": filters = I32( at + 4 ); at += 9; break;
+							default: at += 14; break;
+						}
+						float radius = range >= EveryTower ? -1 : range;
+						all[section.First + i] = (new( name ?? section.Known, radius, true, null, 0, 0, rate, pierce, section.Known == "ActivateVisibilitySupportZoneModel", damage ), lasts, filters);
+					}
+					if ( at != section.End ) throw new InvalidDataException( $"{section.Known} isn't laid out as expected." );
+					zonesOf[section.First] = all;
 				}
-				return buff with { Id = buff.Id ?? section.Known, Only = told ? (kinds.Count > 0 ? [.. kinds] : null) : [family] };
+				var (does, time, which) = all[id];
+				return (which > 0 ? does with { Only = Kinds( which, family ) } : does, time);
 			}
 			catch ( InvalidDataException e )
 			{
@@ -1155,7 +1241,7 @@ internal sealed class GameModel
 		/// <summary>
 		/// An ability, from the behaviours it holds: those that attack, make something or are seen and heard.
 		/// </summary>
-		Ability ReadAbility( Section section, int id )
+		Ability ReadAbility( Section section, int id, string family )
 		{
 			try
 			{
@@ -1181,6 +1267,7 @@ internal sealed class GameModel
 				int hurts = 0;
 				Effect? effect = null;
 				string[] sounds = [];
+				var helps = new List<(Buff, float)>();
 				foreach ( int behaviour in Objects( behaviours ) )
 				{
 					var held = Holding( behaviour );
@@ -1206,6 +1293,20 @@ internal sealed class GameModel
 						case "AbilityDamageAllModel":
 							hurts = Math.Max( hurts, I32( Fields( held, behaviour, 0, 9 ) ) );
 							break;
+						case "ActivateRateSupportZoneModel" or "ActivatePierceSupportZoneModel" or "ActivateVisibilitySupportZoneModel" or "ActivateTowerDamageSupportZoneModel":
+							if ( ReadZone( held, behaviour, family ) is { } zone ) helps.Add( zone );
+							break;
+						// For how many sixtieths of a second it reaches further, by what share and by how much.
+						case "IncreaseRangeModel":
+							at = Fields( held, behaviour, 0, 13 );
+							helps.Add( (new( held.Known, 0, true, [Itself], F32( at + 4 ) - 1, F32( at + 8 ), 1, 0, false ), I32( at ) / 60f) );
+							break;
+						// How much as long between its attacks, what it then throws looks like, a flag, for how long,
+						// how much more damage, how much bigger and a flag.
+						case "TurboModel":
+							at = Fields( held, behaviour, 0, 22 );
+							helps.Add( (new( held.Known, 0, true, [Itself], 0, 0, F32( at ), 0, false, I32( at + 13 ) ), F32( at + 9 )) );
+							break;
 						case "CreateEffectOnAbilityModel":
 							effect ??= EffectOf( I32( Fields( held, behaviour, 0, 9 ) ) );
 							break;
@@ -1214,7 +1315,7 @@ internal sealed class GameModel
 							break;
 					}
 				}
-				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds );
+				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { Helps = [.. helps] };
 			}
 			catch ( InvalidDataException e )
 			{
