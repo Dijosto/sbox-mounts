@@ -26,6 +26,7 @@ internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float 
 	public string SwingSound { get; init; }
 	public string AlternateSwingSound { get; init; }
 	public float KickFov { get; init; }
+	public float MissedKickRange { get; init; }
 	public FistSetup Fists { get; init; }
 	public override MeleeWeapon Create( GameObject root, string mount )
 	{
@@ -35,6 +36,7 @@ internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float 
 			var kick = root.AddComponent<Kick>();
 			kick.Momentum = momentum * Units.InchesPerUnit;
 			kick.DisplayFov = KickFov;
+			kick.MissRange = MissedKickRange;
 			weapon = kick;
 		}
 		else if ( Blood is not null )

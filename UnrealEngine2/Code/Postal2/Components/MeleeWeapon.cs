@@ -115,7 +115,10 @@ public class MeleeWeapon : Weapon
 			struck.Add( target );
 			Hit( side );
 		}
+		if ( !direct.Hit && struck.Count == 0 ) OnMiss();
 	}
+
+	protected virtual void OnMiss() { }
 
 	static Component ImpactTarget( GameObject obj ) => obj?.GetComponentInParent<IDamageable>() as Component ?? obj?.GetComponentInParent<Rigidbody>();
 

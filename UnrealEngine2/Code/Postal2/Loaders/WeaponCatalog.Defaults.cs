@@ -56,6 +56,7 @@ internal sealed partial class WeaponCatalog
 			{
 				case "ItemName": entry.Title = reader.ReadName(); break;
 				case "DesireMarkerClass": entry.DesireMarker = Reference(); break;
+				case "NoHitMarkerMade": entry.NoHitMarker = Reference(); break;
 				case "NotifyTime": entry.NotifyTime = reader.ReadInt32(); break;
 				case "bAllowMovement": entry.AllowMovement = tag.BoolValue; break;
 				case "bEdible": entry.Edible = tag.BoolValue; break;

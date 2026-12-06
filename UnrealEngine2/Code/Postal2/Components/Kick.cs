@@ -1,4 +1,5 @@
 using Sandbox;
+using Sandbox.Npcs;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
@@ -6,6 +7,8 @@ public sealed class Kick : MeleeWeapon
 {
 	[Property] public float Momentum { get; set; }
 	[Property] public float DisplayFov { get; set; }
+	[Property] public float MissRange { get; set; }
+	internal const string MissStimulus = "postal2.missed_kick";
 
 	bool kicking;
 	bool hasKicked;
@@ -30,6 +33,15 @@ public sealed class Kick : MeleeWeapon
 	{
 		float scale = Owner is { IsOnGround: false } ? 2 : Owner is { IsDucking: true } ? 1f / 3 : 1;
 		ShootBullet( hit, Damage * scale, Momentum * scale, ["melee", "blunt"], hitboxTags: false );
+	}
+
+	protected override void OnMiss() => ReportMiss();
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	void ReportMiss()
+	{
+		if ( IsActive && Holder is PlayerController player && MissRange > 0 )
+			Scene.GetSystem<NpcSystem>().EmitStimulus( MissStimulus, player.WorldPosition, player.GameObject, MissRange );
 	}
 
 	protected override void OnHolstered()

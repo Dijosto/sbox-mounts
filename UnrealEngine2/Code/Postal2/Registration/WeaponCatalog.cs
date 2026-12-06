@@ -25,6 +25,7 @@ internal sealed partial class WeaponCatalog
 		public bool? Edible, AllowMovement, BumpStartsFight;
 		public int? NotifyTime;
 		public string DesireMarker;
+		public string NoHitMarker;
 		public float? AskRadius, AiRating;
 		public byte? ViolenceRank;
 		public bool? Gross, MeleeWeapon;
@@ -160,7 +161,7 @@ internal sealed partial class WeaponCatalog
 	readonly Dictionary<string, Entry> classes = new( StringComparer.OrdinalIgnoreCase );
 	readonly Dictionary<string, UnrealParticleEmitter> emitterDefaults = new( StringComparer.OrdinalIgnoreCase );
 	static readonly HashSet<string> DefaultsRoots = new( StringComparer.OrdinalIgnoreCase )
-		{ "Postal2Game/BlipMarker", "Postal2Game/P2Weapon", "Engine/WeaponPickup", "Postal2Game/OwnedPickup", "Postal2Game/OwnedInv", "Engine/WeaponAttachment", "Engine/Ammunition", "Postal2Game/MuzzleFlashAttachment", "FX/SparkHit", "FX/SmokeHitPuff" };
+		{ "Postal2Game/TimedMarker", "Postal2Game/P2Weapon", "Engine/WeaponPickup", "Postal2Game/OwnedPickup", "Postal2Game/OwnedInv", "Engine/WeaponAttachment", "Engine/Ammunition", "Postal2Game/MuzzleFlashAttachment", "FX/SparkHit", "FX/SmokeHitPuff" };
 	readonly Dictionary<string, (string Id, FirearmData Data)> firearms = new( StringComparer.OrdinalIgnoreCase );
 
 	readonly Dictionary<string, string> npcFirearms = new( StringComparer.OrdinalIgnoreCase );
@@ -580,6 +581,7 @@ internal sealed partial class WeaponCatalog
 				{
 					KickMomentum = Inherited( ammo, e => e.Momentum ).Value * (key == "AWPStuff/MightyFootWeapon" ? 4 : 1),
 					KickFov = Inherited( key, e => e.DisplayFov ).Value,
+					MissedKickRange = (Inherited( Inherited( key, e => e.NoHitMarker ), e => e.ProjectileRadius ) ?? 0) * Units.InchesPerUnit,
 					Attacks = attacks with { AlternateSpeed = 0 }
 				};
 				if ( !fists ) melee = melee with { SwingSound = assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ) };
