@@ -57,6 +57,9 @@ public struct FancyWater : ISurface
 	float WavesNormalJitter = 0.1;
 	float ReflectionDistanceEffect = 0.5;
 	float SkyBoxScale = 16;
+	float SkyBoxFadeRange = 0.05;
+	float2 MapUVMin = float2( -10272, -10199 );
+	float2 MapUVMax = 10241;
 	float WavesHeightOffset = 1;
 	float LowFreqWeight = 1;
 	float MedFreqWeight = 1;
@@ -304,11 +307,19 @@ public struct FancyWater : ISurface
 
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
 	{
+		float2 noise = WaveNoise( i.ScreenPosition.xy );
+		if ( !i.Skybox )
+		{
+			float2 edge = abs( 2 * (i.Position.xy - MapUVMin) / (MapUVMax - MapUVMin) - 1 );
+			float distanceToEdge = 1 - max( edge.x, edge.y );
+			float coverage = SkyBoxFadeRange > 0 ? saturate( distanceToEdge / SkyBoxFadeRange ) : step( 0, distanceToEdge );
+			clip( coverage - (noise.x * 0.5 + 0.5) );
+		}
+
 		i.ScenePosition = lighting.ScenePosition( i.ScreenPosition.xy );
 		float2 uv;
 		float3 refracted;
 		float distanceEffect;
-		float2 noise = WaveNoise( i.ScreenPosition.xy );
 		float2 cover = EvaluateWater( i, o, RippleNormal( i, lighting ), noise, uv, refracted, distanceEffect );
 		if ( Refraction && Caustics )
 		{
