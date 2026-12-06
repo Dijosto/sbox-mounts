@@ -300,6 +300,12 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		}
 
 		protected override bool ShouldCancel() => !CanApproach( (MountedPawn)Npc );
+		protected override void OnCancelled()
+		{
+			var pawn = (MountedPawn)Npc;
+			if ( Player.IsValid() && IsLiveTarget( Player.GameObject ) && pawn.HasLineOfSight( Player.GameObject ) )
+				pawn.opponent = Player.GameObject;
+		}
 		protected override void OnStart()
 		{
 			var pawn = (MountedPawn)Npc;
