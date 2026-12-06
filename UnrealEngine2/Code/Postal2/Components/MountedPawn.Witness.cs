@@ -21,7 +21,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	[Property] public float Anger { get; set; }
 	[Property] public float Reactivity { get; set; }
 	[Property] public float Temper { get; set; }
-	public record struct PoliceCommands( VoiceLine[] Freeze, VoiceLine[] DropWeapon, VoiceLine[] Disobeyed, VoiceLine[] PouringGas, VoiceLine[] UnderArrest, VoiceLine[] HoldStill, VoiceLine[] Miranda );
+	public record struct PoliceCommands( VoiceLine[] Freeze, VoiceLine[] DropWeapon, VoiceLine[] Disobeyed, VoiceLine[] PouringGas, VoiceLine[] UnderArrest, VoiceLine[] HoldStill, VoiceLine[] Miranda, VoiceLine[] Investigate );
 	[Property] public VoiceLine[] Disgusted { get; set; }
 	[Property] public PoliceCommands Commands { get; set; }
 	[Property] public float GunfireHearingRange { get; set; }

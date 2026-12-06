@@ -32,9 +32,10 @@ public sealed partial class MountedPawn
 			if ( hasBegged && pawn.FrightenedApologies is { Length: > 0 } lines )
 				AddTask( new VoiceLineTask( Game.Random.FromArray( lines ) ) );
 			hasBegged = true;
-			bool talksBack = pawn.TrashTalk is { Length: > 0 } && Attacker.GetComponent<MountedPawn>() is not { Animal: true }
-				&& Game.Random.Float() > pawn.Courage && Game.Random.Float() < pawn.Rebel;
-			AddTask( new PleadTask( Attacker, talksBack ) );
+			bool seeksPolice = Game.Random.Float() < pawn.Courage;
+			bool talksBack = !seeksPolice && pawn.TrashTalk is { Length: > 0 } && Attacker.GetComponent<MountedPawn>() is not { Animal: true }
+				&& Game.Random.Float() < pawn.Rebel;
+			AddTask( new PleadTask( Attacker, seeksPolice, talksBack ) );
 		}
 
 		protected override void OnEnd()
@@ -46,7 +47,7 @@ public sealed partial class MountedPawn
 		}
 	}
 
-	sealed class PleadTask( GameObject attacker, bool talksBack ) : BaseTask
+	sealed class PleadTask( GameObject attacker, bool seeksPolice, bool talksBack ) : BaseTask
 	{
 		TimeUntil nextLine;
 		int pleas;
@@ -58,6 +59,11 @@ public sealed partial class MountedPawn
 			var pawn = (MountedPawn)Npc;
 			if ( hasSpoken && !IsThreatened( pawn ) )
 			{
+				if ( seeksPolice && pawn.Health > pawn.MaxHealth * 0.4f && Game.Random.Float() < pawn.Courage )
+				{
+					pawn.SeekPolice( attacker );
+					return TaskResult.Success;
+				}
 				if ( talksBack && Game.Random.Float() < pawn.Rebel )
 				{
 					var defy = pawn.GetSchedule<DefyAttackerSchedule>();
