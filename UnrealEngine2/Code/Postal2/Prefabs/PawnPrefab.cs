@@ -135,6 +135,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.Cat = root.AddComponent<CatchableCat>();
 				npc.Cat.Pickup = GameObject.GetPrefab( $"mount://{Host.Ident}/entities/items/cat.prefab" );
 				root.Tags.Add( "postal2_cat" );
+				if ( data.WeekendCat ) root.Tags.Add( "postal2_awcat" );
 				npc.Cat.PickupSound = data.CatPickupSound;
 				npc.Cat.FriendlyCalls = data.FriendlyCatCalls;
 				npc.Cat.SniffSound = data.Sniff;
@@ -145,7 +146,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				{
 					root.AddComponent<FlyingLayer>( false );
 					(npc.Cat.DervishDust, npc.Cat.DervishMist) = data.DervishEffects.Build( root, Host.Ident );
-					npc.Cat.Dervish = new( data.AlwaysDervishes, data.DervishChance, data.DervishChaserChance, data.DervishTime, data.DervishSpeed, data.DervishDamage, data.DervishScale,
+					npc.Cat.Dervish = new( data.WeekendCat, data.DervishChance, data.DervishChaserChance, data.DervishTime, data.DervishSpeed, data.DervishDamage, data.DervishScale,
 						data.DervishLimit, data.DervishEnd, visual.Model, visual.Animation.Graph, Model.Load( $"mount://{Host.Ident}/{data.DervishModel}" ),
 						Graph.Load( $"mount://{Host.Ident}/animations/projectiles/dervish.ag" ) );
 				}
@@ -390,7 +391,8 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				if ( Clip.Load( $"{path}/lay_in.anim" ) is { } down && Clip.Load( $"{path}/lay_on.anim" ) is { } lying
 					&& Clip.Load( $"{path}/lay_out.anim" ) is { } up ) npc.RestDurations = new( down.Duration, lying.Duration, up.Duration );
 				npc.CannotTrain = data.CannotTrain;
-				npc.SparesDogFriends = data.SparesDogFriends;
+				npc.SparesDogFriends = data.WeekendDogController;
+				npc.FleesAttackingCats = data.WeekendDogController && !data.SuperChamp;
 				npc.HateGangTag = data.HateGangTag;
 				if ( data.HateGangTag is { Length: > 0 } ) root.GetOrAddComponent<SensesLayer>().FieldOfView = 360;
 				npc.LimpsWhenOwnerHits = data.SuperChamp;

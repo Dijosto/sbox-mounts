@@ -23,6 +23,7 @@ public sealed partial class MountedPawn
 	[Property] public bool DogFriend { get; set; }
 	[Property] public string HateGangTag { get; set; }
 	bool HatesGang( GameObject other ) => HateGangTag is { Length: > 0 } && other.GetComponent<MountedPawn>()?.Gang == HateGangTag;
+	[Property] public bool FleesAttackingCats { get; set; }
 	[Property] public bool SparesDogFriends { get; set; }
 	[Property] public bool CannotTrain { get; set; }
 	[Property] public GameObject Hero { get; set; }
@@ -444,6 +445,14 @@ public sealed partial class MountedPawn
 
 	void Retaliate( GameObject attacker )
 	{
+		if ( FleesAttackingCats && attacker.Tags.Has( "postal2_awcat" ) )
+		{
+			quarry = null;
+			if ( ActiveSchedule is EscapeSchedule escape && escape.Attacker == attacker ) return;
+			danger = attacker;
+			EndCurrentSchedule();
+			return;
+		}
 		if ( LimpsWhenOwnerHits && attacker == Hero )
 		{
 			if ( hurtByOwner ) return;
