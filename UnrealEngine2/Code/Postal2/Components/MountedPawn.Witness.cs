@@ -8,6 +8,7 @@ namespace UnrealEngine2.Postal2.Npcs;
 
 public sealed partial class MountedPawn : Component.IDamageable.IEvents
 {
+	[Property] public VoiceLine[] WatchingCrazy { get; set; }
 	[Property] public float WitnessRange { get; set; }
 	[Property] public float DogAttackRange { get; set; }
 	[Property] public string[] AttackAnimal { get; set; }
@@ -637,7 +638,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				AddTask( new WaitTask( Game.Random.Float() ) );
 				AddTask( new SurprisedLineTask( Interest, Response ) );
 				// WatchPlayer waits 5–13 counts, then exits on the check after the count is exceeded.
-				AddTask( new WaitTask( Game.Random.Float( 1, 2 ) * (Game.Random.Int( 5, 13 ) + 2) ) );
+				AddTask( new WatchPlayerTask( Interest, Game.Random.Float( 1, 2 ) * (Game.Random.Int( 5, 13 ) + 2) ) );
 			}
 			else
 			{
@@ -646,6 +647,35 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			}
 		}
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
+	}
+
+	sealed class WatchPlayerTask( GameObject player, float duration ) : WaitTask( duration )
+	{
+		Stimulus? previous;
+		TimeUntil nextComment;
+
+		protected override void OnStart()
+		{
+			base.OnStart();
+			previous = Npc.Senses?.Disturbance;
+		}
+
+		protected override TaskResult OnUpdate()
+		{
+			var pawn = (MountedPawn)Npc;
+			if ( Npc.Senses?.Disturbance is { Kind: Weapons.Kick.MissStimulus } kick && kick.Source == player && kick != previous )
+			{
+				previous = kick;
+				if ( nextComment <= 0 && pawn.WatchingCrazy is { Length: > 0 } lines && player.GetComponent<BaseInventoryComponent>()?.ActiveItem is Weapons.Kick foot
+					&& pawn.WorldPosition.Distance( player.WorldPosition ) > 2 * foot.PlayerRange && Game.Random.Float() < 0.1f )
+				{
+					var line = Game.Random.FromArray( lines );
+					pawn.PlayVoice( line.Path, false, interrupt: true );
+					nextComment = line.Duration + Game.Random.Float();
+				}
+			}
+			return nextComment > 0 ? TaskResult.Running : base.OnUpdate();
+		}
 	}
 
 	sealed class SurprisedLineTask( GameObject interest, VoiceLine line ) : WaitTask( line.Duration )
