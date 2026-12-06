@@ -16,9 +16,10 @@ public sealed partial class MountedPawn
 	TimeUntil nextAffectionLoss;
 	bool excited, wantsAttention;
 
-	void RewardCompanion( GameObject partner, int amount )
+	void RewardCompanion( GameObject thrower, int amount )
 	{
 		if ( CannotTrain ) return;
+		var partner = prospectiveHero.IsValid() ? prospectiveHero : thrower;
 		prospectiveHero = null;
 		if ( Hero != partner )
 		{
