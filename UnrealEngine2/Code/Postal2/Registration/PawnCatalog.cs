@@ -40,7 +40,7 @@ internal sealed partial class PawnCatalog
 		public string[] WalkSteps, RunSteps, DeathSounds, IdleSounds, CowerSounds;
 		public Vector2 IdleInterval;
 		public float FireScale = 1, ShockScale = 1;
-		public string Dialog, Gang, HateGangTag, MeanBark, Whimper, MouthBone;
+		public string Dialog, Gang, HateGangTag, MeanBark, Whimper, MouthBone, DroppingModel;
 		public int BiteDamage;
 		public float PounceRate, CatchChance;
 		public bool NoExtendedAnims, CannotTrain, IgnoresSenses, IgnoresHearing, Feline;
@@ -237,7 +237,7 @@ internal sealed partial class PawnCatalog
 			{
 				var controller = Resolve( data.Controller );
 				if ( data.PounceRate > 0 && !data.Immune )
-					data = data with { BiteDamage = controller.BiteDamage, MouthBone = controller.MouthBone, CatchChance = controller.CatchesProjectiles ? data.CatchChance : 0 };
+					data = data with { BiteDamage = controller.BiteDamage, MouthBone = controller.MouthBone, DroppingModel = controller.DroppingModel, CatchChance = controller.CatchesProjectiles ? data.CatchChance : 0 };
 				data = data with { IgnoresMilkBucket = controller.IgnoresMilkBucket, FrontChargeOnly = controller.FrontChargeOnly, RearsWhenHit = controller.RearsWhenHit, RunsScaredWhenHit = controller.RunsScaredWhenHit, ClappingSound = controller.ClappingSound, FartSounds = controller.FartSounds, RetaliatesWhenSplashed = controller.RetaliatesWhenSplashed, IgnoresTalker = controller.IgnoresTalker, RecognizesTaintedFood = controller.RecognizesTaintedFood, IgnoresIgnition = controller.IgnoresIgnition, WeekendDogController = controller.WeekendDogController, TellsOffPetitioners = controller.TellsOffPetitioners, RefusesDonations = controller.RefusesDonations, PersonController = controller.PersonController, BystanderResponse = controller.BystanderResponse, PoliceResponse = controller.PoliceResponse, KeepsBaton = controller.KeepsBaton, CollisionBoltons = controller.CollisionBoltons ?? data.CollisionBoltons, CollisionClass = controller.CollisionClass ?? data.CollisionClass,
 					GunCrazy = data.GunCrazy || controller.GunCrazy, DrawWeaponWhenIdle = controller.DrawWeaponWhenIdle, HolsterFrequency = controller.BystanderResponse && !controller.DrawWeaponWhenIdle ? controller.HolsterFrequency : 0, SwitchWeaponFrequency = controller.SwitchWeaponFrequency, RunsFromFire = controller.RunsFromFire, ShakesOffFire = controller.ShakesOffFire, SuperChamp = controller.SuperChamp, HurtSounds = controller.HurtSounds.Length > 0 ? controller.HurtSounds : data.HurtSounds, IdleSounds = controller.IdleSounds ?? data.IdleSounds,
 					DervishEffects = weapons.CatEffects, DervishDamage = controller.DervishDamage, DervishLimit = controller.DervishLimit, FriendlyCatCalls = controller.FriendlyCatCalls, CatPickupSound = controller.CatPickupSound, IdleInterval = controller.IdleInterval == default ? data.IdleInterval : controller.IdleInterval,
@@ -458,6 +458,7 @@ internal sealed partial class PawnCatalog
 					case "bPlayerIsEnemy": data.PlayerIsEnemy = tag.BoolValue; break;
 					case "bPlayerIsFriend": data.PlayerIsFriend = tag.BoolValue; break;
 					case "FriendDamageThreshold": data.FriendDamageThreshold = reader.ReadSingle(); break;
+					case "turdmesh": data.DroppingModel = ReadModel(); break;
 					case "MouthBone": data.MouthBone = reader.ReadObjectName(); break;
 					case "CatchProjFreq": data.CatchChance = reader.ReadSingle(); break;
 					case "PounceDamage" when tag.Type == 2: data.BiteDamage = reader.ReadInt32(); break;

@@ -160,6 +160,7 @@ public sealed partial class MountedPawn
 				if ( item is FoodPickup )
 				{
 					dog.PlayFoodCrumbs();
+					dog.meals = System.Math.Min( 10, dog.meals + 1 );
 					dog.Health = dog.MaxHealth;
 					dog.RewardCompanion( partner, 15 );
 					if ( !dog.quarry.IsValid() ) dog.readyForThrow = (partner, false);

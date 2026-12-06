@@ -11,7 +11,8 @@ public sealed partial class MountedPawn
 	[Property] public bool AlwaysLoyal { get; set; }
 	const int MaxAffection = 130;
 	bool hurtByOwner;
-	int affection;
+	int affection, meals;
+	[Property] public Model DroppingModel { get; set; }
 	TimeUntil nextAffectionLoss;
 	bool excited, wantsAttention;
 
@@ -53,11 +54,15 @@ public sealed partial class MountedPawn
 	void UpdateCompanion()
 	{
 		if ( !Hero.IsValid() ) affection = 0;
-		else if ( affection is > 0 and < MaxAffection && nextAffectionLoss <= 0 )
+		else if ( affection > 0 && nextAffectionLoss <= 0 )
 		{
-			affection--;
-			wantsAttention |= affection is 0 or 8 or 20 || (excited && affection <= 20);
-			excited = false;
+			if ( ActiveSchedule is CompanionSchedule && meals > 0 ) TryLeaveDropping();
+			if ( affection < MaxAffection )
+			{
+				affection--;
+				wantsAttention |= affection is 0 or 8 or 20 || (excited && affection <= 20);
+				excited = false;
+			}
 			if ( wantsAttention && ActiveSchedule is CompanionSchedule ) EndCurrentSchedule();
 			nextAffectionLoss = 10;
 		}
@@ -69,9 +74,29 @@ public sealed partial class MountedPawn
 		}
 	}
 
+	void TryLeaveDropping()
+	{
+		var facing = Hero.GetComponent<PlayerController>()?.EyeTransform.Rotation ?? Hero.WorldRotation;
+		if ( DroppingModel is null || Vector3.Dot( facing.Forward, Hero.WorldPosition - WorldPosition ) <= 0 ) return;
+		var agent = GetComponent<NavMeshAgent>();
+		var center = WorldPosition + Vector3.Up * agent.Height * 0.5f;
+		var offset = (Vector3.Random.Normal * 0.75f - WorldRotation.Forward).WithZ( 0 ) * agent.Radius;
+		var hit = Scene.Trace.Ray( center, center + offset + Vector3.Down * agent.Height ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).Run();
+		if ( !hit.Hit || hit.Body?.BodyType != PhysicsBodyType.Static ) return;
+		var obj = new GameObject( true, "Dog dropping" );
+		obj.WorldTransform = new( hit.HitPosition + Vector3.Up * (2 * Units.InchesPerUnit), Rotation.FromYaw( Game.Random.Float( 360 ) ), Game.Random.Float( 1, 1.25f ) );
+		obj.AddComponent<ModelRenderer>().Model = DroppingModel;
+		var lifetime = obj.AddComponent<TemporaryEffect>();
+		lifetime.DestroyAfterSeconds = 1000;
+		lifetime.WaitForChildEffects = false;
+		obj.NetworkSpawn();
+		meals--;
+	}
+
 	void LeaveCompanion()
 	{
 		Hero = null;
+		meals = 0;
 		PlayerIsFriend = false;
 		hurtByOwner = false;
 	}
