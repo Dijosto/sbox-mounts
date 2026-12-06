@@ -20,6 +20,19 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 	}
 	protected override IReadOnlyList<string> FallbackPackagePaths => ["game/core/pak01_dir.vpk"];
 
+	protected override bool CreateMapObject( Sandbox.GameObject go, Sandbox.MapLoader.ObjectEntry entity )
+	{
+		if ( entity.TypeName != "func_combine_barrier" ) return false;
+		var model = entity.GetResource<Sandbox.Model>( "model" );
+		if ( model is null || model.IsError ) return false;
+
+		var renderer = go.AddComponent<Sandbox.ModelRenderer>();
+		renderer.Model = model;
+		renderer.Tint = entity.GetValue( "rendercolor", Color.White );
+		renderer.Enabled = !entity.GetValue<bool>( "startdisabled" );
+		return true;
+	}
+
 	protected override string ResolveShader( string shader ) => shader switch
 	{
 		"vr_standard.vfx" or "vr_complex.vfx" => "shaders/standard.shader",
