@@ -728,7 +728,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// </summary>
 	void Fly( GameModel.Flight flight, ref Vector3 flown, ref Rotation heading, ref float round )
 	{
-		float speed = flight.Speed * BloonsTD6Mount.Scale;
+		float speed = flight.Speed * BloonsTD6Mount.Scale * (fasterFor ? 1 : flownFaster);
 		if ( !flight.Hovers )
 		{
 			float radius = Circle * BloonsTD6Mount.Scale;
@@ -985,6 +985,13 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	// How far an ability that isn't an attack looks for a bloon to be used on, from a tower that has no attack.
 	const float Anywhere = 100000;
 
+	// How far into its reach a tower that goes to the bloons has them, as a share of its reach.
+	const float JumpsNear = 0.5f;
+
+	// How much faster what it flies goes, while an ability has it go faster.
+	float flownFaster = 1;
+	TimeUntil fasterFor;
+
 	/// <summary>
 	/// Uses an ability, if there is a bloon to use it on: one its attacks reach, or the tower's own do. It is
 	/// seen and heard, lets go what it lets go once, stands by the tower the towers it makes, and hurts every
@@ -996,6 +1003,21 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		foreach ( var attack in ability.Attacks ) target ??= Target( from, attack, tower.Flies );
 		var reach = new GameModel.Attack( tower.Attacks.Length > 0 ? tower.Attacks.Max( a => a.Range ) : Anywhere, [], true );
 		if ( ability.Attacks.Length == 0 ) target = Target( from, reach, tower.Flies );
+		if ( ability.Jumps is { } jump )
+		{
+			// It goes where the bloons are when none are in its reach: by hand, whenever there are any.
+			if ( target is not null && !byHand ) return false;
+			target = Scene.GetAll<Bloon>().Where( b => b.IsValid() && b.Stats is not null ).OrderBy( b => b.WorldPosition.DistanceSquared( WorldPosition ) ).FirstOrDefault();
+			if ( target is null ) return false;
+			var gap = (target.WorldPosition - WorldPosition).WithZ( 0 );
+			float goes = MathF.Max( gap.Length - reach.Range * BloonsTD6Mount.Scale * JumpsNear, 0 );
+			if ( jump.Within > 0 ) goes = MathF.Min( goes, jump.Within * BloonsTD6Mount.Scale );
+			if ( jump.Leaves is { } leaves ) Projectile.Shown( leaves.Asset, WorldPosition, WorldRotation, leaves.Lifespan, leaves.Scale );
+			WorldPosition += gap.Normal * goes;
+			Transform.ClearInterpolation();
+			if ( jump.Arrives is { } arrives ) Projectile.Shown( arrives.Asset, WorldPosition, WorldRotation, arrives.Lifespan, arrives.Scale );
+			from = WorldPosition + (from - WorldPosition).WithX( 0 ).WithY( 0 );
+		}
 		if ( target is null && !byHand ) return false;
 
 		if ( ability.Shown is { } shown ) Projectile.Shown( shown.Asset, WorldPosition, WorldRotation, shown.Lifespan, shown.Scale );
@@ -1088,6 +1110,13 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			lent.Add( (does, time) );
 		}
 		helped = 0;
+		if ( ability.Faster is { } faster ) (flownFaster, fasterFor) = (faster.Times, faster.For);
+		if ( ability.Shields > 0 ) BloonSpawner.Shield( Scene, ability.Shields );
+		if ( ability.Barrage is { } barrage )
+		{
+			foreach ( var blimp in Scene.GetAll<Bloon>().Where( b => b.IsValid() && b.Stats is not null && b.IsBlimp ).OrderByDescending( b => b.Health ).Take( barrage.Most ).ToArray() )
+				blimp.Wear( barrage.Damage, barrage.Every, barrage.For, 0, GameObject );
+		}
 		if ( ability.Hurts > 0 )
 		{
 			foreach ( var bloon in Scene.GetAll<Bloon>().ToArray() )

@@ -88,9 +88,21 @@ public sealed class BloonSpawner : Component, Component.IPressable
 	/// <summary>
 	/// A bloon got to the end of its track: it costs as many lives as it would have taken pops.
 	/// </summary>
+	// Until when bloons that get to the end cost no lives: an ability keeps them from it.
+	TimeUntil shielded;
+
+	/// <summary>
+	/// Has bloons that get to the end of their track cost no lives for a while.
+	/// </summary>
+	internal static void Shield( Scene scene, float seconds )
+	{
+		if ( !Networking.IsHost ) return;
+		foreach ( var spawner in scene.GetAll<BloonSpawner>() ) spawner.shielded = MathF.Max( spawner.shielded, seconds );
+	}
+
 	internal static void Leaked( Scene scene, GameModel.Bloon bloon )
 	{
-		if ( !Networking.IsHost || scene.GetAll<BloonSpawner>().FirstOrDefault( s => s.Running && s.BloonsCostLives ) is not { } spawner ) return;
+		if ( !Networking.IsHost || scene.GetAll<BloonSpawner>().FirstOrDefault( s => s.Running && s.BloonsCostLives ) is not { } spawner || !spawner.shielded ) return;
 		spawner.Lives -= (int)MathF.Ceiling( BloonKind.Strength( bloon ) );
 		if ( spawner.Lives > 0 ) return;
 		spawner.Lives = 0;

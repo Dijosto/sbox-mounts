@@ -393,10 +393,31 @@ internal sealed class GameModel
 		/// <summary>
 		/// What is shown on the tower when its time is up, and how long that is.
 		/// </summary>
+		/// <summary>
+		/// The damage it has the strongest blimps take, how often, for how long, and how many blimps.
+		/// </summary>
+		public (float Damage, float Every, float For, int Most)? Barrage { get; init; }
+
+		/// <summary>
+		/// How much faster what the tower flies goes, and for how long.
+		/// </summary>
+		public (float Times, float For)? Faster { get; init; }
+
+		/// <summary>
+		/// For how long bloons that get to the end of their track cost no lives.
+		/// </summary>
+		public float Shields { get; init; }
+
+		/// <summary>
+		/// The tower goes to where the bloons are: what is shown where it leaves and where it comes, and the
+		/// furthest it goes, if there is a furthest.
+		/// </summary>
+		public (Effect? Leaves, Effect? Arrives, float Within)? Jumps { get; init; }
+
 		public Effect? Ends { get; init; }
 		public float EndsAfter { get; init; }
 
-		public bool Useful => Attacks.Length > 0 || Once.Length > 0 || Makes.Length > 0 || Hurts > 0 || Helps.Length > 0 || Becomes is not null || Gives.Length > 0 || Cash > 0 || Lives > 0 || Guise is not null || SlowsFor > 0 || Readies;
+		public bool Useful => Attacks.Length > 0 || Once.Length > 0 || Makes.Length > 0 || Hurts > 0 || Helps.Length > 0 || Becomes is not null || Gives.Length > 0 || Cash > 0 || Lives > 0 || Guise is not null || SlowsFor > 0 || Readies || Barrage is not null || Faster is not null || Jumps is not null || Shields > 0 || Shown is not null || Sounds.Length > 0;
 	}
 
 	/// <summary>
@@ -931,6 +952,20 @@ internal sealed class GameModel
 		static readonly (string Class, string Near, int Apart)[] Unnamed =
 		[
 			("AttackFilterModel", "AttackModel", 3),
+			("DarkshiftModel", "CreateSoundOnAbilityModel", 3),
+			("AbilityCancelLeakModel", "AbilityModel", 1),
+			("SniperAmmoSwapBehaviorModel", "SwitchDisplayModel", -3),
+			("FinalStrikeModel", "FrozenBurialModel", -2),
+			("OverchargeModel", "MutateRemoveAllAttacksOnAbilityActivateModel", 1),
+			("RedeployModel", "PrimordialWrathModel", 1),
+			("MoabBarrageModel", "MorphTowerModel", -2),
+			("SwordChargeModel", "SwitchDisplayModel", 1),
+			("LeapingSwordModel", "LeakDamageMultiplierModel", 1),
+			("PlaceProjectileAtModel", "PhoenixRebirthModel", 1),
+			("SyphonFundingModel", "SyphonManaFromGraveyardsModel", -1),
+			("FlightBoostAbilityModel", "FrozenBurialModel", -1),
+			("MarkedToPopModel", "MorphTowerModel", -3),
+			("WarcryModel", "UCAVModel", 2),
 			("OrbitingTowerModel", "ParagonAssetSwapModel", -3),
 			("OrbitModel", "ParagonAssetSwapModel", -2),
 			("ScaleProjectileModel", "ScaleDamageWithTimeModel", 1),
@@ -1681,6 +1716,10 @@ internal sealed class GameModel
 			return ((Dictionary<int, T>)known)[id];
 		}
 
+		// How far an attack that reaches everywhere reaches, how long the mount has attacks the game counts the
+		// uses of last, and how long it gives each attack of a count.
+		const float AnyRange = 10000, CountedFor = 10, CountedAttack = 0.5f;
+
 		// What follows an ability's names, picture and behaviours, and where in it is how long it takes to be ready again.
 		const int AbilityRest = 49, AbilityCooldown = 45;
 
@@ -1728,6 +1767,18 @@ internal sealed class GameModel
 				bool readies = false;
 				Effect? ends = null;
 				float endsAfter = 0;
+				(float, float, float, int)? barrage = null;
+				(float, float)? faster = null;
+				float shields = 0;
+				(Effect?, Effect?, float)? jumps = null;
+				// Something an ability puts where the bloons are: it is there at once.
+				void Lands( int projectile, int emission, int times = 1 )
+				{
+					if ( ReadProjectile( projectile, 0 ) is not { Useful: true } landed ) return;
+					landed.Instant = true;
+					var let = emission > 0 ? ReadEmission( emission, out _ ) : new( Emit.Single, 1, 0 );
+					for ( int i = 0; i < times; i++ ) once.Add( new( 0, let, landed, null, [] ) );
+				}
 				foreach ( int behaviour in Objects( behaviours ) )
 				{
 					var held = Holding( behaviour );
@@ -1739,6 +1790,17 @@ internal sealed class GameModel
 							foreach ( int turned in Objects( I32( at ) ) )
 							{
 								if ( ReadAttack( turned ) is { } attack ) attacks.Add( attack );
+								// An attack that reaches nowhere is used the once, where the bloons are.
+								else if ( Holding( turned ) is { Known: "AttackModel" or "AttackAirUnitModel" } unranged )
+								{
+									int nowhere = unranged.Known == "AttackModel" ? Fields( unranged, turned, 0, AttackSize ) : unranged.Body + AttackSize * (turned - unranged.First);
+									if ( F32( nowhere + 8 ) > 0 ) continue;
+									foreach ( int weapon in Objects( I32( nowhere ) ) )
+									{
+										var (emission, projectile, _, _, _) = WeaponFields( weapon );
+										Lands( projectile, emission );
+									}
+								}
 							}
 							lasts = MathF.Max( lasts, F32( at + TurnedOnFor ) );
 							instead |= data[at + TurnedOnInstead] != 0;
@@ -1999,6 +2061,187 @@ internal sealed class GameModel
 							Fields( held, behaviour, 0, 9 );
 							readies = true;
 							break;
+						// What it gives what the tower throws, and for how many sixtieths no bloon costs lives.
+						case "AbilityCancelLeakModel":
+							shields = I32( Fields( held, behaviour, 0, 8 ) + 4 ) / 60f;
+							break;
+						// How long, which bloons it isn't for, and what is shown.
+						case "ImmunityModel":
+							at = Fields( held, behaviour, 0, 12 );
+							shields = F32( at );
+							effect ??= EffectOf( I32( at + 8 ) );
+							break;
+						// How long between its strikes, their damage, how many bloons a strike goes on through,
+						// how long between them, for how long, what strikes and how.
+						case "ActivateLightningRodZapModel":
+							at = Fields( held, behaviour, 0, 28 );
+							if ( ReadProjectile( I32( at + 20 ), 0 ) is { Useful: true } struck && F32( at ) > 0 )
+							{
+								attacks.Add( new( AnyRange, [new( F32( at ), ReadEmission( I32( at + 24 ), out bool atOnce ), struck, null, [] )], true ) );
+								if ( atOnce ) struck.Instant = true;
+								lasts = MathF.Max( lasts, F32( at + 16 ) );
+							}
+							break;
+						// The attacks, six flags and how many times they are used: the mount has them for a while.
+						case "ActivateAttackUntillXAttacksModel":
+							at = Fields( held, behaviour, 0, 14 );
+							foreach ( int turned in Objects( I32( at ) ) )
+							{
+								if ( ReadAttack( turned ) is not { } counted ) continue;
+								attacks.Add( counted );
+								lasts = MathF.Max( lasts, CountedFor );
+							}
+							break;
+						// A wait and how long between, a picture, what is thrown and how, from where, three effects,
+						// four animations, two sounds and a number.
+						case "FinalStrikeModel":
+							at = Fields( held, behaviour, 0, 101 );
+							Lands( I32( at + 41 ), I32( at + 45 ) );
+							effect ??= EffectOf( I32( at + 65 ) );
+							break;
+						// The towers it is for, how many bursts, how fast, how and what bursts.
+						case "FrozenCascadeModel":
+							at = Fields( held, behaviour, 0, 37 );
+							Lands( I32( at + 33 ), I32( at + 29 ) );
+							break;
+						// Bloons are sent a rank lower for so long: those out lose a layer.
+						case "SyphonFundingModel":
+							Fields( held, behaviour, 0, 4 );
+							hurts = Math.Max( hurts, 1 );
+							break;
+						// A name, how many times it can be had at once, how long each lasts, how many are lost at
+						// a time and how much as long between attacks each makes it, then pictures' names.
+						case "OverchargeModel":
+							helps.Add( Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								string charge = Text( ref next, true );
+								int most = I32( next );
+								float each = F32( next + 4 ), rate = F32( next + 12 );
+								next += 20;
+								Text( ref next, true );
+								Text( ref next, true );
+								// They are lost one by one: over the whole time it has about half of them.
+								return (new Buff( charge ?? held.Known, 0, true, [Itself], 0, 0, MathF.Pow( rate, most / 2f ), 0, false ), each * most);
+							} ) );
+							break;
+						// A name and a picture, how much more it goes through, how much longer it lasts and how
+						// many times the damage, a flag, what it then can't pop, for how many attacks, for how
+						// long, a flag, how far and how many towers, a kind, a flag, which steps, a flag, a wait,
+						// two lists, two pictures' names, two effects and a flag.
+						case "SniperAmmoSwapBehaviorModel":
+							helps.Add( Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								string swap = Text( ref next, true );
+								Text( ref next, false );
+								int pierce = I32( next ), shots = I32( next + 17 );
+								float times = F32( next + 8 ), seconds = F32( next + 21 );
+								next += 34;
+								Text( ref next, true );
+								next += 18;
+								Text( ref next, true );
+								Text( ref next, true );
+								next += 9;
+								// The game counts its attacks: the mount gives each of them so long.
+								return (new Buff( swap ?? held.Known, 0, true, [Itself], 0, 0, 1, pierce, false ) { Bonuses = times > 1 ? [new Bonus( [], true, times, 0 )] : [] }, seconds > 0 ? seconds : shots * CountedAttack);
+							} ) );
+							break;
+						// How long, a tower that looks and the tower that attacks, and what is shown as it goes.
+						case "UCAVModel":
+							at = Fields( held, behaviour, 0, 16 );
+							if ( Builds( I32( at + 8 ) ) is { } craft ) makes.Add( craft with { Lasts = F32( at ) } );
+							break;
+						// How long, the drones, and how near they end.
+						case "DroneSwarmModel":
+							at = Fields( held, behaviour, 0, 16 );
+							if ( Holding( I32( at + 4 ) ) is { Known: "DroneSupportModel" } drones )
+							{
+								int swarm = Fields( drones, I32( at + 4 ), 0, DronesSize );
+								if ( Builds( I32( swarm ) ) is { } drone ) makes.AddRange( Enumerable.Repeat( drone with { Lasts = F32( at ) }, I32( swarm + DronesCount ) ) );
+							}
+							break;
+						// Two waits, how many times, what lands, how, two effects, a wait and two sounds.
+						case "SwordChargeModel":
+							at = Fields( held, behaviour, 0, 40 );
+							Lands( I32( at + 12 ), I32( at + 16 ), Math.Max( I32( at + 8 ), 1 ) );
+							effect ??= EffectOf( I32( at + 20 ) );
+							break;
+						// Two waits, what lands and what it leaves, three effects, how, a wait and a sound.
+						case "LeapingSwordModel":
+							at = Fields( held, behaviour, 0, 40 );
+							Lands( I32( at + 8 ), I32( at + 28 ) );
+							Lands( I32( at + 12 ), I32( at + 28 ) );
+							effect ??= EffectOf( I32( at + 20 ) );
+							break;
+						// What is put down and how, where it may be, how near, a circle, a wait, two effects, a
+						// sound, a tower, a place, a flag and a picture.
+						case "PlaceProjectileAtModel":
+							at = Fields( held, behaviour, 0, 57 );
+							Lands( I32( at ), I32( at + 4 ) );
+							effect ??= EffectOf( I32( at + 28 ) );
+							break;
+						// How far it looks, how long between throws, for how long, how far a throw goes, what is
+						// thrown and how, and the times again in sixtieths.
+						case "WarcryModel":
+							at = Fields( held, behaviour, 0, 32 );
+							if ( ReadProjectile( I32( at + 16 ), 0 ) is { Useful: true } cried && F32( at + 4 ) > 0 )
+							{
+								attacks.Add( new( F32( at ), [new( F32( at + 4 ), ReadEmission( I32( at + 20 ), out _ ), cried, null, [] )], true ) );
+								lasts = MathF.Max( lasts, F32( at + 8 ) );
+							}
+							break;
+						// The attack that marks and the attack that follows, and how long each takes in sixtieths.
+						case "MarkedToPopModel":
+							at = Fields( held, behaviour, 0, 16 );
+							if ( ReadAttack( I32( at + 4 ) ) is { } follows )
+							{
+								attacks.Add( follows );
+								lasts = MathF.Max( lasts, (I32( at + 8 ) + I32( at + 12 )) / 60f );
+							}
+							break;
+						// For how many sixtieths, what it does to a blimp, how many blimps, and a name.
+						case "MoabBarrageModel":
+							at = Fields( held, behaviour, 0, 25 );
+							if ( Holding( I32( at + 4 ) ) is { Known: "MoabBarrageBloonBehaviorModel" } worn )
+							{
+								// The damage, what it gets past, a wait and how long between.
+								int wears = worn.Body + (worn.End - worn.Body) / worn.Count * (I32( at + 4 ) - worn.First);
+								barrage = (I32( wears ), F32( wears + 16 ), I32( at ) / 60f, I32( at + 8 ));
+							}
+							break;
+						// How long, in seconds and sixtieths, how much faster, two effects and an animation.
+						case "FlightBoostAbilityModel":
+							at = Fields( held, behaviour, 0, 24 );
+							faster = (F32( at + 8 ), F32( at ));
+							effect ??= EffectOf( I32( at + 12 ) );
+							break;
+						// A flag, how far, a name, a height, a wait, a flag, a wait, a flag, a picture, a sound,
+						// what is shown where it leaves and where it comes, and what it throws on coming, and how.
+						case "DarkshiftModel":
+							jumps = Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								float within = data[next] != 0 ? F32( next + 1 ) : 0;
+								next += 5;
+								Text( ref next, true );
+								next += 14;
+								var shown = (EffectOf( I32( next + 8 ) ), EffectOf( I32( next + 12 ) ), within);
+								next += 24;
+								return ((Effect?, Effect?, float)?)shown;
+							} );
+							break;
+						// Two pictures, what is shown, a wait, two messages, three sounds and a flag.
+						case "RedeployModel":
+							jumps = Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								Text( ref next, false );
+								Text( ref next, false );
+								var shown = EffectOf( I32( next ) );
+								next += 8;
+								Text( ref next, true );
+								Text( ref next, true );
+								next += 13;
+								return ((Effect?, Effect?, float)?)(shown, shown, 0f);
+							} );
+							break;
 						case "CreateEffectOnAbilityEndModel":
 							at = Fields( held, behaviour, 0, 8 );
 							(ends, endsAfter) = (EffectOf( I32( at ) ), F32( at + 4 ));
@@ -2011,7 +2254,7 @@ internal sealed class GameModel
 							break;
 					}
 				}
-				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { Helps = [.. helps], Becomes = becomes, Gives = [.. gives], Cash = cash, Owed = owed, Repaid = repaid, CashFor = cashFor, CashPer = cashPer, MostCash = mostCash, Lives = lives, Guise = guise, GuiseFor = guiseFor, SlowsTo = slowsTo, SlowsFor = slowsFor, SlowWithin = slowWithin, SlowsTag = slowsTag, Readies = readies, Ends = ends, EndsAfter = endsAfter };
+				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { Helps = [.. helps], Becomes = becomes, Gives = [.. gives], Cash = cash, Owed = owed, Repaid = repaid, CashFor = cashFor, CashPer = cashPer, MostCash = mostCash, Lives = lives, Guise = guise, GuiseFor = guiseFor, SlowsTo = slowsTo, SlowsFor = slowsFor, SlowWithin = slowWithin, SlowsTag = slowsTag, Readies = readies, Ends = ends, EndsAfter = endsAfter, Barrage = barrage, Faster = faster, Jumps = jumps, Shields = shields };
 			}
 			catch ( InvalidDataException e )
 			{
