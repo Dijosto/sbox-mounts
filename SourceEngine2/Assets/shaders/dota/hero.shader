@@ -23,7 +23,7 @@ public struct Hero : ISurface
 	[ParameterKey( "DiffuseWarp" )] Texture2D DiffuseWarpMap;
 	[Srgb] TextureCube CubeMap;
 	Texture2D CubeMapSeparateMask;
-	[Srgb] Texture2D Detail;
+	[Srgb, ParameterKey( "Detail" )] Texture2D PrimaryDetail;
 	[Srgb] Texture2D Detail2;
 	[Sampler( Filter.Bilinear, Address.Clamp )] SamplerState g_WarpSampler;
 
@@ -145,7 +145,7 @@ public struct Hero : ISurface
 		{
 			float weight = max( masks1.r, DetailBlendToFull ) * DetailBlendFactor;
 			SurfaceInput detailInput = TransformUv( i, DetailTexCoordScale, DetailTexCoordRotation, DetailTexCoordOffset );
-			float4 detail = detailInput.Sample( Detail, detailInput.Uv );
+			float4 detail = detailInput.Sample( PrimaryDetail, detailInput.Uv );
 			float3 tinted = Detail1ColorTint * detail.rgb;
 			if ( DetailMode == 1 || DetailMode == 2 )
 				albedo += tinted * weight;
