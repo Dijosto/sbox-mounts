@@ -78,6 +78,12 @@ public sealed partial class MountedPawn
 		return target.GetComponent<BaseNpc>() is { } npc ? npc.Health > 0 : target.GetComponent<PlayerController>().IsValid();
 	}
 
+	internal void HuntIfIdle( GameObject actor )
+	{
+		if ( Health > 0 && !Stationary && !IsLiveTarget( opponent ) && IsLiveTarget( actor ) && Hunt( actor ) )
+			EndCurrentSchedule();
+	}
+
 	bool Hunt( GameObject target )
 	{
 		if ( !CanHunt( target ) ) return false;

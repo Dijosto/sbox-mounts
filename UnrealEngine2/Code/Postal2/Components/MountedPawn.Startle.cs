@@ -73,11 +73,7 @@ public sealed partial class MountedPawn
 
 	bool TryReactToSplash( GameObject source )
 	{
-		if ( UsesZombieController )
-		{
-			if ( Health > 0 && !Stationary && !IsLiveTarget( opponent ) && IsLiveTarget( source ) && Hunt( source ) )
-				EndCurrentSchedule();
-		}
+		if ( UsesZombieController ) HuntIfIdle( source );
 		else if ( CowCalmDownChance >= 0 ) ScareCow();
 		else if ( Rearing is not null ) ReactToSpray();
 		else if ( BiteDamage > 0 ) ReactToDogSplash( source );

@@ -224,6 +224,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.Reactivity = data.Reactivity;
 			}
 			if ( data.PersonController && data.Walk is not null && !data.Immune ) root.AddComponent<BystanderContact>();
+			if ( data.UsesZombieController && data.Walk is not null ) root.AddComponent<ZombieContact>();
 			if ( data.CanPlayPersonStuns )
 			{
 				float Duration( string name ) => LocomotionGraph.FindClipPath( Host, path, name, data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is { } clip ? Clip.Load( clip )?.Duration ?? 0 : 0;
