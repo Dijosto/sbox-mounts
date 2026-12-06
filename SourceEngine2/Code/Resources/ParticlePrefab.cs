@@ -50,6 +50,8 @@ internal static class ParticlePrefab
 		bool decay = false;
 		bool spin = false;
 		bool move = false;
+		float drag = 0;
+		Vector3 gravity = default;
 		ParticleFloat? radiusScale = null;
 		foreach ( var op in Operators( root, "m_Operators" ) )
 		{
@@ -57,7 +59,12 @@ internal static class ParticlePrefab
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
 				case "C_OP_Decay": decay = true; break;
-				case "C_OP_BasicMovement" when entry.Count == 1 && !move: move = true; break;
+				case "C_OP_BasicMovement" when !move:
+					if ( entry.Keys.Any( key => key is not ("_class" or "m_Gravity" or "m_fDrag") ) ) return null;
+					if ( entry.TryGetValue( "m_Gravity", out var force ) && !ParticleLiteral.Vector( force, out gravity ) ) return null;
+					if ( entry.TryGetValue( "m_fDrag", out var loss ) && !ParticleLiteral.Scalar( loss, out drag ) ) return null;
+					move = true;
+					break;
 				case "C_OP_SpinUpdate" when entry.Count == 1 && !spin: spin = true; break;
 				case "C_OP_InterpolateRadius" when radiusScale is null:
 					if ( !ParticleRadius.TryRead( entry, out var scale ) ) return null;
@@ -130,6 +137,10 @@ internal static class ParticlePrefab
 			effect.Alpha = alpha;
 			effect.Brightness = Number( renderer, "m_flOverbrightFactor", 1 );
 			effect.InitialScale = diameter;
+			effect.Force = gravity != Vector3.Zero;
+			effect.ForceDirection = gravity;
+			effect.ForceSpace = ParticleEffect.SimulationSpace.World;
+			if ( drag > 0 ) go.AddComponent<ParticleDrag>().Drag = Math.Min( drag, 1 );
 			if ( radiusScale.HasValue ) effect.Scale = radiusScale.Value;
 			var source = sphere?.Create( go, move ) ?? go.AddComponent<ParticleBoxEmitter>();
 			if ( source is ParticleBoxEmitter box ) box.Size = Vector3.Zero;

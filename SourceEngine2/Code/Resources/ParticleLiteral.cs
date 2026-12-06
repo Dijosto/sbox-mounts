@@ -1,0 +1,35 @@
+using Sandbox;
+using System;
+using System.Collections.Generic;
+
+namespace SourceEngine2;
+
+internal static class ParticleLiteral
+{
+	public static bool Scalar( object value, out float number )
+	{
+		number = 0;
+		if ( value is Dictionary<string, object> input )
+		{
+			if ( input.GetValueOrDefault( "m_nType" ) is not "PF_TYPE_LITERAL"
+				|| input.GetValueOrDefault( "m_nMapType" ) is not (null or "PF_MAP_TYPE_DIRECT") ) return false;
+			value = input.GetValueOrDefault( "m_flLiteralValue" ) ?? 0;
+		}
+		if ( value is not (int or long or float or double) ) return false;
+		number = Convert.ToSingle( value );
+		return true;
+	}
+
+	public static bool Vector( object value, out Vector3 vector )
+	{
+		vector = default;
+		if ( value is Dictionary<string, object> input )
+		{
+			if ( input.GetValueOrDefault( "m_nType" ) is not "PVEC_TYPE_LITERAL" ) return false;
+			value = input.GetValueOrDefault( "m_vLiteralValue" );
+		}
+		if ( value is not Array { Length: 3 } lanes ) return false;
+		vector = new( Convert.ToSingle( lanes.GetValue( 0 ) ), Convert.ToSingle( lanes.GetValue( 1 ) ), Convert.ToSingle( lanes.GetValue( 2 ) ) );
+		return true;
+	}
+}
