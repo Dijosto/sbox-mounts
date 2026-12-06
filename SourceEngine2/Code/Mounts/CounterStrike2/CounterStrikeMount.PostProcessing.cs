@@ -12,7 +12,7 @@ public sealed partial class CounterStrikeMount
 
 	protected override Sandbox.Material GetPostProcessingMaterial( string profilePath )
 	{
-		var grade = Sandbox.Texture.Load( profilePath + "/color_correction.vtex", false );
+		var grade = GetColorCorrectionTexture( profilePath );
 		if ( grade is not { IsError: false } ) return null;
 
 		var material = Sandbox.Material.Create( profilePath + "/color_correction.vmat", "shaders/source2/color_correction.shader" );
