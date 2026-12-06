@@ -273,6 +273,7 @@ public sealed class Projectile : Component
 
 	static void Make( GameObject thrower, GameModel.Projectile model, GameModel.When when, Vector3 at, Vector3 heading, int depth )
 	{
+		if ( when == GameModel.When.Spent && model.Builds.Length > 0 && thrower.IsValid() && thrower.GetComponent<Tower>() is { } owner ) owner.Raise( model.Builds[Game.Random.Next( model.Builds.Length )], at );
 		foreach ( var made in model.Makes )
 		{
 			if ( made.When != when ) continue;

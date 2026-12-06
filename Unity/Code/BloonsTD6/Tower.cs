@@ -85,6 +85,7 @@ public abstract class Tower : BaseNpc
 		public bool Attacking;
 		public float Round, Throws;
 		public TimeSince Animated;
+		public TimeUntil Falls;
 		public readonly List<TimeUntil> Ready = [];
 	}
 
@@ -95,6 +96,15 @@ public abstract class Tower : BaseNpc
 	/// </summary>
 	[Sync( SyncFlags.FromHost )] NetList<Vector3> Kept { get; set; } = new();
 	[Sync( SyncFlags.FromHost )] NetList<Rotation> Faced { get; set; } = new();
+
+	/// <summary>
+	/// The towers its projectiles have made, which follow those it keeps: which each is, among those the game's
+	/// model has projectiles make.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] NetList<int> Raised { get; set; } = new();
+
+	// How many of the towers it has are ones it keeps for good.
+	int keeps;
 
 	protected override void OnStart()
 	{
@@ -148,29 +158,87 @@ public abstract class Tower : BaseNpc
 		{
 			Kept.Clear();
 			Faced.Clear();
+			Raised.Clear();
 		}
+		keeps = tower.Helpers.Length;
 		for ( int i = 0; i < tower.Helpers.Length; i++ )
 		{
 			var stats = tower.Helpers[i];
-			var helper = new Helper { Stats = stats };
-			helpers.Add( helper );
 			if ( Networking.IsHost )
 			{
 				var away = WorldRotation * Rotation.FromYaw( 360f * i / tower.Helpers.Length );
 				Kept.Add( stats.Flies is null ? away.Forward * (Leash * BloonsTD6Mount.Scale) : Vector3.Zero );
 				Faced.Add( away );
 			}
-			if ( BloonsTD6Mount.ModelOf( stats.Aircraft ?? stats.Body ?? stats.Display ) is not { } path || Model.Load( path ) is not { IsError: false } model ) continue;
-			helper.Shown = new GameObject( GameObject, true, "Helper" );
-			helper.Shown.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
-			helper.Body = helper.Shown.AddComponent<SkinnedModelRenderer>();
-			helper.Body.Model = model;
-			helper.Body.UseAnimGraph = false;
-			helper.Throws = model.Bounds.Mins.z + model.Bounds.Size.z * ThrowFrom;
-			var names = Enumerable.Range( 0, model.AnimationCount ).Select( model.GetAnimationName ).ToArray();
-			helper.Attack = names.FirstOrDefault( n => Has( n, "Attack" ) && !Has( n, "Idle" ) );
-			helper.Idle = Resting( model ) ?? names.FirstOrDefault();
-			Rest( helper );
+			Add( stats );
+		}
+	}
+
+	/// <summary>
+	/// Makes one more tower of this one's, and shows it.
+	/// </summary>
+	Helper Add( GameModel.Tower stats )
+	{
+		var helper = new Helper { Stats = stats };
+		helpers.Add( helper );
+		if ( BloonsTD6Mount.ModelOf( stats.Aircraft ?? stats.Body ?? stats.Display ) is not { } path || Model.Load( path ) is not { IsError: false } model ) return helper;
+		helper.Shown = new GameObject( GameObject, true, "Helper" );
+		helper.Shown.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+		helper.Body = helper.Shown.AddComponent<SkinnedModelRenderer>();
+		helper.Body.Model = model;
+		helper.Body.UseAnimGraph = false;
+		helper.Throws = model.Bounds.Mins.z + model.Bounds.Size.z * ThrowFrom;
+		var names = Enumerable.Range( 0, model.AnimationCount ).Select( model.GetAnimationName ).ToArray();
+		helper.Attack = names.FirstOrDefault( n => Has( n, "Attack" ) && !Has( n, "Idle" ) );
+		helper.Idle = Resting( model ) ?? names.FirstOrDefault();
+		Rest( helper );
+		return helper;
+	}
+
+	/// <summary>
+	/// Stands a tower where a projectile of this one's made it, for as long as it lasts.
+	/// </summary>
+	internal void Raise( GameModel.Tower stats, Vector3 at )
+	{
+		if ( !Networking.IsHost || stats.Built < 0 ) return;
+		Kept.Add( (at - WorldPosition).WithZ( 0 ) );
+		Faced.Add( WorldRotation );
+		Raised.Add( stats.Built );
+		var helper = Add( stats );
+		helper.Falls = stats.Lasts > 0 ? stats.Lasts : float.MaxValue;
+	}
+
+	/// <summary>
+	/// Keeps the towers shown in step with those the host has made, and takes down those whose time is up.
+	/// </summary>
+	void Tend()
+	{
+		if ( Networking.IsHost )
+		{
+			for ( int i = helpers.Count - 1; i >= keeps; i-- )
+			{
+				if ( !helpers[i].Falls ) continue;
+				helpers[i].Shown?.Destroy();
+				helpers.RemoveAt( i );
+				Kept.RemoveAt( i );
+				Faced.RemoveAt( i );
+				Raised.RemoveAt( i - keeps );
+			}
+			return;
+		}
+
+		var built = BloonsTD6Mount.Game.Built;
+		bool same = helpers.Count == keeps + Raised.Count;
+		for ( int i = 0; same && i < Raised.Count; i++ ) same = helpers[keeps + i].Stats.Built == Raised[i];
+		if ( same ) return;
+		for ( int i = helpers.Count - 1; i >= keeps; i-- )
+		{
+			helpers[i].Shown?.Destroy();
+			helpers.RemoveAt( i );
+		}
+		foreach ( int made in Raised )
+		{
+			if ( made >= 0 && made < built.Count ) Add( built[made] );
 		}
 	}
 
@@ -236,6 +304,7 @@ public abstract class Tower : BaseNpc
 		if ( Stats is { } tower && tower.Id != shown ) Show( tower );
 		if ( attacking && Renderer.IsValid() && Renderer.Sequence.IsFinished ) Rest();
 		if ( still.IsValid() ) still.WorldRotation = Rotation.Identity;
+		Tend();
 		for ( int i = 0; i < helpers.Count; i++ )
 		{
 			var helper = helpers[i];

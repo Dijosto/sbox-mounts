@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Unity.Formats;
 
@@ -82,6 +83,11 @@ internal sealed class GameModel
 		public List<Made> Makes = [];
 
 		/// <summary>
+		/// The towers of which one is put where the projectile ends, if it makes one.
+		/// </summary>
+		public Tower[] Builds = [];
+
+		/// <summary>
 		/// What is shown and heard where it touches a bloon and where it is spent.
 		/// </summary>
 		public List<Shown> Effects = [];
@@ -115,7 +121,7 @@ internal sealed class GameModel
 		/// <summary>
 		/// Whether it does anything to a bloon, itself or by what it makes.
 		/// </summary>
-		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0;
+		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0;
 	}
 
 	/// <summary>
@@ -147,6 +153,16 @@ internal sealed class GameModel
 	public sealed record Tower( string Id, string Display, string Body, string[] Parts, string Aircraft, Flight Flies, Attack[] Attacks )
 	{
 		public Tower[] Helpers { get; init; } = [];
+
+		/// <summary>
+		/// How long the tower stands, in seconds, if it is one that is made to stand for a while: a sentry.
+		/// </summary>
+		public float Lasts { get; init; }
+
+		/// <summary>
+		/// Where the tower is among <see cref="GameModel.Built"/>, if a projectile makes it. Otherwise -1.
+		/// </summary>
+		public int Built { get; init; } = -1;
 	}
 
 	/// <summary>
@@ -168,6 +184,11 @@ internal sealed class GameModel
 	public Dictionary<string, Bloon> Bloons { get; } = new( StringComparer.OrdinalIgnoreCase );
 	public Dictionary<string, Tower> Towers { get; } = new( StringComparer.OrdinalIgnoreCase );
 	public List<Group[]> Rounds { get; } = [];
+
+	/// <summary>
+	/// The towers projectiles make where they land.
+	/// </summary>
+	public List<Tower> Built { get; } = [];
 	public List<Family> Families { get; } = [];
 
 	/// <summary>
@@ -604,7 +625,10 @@ internal sealed class GameModel
 			("HeliMovementModel", "AttackAirUnitModel", 256),
 			("TowerCreateTowerModel", "SpiritTowerMovementModel", 30),
 			("BeastHandlerLeashModel", "BeastHandlerPetModel", -2),
-			("PathMovementFromScreenCenterModel", "SpiritTowerMovementModel", -53)
+			("PathMovementFromScreenCenterModel", "SpiritTowerMovementModel", -53),
+			("TowerExpireModel", "SpiritTowerMovementModel", 31),
+			("CreateTowerModel", "DamageModel", -5),
+			("CreateTypedTowerModel", "DamageModel", -3)
 		];
 
 		Dictionary<string, Section> byClass;
@@ -721,8 +745,8 @@ internal sealed class GameModel
 		/// </summary>
 		public void ReadTowers( GameModel game, List<string> problems )
 		{
-			var towers = Find( s => true );
-			var fields = new (string Display, int Behaviours)[towers.Count];
+			towers = Find( s => true );
+			fields = new (string Display, int Behaviours)[towers.Count];
 			int at = towers.Body;
 			for ( int i = 0; i < towers.Count; i++ )
 			{
@@ -731,41 +755,6 @@ internal sealed class GameModel
 				string display = Text( ref at, false );
 				fields[i] = (display, I32( at ));
 				at += 8;
-			}
-
-			// A tower as its behaviours make it, and with the towers it keeps by it, if it is one that is placed.
-			Tower Read( string name, int i, bool placed )
-			{
-				var attacks = new List<Attack>();
-				var parts = new List<string>();
-				var helpers = new List<Tower>();
-				string aircraft = null, body = null;
-				Flight flies = null, swoops = null;
-				foreach ( int behaviour in Objects( fields[i].Behaviours ) )
-				{
-					if ( ReadAttack( behaviour ) is { } attack ) attacks.Add( attack );
-					else if ( Swoops( behaviour ) is { } swoop )
-					{
-						swoops = swoop.Flies;
-						attacks.Add( swoop.Strikes );
-					}
-					var held = Holding( behaviour );
-					if ( held?.Known == "AirUnitModel" )
-					{
-						aircraft = Aircraft( held, behaviour );
-						flies = Flies( flown.GetValueOrDefault( behaviour ) );
-					}
-					if ( held?.Known == "SpiritTowerMovementModel" ) flies = Roams( held, behaviour );
-					if ( held?.Known == "PathMovementFromScreenCenterModel" ) flies = new( false, F32( Fields( held, behaviour, 0, CircledSize ) ), 0 );
-					if ( held?.Known == "DisplayModel" && Shown( held, behaviour ) is { Length: > 0 } part && part != fields[i].Display && !parts.Contains( part ) ) parts.Add( part );
-					body ??= Aims( behaviour );
-					if ( !placed ) continue;
-					foreach ( int kept in Kept( held, behaviour ) )
-					{
-						if ( towers.Holds( kept ) ) helpers.Add( Read( towers.Names[kept - towers.First] ?? name, kept - towers.First, false ) );
-					}
-				}
-				return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers] };
 			}
 
 			var index = new Dictionary<string, int>();
@@ -813,7 +802,24 @@ internal sealed class GameModel
 				game.Upgrades.Clear();
 				complaints.Add( $"upgrade names: {e.Message}" );
 			}
+			game.Built.AddRange( builds );
 			problems.AddRange( complaints );
+		}
+
+		// What a projectile makes a tower with, after the pass it collides in: the tower, how high, and five flags.
+		const int BuildSize = 13;
+
+		/// <summary>
+		/// The tower a projectile makes where it ends. A tower made this way makes no more of its own.
+		/// </summary>
+		Tower Builds( int tower )
+		{
+			if ( towers is null || !towers.Holds( tower ) ) return null;
+			if ( built.TryGetValue( tower, out var known ) ) return known;
+			built[tower] = null;
+			var made = Read( towers.Names[tower - towers.First] ?? "Tower", tower - towers.First, false, builds.Count );
+			builds.Add( made );
+			return built[tower] = made;
 		}
 
 		Dictionary<int, string> aircraft;
@@ -825,6 +831,61 @@ internal sealed class GameModel
 
 		// A helicopter's movement, and where in it is how near it comes to what it attacks.
 		const int HeliSize = 76, HeliStand = 8;
+
+		// A tower that is to stand this long, in seconds, stands for good.
+		const float Forever = 100000;
+
+		Section towers;
+		(string Display, int Behaviours)[] fields;
+		readonly Dictionary<int, Tower> built = [];
+		readonly List<Tower> builds = [];
+
+		/// <summary>
+		/// A tower as its behaviours make it, and with the towers it keeps by it, if it is one that is placed.
+		/// </summary>
+		Tower Read( string name, int i, bool placed, int number = -1 )
+		{
+			var attacks = new List<Attack>();
+			var parts = new List<string>();
+			var helpers = new List<Tower>();
+			string aircraft = null, body = null;
+			Flight flies = null, swoops = null;
+			float lasts = 0;
+			foreach ( int behaviour in Objects( fields[i].Behaviours ) )
+			{
+				if ( ReadAttack( behaviour ) is { } attack ) attacks.Add( attack );
+				else if ( Swoops( behaviour ) is { } swoop )
+				{
+					swoops = swoop.Flies;
+					attacks.Add( swoop.Strikes );
+				}
+				var held = Holding( behaviour );
+				if ( held?.Known == "AirUnitModel" )
+				{
+					aircraft = Aircraft( held, behaviour );
+					flies = Flies( flown.GetValueOrDefault( behaviour ) );
+				}
+				if ( held?.Known == "SpiritTowerMovementModel" ) flies = Roams( held, behaviour );
+				if ( held?.Known == "TowerExpireModel" ) lasts = Uneven( held, behaviour, 0, ( ref int at ) =>
+				{
+					// Two flags and two names, then how long it lasts and how many rounds.
+					at += 2;
+					Text( ref at, true );
+					Text( ref at, true );
+					at += 8;
+					return F32( at - 8 );
+				} );
+				if ( held?.Known == "PathMovementFromScreenCenterModel" ) flies = new( false, F32( Fields( held, behaviour, 0, CircledSize ) ), 0 );
+				if ( held?.Known == "DisplayModel" && Shown( held, behaviour ) is { Length: > 0 } part && part != fields[i].Display && !parts.Contains( part ) ) parts.Add( part );
+				body ??= Aims( behaviour );
+				if ( !placed ) continue;
+				foreach ( int kept in Kept( held, behaviour ) )
+				{
+					if ( towers.Holds( kept ) ) helpers.Add( Read( towers.Names[kept - towers.First] ?? name, kept - towers.First, false ) );
+				}
+			}
+			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Lasts = lasts < Forever ? lasts : 0, Built = number };
+		}
 
 		// A tower made by another: the tower, then a flag.
 		const int CreatedSize = 5;
@@ -1116,6 +1177,19 @@ internal sealed class GameModel
 					projectile.Damages = true;
 					projectile.Damage = F32( at );
 					projectile.CantPop = I32( at + 11 );
+					break;
+				case "CreateTowerModel":
+					if ( Builds( I32( Fields( section, id, Pass, BuildSize ) ) ) is { } one ) projectile.Builds = [one];
+					break;
+				case "CreateTypedTowerModel":
+					// Four towers, for four kinds of bloon, then a model for each.
+					projectile.Builds = [.. Uneven( section, id, Pass, ( ref int next ) =>
+					{
+						int[] kinds = [I32( next ), I32( next + 4 ), I32( next + 8 ), I32( next + 12 )];
+						next += 16;
+						for ( int i = 0; i < 4; i++ ) Text( ref next, false );
+						return kinds;
+					} ).Select( Builds ).Where( t => t is not null )];
 					break;
 				case "TravelStraitModel":
 					at = Fields( section, id, Pass, 8 );
