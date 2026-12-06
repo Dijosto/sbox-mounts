@@ -49,6 +49,7 @@ internal static class ParticlePrefab
 
 		bool decay = false;
 		bool spin = false;
+		ParticleFloat? radiusScale = null;
 		foreach ( var op in Operators( root, "m_Operators" ) )
 		{
 			if ( op is not Dictionary<string, object> entry ) return null;
@@ -56,6 +57,10 @@ internal static class ParticlePrefab
 			{
 				case "C_OP_Decay": decay = true; break;
 				case "C_OP_SpinUpdate" when entry.Count == 1 && !spin: spin = true; break;
+				case "C_OP_InterpolateRadius" when radiusScale is null:
+					if ( !ParticleRadius.TryRead( entry, out var scale ) ) return null;
+					radiusScale = scale;
+					break;
 				default: return null;
 			}
 		}
@@ -117,6 +122,7 @@ internal static class ParticlePrefab
 			effect.Alpha = alpha;
 			effect.Brightness = Number( renderer, "m_flOverbrightFactor", 1 );
 			effect.InitialScale = diameter;
+			if ( radiusScale.HasValue ) effect.Scale = radiusScale.Value;
 			var box = go.AddComponent<ParticleBoxEmitter>();
 			box.Size = Vector3.Zero;
 			box.Loop = false;
