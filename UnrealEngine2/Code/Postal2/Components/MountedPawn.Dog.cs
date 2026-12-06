@@ -217,8 +217,7 @@ public sealed partial class MountedPawn
 					AddTask( new MoveToTask( point, 70 * Units.InchesPerUnit ) { Speed = dog.TrotSpeed } );
 			}
 			dog.readyForThrow = default;
-			AddTask( new LookAtTask( partner ) );
-			AddTask( new PlayTask( "pounce", dog.JumpDuration ) );
+			AddTask( new PlayTask( "pounce", dog.JumpDuration, partner ) );
 			int barks = Game.Random.Int( 2, 4 );
 			for ( int i = 0; i < barks; i++ )
 				AddTask( new PlayTask( "bark", dog.BarkDuration ) );
@@ -227,12 +226,13 @@ public sealed partial class MountedPawn
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
 	}
 
-	sealed class PlayTask( string gesture, float duration ) : WaitTask( duration )
+	sealed class PlayTask( string gesture, float duration, GameObject lookAt = null ) : WaitTask( duration )
 	{
 		protected override void OnStart()
 		{
 			base.OnStart();
 			var dog = (MountedPawn)Npc;
+			if ( lookAt.IsValid() ) dog.Animation.SetLookTarget( lookAt );
 			if ( gesture is not null ) dog.PlayGesture( gesture );
 			if ( gesture == "bark" ) dog.Vocalize( dog.Barks, interrupt: true );
 			if ( gesture is null ) dog.Vocalize( dog.IdleSounds );
