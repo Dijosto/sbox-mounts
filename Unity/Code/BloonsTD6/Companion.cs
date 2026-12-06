@@ -17,10 +17,23 @@ public sealed class Companion : Component
 	// before it is fixed where it is.
 	const float Settles = 10, Still = 1, Fixes = 1;
 
+	// How much the air slows one that falls, and how fast one moves that is still in the air.
+	const float Falls = 0.5f;
+	internal const float Airborne = 20;
+
 	TimeSince moved;
 
 	string idle, attack;
 	bool attacking;
+
+	// How thin a model is that is a picture and no shape, and how far off the ground a picture is held.
+	const float Flat = 0.01f, Hovers = 8;
+
+	/// <summary>
+	/// How far up a model is held: a picture, which the game draws flat under its camera, is held clear of
+	/// the ground. A shape stands where it is.
+	/// </summary>
+	internal static float Lift( Model model ) => model.Bounds.Size.x < Flat ? Hovers - model.Bounds.Mins.z : 0;
 
 	/// <summary>
 	/// Stands one in the scene, with a model, for everyone.
@@ -30,14 +43,22 @@ public sealed class Companion : Component
 		var stood = new GameObject( false, name ) { WorldPosition = at, WorldRotation = facing, NetworkMode = NetworkMode.Object };
 		stood.Flags |= GameObjectFlags.NotSaved;
 		stood.Tags.Add( "removable" );
-		var renderer = stood.AddComponent<SkinnedModelRenderer>();
+		var bounds = model.Bounds;
+		float lift = Lift( model );
+		var drawn = stood;
+		if ( lift > 0 )
+		{
+			// A picture is held up off the ground and turned to whoever looks at it.
+			drawn = new GameObject( stood, true, "Picture" ) { LocalPosition = Vector3.Up * lift };
+			drawn.AddComponent<FaceCamera>();
+		}
+		var renderer = drawn.AddComponent<SkinnedModelRenderer>();
 		renderer.Model = model;
 		renderer.UseAnimGraph = false;
 
-		var bounds = model.Bounds;
 		var collider = stood.AddComponent<BoxCollider>();
-		collider.Center = bounds.Center;
-		collider.Scale = bounds.Size;
+		collider.Center = bounds.Center + Vector3.Up * lift;
+		collider.Scale = lift > 0 ? new Vector3( bounds.Size.y, bounds.Size.y, bounds.Size.z ) : bounds.Size;
 		Fix( stood );
 		stood.AddComponent<Companion>().Renderer = renderer;
 		stood.Enabled = true;
@@ -46,15 +67,15 @@ public sealed class Companion : Component
 	}
 
 	/// <summary>
-	/// Gives an object a body to be picked up by. It stays upright, and where it is put: nothing pulls it down,
-	/// and it is fixed where it stands until something picks it up.
+	/// Gives an object a body to be picked up by. It stays upright, and is fixed where it stands until
+	/// something picks it up: let go, it falls to the ground.
 	/// </summary>
 	internal static void Fix( GameObject placed )
 	{
 		var body = placed.AddComponent<Rigidbody>();
 		body.Locking = new PhysicsLock { Pitch = true, Roll = true };
-		body.Gravity = false;
-		body.LinearDamping = Settles;
+		body.Gravity = true;
+		body.LinearDamping = Falls;
 		body.AngularDamping = Settles;
 		body.MotionEnabled = false;
 	}
@@ -63,11 +84,18 @@ public sealed class Companion : Component
 	/// Once picked up an object is loose. Let go, it comes to rest and is fixed again where it was left, so
 	/// that passing bloons don't push it about.
 	/// </summary>
-	internal static void Settle( Component placed, ref TimeSince moved )
+	internal static void Settle( Component placed, ref TimeSince moved, ref bool loose )
 	{
-		if ( placed.IsProxy || placed.GetComponent<Rigidbody>() is not { MotionEnabled: true } body ) return;
-		if ( body.Velocity.Length > Still ) moved = 0;
+		if ( placed.IsProxy ) return;
+		if ( placed.GetComponent<Rigidbody>() is not { MotionEnabled: true } body )
+		{
+			loose = false;
+			return;
+		}
+		// Just let loose, it has yet to start to fall.
+		if ( !loose || body.Velocity.Length > Still ) moved = 0;
 		else if ( moved > Fixes ) body.MotionEnabled = false;
+		loose = true;
 	}
 
 	protected override void OnStart()
@@ -88,7 +116,9 @@ public sealed class Companion : Component
 		Renderer.Sequence.Looping = true;
 	}
 
-	protected override void OnFixedUpdate() => Settle( this, ref moved );
+	bool loose;
+
+	protected override void OnFixedUpdate() => Settle( this, ref moved, ref loose );
 
 	protected override void OnUpdate()
 	{

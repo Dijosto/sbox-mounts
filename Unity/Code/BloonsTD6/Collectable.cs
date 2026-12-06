@@ -74,6 +74,8 @@ public sealed class Collectable : Component, Component.ITriggerListener
 				picture.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
 				picture.AddComponent<ModelRenderer>().Model = drawn;
 				picture.AddComponent<FaceCamera>();
+				// It lies on the ground, not half in it.
+				picture.LocalPosition = Vector3.Up * (MathF.Max( drawn.Bounds.Size.x, MathF.Max( drawn.Bounds.Size.y, drawn.Bounds.Size.z ) ) / 2);
 			}
 			else picture = GameEffect.Make( Art, GameObject );
 		}

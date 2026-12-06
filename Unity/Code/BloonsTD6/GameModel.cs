@@ -27,11 +27,23 @@ internal sealed class GameModel
 	/// How a weapon lets its projectiles go: one, so many evenly over an angle, so many anywhere within an
 	/// angle, or so many side by side over a width.
 	/// </summary>
-	public enum Emit { Single, Arc, Random, Parallel }
+	public enum Emit { Single, Arc, Random, Parallel, Line }
 
 	public sealed record Emission( Emit Kind, int Count, float Spread )
 	{
 		public static readonly Emission One = new( Emit.Single, 1, 0 );
+
+		/// <summary>
+		/// A line is a beam: it hits what lies between the tower and what it aims at, or as far as it reaches
+		/// if not <see cref="ToTarget"/>, and is drawn as <see cref="Beam"/>, a picture <see cref="BeamLength"/>
+		/// long in the game's units, for <see cref="BeamFor"/> seconds, with an effect at each end.
+		/// </summary>
+		public string Beam { get; init; }
+		public float BeamLength { get; init; }
+		public float BeamFor { get; init; }
+		public bool ToTarget { get; init; }
+		public Effect? AtStart { get; init; }
+		public Effect? AtEnd { get; init; }
 	}
 
 	/// <summary>
@@ -197,6 +209,12 @@ internal sealed class GameModel
 		/// How many times it is used in a round, if it is used only so many.
 		/// </summary>
 		public int PerRound { get; init; }
+
+		/// <summary>
+		/// Where what it throws leaves the tower, from the tower's feet as it faces what it attacks: to its
+		/// left, ahead and up, in the game's units. Nothing if it leaves from the middle of the tower.
+		/// </summary>
+		public Vector3 Eject { get; init; }
 	}
 	public sealed record Attack( float Range, Weapon[] Weapons, bool SeesCamo );
 
@@ -831,6 +849,7 @@ internal sealed class GameModel
 			("TurboModel", "UCAVModel", -1),
 			("PerRoundCashBonusTowerModel", "PetRabbitMergeModel", -1),
 			("SlowBloonsZoneModel", "SniperAmmoSwapTowerBehaviorModel", -1),
+			("LineProjectileEmissionModel", "EziliSupportModel", -21),
 			("AddBerserkerBrewToProjectileModel", "AddBehaviorToSingleBloonModel", 2),
 			("AddAcidicMixtureToProjectileModel", "AcidPoolModel", 1)
 		];
@@ -1589,7 +1608,7 @@ internal sealed class GameModel
 			if ( section?.Known != "AttackModel" ) yield break;
 			foreach ( int weapon in Objects( I32( Fields( section, id, 0, AttackSize ) ) ) )
 			{
-				var (_, projectile, _, behaviours) = WeaponFields( weapon );
+				var (_, projectile, _, behaviours, _) = WeaponFields( weapon );
 				int most = 0;
 				foreach ( int behaviour in Objects( behaviours ) )
 				{
@@ -1815,7 +1834,7 @@ internal sealed class GameModel
 			var weapons = new List<Weapon>();
 			foreach ( int weapon in Objects( I32( at ) ) )
 			{
-				var (emission, projectile, rate, behaviours) = WeaponFields( weapon );
+				var (emission, projectile, rate, behaviours, eject) = WeaponFields( weapon );
 				// A weapon that stands in for another, when that one can't bear on the target, isn't one more weapon.
 				if ( Array.Exists( Objects( behaviours ), b => Holding( b ) is { Known: "FireWhenAlternateWeaponIsReadyModel" } other && Fields( other, b, 0, 4 ) > 0 ) ) continue;
 				if ( !(rate > 0) || ReadProjectile( projectile, 0 ) is not { } thrown || !thrown.Useful ) continue;
@@ -1845,7 +1864,7 @@ internal sealed class GameModel
 						complaints.Add( e.Message );
 					}
 				}
-				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound } );
+				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject } );
 			}
 			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo );
 		}
@@ -1865,18 +1884,18 @@ internal sealed class GameModel
 			return false;
 		}
 
-		Dictionary<int, (int Emission, int Projectile, float Rate, int Behaviours)> weaponFields;
+		Dictionary<int, (int Emission, int Projectile, float Rate, int Behaviours, Vector3 Eject)> weaponFields;
 
-		(int Emission, int Projectile, float Rate, int Behaviours) WeaponFields( int id )
+		(int Emission, int Projectile, float Rate, int Behaviours, Vector3 Eject) WeaponFields( int id )
 		{
 			if ( weaponFields is null )
 			{
 				var section = Class( "WeaponModel" );
-				var all = new Dictionary<int, (int, int, float, int)>();
+				var all = new Dictionary<int, (int, int, float, int, Vector3)>();
 				int at = section.Body;
 				for ( int i = 0; i < section.Count; i++ )
 				{
-					all[section.First + i] = (I32( at + 8 ), I32( at + 24 ), F32( at + 34 ), I32( at + 30 ));
+					all[section.First + i] = (I32( at + 8 ), I32( at + 24 ), F32( at + 34 ), I32( at + 30 ), new Vector3( F32( at + 12 ), F32( at + 16 ), F32( at + 20 ) ));
 					at += 47;
 					Text( ref at, true );
 				}
@@ -2326,6 +2345,13 @@ internal sealed class GameModel
 		/// How many projectiles a weapon lets go at once, and how they are spread. A way of letting go that
 		/// isn't read lets go of one.
 		/// </summary>
+		// The GUID an asset path names.
+		string AssetPath( int id )
+		{
+			if ( id <= 0 || Holding( id ) is not { Known: "AssetPathModel" } section ) return null;
+			return Uneven( section, id, 0, ( ref int next ) => Text( ref next, false ) ) is { Length: > 0 } guid ? guid : null;
+		}
+
 		Emission ReadEmission( int id, out bool instant )
 		{
 			var section = Holding( id );
@@ -2350,6 +2376,19 @@ internal sealed class GameModel
 					case "ParallelEmissionModel":
 						at = Fields( section, id, Start, 17 );
 						return new( Emit.Parallel, I32( at + 8 ), F32( at ) );
+					// Whether it ends at what is aimed at, its picture, how long that is and how long it is shown,
+					// a flag, the effects at its end and its start, and more that isn't used.
+					case "LineProjectileEmissionModel":
+						at = Fields( section, id, Start, 63 );
+						return new( Emit.Line, 1, 0 )
+						{
+							ToTarget = data[at] != 0,
+							Beam = AssetPath( I32( at + 1 ) ),
+							BeamLength = F32( at + 5 ),
+							BeamFor = F32( at + 9 ),
+							AtEnd = EffectOf( I32( at + 14 ) ),
+							AtStart = EffectOf( I32( at + 18 ) )
+						};
 					case "AdoraEmissionModel":
 						// So many, each this far round from the next.
 						at = Fields( section, id, Start, 8 );

@@ -174,6 +174,39 @@ public sealed class Projectile : Component
 	}
 
 	/// <summary>
+	/// A beam from one place to another: it touches the bloons that lie along it, the nearest first, as many
+	/// as it can pierce, and is drawn the length of the way.
+	/// </summary>
+	internal static void Beam( GameObject thrower, GameModel.Projectile model, GameModel.Emission line, Vector3 from, Vector3 to, float more )
+	{
+		if ( Game.ActiveScene is not { } scene || (to - from).IsNearZeroLength ) return;
+		var along = (to - from).Normal;
+		float length = from.Distance( to ), radius = model.Radius * BloonsTD6Mount.Scale;
+		var caught = new List<(Bloon Bloon, float At)>();
+		foreach ( var bloon in scene.GetAll<Bloon>() )
+		{
+			if ( bloon.Stats is null || Hidden( bloon, model, thrower ) ) continue;
+			float at = Math.Clamp( Vector3.Dot( bloon.WorldPosition - from, along ), 0, length );
+			if ( bloon.WorldPosition.Distance( from + along * at ) <= radius + bloon.Radius ) caught.Add( (bloon, at) );
+		}
+		caught.Sort( ( a, b ) => a.At.CompareTo( b.At ) );
+		float pierce = model.Pierce + more;
+		foreach ( var (bloon, _) in caught )
+		{
+			if ( pierce-- <= 0 ) break;
+			if ( !bloon.IsValid() ) continue;
+			Tell( model, GameModel.When.Contact, bloon.WorldPosition, along );
+			Touch( thrower, model, bloon, bloon.WorldPosition, along, null, 0 );
+		}
+		if ( line.Beam is not null ) Drawn( line.Beam, from, to, line.BeamFor, line.BeamLength > 0 ? length / (line.BeamLength * BloonsTD6Mount.Scale) : 1 );
+		if ( line.AtStart is { } start ) Shown( start.Asset, from, Rotation.LookAt( along ), start.Lifespan, start.Scale );
+		if ( line.AtEnd is { } end ) Shown( end.Asset, to, Rotation.LookAt( along ), end.Lifespan, end.Scale );
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
+	static void Drawn( string picture, Vector3 from, Vector3 to, float lifespan, float stretch ) => GameEffect.Draw( picture, from, to, lifespan, stretch );
+
+	/// <summary>
 	/// Lightning that has landed jumps on to the nearest bloon it hasn't hit, as often as it can.
 	/// </summary>
 	static void Jump( GameObject thrower, GameModel.Projectile model, Bloon first, Vector3 at, Vector3 heading, int depth )

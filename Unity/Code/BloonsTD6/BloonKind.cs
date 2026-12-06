@@ -82,6 +82,21 @@ internal sealed record BloonKind( string Name, string Title, string Model, GameM
 	/// <summary>
 	/// What the game says of a bloon, by the name the game knows it by.
 	/// </summary>
+	static readonly Dictionary<string, float> strengths = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>
+	/// How strong a bloon is: the damage it takes to pop it and all that comes out of it.
+	/// </summary>
+	public static float Strength( GameModel.Bloon bloon, int depth = 0 )
+	{
+		if ( bloon is null || depth > 16 ) return 0;
+		if ( strengths.TryGetValue( bloon.Id, out float known ) ) return known;
+		float strength = bloon.Health;
+		foreach ( var child in bloon.Children ) strength += Strength( Stats( child ), depth + 1 );
+		if ( depth == 0 ) strengths[bloon.Id] = strength;
+		return strength;
+	}
+
 	public static GameModel.Bloon Stats( string id )
 	{
 		if ( id is null ) return null;

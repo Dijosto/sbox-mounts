@@ -65,6 +65,28 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	readonly List<List<TimeUntil>> wielded = [];
 
 	/// <summary>
+	/// Which bloon in reach a tower attacks, as the game lets the player choose: the furthest along the
+	/// track, the least far along, the nearest to the tower, or the strongest.
+	/// </summary>
+	public enum Priority { First, Last, Close, Strong }
+
+	[Property, ClientEditable, Sync( SyncFlags.FromHost )] public Priority Targeting { get; set; }
+
+	// Whether one bloon is to be attacked before another.
+	bool Before( Bloon bloon, Bloon other, Vector3 from )
+	{
+		switch ( Targeting )
+		{
+			case Priority.Last: return bloon.Travelled < other.Travelled;
+			case Priority.Close: return bloon.WorldPosition.WithZ( 0 ).DistanceSquared( from.WithZ( 0 ) ) < other.WorldPosition.WithZ( 0 ).DistanceSquared( from.WithZ( 0 ) );
+			case Priority.Strong:
+				float mine = BloonKind.Strength( bloon.Stats ), theirs = BloonKind.Strength( other.Stats );
+				return mine > theirs || (mine == theirs && bloon.Travelled > other.Travelled);
+			default: return bloon.Travelled > other.Travelled;
+		}
+	}
+
+	/// <summary>
 	/// Whether the tower uses what it can do now and then, such as call down a storm, as soon as it can and
 	/// there is a bloon to use it on.
 	/// </summary>
@@ -397,7 +419,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		if ( helper.Free )
 		{
 			helper.Shown = Companion.Stand( stats.Id, model, at, facing );
-			helper.Throws = model.Bounds.Mins.z + model.Bounds.Size.z * ThrowFrom;
+			helper.Throws = Companion.Lift( model ) + model.Bounds.Mins.z + model.Bounds.Size.z * ThrowFrom;
 			return helper;
 		}
 		helper.Shown = new GameObject( GameObject, true, "Helper" );
@@ -530,6 +552,11 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		else part = GameEffect.Make( guid, GameObject );
 		if ( part is null ) return null;
 		part.LocalPosition = Vector3.Up * height;
+		if ( part.GetComponent<SkinnedModelRenderer>() is { Model: { } worn } && Companion.Lift( worn ) is > 0 and var lift )
+		{
+			part.LocalPosition += Vector3.Up * lift;
+			part.AddComponent<FaceCamera>();
+		}
 		parts.Add( part );
 		return part;
 	}
@@ -542,9 +569,27 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		return names.FirstOrDefault( n => Has( n, "Idle" ) && !Has( n, "Attack" ) ) ?? names.FirstOrDefault( n => Has( n, "Idle" ) );
 	}
 
+	TimeSince moved;
+	bool loose;
+
+	// The base fixes the body of what was let go where it is: a tower falls from there instead.
+	protected override void OnCarryStopped( GameObject carrier )
+	{
+		base.OnCarryStopped( carrier );
+		if ( Networking.IsHost && !PhysicsCarrier.IsValid() && GetComponent<Rigidbody>() is { } body ) body.MotionEnabled = true;
+	}
+
+	// Let go, a tower falls, comes to rest and is fixed again where it landed.
+	protected override void OnFixedUpdate()
+	{
+		if ( PhysicsCarrier.IsValid() ) moved = 0;
+		else Companion.Settle( this, ref moved, ref loose );
+	}
+
 	void Rest()
 	{
 		attacking = false;
+		Renderer.Sequence.PlaybackRate = 1;
 		if ( idle is null ) return;
 		Renderer.Sequence.Name = idle;
 		Renderer.Sequence.Looping = true;
@@ -554,22 +599,19 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	{
 		base.OnUpdate();
 		if ( Stats is { } tower && tower.Id != shown ) Show( tower );
-		if ( Networking.IsHost ) Lifted = PhysicsCarrier.IsValid();
+		// Let go, it is still in the air until it has fallen and come to rest.
+		if ( Networking.IsHost ) Lifted = PhysicsCarrier.IsValid() || GetComponent<Rigidbody>() is { MotionEnabled: true, Velocity.Length: > Companion.Airborne };
 		if ( Lifted != lifted && Renderer.IsValid() )
 		{
 			lifted = Lifted;
-			if ( lifted && fall is not null )
+			// The game has a tower drop into place: in the air it hangs as that begins, and landed it plays it out.
+			if ( (placement ?? fall) is { } lands )
 			{
-				attacking = false;
-				Renderer.Sequence.Name = fall;
-				Renderer.Sequence.Looping = true;
-			}
-			else if ( !lifted && placement is not null )
-			{
-				Renderer.Sequence.Name = placement;
+				attacking = !lifted;
+				Renderer.Sequence.Name = lands;
 				Renderer.Sequence.Looping = false;
 				Renderer.Sequence.Time = 0;
-				attacking = true;
+				Renderer.Sequence.PlaybackRate = lifted ? 0 : 1;
 			}
 			else if ( !lifted ) Rest();
 		}
@@ -691,6 +733,10 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	// camo bloons.
 	float reaches = 1, further, slower = 1, through, harder;
 	bool leads;
+
+	// How far a beam goes that the game lets go on for ever, in the game's units: across one of its maps.
+	const float Furthest = 300;
+
 	readonly List<GameModel.Bonus> bonuses = [];
 
 	// What has been thrown to this tower to help it, and until when.
@@ -924,7 +970,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				if ( anywhere && (far is null || bloon.Travelled > far.Travelled) ) far = bloon;
 				continue;
 			}
-			if ( target is null || bloon.Travelled > target.Travelled ) target = bloon;
+			if ( target is null || Before( bloon, target, from ) ) target = bloon;
 		}
 		return target ?? far;
 	}
@@ -970,11 +1016,28 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			}
 		}
 
+		// It leaves from where the game says the weapon is: the end of a gun, a hand.
+		bool flown = aircraft.IsValid() || (helper >= 0 && helpers[helper].Stats.Flies is not null);
+		if ( !flown && !weapon.Eject.IsNearZeroLength )
+		{
+			var feet = helper >= 0 ? Where( helper ) : WorldPosition;
+			var ahead = turns ? aim.WithZ( 0 ).Normal : (helper >= 0 && helpers[helper].Shown.IsValid() ? helpers[helper].Shown.WorldRotation : WorldRotation).Forward;
+			from = feet + (ahead * weapon.Eject.y + Vector3.Cross( Vector3.Up, ahead ) * weapon.Eject.x + Vector3.Up * weapon.Eject.z) * BloonsTD6Mount.Scale;
+			if ( !thrown.Waits && !(target.WorldPosition - from).IsNearZeroLength ) aim = (target.WorldPosition - from).Normal;
+		}
+
 		if ( weapon.Fired is { } fired ) Projectile.Shown( fired.Asset, from, Rotation.LookAt( aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ) ), fired.Lifespan, fired.Scale );
 		if ( weapon.Sounds.Length > 0 ) Projectile.Heard( weapon.Sounds[Game.Random.Next( weapon.Sounds.Length )], from );
 
 		// What a falcon lands on it takes up, if it is no blimp.
 		if ( thrown.Carries && helper >= 0 && !target.IsBlimp && helpers[helper].Shown.IsValid() ) target.Carry( helpers[helper].Shown, thrown.SlowFor );
+
+		if ( emission.Kind == GameModel.Emit.Line )
+		{
+			var struck = harder > 0 || leads || bonuses.Count > 0 ? thrown.Stronger( harder, 0, leads, bonuses ) : thrown;
+			Projectile.Beam( GameObject, struck, emission, from, emission.ToTarget ? goal : from + aim * MathF.Min( range, Furthest * BloonsTD6Mount.Scale ), through );
+			return;
+		}
 
 		var side = Vector3.Cross( Vector3.Up, aim ).Normal;
 		for ( int i = 0; i < emission.Count; i++ )

@@ -37,6 +37,22 @@ internal sealed class GameEffect : Component
 	}
 
 	/// <summary>
+	/// Draws a picture the game's data names by a GUID from one place towards another, so many times its
+	/// own length, for a time. A beam is drawn so every moment it is on: none is held back.
+	/// </summary>
+	public static void Draw( string guid, Vector3 from, Vector3 to, float lifespan, float stretch )
+	{
+		if ( Make( guid, null ) is not { } effect ) return;
+		// The picture lies about its middle.
+		effect.WorldPosition = (from + to) / 2;
+		effect.WorldRotation = Rotation.LookAt( to - from );
+		effect.WorldScale = effect.WorldScale * new Vector3( stretch, 1, 1 );
+		var timed = effect.AddComponent<GameEffect>();
+		timed.lasts = lifespan > 0 ? lifespan : Unsaid;
+		timed.shown = 0;
+	}
+
+	/// <summary>
 	/// Makes the effect the game's data names by a GUID, to stay with what it is put under.
 	/// </summary>
 	public static GameObject Make( string guid, GameObject parent )
