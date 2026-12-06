@@ -3,6 +3,7 @@ import sbox.surface.v1;
 #include "environment_color.slangh"
 #include "foliage_wind.slangh"
 
+SamplerState BorderUWrapV < Filter( ANISOTROPIC ); MaxAniso( 8 ); AddressU( BORDER ); AddressV( WRAP ); >;
 SamplerState ClampUWrapV < Filter( ANISOTROPIC ); MaxAniso( 8 ); AddressU( CLAMP ); AddressV( WRAP ); >;
 
 // The per-light hook uses the sampled color only for direct backlighting.
@@ -237,6 +238,8 @@ public struct Foliage : ISurface
 		i.Uv += TexCoordScrollSpeed * i.Time;
 		if ( TextureAddressModeU == 2 && TextureAddressModeV == 2 )
 			EvaluateFoliage( i, o, ClampSampler );
+		else if ( TextureAddressModeU == 3 && TextureAddressModeV == 0 )
+			EvaluateFoliage( i, o, BorderUWrapV );
 		else if ( TextureAddressModeU == 4 && TextureAddressModeV == 0 )
 		{
 			// Mirror once reflects negative U, then samples the edge beyond either end.

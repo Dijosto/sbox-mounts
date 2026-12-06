@@ -21,6 +21,7 @@ public struct ComplexSurface : ISurface
 
 	int TextureAddressModeU;
 	int TextureAddressModeV;
+	[Sampler( Filter.Anisotropic, Address.Clamp, 8 )] SamplerState ClampSampler;
 	[Sampler( Filter.Anisotropic, Address.Border, 8 )] SamplerState BorderSampler;
 	[Srgb, Opacity] Texture2D Color;
 	Texture2D Normal;
@@ -114,6 +115,8 @@ public struct ComplexSurface : ISurface
 	{
 		if ( TextureAddressModeU == 0 && TextureAddressModeV == 0 )
 			EvaluateMaterial( i, o, g_MaterialFiltering );
+		else if ( TextureAddressModeU == 2 && TextureAddressModeV == 2 )
+			EvaluateMaterial( i, o, ClampSampler );
 		else if ( TextureAddressModeU == 0 && TextureAddressModeV == 2 )
 			EvaluateMaterial( i, o, WrapUClampV );
 		else if ( TextureAddressModeU == 1 && TextureAddressModeV == 0 )
