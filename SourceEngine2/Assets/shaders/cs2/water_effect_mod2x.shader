@@ -14,7 +14,8 @@ struct SpritePixel
 	float4 Tint : COLOR0;
 };
 
-[Attribute( "SpriteTexture" ), Srgb] Texture2D SpriteTexture;
+// Modulation maps encode a neutral multiplier at half intensity in texture space.
+[Attribute( "SpriteTexture" )] Texture2D SpriteTexture;
 [Attribute( "WaterSceneDepth" )] Texture2D SceneDepth;
 [Sampler( Filter.Trilinear, Address.Clamp )] SamplerState SpriteSampler;
 
