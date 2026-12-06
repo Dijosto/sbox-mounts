@@ -7,6 +7,7 @@ internal sealed class ParticleSphere
 {
 	float inner, outer, speedMin, speedMax;
 	Vector3 bias = Vector3.One, absolute;
+	Vector3 localSpeedMin, localSpeedMax;
 	bool local;
 
 	public static ParticleSphere Read( Dictionary<string, object> op )
@@ -21,6 +22,8 @@ internal sealed class ParticleSphere
 				case "m_fRadiusMax" when ParticleLiteral.Scalar( value, out sphere.outer ): break;
 				case "m_fSpeedMin" when ParticleLiteral.Scalar( value, out sphere.speedMin ): break;
 				case "m_fSpeedMax" when ParticleLiteral.Scalar( value, out sphere.speedMax ): break;
+				case "m_LocalCoordinateSystemSpeedMin" when ParticleLiteral.Vector( value, out sphere.localSpeedMin ): break;
+				case "m_LocalCoordinateSystemSpeedMax" when ParticleLiteral.Vector( value, out sphere.localSpeedMax ): break;
 				case "m_vecDistanceBias" when ParticleLiteral.Vector( value, out sphere.bias ): break;
 				case "m_vecDistanceBiasAbs" when ParticleLiteral.Vector( value, out sphere.absolute ): break;
 				case "m_bLocalCoords" when value is bool local: sphere.local = local; break;
@@ -36,7 +39,11 @@ internal sealed class ParticleSphere
 		emitter.Radius = outer;
 		emitter.MinimumRadius = inner;
 		emitter.Velocity = 0;
-		if ( move ) emitter.RadialVelocity = speedMin == speedMax ? speedMin : new ParticleFloat( speedMin, speedMax );
+		if ( move )
+		{
+			emitter.RadialVelocity = speedMin == speedMax ? speedMin : new ParticleFloat( speedMin, speedMax );
+			ParticleLocalVelocity.Add( go, localSpeedMin, localSpeedMax );
+		}
 		emitter.DistanceBias = bias;
 		emitter.NormalizeBias = bias != Vector3.One;
 		emitter.LocalDirection = local;

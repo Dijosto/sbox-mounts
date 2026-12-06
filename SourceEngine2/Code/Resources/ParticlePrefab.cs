@@ -215,11 +215,7 @@ internal static class ParticlePrefab
 			effect.InitialRoll = roll.GetValueOrDefault();
 			if ( positionOffset is { } offset ) go.AddComponent<ParticlePositionOffset>().Offset = offset;
 			if ( move && localVelocity is { } velocity )
-			{
-				var initializer = go.AddComponent<ParticleLocalVelocity>();
-				initializer.Minimum = velocity.Min;
-				initializer.Maximum = velocity.Max;
-			}
+				ParticleLocalVelocity.Add( go, velocity.Min, velocity.Max );
 			if ( sequence is { } range )
 			{
 				var initializer = go.AddComponent<ParticleSequence>();
