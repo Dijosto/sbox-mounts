@@ -16,24 +16,27 @@ public sealed partial class MountedPawn
 
 	bool FacesSwing( Vector3 position ) => WorldRotation.Forward.Dot( (position - WorldPosition).WithZ( 0 ).Normal ) > 0.05f;
 
-	internal void NoticeSwing( GameObject attacker, Vector3 center, bool projectile = false )
+	internal void NoticeSwing( GameObject attacker, Vector3 center, GameObject projectile = null )
 	{
 		if ( Health <= 0 || BlockChance <= 0 || attacker == GameObject || Crouching || Burning.IsValid()
-			|| !IsLiveTarget( attacker ) || !FacesSwing( projectile ? center : attacker.WorldPosition ) || SameGang( attacker.GetComponent<MountedPawn>() )
+			|| !IsLiveTarget( attacker ) || !FacesSwing( (projectile ?? attacker).WorldPosition ) || SameGang( attacker.GetComponent<MountedPawn>() )
 			|| (PlayerIsFriend && attacker.GetComponent<PlayerController>().IsValid()) || ActiveSchedule is KickBodySchedule
 			|| GetComponent<BaseNpcInventory>()?.ActiveItem is not Weapons.Weapon { CanBlockMelee: true, Violent: true }
 			|| Game.Random.Float() >= BlockChance ) return;
 
-		if ( !projectile )
+		if ( projectile is null )
 		{
 			var midpoint = WorldPosition + Vector3.Up * (GetComponent<NavMeshAgent>().Height * 0.5f);
 			var sight = Scene.Trace.Ray( center, midpoint ).IgnoreGameObjectHierarchy( attacker ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).Run();
 			if ( sight.Hit || sight.StartedSolid ) return;
 		}
 
-		opponent = attacker;
 		blockingUntil = System.MathF.Min( BlockClipDuration, Game.Random.Float( BlockTime, 2 * BlockTime ) );
-		if ( ActiveSchedule is not BlockMeleeSchedule ) EndCurrentSchedule();
+		if ( ActiveSchedule is BlockMeleeSchedule ) return;
+
+		opponent = attacker;
+		GetSchedule<BlockMeleeSchedule>().Focus = projectile ?? attacker;
+		EndCurrentSchedule();
 	}
 
 	internal bool BlocksMeleeFrom( Vector3 position ) => blockingUntil > 0 && FacesSwing( position );
@@ -43,11 +46,13 @@ public sealed partial class MountedPawn
 
 	sealed class BlockMeleeSchedule : BaseSchedule
 	{
+		public GameObject Focus;
 		public override int Priority => SchedulePriorities.Survival;
 		protected override void OnStart()
 		{
 			var pawn = (MountedPawn)Npc;
 			pawn.Guarding = true;
+			Npc.Animation.SetLookTarget( Focus );
 			AddTask( new HoldGuardTask( pawn.BlockClipDuration ) );
 		}
 
@@ -61,6 +66,8 @@ public sealed partial class MountedPawn
 			var pawn = (MountedPawn)Npc;
 			pawn.blockingUntil = 0;
 			pawn.Guarding = false;
+			Npc.Animation.ClearLookTarget();
+			Focus = null;
 		}
 	}
 }

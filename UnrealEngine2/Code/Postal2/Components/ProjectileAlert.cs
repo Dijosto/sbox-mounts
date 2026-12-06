@@ -16,7 +16,7 @@ internal static class ProjectileAlert
 		trigger.Type = HullCollider.PrimitiveType.Cylinder;
 		trigger.Radius = size.x;
 		trigger.Height = 2 * size.y;
-		trigger.OnObjectTriggerEnter = other => other.GetComponentInParent<Npcs.MountedPawn>()?.NoticeSwing( thrower, projectile.WorldPosition, projectile: true );
+		trigger.OnObjectTriggerEnter = other => other.GetComponentInParent<Npcs.MountedPawn>()?.NoticeSwing( thrower, projectile.WorldPosition, projectile );
 		alert.Enabled = true;
 		return alert;
 	}
