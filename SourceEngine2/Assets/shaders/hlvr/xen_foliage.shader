@@ -6,6 +6,7 @@ public struct XenPaint
 	public float4 Width : TEXCOORD5;
 	public float3 Projection;
 	public float2 DetailUv;
+	public float3 GlowCenter : TEXCOORD6;
 }
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.VertexPaintTint ), ShaderFlag( "NeedsLightProbe" )]
@@ -36,6 +37,13 @@ public struct XenFoliage : ISurface
 	float DetailNormalStrength = 1;
 
 	[Feature] bool MetalnessTexture;
+	[Feature] bool XenGlow;
+	Texture2D XenGlowMask;
+	[Color] float3 XenGlowColor = float3( 0.1, 0.2, 0.5 );
+	float XenGlowRadius = 24;
+	float XenGlowPower = 1;
+	float XenGlowUserBrightness;
+
 	[Feature] bool SelfIllum;
 	[Feature, ParameterKey( "SelfIllumCustomFlowTimer" )] bool UseCustomFlowTimer;
 	[Feature, AlphaTest] bool AlphaTest;
@@ -58,6 +66,8 @@ public struct XenFoliage : ISurface
 
 	public void Vertex( inout WorldVertexInput v, inout XenPaint paint )
 	{
+		// Combined map geometry carries each original prop origin in TEXCOORD6.
+		if ( XenGlow ) paint.GlowCenter += v.ObjectOrigin - v.Camera;
 		if ( DetailTexture )
 		{
 			float s, c;
@@ -159,6 +169,19 @@ public struct XenFoliage : ISurface
 			float wave = i.Sample( SelfIllumFlowWaveform, float2( phase, 0 ) ).r;
 			float intensity = SelfIllumOverallScale * exp2( SelfIllumBrightness ) * lerp( 1, wave, SelfIllumFlowAmount );
 			o.Emission = SrgbGammaToLinear( SelfIllumTint ) * i.VertexTint.rgb * ( masks.r * intensity * (1 - weight) );
+		}
+		if ( XenGlow && XenGlowUserBrightness > 0 && XenGlowPower > 0 && XenGlowRadius > 0 && weight < 1 )
+		{
+			float3 center = i.Varyings.GlowCenter;
+			float3 offset = center - i.View * dot( center, i.View );
+			float falloff = 1 - dot( offset, offset ) / (XenGlowRadius * XenGlowRadius);
+			if ( falloff > 0 )
+			{
+				// The retail beam uses the sixteenth power of the sphere's normalized half-chord.
+				float pulse = 0.15 + 0.05 * sin( i.Time * 2 );
+				float intensity = pow( falloff, 8 ) * pulse * XenGlowPower * XenGlowUserBrightness;
+				o.Emission += i.Sample( XenGlowMask, uv ).rgb * SrgbGammaToLinear( XenGlowColor ) * (intensity * (1 - weight));
+			}
 		}
 	}
 }
