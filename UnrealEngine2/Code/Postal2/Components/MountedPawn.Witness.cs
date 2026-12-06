@@ -163,7 +163,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		if ( distance > safeRange - 70 * Units.InchesPerUnit ) distance = 256 * Units.InchesPerUnit;
 		var side = Vector3.Cross( Vector3.Up, offset.Normal );
 		if ( side.Dot( forward ) > 0 ) side = -side;
-		if ( Movement.ProjectPoint( WorldPosition + side * ((safeRange - distance) * 0.5f) ) is not { } point ) return null;
+		if ( FindStepDestination( WorldPosition + side * ((safeRange - distance) * 0.5f) ) is not { } point ) return null;
 		return MoveAway( source, point, distance < safeRange * 0.3f || Game.Random.Float() > CurrentPatience );
 	}
 

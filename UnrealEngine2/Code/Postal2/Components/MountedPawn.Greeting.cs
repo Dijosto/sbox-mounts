@@ -75,11 +75,7 @@ public sealed partial class MountedPawn
 				var facing = pawn.WorldRotation.Forward;
 				var goal = pawn.WorldPosition - new Vector3( facing.x * Game.Random.Float( step, 2 * step ),
 					facing.y * Game.Random.Float( step, 2 * step ), 0 );
-				var agent = pawn.GetComponent<NavMeshAgent>();
-				var center = Vector3.Up * (agent.Height * 0.5f);
-				var trace = pawn.Scene.Trace.Ray( pawn.WorldPosition + center, goal + center ).Radius( agent.Radius )
-					.IgnoreGameObjectHierarchy( pawn.GameObject ).WithoutTags( "trigger" ).Run();
-				if ( !trace.StartedSolid && pawn.Scene.NavMesh.GetClosestPoint( trace.EndPosition - center, agent.Radius ) is { } point )
+				if ( pawn.FindStepDestination( goal ) is { } point )
 					AddTask( new MoveToTask( point ) { Speed = pawn.Movement.WalkSpeed } );
 			}
 			AddTask( new LookAtTask( partner.GameObject ) );
