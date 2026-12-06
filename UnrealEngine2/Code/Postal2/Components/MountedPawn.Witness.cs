@@ -673,12 +673,13 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		{
 			if ( ActiveSchedule is FetchSchedule { Carrying: true } || !IsLiveTarget( noise.Source ) ) return null;
 			var shooter = noise.Source.GetComponent<BaseNpc>();
-			if ( affection > 0 && noise.Source == Hero && shooter?.ActiveSchedule is CombatEngageSchedule ownerFight && IsLiveTarget( ownerFight.Target ) )
+			var combatTarget = shooter is MountedPawn gunner ? gunner.opponent : (shooter?.ActiveSchedule as CombatEngageSchedule)?.Target;
+			if ( affection > 0 && noise.Source == Hero && IsLiveTarget( combatTarget ) )
 			{
-				quarry = ownerFight.Target;
+				quarry = combatTarget;
 				return GetSchedule<DogAttackSchedule>();
 			}
-			bool defending = affection > 0 && Hero.IsValid() && shooter?.ActiveSchedule is CombatEngageSchedule fight && fight.Target == Hero;
+			bool defending = affection > 0 && Hero.IsValid() && combatTarget == Hero;
 			if ( defending || (GunCrazy && noise.Kind == StimulusKinds.Gunshot) || HatesGang( noise.Source ) )
 			{
 				quarry = noise.Source;
