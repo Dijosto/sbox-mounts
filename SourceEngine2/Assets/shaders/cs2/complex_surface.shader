@@ -97,16 +97,7 @@ public struct ComplexSurface : ISurface
 		if ( !PaintVertexColors || !any( values.Tint ) ) values.Tint = 1;
 		float2 uv = RotateTextureUv( v.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation ) + TexCoordCenter + TexCoordOffset;
 		if ( TextureAnimation )
-		{
-			uint2 grid = max( uint2( AnimationGrid ), 1u );
-			uint count = max( NumAnimationCells, 1 );
-			uint frame = uint( AnimationFrame );
-			if ( TextureAnimationMode == 0 )
-				frame = uint( ( v.Time + AnimationTimeOffset ) / max( AnimationTimePerFrame, 0.00001 ) ) % count;
-			else if ( TextureAnimationMode == 1 )
-				frame = uint( frac( sin( dot( float2( frame, frame ), float2( 12.9898, 78.233 ) ) ) * 43758.546875 ) * count );
-			uv = ( uv + float2( frame % grid.x, frame / grid.x ) ) / float2( grid );
-		}
+			uv = AnimatedTextureUv( uv, AnimationGrid, NumAnimationCells, TextureAnimationMode, AnimationFrame, v.Time + AnimationTimeOffset, AnimationTimePerFrame );
 		values.Primary = uv + TexCoordScrollSpeed * v.Time;
 	}
 

@@ -5,6 +5,18 @@ float2 RotateTextureUv( float2 uv, float degrees )
 	return float2( cosine * uv.x - sine * uv.y, sine * uv.x + cosine * uv.y );
 }
 
+float2 AnimatedTextureUv( float2 uv, float2 animationGrid, int cells, int mode, float animationFrame, float time, float frameDuration )
+{
+	uint2 grid = max( uint2( animationGrid ), 1u );
+	uint count = max( cells, 1 );
+	uint frame = uint( animationFrame );
+	if ( mode == 0 )
+		frame = uint( time / max( frameDuration, 0.00001 ) ) % count;
+	else if ( mode == 1 )
+		frame = uint( frac( sin( dot( float2( frame, frame ), float2( 12.9898, 78.233 ) ) ) * 43758.546875 ) * count );
+	return ( uv + float2( frame % grid.x, frame / grid.x ) ) / float2( grid );
+}
+
 // Texture rotation also rotates the decoded tangent-space direction, before the tangent Y flip.
 float3 EnvironmentNormal<V>( SurfaceInput<V> i, float2 texel, float degrees )
 {

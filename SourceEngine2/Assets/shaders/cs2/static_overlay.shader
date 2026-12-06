@@ -3,6 +3,7 @@ import sbox.surface.v1;
 
 public struct OverlayPaint
 {
+	public float2 Primary;
 	public float4 Tint : COLOR0;
 }
 
@@ -33,6 +34,14 @@ public struct StaticOverlay : ISurface
 	float OpacityScale = 1;
 	float AlphaTestReference = 0.5;
 	float AntiAliasedEdgeStrength = 1;
+	[Feature] bool TextureAnimation;
+	[Feature, Range( 0, 2 )] int TextureAnimationMode;
+	float2 AnimationGrid = 1;
+	int NumAnimationCells = 1;
+	float AnimationTimePerFrame = 0.1;
+	float AnimationTimeOffset;
+	float AnimationFrame;
+
 	float2 TexCoordScale = 1;
 	float2 TexCoordCenter = 0.5;
 	float2 TexCoordOffset;
@@ -48,12 +57,16 @@ public struct StaticOverlay : ISurface
 	public void Vertex( inout WorldVertexInput v, inout OverlayPaint paint )
 	{
 		if ( !PaintVertexColors || !any( paint.Tint ) ) paint.Tint = 1;
+		float2 uv = RotateTextureUv( ( v.Uv - TexCoordCenter ) * TexCoordScale, TexCoordRotation )
+			+ TexCoordCenter + TexCoordOffset;
+		if ( TextureAnimation )
+			uv = AnimatedTextureUv( uv, AnimationGrid, NumAnimationCells, TextureAnimationMode, AnimationFrame, v.Time + AnimationTimeOffset, AnimationTimePerFrame );
+		paint.Primary = uv + TexCoordScrollSpeed * v.Time;
 	}
 
 	public void Evaluate( SurfaceInput<OverlayPaint> i, inout SurfaceOutput o )
 	{
-		float2 uv = RotateTextureUv( ( i.Uv - TexCoordCenter ) * TexCoordScale, TexCoordRotation )
-			+ TexCoordCenter + TexCoordOffset + TexCoordScrollSpeed * i.Time;
+		float2 uv = i.Varyings.Primary;
 		float4 color = BlendMode == 3 ? i.Sample( ColorLinear, uv ) : i.Sample( Color, uv );
 		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount ) * i.Varyings.Tint.rgb;
 		o.Albedo = color.rgb * lerp( 1, tint, UseTintMask ? i.Sample( TintMask, uv ).r : 1 );
