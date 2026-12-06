@@ -1,5 +1,6 @@
 import sbox.surface.v1;
 #include "surface_layers.slangh"
+#include "environment_color.slangh"
 
 public struct OverlayPaint
 {
@@ -30,6 +31,11 @@ public struct StaticOverlay : ISurface
 	[ParameterKey( "Metalness" )] Texture2D MetalnessMap;
 	[Srgb] Texture2D SelfIllumMask;
 	[Color] float3 ColorTint = 1;
+	float3 TextureColorCorrectionTint = 1;
+	float3 AverageColor;
+	float TextureColorContrast = 1;
+	float TextureColorBrightness = 1;
+	float TextureColorSaturation = 1;
 	float ModelTintAmount = 1;
 	float OpacityScale = 1;
 	float AlphaTestReference = 0.5;
@@ -69,7 +75,11 @@ public struct StaticOverlay : ISurface
 		float2 uv = i.Varyings.Primary;
 		float4 color = BlendMode == 3 ? i.Sample( ColorLinear, uv ) : i.Sample( Color, uv );
 		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount ) * i.Varyings.Tint.rgb;
-		o.Albedo = color.rgb * lerp( 1, tint, UseTintMask ? i.Sample( TintMask, uv ).r : 1 );
+		float tintMask = UseTintMask ? i.Sample( TintMask, uv ).r : 1;
+		float3 albedo = color.rgb * lerp( 1, tint, tintMask );
+		float3 corrected;
+		o.Albedo = lerp( albedo, CorrectTextureColor( albedo, TextureColorCorrectionTint, AverageColor,
+			TextureColorContrast, TextureColorBrightness, TextureColorSaturation, corrected ), tintMask );
 		o.Opacity = i.VertexTint.a * i.Varyings.Tint.a * ( BlendMode == 0 ? 1 : color.a ) * ( BlendMode == 0 || BlendMode == 2 ? 1 : OpacityScale );
 		o.AlphaTestReference = AlphaTestReference;
 		o.AntiAliasedEdgeStrength = AntiAliasedEdgeStrength;
