@@ -24,6 +24,7 @@ internal static class ParticlePrefab
 		Action<GameObject> waterSprite = null;
 		bool additive = false;
 		float brightness = 1;
+		float spriteScale = 1;
 		float? lifetimeAnimationRate = null;
 		bool snapToFrame = false;
 		if ( ident == "cs2" && renderers.FirstOrDefault() is Dictionary<string, object> firstRenderer
@@ -44,6 +45,7 @@ internal static class ParticlePrefab
 			if ( SpriteTexture( renderer ) is { } spritePath ) texture = spritePath;
 			else return null;
 			if ( !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flOverbrightFactor" ) ?? 1, out brightness ) ) return null;
+			if ( !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out spriteScale ) ) return null;
 			if ( renderer.GetValueOrDefault( "m_nAnimationType" ) is "ANIMATION_TYPE_FIT_LIFETIME" )
 			{
 				if ( renderer.GetValueOrDefault( "m_bAnimateInFPS" ) is true
@@ -323,6 +325,7 @@ internal static class ParticlePrefab
 			if ( sprite is null ) return;
 			var draw = go.AddComponent<ParticleSpriteRenderer>();
 			draw.Sprite = sprite;
+			draw.Scale = spriteScale;
 			draw.Additive = additive;
 		} );
 	}
