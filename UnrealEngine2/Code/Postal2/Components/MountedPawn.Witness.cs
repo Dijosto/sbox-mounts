@@ -652,7 +652,14 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			var pawn = (MountedPawn)Npc;
 			if ( pawn.Senses?.Disturbance is not { Kind: StimulusKinds.Gunshot } shot || shot.Source != Interest || shot == lastShot ) return false;
 			lastShot = shot;
-			if ( pawn.Police || pawn.SafeDistance <= 0 || pawn.PlayerIsFriend || !pawn.HasLineOfSight( Interest ) ) return false;
+			if ( pawn.Police || pawn.SafeDistance <= 0 ) return false;
+			if ( !pawn.HasLineOfSight( Interest ) )
+			{
+				if ( !pawn.PlayerIsFriend ) return false;
+				pawn.observation = pawn.Investigate( shot.Position, pawn.Movement.RunSpeed );
+				return true;
+			}
+			if ( pawn.PlayerIsFriend ) return false;
 
 			if ( pawn.WillReturnFire( Interest ) )
 				pawn.opponent = Interest;
