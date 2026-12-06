@@ -38,18 +38,36 @@ public sealed class Companion : Component
 		var collider = stood.AddComponent<BoxCollider>();
 		collider.Center = bounds.Center;
 		collider.Scale = bounds.Size;
-		// It stays upright, and where it is put: nothing pulls it down, and what knocks it doesn't send it far.
-		var body = stood.AddComponent<Rigidbody>();
-		body.Locking = new PhysicsLock { Pitch = true, Roll = true };
-		body.Gravity = false;
-		body.LinearDamping = Settles;
-		body.AngularDamping = Settles;
-		// It is fixed where it stands, as a tower is, until something picks it up.
-		body.MotionEnabled = false;
+		Fix( stood );
 		stood.AddComponent<Companion>().Renderer = renderer;
 		stood.Enabled = true;
 		stood.NetworkSpawn( true, null );
 		return stood;
+	}
+
+	/// <summary>
+	/// Gives an object a body to be picked up by. It stays upright, and where it is put: nothing pulls it down,
+	/// and it is fixed where it stands until something picks it up.
+	/// </summary>
+	internal static void Fix( GameObject placed )
+	{
+		var body = placed.AddComponent<Rigidbody>();
+		body.Locking = new PhysicsLock { Pitch = true, Roll = true };
+		body.Gravity = false;
+		body.LinearDamping = Settles;
+		body.AngularDamping = Settles;
+		body.MotionEnabled = false;
+	}
+
+	/// <summary>
+	/// Once picked up an object is loose. Let go, it comes to rest and is fixed again where it was left, so
+	/// that passing bloons don't push it about.
+	/// </summary>
+	internal static void Settle( Component placed, ref TimeSince moved )
+	{
+		if ( placed.IsProxy || placed.GetComponent<Rigidbody>() is not { MotionEnabled: true } body ) return;
+		if ( body.Velocity.Length > Still ) moved = 0;
+		else if ( moved > Fixes ) body.MotionEnabled = false;
 	}
 
 	protected override void OnStart()
@@ -70,14 +88,7 @@ public sealed class Companion : Component
 		Renderer.Sequence.Looping = true;
 	}
 
-	protected override void OnFixedUpdate()
-	{
-		// Once picked up it is loose. Let go, it comes to rest and is fixed again where it was left, so that
-		// passing bloons don't push it about.
-		if ( IsProxy || GetComponent<Rigidbody>() is not { MotionEnabled: true } body ) return;
-		if ( body.Velocity.Length > Still ) moved = 0;
-		else if ( moved > Fixes ) body.MotionEnabled = false;
-	}
+	protected override void OnFixedUpdate() => Settle( this, ref moved );
 
 	protected override void OnUpdate()
 	{

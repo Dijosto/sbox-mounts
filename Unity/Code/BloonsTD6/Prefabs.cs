@@ -89,6 +89,8 @@ internal sealed class MonkeyPrefab( MonkeyKind kind, string model, string flown 
 		var collider = root.AddComponent<BoxCollider>();
 		collider.Center = bounds.Center;
 		collider.Scale = bounds.Size;
+		// A tower is picked up by its body, which the tower itself holds still until then.
+		Companion.Fix( root );
 
 		Tower monkey = kind.Hero ? root.AddComponent<Hero>() : root.AddComponent<Monkey>();
 		monkey.Kind = kind.Name;
