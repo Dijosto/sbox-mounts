@@ -18,15 +18,8 @@ public sealed partial class MountedPawn
 	void StartFirePanic( GameObject attacker )
 	{
 		EndCurrentSchedule();
-		if ( GetComponent<BaseNpcInventory>() is { ActiveItem: BaseCombatWeapon weapon } items )
-		{
-			if ( FireScale < 1 ) items.Switch( null, allowHolster: true );
-			else
-			{
-				weapon.WorldPosition = weapon.WorldModel.IsValid() ? weapon.WorldModel.WorldPosition : EyePosition;
-				items.Drop( weapon );
-			}
-		}
+		if ( FireScale < 1 ) GetComponent<BaseNpcInventory>()?.Switch( null, allowHolster: true );
+		else TossWeapon();
 		opponent = null;
 		if ( attacker == GameObject || !IsLiveTarget( attacker ) ) return;
 		if ( FireScale < 1 && FarFirearm is not null ) opponent = attacker;

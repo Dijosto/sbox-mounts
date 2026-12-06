@@ -29,6 +29,7 @@ public sealed partial class MountedPawn
 		{
 			var pawn = (MountedPawn)Npc;
 			pawn.Movement.Stop();
+			pawn.GetComponent<BaseNpcInventory>()?.Switch( null, allowHolster: true );
 			pawn.Begging = true;
 			pawn.Animation.SetLookTarget( Attacker );
 			if ( hasBegged && pawn.FrightenedApologies is { Length: > 0 } lines )

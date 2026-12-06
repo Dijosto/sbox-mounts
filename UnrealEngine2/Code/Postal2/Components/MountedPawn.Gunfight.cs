@@ -33,6 +33,25 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 		return inventory.Items.OfType<Weapons.Firearm>().FirstOrDefault( weapon => weapon.UsableByNpcs );
 	}
 
+	void TossWeapon()
+	{
+		if ( GetComponent<BaseNpcInventory>() is not { ActiveItem: BaseCombatWeapon weapon } items ) return;
+		var path = weapon.GameObject.PrefabInstanceSource;
+		items.Drop( weapon );
+		if ( !weapon.IsValid() || weapon.Inventory.IsValid() ) return;
+
+		var agent = GetComponent<NavMeshAgent>();
+		weapon.WorldRotation = WorldRotation;
+		weapon.WorldPosition = WorldPosition + Vector3.Up * (agent.Height * 0.5f + agent.Radius) + WorldRotation.Forward * (0.3f * agent.Radius);
+		if ( weapon.GetComponent<Rigidbody>() is { } body )
+			body.Velocity = (WorldRotation.Forward * 500 + Vector3.Up * 220) * Units.InchesPerUnit;
+
+		// The loadout lazily creates its weapons. Remove this one so drawing again can't recreate it.
+		if ( CloseFirearm == path ) CloseFirearm = null;
+		if ( FarFirearm == path ) FarFirearm = CloseFirearm;
+		WeaponChangeDistance = 0;
+	}
+
 	void DrawFirearm()
 	{
 		if ( FarFirearm is { } path ) EquipWeapon( path );

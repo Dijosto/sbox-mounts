@@ -94,7 +94,6 @@ public sealed partial class MountedPawn
 			return;
 		}
 		if ( ActiveSchedule is EscapeSchedule escape && escape.Attacker == attacker ) return;
-		if ( opponent is not null && inventory.IsValid() ) inventory.Switch( null, allowHolster: true );
 		opponent = null;
 		if ( BegChance > 0 && !hit.DamageInfo.Tags.Has( "shock" ) && Game.Random.Float() < BegChance )
 		{
@@ -229,6 +228,7 @@ public sealed partial class MountedPawn
 
 		protected override void OnStart()
 		{
+			if ( Npc is MountedPawn { SafeDistance: > 0, Animal: false } bystander ) bystander.TossWeapon();
 			if ( Npc is MountedPawn { Cat: not null } cat )
 			{
 				if ( cat.hissBeforeEscape )
