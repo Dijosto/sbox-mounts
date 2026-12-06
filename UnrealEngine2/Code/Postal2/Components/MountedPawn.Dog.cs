@@ -205,7 +205,7 @@ public sealed partial class MountedPawn
 			base.OnStart();
 			var dog = (MountedPawn)Npc;
 			if ( gesture is not null ) dog.PlayGesture( gesture );
-			if ( gesture == "bark" ) dog.Vocalize( dog.Barks );
+			if ( gesture == "bark" ) dog.Vocalize( dog.Barks, interrupt: true );
 			if ( gesture is null ) dog.Vocalize( dog.IdleSounds );
 		}
 		protected override TaskResult OnUpdate()
