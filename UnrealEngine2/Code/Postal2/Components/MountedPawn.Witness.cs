@@ -610,9 +610,10 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 					opponent = target;
 					return SelectGunfight();
 				}
-				return Watch( noise.Position, player ? source : null );
+				if ( player ) return Watch( noise.Position, source );
 			}
 			if ( player && PlayerIsFriend ) return Investigate( noise.Position, Movement.RunSpeed );
+			if ( shooter.IsValid() && !sameGang && !HasUsableFirearm ) return Watch( noise.Position, source );
 		}
 		if ( noise.Kind == PoliceOrder && (Animal || (!Police && HasViolentWeapon && Courage > Game.Random.Float())) ) return null;
 		return Police ? Investigate( noise.Position ) : Watch( noise.Position );
@@ -647,7 +648,6 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		var watch = GetSchedule<WatchNoiseSchedule>();
 		watch.Position = point;
 		watch.Interest = interest;
-		watch.Response = interest.IsValid() && Surprised is { Length: > 0 } ? Game.Random.FromArray( Surprised ) : default;
 		return watch;
 	}
 
@@ -655,7 +655,6 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	{
 		public Vector3 Position { get; set; }
 		public GameObject Interest { get; set; }
-		public VoiceLine Response { get; set; }
 		Stimulus? lastShot;
 
 		protected override bool ShouldCancel()
@@ -666,13 +665,14 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			if ( pawn.Senses?.Disturbance is not { Kind: StimulusKinds.Gunshot } shot || shot.Source != Interest || shot == lastShot ) return false;
 			lastShot = shot;
 			if ( pawn.Police || pawn.SafeDistance <= 0 ) return false;
+			bool friendlyPlayer = pawn.PlayerIsFriend && Interest.GetComponent<PlayerController>().IsValid();
 			if ( !pawn.HasLineOfSight( Interest ) )
 			{
-				if ( !pawn.PlayerIsFriend ) return false;
+				if ( !friendlyPlayer ) return false;
 				pawn.observation = pawn.Investigate( shot.Position, pawn.Movement.RunSpeed );
 				return true;
 			}
-			if ( pawn.PlayerIsFriend ) return false;
+			if ( friendlyPlayer ) return false;
 
 			if ( pawn.WillReturnFire( Interest ) )
 				pawn.opponent = Interest;
@@ -684,17 +684,18 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		protected override void OnStart()
 		{
 			lastShot = Npc.Senses?.Disturbance;
-			if ( Interest.IsValid() )
+			if ( Interest.IsValid() && Interest.GetComponent<PlayerController>().IsValid() )
 			{
 				Npc.Animation.SetLookTarget( Position );
 				AddTask( new WaitTask( Game.Random.Float() ) );
-				AddTask( new SurprisedLineTask( Interest, Response, gesture: true ) );
+				var lines = ((MountedPawn)Npc).Surprised;
+				AddTask( new SurprisedLineTask( Interest, lines is { Length: > 0 } ? Game.Random.FromArray( lines ) : default, gesture: true ) );
 				// WatchPlayer waits 5–13 counts, then exits on the check after the count is exceeded.
 				AddTask( new WatchPlayerTask( Interest, Game.Random.Float( 1, 2 ) * (Game.Random.Int( 5, 13 ) + 2) ) );
 			}
 			else
 			{
-				AddTask( new LookAtTask( Position ) );
+				AddTask( Interest.IsValid() ? new LookAtTask( Interest ) : new LookAtTask( Position ) );
 				AddTask( new WaitTask( 1f ) );
 			}
 		}
