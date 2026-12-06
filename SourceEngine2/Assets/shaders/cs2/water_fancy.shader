@@ -198,7 +198,11 @@ public struct FancyWater : ISurface
 		float debrisAmount = i.Skybox ? 0 : lerp( DebrisMin, DebrisMax, paint.b );
 		float2 debrisUv = i.Position.xy / max( DebrisScale, 0.001 ) + phase * DebrisWobble * 0.1;
 		float4 debris = i.Sample( Debris, debrisUv );
-		float debrisMask = saturate( (debris.a + debrisAmount - 1) * DebrisEdgeSharpness );
+		float debrisThreshold = 1 - debrisAmount * saturate( 1.4 - silt / lerp( 1, 0.4, debris.a ) );
+		float debrisCoverage = saturate( (debris.a - debrisThreshold) * DebrisEdgeSharpness );
+		float submergence = max( 0, 2 * pow( silt, 1.5 ) - (2 * debris.a - 1) );
+		float debrisMask = debrisCoverage * saturate( 1 - 10 * submergence );
+		foam = saturate( foam - debrisMask );
 		float2 debrisNormal = (i.Sample( DebrisNormal, debrisUv ).rg - 0.5) * float2( 1, -1 );
 		float depth = min( sceneDepth, WaterMaxDepth );
 		float shallowBoost = 1 + 8 * saturate( 0.2 - depth );
@@ -214,7 +218,8 @@ public struct FancyWater : ISurface
 		float3 decay = exp( (WaterDecayColor - 1) * WaterDecayStrength * depth );
 		float fog = 1 - exp( -depth * fogStrength );
 		float3 body = SrgbGammaToLinear( WaterFogColor ) * decay;
-		o.Albedo = lerp( lerp( body * fog, SrgbGammaToLinear( FoamColor ) * (1 + 0.5 * foam), foam ), debris.rgb * SrgbGammaToLinear( DebrisTint ), debrisMask );
+		float3 debrisColor = debris.rgb * SrgbGammaToLinear( DebrisTint ) * (0.5 + 0.5 * debrisMask);
+		o.Albedo = lerp( lerp( body * fog, SrgbGammaToLinear( FoamColor ) * (1 + 0.5 * foam), foam ), debrisColor, saturate( debrisCoverage - submergence ) );
 		if ( Refraction )
 		{
 			float2 offset = float2( dot( surfaceNormal, float2( -i.View.y, i.View.x ) ), dot( surfaceNormal, i.View.xy ) );
