@@ -23,6 +23,9 @@ public struct StaticOverlay : ISurface
 	[Feature] bool DoNotCastShadows;
 	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature, ParameterKey( "TintMask" )] bool UseTintMask;
+	[Sampler( Filter.Anisotropic, Address.Clamp, 8 )] SamplerState ClampSampler;
+	int TextureAddressModeU;
+	int TextureAddressModeV;
 	[Srgb, Opacity] Texture2D Color;
 	[ParameterKey( "Color" ), Srgb( false )] Texture2D ColorLinear;
 	Texture2D Normal;
@@ -76,10 +79,18 @@ public struct StaticOverlay : ISurface
 
 	public void Evaluate( SurfaceInput<OverlayPaint> i, inout SurfaceOutput o )
 	{
+		if ( TextureAddressModeU == 2 && TextureAddressModeV == 2 )
+			EvaluateOverlay( i, o, ClampSampler );
+		else
+			EvaluateOverlay( i, o, g_MaterialFiltering );
+	}
+
+	void EvaluateOverlay( SurfaceInput<OverlayPaint> i, inout SurfaceOutput o, SamplerState filtering )
+	{
 		float2 uv = i.Varyings.Primary;
-		float4 color = BlendMode == 3 ? i.Sample( ColorLinear, uv ) : i.Sample( Color, uv );
+		float4 color = BlendMode == 3 ? i.Sample( ColorLinear, uv, filtering ) : i.Sample( Color, uv, filtering );
 		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount ) * i.Varyings.Tint.rgb;
-		float tintMask = UseTintMask ? i.Sample( TintMask, uv ).r : 1;
+		float tintMask = UseTintMask ? i.Sample( TintMask, uv, filtering ).r : 1;
 		float3 albedo = color.rgb * lerp( 1, tint, tintMask );
 		float3 corrected;
 		o.Albedo = lerp( albedo, CorrectTextureColor( albedo, TextureColorCorrectionTint, AverageColor,
@@ -94,15 +105,15 @@ public struct StaticOverlay : ISurface
 		o.OverlayMode = BlendMode == 3 || BlendMode == 5 || BlendMode == 6 ? BlendMode : 0;
 		if ( Lit )
 		{
-			float3 packed = i.Sample( Normal, uv ).rgb;
+			float3 packed = i.Sample( Normal, uv, filtering ).rgb;
 			o.Normal = EnvironmentNormal( i, packed.rg, 0, TextureNormalContrast );
 			float roughnessMask = MaskRoughnessAdjustmentsByTintMask ? tintMask : 1;
 			float contrast = lerp( 1, TextureRoughnessContrast, roughnessMask );
 			float brightness = lerp( 1, TextureRoughnessBrightness, roughnessMask );
 			o.Roughness = saturate( ( (packed.b - 0.5) * contrast + 0.5 ) * brightness );
-			o.Metalness = i.Sample( MetalnessMap, uv ).g;
-			o.AmbientOcclusion = i.Sample( AmbientOcclusion, uv ).r;
-			float3 mask = i.Sample( SelfIllumMask, uv + frac( i.Time * SelfIllumScrollSpeed ) ).rgb;
+			o.Metalness = i.Sample( MetalnessMap, uv, filtering ).g;
+			o.AmbientOcclusion = i.Sample( AmbientOcclusion, uv, filtering ).r;
+			float3 mask = i.Sample( SelfIllumMask, uv + frac( i.Time * SelfIllumScrollSpeed ), filtering ).rgb;
 			o.Emission = mask * SrgbGammaToLinear( SelfIllumTint ) * exp2( SelfIllumBrightness ) * SelfIllumScale
 				* lerp( 1, o.Albedo, SelfIllumAlbedoFactor );
 		}
