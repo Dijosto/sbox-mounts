@@ -361,16 +361,18 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	{
 		public Weapons.Weapon Weapon;
 		MountedPawn leader;
-		PlayerController player;
+		Component suspect;
+		bool IsMoving => suspect is PlayerController player ? player.WishVelocity.WithZ( 0 ).LengthSquared > 0 : suspect is BaseNpc npc && npc.Movement.IsMoving;
+		float BodyRadius => suspect is PlayerController player ? player.BodyRadius : suspect.GetComponent<CapsuleCollider>()?.Radius ?? 0;
 		bool issuedOrder;
 		public override int Priority => SchedulePriorities.Alert;
-		protected override bool ShouldCancel() => !player.IsValid() || !Weapon.IsValid() || !Weapon.IsActive || Weapon.Holder != player;
+		protected override bool ShouldCancel() => !suspect.IsValid() || !Weapon.IsValid() || !Weapon.IsActive || !ReferenceEquals( Weapon.Holder, suspect );
 		protected override void OnStart()
 		{
-			player = Weapon.IsValid() ? Weapon.Holder as PlayerController : null;
+			suspect = Weapon.IsValid() ? Weapon.Holder as Component : null;
 			if ( ShouldCancel() ) return;
 			var pawn = (MountedPawn)Npc;
-			Npc.Animation.SetLookTarget( player.GameObject );
+			Npc.Animation.SetLookTarget( suspect.GameObject );
 			leader = pawn;
 			foreach ( var obj in pawn.Scene.FindInPhysics( new Sphere( pawn.WorldPosition, 2048 * Units.InchesPerUnit ) ) )
 			{
@@ -380,25 +382,25 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				leader = other;
 				break;
 			}
-			AddTask( new OrderTask( this, player ) );
+			AddTask( new OrderTask( this, suspect.GameObject ) );
 		}
 		protected override void OnCancelled()
 		{
-			if ( !issuedOrder || !player.IsValid() || player.WishVelocity.WithZ( 0 ).LengthSquared > 0 ) return;
+			if ( !issuedOrder || !suspect.IsValid() || IsMoving ) return;
 			var pawn = (MountedPawn)Npc;
 			var arrest = pawn.GetSchedule<PrepareArrestSchedule>();
-			arrest.Suspect = player.GameObject;
+			arrest.Suspect = suspect.GameObject;
 			if ( arrest.CanApproach( pawn ) ) pawn.observation = arrest;
 		}
 		protected override void OnEnd()
 		{
 			issuedOrder = false;
 			leader = null;
-			player = null;
+			suspect = null;
 			Npc.Animation.ClearLookTarget();
 		}
 
-		sealed class OrderTask( PoliceWarningSchedule warning, PlayerController player ) : BaseTask
+		sealed class OrderTask( PoliceWarningSchedule warning, GameObject suspect ) : BaseTask
 		{
 			TimeUntil nextOrder;
 			bool? askedToFreeze;
@@ -410,7 +412,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			{
 				initialNoise = Npc.Senses.Disturbance;
 				if ( warning.Weapon is Weapons.GasCan ) nextOrder = 2 - ((MountedPawn)Npc).Reactivity;
-				lastSeen = player.WorldPosition;
+				lastSeen = suspect.WorldPosition;
 			}
 			protected override TaskResult OnUpdate()
 			{
@@ -418,31 +420,31 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				if ( approaching && pawn.Movement.Status != MovementLayer.MovementStatus.Moving )
 					StopApproach();
 				var shot = pawn.Senses.Disturbance;
-				bool leaderEngaged = warning.leader.IsValid() && warning.leader != pawn && warning.leader.opponent == player.GameObject;
+				bool leaderEngaged = warning.leader.IsValid() && warning.leader != pawn && warning.leader.opponent == suspect;
 				if ( shot is { Kind: StimulusKinds.Gunshot } && shot != initialNoise
-					&& (shot.Value.Source == player.GameObject || (leaderEngaged && shot.Value.Source == warning.leader.GameObject)) )
+					&& (shot.Value.Source == suspect || (leaderEngaged && shot.Value.Source == warning.leader.GameObject)) )
 				{
 					pawn.lastNoise = shot;
-					pawn.Confront( player.GameObject );
+					pawn.Confront( suspect );
 					return TaskResult.Success;
 				}
 				if ( warning.leader != pawn )
 					return leaderEngaged || warning.leader.IsValid() && warning.leader.ActiveSchedule is PoliceWarningSchedule other
 						&& other.leader == warning.leader && other.Weapon == warning.Weapon ? TaskResult.Running : TaskResult.Success;
 				if ( nextOrder > 0 ) return TaskResult.Running;
-				bool visible = pawn.HasLineOfSight( player.GameObject );
+				bool visible = pawn.HasLineOfSight( suspect );
 				if ( warning.Weapon is Weapons.GasCan { IsPouring: false } heldCan && !noticedGas )
 				{
 					nextOrder = 2 - pawn.Reactivity;
-					float range = heldCan.Threat.RecognitionDistance + player.BodyRadius;
-					bool distant = pawn.WorldPosition.DistanceSquared( player.WorldPosition ) > range * range;
+					float range = heldCan.Threat.RecognitionDistance + warning.BodyRadius;
+					bool distant = pawn.WorldPosition.DistanceSquared( suspect.WorldPosition ) > range * range;
 					if ( visible && !distant ) return TaskResult.Running;
 					if ( distant || Game.Random.Float() < pawn.Curiosity )
 					{
-						var approach = distant ? new MoveToTask( player.GameObject, range ) : new MoveToTask( player.GameObject );
+						var approach = distant ? new MoveToTask( suspect, range ) : new MoveToTask( suspect );
 						approach.Speed = pawn.Movement.WalkSpeed;
 						warning.AddTask( approach );
-						warning.AddTask( new OrderTask( warning, player ) );
+						warning.AddTask( new OrderTask( warning, suspect ) );
 					}
 					return TaskResult.Success;
 				}
@@ -451,7 +453,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 					pawn.observation = pawn.Investigate( lastSeen, pawn.Movement.RunSpeed );
 					return TaskResult.Success;
 				}
-				lastSeen = player.WorldPosition;
+				lastSeen = suspect.WorldPosition;
 				if ( warning.Weapon is Weapons.GasCan && !noticedGas )
 				{
 					noticedGas = true;
@@ -465,15 +467,20 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				}
 				if ( askedToFreeze.HasValue && warning.Weapon is Weapons.GasCan { IsPouring: true } )
 				{
-					pawn.Confront( player.GameObject );
+					pawn.Confront( suspect );
 					return TaskResult.Success;
 				}
-				bool moving = player.WishVelocity.WithZ( 0 ).LengthSquared > 0;
+				bool moving = warning.IsMoving;
+				if ( askedToFreeze.HasValue && warning.suspect is BaseNpc )
+				{
+					pawn.Confront( suspect );
+					return TaskResult.Success;
+				}
 				if ( askedToFreeze == false && pawn.Anger > Game.Random.Float() )
 				{
 					if ( pawn.Commands.Disobeyed is { Length: > 0 } replies )
 						pawn.PlayVoice( Game.Random.FromArray( replies ).Path, false, interrupt: true );
-					pawn.Confront( player.GameObject );
+					pawn.Confront( suspect );
 					return TaskResult.Success;
 				}
 				if ( askedToFreeze == moving ) pawn.Anger = System.MathF.Min( 1, pawn.Anger + pawn.Temper );
@@ -485,13 +492,13 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				var line = Game.Random.FromArray( lines );
 				pawn.PlayVoice( line.Path, false, interrupt: true );
 				var stopDistance = (400 + 700 * (1 - pawn.Anger)) * Units.InchesPerUnit;
-				var approachDistance = stopDistance + player.BodyRadius;
+				var approachDistance = stopDistance + warning.BodyRadius;
 				if ( pawn.WorldPosition.DistanceSquared( lastSeen ) >= approachDistance * approachDistance )
 				{
-					pawn.Movement.MoveTo( lastSeen, stopDistance, pawn.Movement.RunSpeed, player.GameObject );
+					pawn.Movement.MoveTo( lastSeen, stopDistance, pawn.Movement.RunSpeed, suspect );
 					approaching = true;
 				}
-				nextOrder = line.Duration + pawn.Patience * (moving ? 2 : 4) + 0.1f;
+				nextOrder = line.Duration + (moving && warning.suspect is BaseNpc ? 0 : pawn.Patience * (moving ? 2 : 4)) + 0.1f;
 				return TaskResult.Running;
 			}
 
@@ -647,7 +654,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			return Investigate( nearby ? source.WorldPosition : noise.Position, Movement.RunSpeed );
 		}
 		if ( !CanWitness( source ) ) return Investigate( noise.Position );
-		if ( player.IsValid() && source.GetComponent<BaseInventoryComponent>()?.ActiveItem is Weapons.Weapon { Violent: true } weapon )
+		if ( source.GetComponent<BaseInventoryComponent>()?.ActiveItem is Weapons.Weapon { Violent: true } weapon )
 		{
 			var warning = GetSchedule<PoliceWarningSchedule>();
 			warning.Weapon = weapon;
