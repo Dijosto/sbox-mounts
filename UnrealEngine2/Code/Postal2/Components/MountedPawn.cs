@@ -43,6 +43,7 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 			// The network object ID gives each bystander the same walk on every peer.
 			Renderer.Animation.Parameters.TrySet( "walk_style", (float)(GameObject.Id.GetHashCode() & 1) );
 		}
+		if ( Networking.IsHost && Zombie && ReportLooksRadius > 0 ) reportZombieAt = 1;
 		if ( IdleInterval.y > 0 ) nextIdle = Game.Random.Float( IdleInterval.x, IdleInterval.y );
 	}
 
@@ -208,6 +209,11 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
+		if ( reportZombieAt is { } report && report <= 0 )
+		{
+			reportZombieAt = null;
+			if ( Networking.IsHost && Health > 0 ) ReportZombie();
+		}
 		if ( coveringShooter is not null ) UpdateCoveringCrouch();
 		if ( Networking.IsHost && Cat.IsValid() ) CheckForCat();
 		if ( Networking.IsHost && Talkative > 0 ) CheckForPasserby();

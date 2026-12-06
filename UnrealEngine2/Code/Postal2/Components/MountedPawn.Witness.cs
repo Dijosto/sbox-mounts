@@ -62,6 +62,24 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	[Property] public bool Zombie { get; set; }
 	[Property] public float ReportLooksRadius { get; set; }
 
+	TimeUntil? reportZombieAt;
+
+	void ReportZombie()
+	{
+		foreach ( var obj in Scene.FindInPhysics( new Sphere( EyePosition, ReportLooksRadius ) ) )
+		{
+			if ( obj.GetComponent<MountedPawn>() is not { WitnessSafeDistance: > 0, Health: > 0 } witness
+				|| witness.Zombie || witness.opponent.IsValid() || witness.ActiveSchedule?.Priority >= SchedulePriorities.Survival || !witness.CanWitness( GameObject ) ) continue;
+			if ( witness.HasUsableWeapon )
+			{
+				witness.GetComponent<CarriedAccessories>()?.Drop();
+				witness.Confront( GameObject );
+				witness.Vocalize( witness.AttackAnimal );
+			}
+			else witness.FleeFromThreat( GameObject );
+		}
+	}
+
 	void ReportDrawnWeapon()
 	{
 		if ( ReportLooksRadius <= 0 || inventory?.ActiveItem is not Weapons.Weapon { Threat.Rank: > 0 } weapon ) return;

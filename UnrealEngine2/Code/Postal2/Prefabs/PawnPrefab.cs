@@ -241,8 +241,8 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			if ( hearsDanger && (data.Feline || data.BiteDamage > 0 || (witness && !data.DogFriend)) )
 			{
 				npc.DogAttackRange = Host.AnimalAttackRange;
-				npc.AttackAnimal = data.AttackAnimal;
 			}
+			npc.AttackAnimal = data.AttackAnimal;
 			npc.ViolenceTolerance = data.ViolenceTolerance;
 			npc.Patience = data.Patience;
 			npc.Courage = data.Courage;
@@ -472,6 +472,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			npc.Whimper = data.Whimper;
 			npc.Gang = data.Gang;
 			npc.Zombie = data.Zombie;
+			if ( data.Zombie || data.BystanderResponse ) npc.ReportLooksRadius = data.ReportLooksRadius * Units.InchesPerUnit;
 			if ( data.BystanderResponse )
 			{
 				if ( !data.NoExtendedAnims && LocomotionGraph.FindClipPath( Host, path, "c_base_beg", data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is not null )
@@ -485,7 +486,6 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.Report = data.Report;
 				if ( data.ScaredOfPantsDown && !data.IgnoresSenses ) npc.PantsDownRemarks = data.PantsDownRemarks;
 				npc.FleeBelowHealth = data.Health * (1 - data.PainThreshold);
-				npc.ReportLooksRadius = data.ReportLooksRadius * Units.InchesPerUnit;
 				npc.SafeDistance = System.MathF.Max( 150, data.SafeRange * (2 - data.PainThreshold.Clamp( 0, 1 )) ) * Units.InchesPerUnit;
 				npc.FriendlyDamageRemaining = data.PlayerIsFriend ? data.FriendDamageThreshold : 0;
 			}
