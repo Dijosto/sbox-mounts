@@ -9,9 +9,12 @@ static float3 directBacklightColor;
 public struct FoliagePaint
 {
 	public float4 Color : COLOR0;
+	public float3 Pivot : TEXCOORD4;
+	public float3 AnimationParams : TEXCOORD5;
 }
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.Color ), ShaderFlag( "NeedsLightProbe" ),
+[VertexLayout( VertexLayout.Common ), Stream( Stream.Color ),
+	StreamWhen( Stream.VertexPaintBlend, FoliageAnimation ), StreamWhen( Stream.VertexPaintTint, FoliageAnimation ), ShaderFlag( "NeedsLightProbe" ),
 	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct Foliage : ISurface
 {
@@ -23,6 +26,14 @@ public struct Foliage : ISurface
 	Texture2D TintMask;
 	MaterialTexture3D NoiseMap;
 	[Feature, Range( 0, 2 )] int VertexAnimation;
+	[Feature] bool FoliageAnimation;
+	float3 NoiseUvScale = 1;
+	float3 NoiseUvSpeed = 0.25;
+	float FrondTipStrength = 2;
+	float FrondTipAnimSpeed = 1;
+	float FrondTipSpatialIncoherence = 1;
+	float FrondTipMaskFalloff = 1;
+	bool FrondTipUseEnvWind;
 	bool UseEnvWind;
 	float3 Noise1Scale;
 	float3 Noise2Scale;
@@ -79,7 +90,24 @@ public struct Foliage : ISurface
 
 	public void Vertex( inout WorldVertexInput v, inout Varyings values )
 	{
-		if ( VertexAnimation == 0 || NoiseMap.Slot <= 1 ) return;
+		if ( NoiseMap.Slot <= 1 ) return;
+		if ( FoliageAnimation )
+		{
+			float phase = frac( dot( values.Pivot, 1.0 ) + frac( dot( v.ObjectOrigin, 0.1 ) ) );
+			float3 uvw = v.Position * NoiseUvScale * ( 0.001 * FrondTipSpatialIncoherence )
+				+ NoiseUvSpeed * ( v.Time * ( 4 + phase * 0.25 ) * 0.05 * FrondTipAnimSpeed );
+			float weight = FrondTipStrength * pow( saturate( values.AnimationParams.x ), FrondTipMaskFalloff );
+			float3 noise = NoiseMap.SampleNoise( uvw ) * 2 - 1;
+			if ( FrondTipUseEnvWind )
+				weight *= lerp( 0.33, 1.0, dot( noise, g_vWindDirection.xyz ) ) * g_vWindStrengthFreqMulHighStrength.x;
+			float3 bitangent = cross( v.ObjectNormal, v.ObjectTangent.xyz ) * v.ObjectTangent.w;
+			float3 direction = v.TangentU * dot( noise, v.ObjectTangent.xyz )
+				+ v.TangentV * dot( noise, bitangent ) + v.Normal * dot( noise, v.ObjectNormal );
+			float scale = length( v.Position - v.ObjectOrigin ) / max( length( v.ObjectPosition ), 1e-6 );
+			v.Position += direction * ( weight * scale );
+			return;
+		}
+		if ( VertexAnimation == 0 ) return;
 		if ( ( VertexAnimation == 1 || UseEnvWind ) && g_vWindStrengthFreqMulHighStrength.x == 0 ) return;
 		float3 weights = clamp( values.Color.rgb, 0.001, 1 );
 		FoliageWind wind;
