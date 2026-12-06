@@ -16,6 +16,7 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 	[Property] public string[] DeathSounds { get; set; }
 	[Property] public string[] IdleSounds { get; set; }
 	[Property] public Vector2 IdleInterval { get; set; }
+	[Property] public bool PainInterruptsSpeech { get; set; }
 	[Property] public Vector2 PainInterval { get; set; }
 	[Property] public float IdleChance { get; set; }
 	[Property] public float HitStrength { get; set; } = 1;
@@ -113,10 +114,11 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 		}
 		if ( flashReaction is null && !PanickingOnFire ) NoticeAttacker( hit );
 		bool ownerHit = LimpsWhenOwnerHits && Hero.IsValid() && hit.Instigator == Hero;
-		if ( ownerHit || nextPain <= 0 )
+		bool interruptPain = ownerHit || (PainInterruptsSpeech && hit.AcceptedDamage > 0);
+		if ( interruptPain || nextPain <= 0 )
 		{
 			if ( BiteDamage > 0 && danger.IsValid() ) PlayVoice( Whimper, false );
-			else Vocalize( HurtSounds, interrupt: ownerHit );
+			else Vocalize( HurtSounds, interrupt: interruptPain );
 			nextPain = Game.Random.Float( PainInterval.x, PainInterval.y );
 		}
 		if ( hit.DamageInfo.Tags.Has( "burn" ) || (RandomHitPoses == 0 && hit.DamageInfo.Tags.Has( "shock" )) ) return;

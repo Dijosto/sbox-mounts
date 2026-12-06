@@ -541,6 +541,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.BodyFirePrefab = GameObject.GetPrefab( $"mount://{Host.Ident}/{BodyFirePrefab.AssetPath}" );
 			npc.AnthraxScale = data.CowBoss ? 0 : data.AnthraxScale;
 			npc.PainInterval = data.PainInterval;
+			npc.PainInterruptsSpeech = data.PainInterruptsSpeech;
 			npc.ShockThreshold = data.ShockScale;
 			if ( data.ShockScale > 0 && (data.CanPlayPersonStuns || data.Feline || data.BiteDamage > 0 || npc.Rearing is not null || npc.CowCalmDownChance >= 0) )
 			{
