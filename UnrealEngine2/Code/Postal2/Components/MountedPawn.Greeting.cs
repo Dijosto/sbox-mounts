@@ -145,6 +145,8 @@ public sealed partial class MountedPawn
 		parameters.TryTrigger( "talk" );
 	}
 
+	void Glance( int direction ) => PlayGlance( direction, Game.Random.Float( 2f / 3, 1 ), Game.Random.Float( 0.3f, 0.8f ) );
+
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	void PlayGlance( int direction, float rate, float weight )
 	{
@@ -161,7 +163,7 @@ public sealed partial class MountedPawn
 		{
 			base.OnStart();
 			if ( distractedListener.IsValid() && Game.Random.Float() < 0.3f )
-				distractedListener.PlayGlance( Game.Random.Int( 0, 2 ), Game.Random.Float( 2f / 3, 1 ), Game.Random.Float( 0.3f, 0.8f ) );
+				distractedListener.Glance( Game.Random.Int( 0, 2 ) );
 			float rate = line.Duration <= 1 ? 2 - line.Duration : System.MathF.Max( 0.5f, 1 - line.Duration / 20 );
 			speaker.lastPasserby = speaker.passerby;
 			speaker.passerby.lastPasserby = speaker;

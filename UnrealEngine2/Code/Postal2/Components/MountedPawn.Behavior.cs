@@ -188,7 +188,28 @@ public sealed partial class MountedPawn
 				&& Game.Random.Float() <= HolsterFrequency ) inventory.Switch( null, allowHolster: true );
 			ReportDrawnWeapon();
 		}
-		return Stationary ? GetSchedule<IdleSchedule>() : GetSchedule<WanderSchedule>();
+		if ( Stationary ) return GetSchedule<IdleSchedule>();
+		return Animal ? GetSchedule<WanderSchedule>() : GetSchedule<BystanderWanderSchedule>();
+	}
+
+	sealed class BystanderWanderSchedule : WanderSchedule
+	{
+		protected override void OnStart()
+		{
+			base.OnStart();
+			if ( !Npc.Renderer.Animation.Parameters.TryGetFloat( "glance_direction", out _ ) ) return;
+			int roll = Game.Random.Int( 0, 9 );
+			if ( roll < 4 ) AddTask( new GlanceTask( System.Math.Min( roll, 2 ) ) );
+		}
+	}
+
+	sealed class GlanceTask( int direction ) : BaseTask
+	{
+		protected override TaskResult OnUpdate()
+		{
+			((MountedPawn)Npc).Glance( direction );
+			return TaskResult.Success;
+		}
 	}
 
 	internal bool CanCatchCat => !(ActiveSchedule?.Priority >= SchedulePriorities.Survival)
