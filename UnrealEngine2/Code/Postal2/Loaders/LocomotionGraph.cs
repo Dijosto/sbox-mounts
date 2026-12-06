@@ -29,7 +29,7 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		var weight = hasHits ? builder.FloatParameter( "hit_weight", 0, 1 ) : default;
 		bool dogBite = pounceRate > 0;
 		var biteTrigger = dogBite ? builder.BoolParameter( "bite" ) : default;
-		var style = armed ? builder.FloatParameter( "gun_style", 0, 3 ) : default;
+		var style = armed ? builder.FloatParameter( "gun_style", 0, 4 ) : default;
 		var gunWeight = armed ? builder.FloatParameter( "gun_weight", 0, 1 ) : default;
 		var draw = armed ? builder.BoolParameter( "gun_draw" ) : default;
 		var fire = armed ? builder.BoolParameter( "gun_fire" ) : default;
@@ -107,33 +107,35 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		GraphBuilder.Node movement = motion;
 		if ( armed )
 		{
-			GraphBuilder.Node WeaponPose( Clip pistol, Clip longGun, Clip fallback, bool loop, string shovel, string baton = null, float rate = 1, float shovelRate = 1 )
-			{
-				var settings = new GraphBuilder.ClipSettings { Looping = loop, Speed = rate, SampleRootMotion = false };
-				return builder.BlendSpace( style, looping: loop )
-					.Add( 0, builder.Clip( pistol ?? fallback, settings ) )
-					.Add( 1, builder.Clip( longGun ?? fallback, settings ) )
-					.Add( 2, builder.Clip( (shovel is null ? null : FindClip( shovel )) ?? fallback, new() { Looping = loop, Speed = shovelRate, SampleRootMotion = false } ) )
-					.Add( 3, builder.Clip( (baton is null ? null : FindClip( baton )) ?? fallback, settings ) );
-			}
+			GraphBuilder.Node Pose( string name, Clip fallback, bool loop, float speed = 1 )
+				=> builder.Clip( (name is null ? null : FindClip( name )) ?? fallback, new() { Looping = loop, Speed = speed, SampleRootMotion = false } );
+
+			GraphBuilder.Node Gait( Clip fallback, string pistol, string longGun, string shovel, string bat )
+				=> builder.BlendSpace( style, looping: true )
+					.Add( 0, Pose( pistol, fallback, true ) ).Add( 1, Pose( longGun, fallback, true ) )
+					.Add( 2, Pose( shovel, fallback, true ) ).Add( 3, Pose( null, fallback, true ) ).Add( 4, Pose( bat, fallback, true ) );
+
 			var gait = builder.BlendSpace( groundSpeed, looping: true );
-			gait.Add( 0, WeaponPose( FindClip( "ss_base_singleframe" ), FindClip( trained ? "sd1_base" : "sd2_base" ), idle, true, "sd_base" ) );
-			gait.Add( walkSpeed, WeaponPose( FindClip( "ss_walk" ), FindClip( trained ? "sd1_walk" : "sd2_walk" ), walk, true, "sd_walk" ) );
-			gait.Add( runSpeed, WeaponPose( FindClip( trained ? "ss_run" : "s_run2" ), FindClip( trained ? "sd1_run" : "sd2_run" ), run, true, "sd_run" ) );
+			gait.Add( 0, Gait( idle, "ss_base_singleframe", trained ? "sd1_base" : "sd2_base", "sd_base", "BatIdle" ) );
+			gait.Add( walkSpeed, Gait( walk, "ss_walk", trained ? "sd1_walk" : "sd2_walk", "sd_walk", "sd_walk" ) );
+			gait.Add( runSpeed, Gait( run, trained ? "ss_run" : "s_run2", trained ? "sd1_run" : "sd2_run", "sd_run", "sd_run" ) );
 			var upper = builder.StateMachine();
 			var ready = upper.AddOffState();
 			var actions = new List<(GraphBuilder.StateMachineBuilder.State State, GraphBuilder.Node Trigger, float Blend, float Fade)>();
-			void Gesture( GraphBuilder.Node trigger, string pistol, string longGun, float rate, float blend, float fade, string shovel = null, string baton = null, float shovelRate = 1 )
-			{
-				var single = FindClip( pistol );
-				var both = FindClip( longGun );
-				if ( single is null && both is null ) return;
-				var action = upper.AddState( WeaponPose( single, both, idle, false, shovel, baton, rate, shovelRate ) );
-				actions.Add( (action, trigger, blend, fade) );
-			}
-			Gesture( draw, "s_load_sh", "s_load_dh", 2f, 0f, 0.1f, "s_load_shovel", "s_draw_sh_in", 2f );
-			Gesture( fire, "ss_recoil_singleframe1", trained ? "sd1_recoil_singleframe3" : "sd2_recoil_singleframe1", 1f, 0.05f, 0.05f, "sd_shovel1", "sd_baton1", 1.5f );
-			Gesture( reload, "ReloadSingle", "ReloadDouble", 0.8f, 0f, 0f );
+			GraphBuilder.Node Action( string name, float rate ) => Pose( name, idle, false, rate );
+			var singleDraw = Action( "s_draw_sh_in", 2f );
+			var draws = builder.BlendSpace( style, looping: false )
+				.Add( 0, Action( "s_load_sh", 2f ) ).Add( 1, Action( "s_load_dh", 2f ) )
+				.Add( 2, Action( "s_load_shovel", 2f ) ).Add( 3, singleDraw ).Add( 4, singleDraw );
+			actions.Add( (upper.AddState( draws ), draw, 0f, 0.1f) );
+			var batSwing = builder.Variation( builder.RandomFloat( 0, 2 ) ).Add( Action( "BatHit1", 1.25f ) ).Add( Action( "BatHit3", 1.25f ) );
+			var attacks = builder.BlendSpace( style, looping: false )
+				.Add( 0, Action( "ss_recoil_singleframe1", 1f ) ).Add( 1, Action( trained ? "sd1_recoil_singleframe3" : "sd2_recoil_singleframe1", 1f ) )
+				.Add( 2, Action( "sd_shovel1", 1.5f ) ).Add( 3, Action( "sd_baton1", 1f ) ).Add( 4, batSwing );
+			actions.Add( (upper.AddState( attacks ), fire, 0.05f, 0.05f) );
+			var reloads = builder.BlendSpace( style, looping: false )
+				.Add( 0, Action( "ReloadSingle", 0.8f ) ).Add( 1, Action( "ReloadDouble", 0.8f ) );
+			actions.Add( (upper.AddState( reloads ), reload, 0f, 0f) );
 			foreach ( var action in actions )
 			{
 				var transition = upper.CreateTransition( action.State, new() { Duration = action.Blend } );

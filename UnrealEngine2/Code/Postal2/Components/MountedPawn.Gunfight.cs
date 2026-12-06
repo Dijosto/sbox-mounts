@@ -26,7 +26,7 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 	bool HasUsableWeapon => FarFirearm is not null || CarriedWeapon().IsValid();
 
 	static bool CanFightWith( BaseCombatWeapon weapon ) => weapon is { UsableByNpcs: true }
-		&& (weapon is Weapons.Firearm || weapon is Weapons.MeleeWeapon { PawnFiringMode: "SHOVEL1" or "BATON1", Violent: true });
+		&& (weapon is Weapons.Firearm || weapon is Weapons.MeleeWeapon { PawnFiringMode: "SHOVEL1" or "BATON1" or "BASEBALLBAT1", Violent: true });
 
 	BaseCombatWeapon CarriedWeapon()
 	{
@@ -142,6 +142,7 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 		{
 			Weapons.MeleeWeapon { PawnFiringMode: "SHOVEL1" } => 2f,
 			Weapons.MeleeWeapon { PawnFiringMode: "BATON1" } => 3f,
+			Weapons.MeleeWeapon { PawnFiringMode: "BASEBALLBAT1" } => 4f,
 			_ => weapon.HoldType == WeaponHolds.Pistol ? 0f : 1f
 		} );
 		parameters.TrySet( "gun_weight", armed ? 1f : 0f );
