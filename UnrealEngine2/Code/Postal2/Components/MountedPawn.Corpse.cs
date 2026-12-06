@@ -51,15 +51,20 @@ public sealed partial class MountedPawn
 		{
 			var pawn = (MountedPawn)Npc;
 			if ( !Body.IsValid() ) return;
+			if ( !pawn.Police && pawn.HasViolentWeapon ) pawn.GetComponent<BaseNpcInventory>()?.Switch( null, allowHolster: true );
+			AddTask( new LookAtTask( Body.GetBounds().Center ) );
+			AddTask( new ObserveBodyTask( this, 4 * (1 - pawn.Reactivity.Clamp( 0, 1 )) ) );
+		}
+
+		void Approach()
+		{
+			var pawn = (MountedPawn)Npc;
 			var center = Body.GetBounds().Center;
 			bool armed = pawn.HasViolentWeapon;
 			bool armedBystander = armed && !pawn.Police;
 			float distance = pawn.WitnessSafeDistance;
 			if ( armed ) distance = System.MathF.Max( 150 * Units.InchesPerUnit, distance * 0.5f );
 			if ( armedBystander ) distance *= 0.5f;
-			if ( armedBystander ) pawn.GetComponent<BaseNpcInventory>()?.Switch( null, allowHolster: true );
-			AddTask( new LookAtTask( center ) );
-			AddTask( new ObserveBodyTask( Body, 4 * (1 - pawn.Reactivity.Clamp( 0, 1 )) ) );
 			if ( pawn.WorldPosition.Distance( center ) > distance )
 				AddTask( new MoveToTask( center, distance ) { Speed = pawn.Police ? pawn.Movement.RunSpeed : pawn.Movement.WalkSpeed } );
 			if ( pawn.Police )
@@ -80,14 +85,18 @@ public sealed partial class MountedPawn
 			AddTask( new FleeBodyTask( Body ) );
 		}
 
-		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
-	}
+		sealed class ObserveBodyTask( InspectBodySchedule inspection, float duration ) : WaitTask( duration )
+		{
+			protected override TaskResult OnUpdate()
+			{
+				if ( base.OnUpdate() == TaskResult.Running || FindBodyFire( inspection.Body ) is { Active: true } )
+					return TaskResult.Running;
+				inspection.Approach();
+				return TaskResult.Success;
+			}
+		}
 
-	sealed class ObserveBodyTask( GameObject body, float duration ) : WaitTask( duration )
-	{
-		protected override TaskResult OnUpdate() =>
-			base.OnUpdate() == TaskResult.Running || FindBodyFire( body ) is { Active: true }
-				? TaskResult.Running : TaskResult.Success;
+		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
 	}
 
 	sealed class SearchBodySchedule : BaseSchedule
