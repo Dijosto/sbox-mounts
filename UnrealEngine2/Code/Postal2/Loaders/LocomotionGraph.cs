@@ -60,7 +60,7 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		bool canGlance = right is not null && left is not null && down is not null;
 		var glanceTrigger = canGlance ? builder.BoolParameter( "glance" ) : default;
 		var glanceDirection = canGlance ? builder.FloatParameter( "glance_direction", 0, 2 ) : default;
-		var glanceRate = canGlance ? builder.FloatParameter( "glance_rate", 2f / 3, 1 ) : default;
+		var glanceRate = canGlance ? builder.FloatParameter( "glance_rate", 2f / 3, 2 ) : default;
 		var glanceWeight = canGlance ? builder.FloatParameter( "glance_weight", 0, 1 ) : default;
 		var rest = builder.Clip( idle, new() { SampleRootMotion = false } );
 		if ( walkName is null ) return builder.Create( rest, Path );

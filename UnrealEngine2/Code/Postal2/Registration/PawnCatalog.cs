@@ -60,6 +60,7 @@ internal sealed partial class PawnCatalog
 		public string[] NauseaSounds, VomitSounds;
 		public int NotifyTime;
 		public bool ReportsDeath;
+		public float CrouchHeight, CrouchRadius;
 		public float SafeRange, PainThreshold, FriendDamageThreshold;
 		public float ReportLooksRadius, SwitchWeaponFrequency, HolsterFrequency;
 		public bool DrawWeaponWhenIdle;
@@ -579,6 +580,8 @@ internal sealed partial class PawnCatalog
 					case "TrottingPct": data.TrottingPct = reader.ReadSingle(); break;
 					case "WalkingPct": data.WalkingPct = reader.ReadSingle(); break;
 					case "HealthMax": data.Health = reader.ReadSingle(); break;
+					case "CrouchRadius": data.CrouchRadius = reader.ReadSingle() * Units.InchesPerUnit; break;
+					case "CrouchHeight": data.CrouchHeight = reader.ReadSingle() * 2 * Units.InchesPerUnit; break;
 					case "CollisionRadius": data.Radius = reader.ReadSingle() * Units.InchesPerUnit; break;
 					case "CollisionHeight": data.Height = reader.ReadSingle() * 2 * Units.InchesPerUnit; break;
 				}

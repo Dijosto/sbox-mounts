@@ -102,7 +102,7 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 		if ( ActiveSchedule != engage )
 		{
 			if ( ActiveSchedule is ClearShotSchedule moving ) return moving;
-			var clearShot = !Stationary && active is Weapons.Firearm ? CheckLineOfFire() : null;
+			var clearShot = !Stationary && active is Weapons.Firearm firearm ? CheckLineOfFire( firearm ) : null;
 			ReportDrawnWeapon();
 			if ( clearShot is not null ) return clearShot;
 		}

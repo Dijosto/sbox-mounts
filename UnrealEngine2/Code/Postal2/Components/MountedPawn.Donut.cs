@@ -13,10 +13,6 @@ public sealed partial class MountedPawn
 	[Property] public VoiceLine[] Hmm { get; set; }
 	[Property] public VoiceLine[] AfterEating { get; set; }
 
-	[Sync( SyncFlags.FromHost ), Change( nameof( OnCrouchChanged ) )] bool Crouching { get; set; }
-
-	void OnCrouchChanged( bool before, bool after ) => Renderer?.Animation.Parameters.TrySet( "crouching", after );
-
 	internal void NoticeDonut( FoodPickup food )
 	{
 		if ( food == rejectedFood || Health <= 0 || ActiveSchedule is not WanderSchedule || observation is not null

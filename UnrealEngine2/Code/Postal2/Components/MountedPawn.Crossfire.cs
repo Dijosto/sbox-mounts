@@ -11,7 +11,7 @@ public sealed partial class MountedPawn
 	[Property] public float Cowardice { get; set; }
 	[Property] public VoiceLine[] ClearShotLines { get; set; }
 
-	BaseSchedule CheckLineOfFire()
+	BaseSchedule CheckLineOfFire( Weapons.Firearm weapon )
 	{
 		var end = opponent.GetComponent<MountedPawn>()?.CollisionCenter ?? CalculateAimPoint( opponent );
 		var ray = Scene.Trace.Ray( CollisionCenter, end ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" );
@@ -19,7 +19,8 @@ public sealed partial class MountedPawn
 		if ( !blocker.IsValid() || blocker.GameObject == opponent || blocker.Health <= 0
 			|| (!blocker.Authority && !SameGang( blocker ) && Game.Random.Float() >= Compassion) ) return null;
 		if ( ray.IgnoreGameObjectHierarchy( opponent ).WithoutTags( "npc", "player" ).Run().Hit ) return null;
-		if ( WarnFrightenedBystander( blocker ) ) return null;
+		if ( blocker.ActiveSchedule is GetDownSchedule { Defiant: false } order && order.Shooter == GameObject || WarnFrightenedBystander( blocker ) ) return null;
+		if ( !SameGang( blocker ) && blocker.HearGetDown( this, weapon ) ) return null;
 
 		var radius = GetComponent<NavMeshAgent>().Radius;
 		var distance = blocker.GetComponent<NavMeshAgent>().Radius + radius + Game.Random.Float( 0, 4 * radius );

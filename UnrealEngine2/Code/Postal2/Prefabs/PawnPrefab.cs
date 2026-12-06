@@ -253,6 +253,9 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.NoticesGrossThings = !data.IgnoresSenses;
 				npc.IdleSneezeChance = data.IdleSneezeChance;
 				npc.Sneezes = data.Sneezes;
+				npc.HearsGetDown = hearsDanger;
+				npc.CrouchHeight = data.CrouchHeight;
+				npc.CrouchRadius = data.CrouchRadius;
 				npc.Cowardice = 1 - data.PainThreshold.Clamp( 0, 1 );
 				npc.Confidence = data.Confidence;
 				npc.Greeting = data.Greeting;
