@@ -226,6 +226,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			if ( data.CanPlayPersonStuns )
 			{
 				float Duration( string name ) => LocomotionGraph.FindClipPath( Host, path, name, data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is { } clip ? Clip.Load( clip )?.Duration ?? 0 : 0;
+				if ( data.ShockScale > 0 ) npc.DazedDuration = Duration( "s_stunned" );
 				npc.Flashbang = new MountedPawn.FlashResponse( data.PainThreshold, data.Fitness, Duration( "pl_blindreaction_in" ),
 					Duration( "pl_blindreaction_loop" ), Duration( "pl_blindreaction_out" ), data.NoExtendedAnims ? 0 : Duration( "s_pant" ), data.OutOfBreath );
 			}

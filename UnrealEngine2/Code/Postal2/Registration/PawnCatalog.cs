@@ -257,6 +257,7 @@ internal sealed partial class PawnCatalog
 			if ( data.BiteDamage > 0 ) gestures = [.. gestures, "limp"];
 			if ( data.BystanderResponse && !data.NoExtendedAnims ) gestures = [.. gestures, "c_beg1", "c_beg2"];
 			if ( data.BystanderResponse && !data.NoExtendedAnims && data.IdleSneezeChance > 0 ) gestures = [.. gestures, "pl_s_sneeze", "pl_walk_sneeze"];
+			if ( data.CanPlayPersonStuns && data.ShockScale > 0 ) gestures = [.. gestures, "s_stunned"];
 			if ( data.CanGuard ) gestures = [.. gestures, "s_block"];
 			if ( data.CanPatFire ) gestures = [.. gestures, "s_flames"];
 			bool humanEscape = data.PersonController && data.Idle == "s_base1" && !data.Animal;
