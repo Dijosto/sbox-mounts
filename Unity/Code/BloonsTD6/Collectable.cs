@@ -84,10 +84,14 @@ public sealed class Collectable : Component, Component.ITriggerListener
 		if ( Networking.IsHost && made > lasts ) GameObject.Destroy();
 	}
 
+	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
+	static void Taken( Vector3 position ) => Sounds.Play( Sounds.Cash, position );
+
 	void ITriggerListener.OnTriggerEnter( Collider other )
 	{
 		if ( !Networking.IsHost || made < Lands || !other.IsValid() || other.GameObject.Root.GetComponent<PlayerController>() is null ) return;
 		if ( sounds.Length > 0 ) Projectile.Heard( sounds[Game.Random.Next( sounds.Length )], WorldPosition );
+		else Taken( WorldPosition );
 		BloonSpawner.Earn( Scene, Worth );
 		GameObject.Destroy();
 	}

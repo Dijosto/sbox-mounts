@@ -675,6 +675,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	// Whether a tower near it has it see camo bloons, which is for what it throws to know.
 	internal bool SeesAll => sees;
 	TimeUntil helped, told;
+	int paidFor;
 
 	// How often a tower looks for the towers that help it, in seconds.
 	const float Helped = 0.5f;
@@ -687,6 +688,12 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	{
 		if ( !helped ) return;
 		helped = Helped;
+		if ( tower.RoundCash > 0 && Scene.GetAll<BloonSpawner>().FirstOrDefault( s => s.Running ) is { } rounds && rounds.Round != paidFor )
+		{
+			// A round's cash is given as it starts, but not for the round the tower was put down in.
+			if ( paidFor > 0 ) BloonSpawner.Earn( Scene, tower.RoundCash );
+			paidFor = rounds.Round;
+		}
 		Join();
 		(reaches, further, slower, through, sees, harder) = (1, 0, 1, 0, false, 0);
 		string family = GameModel.FamilyOf( tower.Id ), set = GameModel.SetOf + tower.Set;
@@ -735,7 +742,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			made++;
 			float out_ = Game.Random.Float( 0.5f, 1 ) * Reach( attack ) * BloonsTD6Mount.Scale;
 			var to = WorldPosition + Rotation.FromYaw( Game.Random.Float( 0, 360 ) ).Forward * out_;
-			Collectable.Drop( weapon.Projectile, from, to );
+			if ( weapon.Projectile.Collected ) Collectable.Drop( weapon.Projectile, from, to );
+			else BloonSpawner.Earn( Scene, weapon.Projectile.Cash );
 		}
 		grown[weapon] = (round, made);
 	}
@@ -797,7 +805,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			{
 				if ( ready.Count <= index ) ready.Add( 0 );
 				int mine = index++;
-				if ( weapon.Projectile.Collected )
+				if ( weapon.Projectile.Pays )
 				{
 					Grow( weapon, attack, from );
 					continue;

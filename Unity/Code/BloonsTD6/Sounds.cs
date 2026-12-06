@@ -14,6 +14,8 @@ internal static class Sounds
 	public static readonly string[] BlimpHit = ["HitMoab01", "HitMoab02", "HitMoab03", "HitMoab04"];
 	public static readonly string[] BlimpDestroyed = ["MoabDestroyed01", "MoabDestroyed02", "MoabDestroyed03", "MoabDestroyed04"];
 	public static readonly string[] Resisted = ["HitMetal01", "HitMetal02", "HitMetal03", "HitMetal04"];
+	// What the game plays as cash is had.
+	public static readonly string[] Cash = ["UIGetGold"];
 	public static readonly string[] Explosion = ["Explosion01", "Explosion02", "Explosion03", "Explosion04", "Explosion05"];
 
 	// Many bloons pop at once: only so many sounds start in a frame.

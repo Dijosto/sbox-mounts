@@ -121,7 +121,7 @@ internal sealed class GameModel
 		/// <summary>
 		/// Whether it does anything to a bloon, itself or by what it makes.
 		/// </summary>
-		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Collected;
+		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0;
 
 		/// <summary>
 		/// What it is worth, if it is cash, and how near it is picked up from, in the game's units.
@@ -145,6 +145,11 @@ internal sealed class GameModel
 		/// Whether it is something that lies where it lands to be picked up: a banana.
 		/// </summary>
 		public bool Collected => Cash > 0 && Collects > 0;
+
+		/// <summary>
+		/// Whether it is cash, picked up or not: what is not picked up is had at once.
+		/// </summary>
+		public bool Pays => Cash > 0;
 	}
 
 	/// <summary>
@@ -246,6 +251,11 @@ internal sealed class GameModel
 		/// What the tower does for the towers near it, and how far it reaches itself, in the game's units.
 		/// </summary>
 		public Buff[] Buffs { get; init; } = [];
+
+		/// <summary>
+		/// The cash it gives at the start of each round.
+		/// </summary>
+		public float RoundCash { get; init; }
 
 		/// <summary>
 		/// How strong it is, if it is a beast.
@@ -764,7 +774,8 @@ internal sealed class GameModel
 			("ActivatePierceSupportZoneModel", "ActivateLightningRodZapModel", 3),
 			("ActivateVisibilitySupportZoneModel", "ArcaneMetamorphosisModel", -2),
 			("IncreaseRangeModel", "ImmunityModel", 1),
-			("TurboModel", "UCAVModel", -1)
+			("TurboModel", "UCAVModel", -1),
+			("PerRoundCashBonusTowerModel", "PetRabbitMergeModel", -1)
 		];
 
 		Dictionary<string, Section> byClass;
@@ -1046,6 +1057,7 @@ internal sealed class GameModel
 			var helpers = new List<Tower>();
 			var abilities = new List<Ability>();
 			var buffs = new List<Buff>();
+			float roundCash = 0;
 			string aircraft = null, body = null;
 			Flight flies = null, swoops = null;
 			float lasts = 0;
@@ -1078,6 +1090,8 @@ internal sealed class GameModel
 				body ??= Aims( behaviour );
 				if ( held?.Known == "AbilityModel" && ReadAbility( held, behaviour, FamilyOf( name ) ) is { Useful: true } ability ) abilities.Add( ability );
 				if ( ReadBuff( held, behaviour, GameModel.FamilyOf( name ) ) is { } buff ) buffs.Add( buff );
+				// The cash it gives each round, a share more, a time, a picture and a flag.
+				if ( held?.Known == "PerRoundCashBonusTowerModel" ) roundCash += F32( Fields( held, behaviour, 0, 46 ) );
 				if ( !placed ) continue;
 				int before = helpers.Count;
 				foreach ( int kept in Kept( held, behaviour ) )
@@ -1101,7 +1115,7 @@ internal sealed class GameModel
 				// One that would stand off further than it reaches keeps to its tower's bloons, and goes right up to them.
 				else if ( drone.Flies is { Hovers: true, Reach: 0 } hovers && hovers.Stand >= reach ) helpers[h] = drone with { Flies = hovers with { Stand = 0, Reach = reach } };
 			}
-			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number };
+			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number };
 		}
 
 		delegate Buff ReadBuffOf( ref int at, string id, float radius, bool own, string[] only );
