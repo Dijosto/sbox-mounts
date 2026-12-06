@@ -8,7 +8,7 @@ namespace UnrealEngine2.Postal2.Npcs;
 
 public sealed partial class MountedPawn
 {
-	public sealed record RearUpReaction( string Gesture, float Duration, string Trumpet, float AlarmRange, float StompDuration, float GoreDuration );
+	public sealed record RearUpReaction( string Gesture, float Duration, string Trumpet, float AlarmRange, float IdleDuration, float StompDuration, float GoreDuration );
 	[Property] public bool ResistsCharge { get; set; }
 	[Property] public RearUpReaction Rearing { get; set; }
 
@@ -20,7 +20,7 @@ public sealed partial class MountedPawn
 		float chance = Game.Random.Float();
 		if ( chance >= 0.1f ) return;
 		EndCurrentSchedule();
-		ReactToCharge( null, chance < 0.05f ? "gore" : "buck" );
+		observation = PrepareRearUp( null, chance < 0.05f ? "gore" : "buck" );
 	}
 
 	internal void FinishCharge( bool stomp )
@@ -36,15 +36,15 @@ public sealed partial class MountedPawn
 				_ => "buck"
 			};
 		}
-		ReactToCharge( null, pose );
+		observation = PrepareRearUp( null, pose );
 	}
 
-	void ReactToCharge( GameObject attacker, string pose )
+	RearUpSchedule PrepareRearUp( GameObject attacker, string pose )
 	{
 		var rear = GetSchedule<RearUpSchedule>();
 		rear.Attacker = attacker;
 		rear.Pose = pose;
-		observation = rear;
+		return rear;
 	}
 
 	GameObject FindRampageTarget()
@@ -118,8 +118,8 @@ public sealed partial class MountedPawn
 			var reaction = animal.Rearing;
 			animal.Movement.Stop();
 			animal.PlayGesture( Pose );
-			if ( Pose != "gore" ) animal.PlayVoice( reaction.Trumpet, false, interrupt: true );
-			float duration = Pose switch { "buck" => reaction.StompDuration, "gore" => reaction.GoreDuration, _ => reaction.Duration };
+			if ( Pose != "gore" && (Pose != "idle" || Attacker.IsValid()) ) animal.PlayVoice( reaction.Trumpet, false, interrupt: true );
+			float duration = Pose switch { "idle" => reaction.IdleDuration, "buck" => reaction.StompDuration, "gore" => reaction.GoreDuration, _ => reaction.Duration };
 			float delay = Game.Random.Float( 0.5f, 1.5f );
 			AddTask( new WaitTask( delay ) );
 			AddTask( new AlarmTask( duration - delay, this ) );

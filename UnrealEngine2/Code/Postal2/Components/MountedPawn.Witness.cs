@@ -656,11 +656,12 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			observation = null;
 			return pending;
 		}
-		if ( CowCalmDownChance >= 0 )
+		if ( CowCalmDownChance >= 0 || Rearing is not null )
 		{
 			if ( Senses?.Disturbance is not { Kind: StimulusKinds.Gunshot or Weapons.Explosion.Noise } nearby || nearby == lastNoise ) return null;
 			lastNoise = nearby;
-			if ( ActiveSchedule is BackKickSchedule or ScaredCowSchedule ) return null;
+			if ( ActiveSchedule is BackKickSchedule or ScaredCowSchedule or RearUpSchedule or ChargeSchedule ) return null;
+			if ( Rearing is not null ) return PrepareRearUp( null, Game.Random.Float() <= 0.5f ? Rearing.Gesture : "idle" );
 			scaredCowRuns = 2;
 			return GetSchedule<ScaredCowSchedule>();
 		}

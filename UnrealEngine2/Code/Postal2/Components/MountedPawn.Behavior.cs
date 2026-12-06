@@ -83,7 +83,7 @@ public sealed partial class MountedPawn
 			else
 			{
 				EndCurrentSchedule();
-				ReactToCharge( attacker, Rearing.Gesture );
+				observation = PrepareRearUp( attacker, Rearing.Gesture );
 			}
 			return;
 		}

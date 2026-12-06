@@ -126,7 +126,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			movement.RunSpeed = data.Speed;
 			bool witness = data.Walk is not null && !data.Immune && (data.BystanderResponse || data.PoliceResponse);
 			bool hearsDanger = !data.IgnoresSenses && !data.IgnoresHearing;
-			bool animalHearsDanger = hearsDanger && (data.BiteDamage > 0 || data.RunsScaredWhenHit);
+			bool animalHearsDanger = hearsDanger && (data.BiteDamage > 0 || data.RunsScaredWhenHit || data.RearsWhenHit);
 			if ( farGun is not null || witness || animalHearsDanger ) root.AddComponent<SensesLayer>();
 			if ( farGun is not null || data.CanCarryFirearms )
 			{
@@ -365,7 +365,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				var gesture = data.NoRearUp ? "idle" : "stand";
 				if ( Clip.Load( $"{path}/{gesture}.anim" ) is { } pose )
 				{
-					npc.Rearing = new( gesture, pose.Duration, data.Trumpet, Host.AnimalAttackRange,
+					npc.Rearing = new( gesture, pose.Duration, data.Trumpet, Host.AnimalAttackRange, Clip.Load( $"{path}/idle.anim" )?.Duration ?? 0,
 						Clip.Load( $"{path}/buck.anim" )?.Duration ?? 0, Clip.Load( $"{path}/gore.anim" )?.Duration ?? 0 );
 					var charge = root.AddComponent<ElephantContact>();
 					charge.Mass = data.Mass;

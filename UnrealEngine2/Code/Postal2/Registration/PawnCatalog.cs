@@ -253,7 +253,7 @@ internal sealed partial class PawnCatalog
 				gestures = [.. gestures, "s_angry", "s_midfinger"];
 			if ( data.PersonController && !data.NoExtendedAnims ) gestures = [.. gestures, "s_applause", "s_pant", "body_kick", .. LaughGestures];
 			if ( data.RunsScaredWhenHit ) gestures = [.. gestures, "backkick"];
-			if ( data.RearsWhenHit ) gestures = [.. gestures, data.NoRearUp ? "idle" : "stand", "buck", "gore"];
+			if ( data.RearsWhenHit ) gestures = data.NoRearUp ? [.. gestures, "idle", "buck", "gore"] : [.. gestures, "idle", "stand", "buck", "gore"];
 			if ( data.BiteDamage > 0 ) gestures = [.. gestures, "limp"];
 			if ( data.BystanderResponse && !data.NoExtendedAnims ) gestures = [.. gestures, "c_beg1", "c_beg2"];
 			if ( data.BystanderResponse && !data.NoExtendedAnims && data.IdleSneezeChance > 0 ) gestures = [.. gestures, "pl_s_sneeze", "pl_walk_sneeze"];
