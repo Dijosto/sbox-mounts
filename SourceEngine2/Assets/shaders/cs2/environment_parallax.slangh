@@ -46,7 +46,7 @@ static float TraceLayerHeight( MaterialTexture2D texture, float2 uv, float4 grad
 	return bottom;
 }
 
-void ApplyParallax( SurfaceInput<Varyings> i, float2 paint, inout float2 uv1, inout float2 uv2, inout float2 uv3 )
+void ApplyParallax( SurfaceInput<Varyings> i, float2 paint, inout float2 uv1, inout float2 uv2, inout float2 uv3, float4 g1, float4 g2, float4 g3 )
 {
 	float3 dx = ddx( i.PositionFromOrigin ), dy = ddy( i.PositionFromOrigin );
 	float3 x = cross( dy, i.Normal ), y = cross( i.Normal, dx );
@@ -78,7 +78,6 @@ void ApplyParallax( SurfaceInput<Varyings> i, float2 paint, inout float2 uv1, in
 	float3 used = max( (1 - w2) * (1 - w3) > 0.02 ? float3( 1, 0, 0 ) : 0, w2 * (1 - w3) > 0.02 ? weights2 : 0 );
 	if ( w3 > 0.02 ) used = max( used, weights3 );
 
-	float4 g1 = float4( ddx( uv1 ), ddy( uv1 ) ), g2 = float4( ddx( uv2 ), ddy( uv2 ) ), g3 = float4( ddx( uv3 ), ddy( uv3 ) );
 	float3 height = 0;
 	float mip1 = max( 2.0, Height1.Get().CalculateLevelOfDetail( g_MaterialFiltering, uv1 ) );
 	float mip2 = max( 2.0, Height2.Get().CalculateLevelOfDetail( g_MaterialFiltering, uv2 ) );

@@ -345,9 +345,17 @@ public struct EnvironmentBlend : ISurface
 			PlaneUv( i.VaryingsDdx.ProjectionOffset, axis ) * scale, PlaneUv( i.VaryingsDdy.ProjectionOffset, axis ) * scale );
 	}
 
-	float4 SampleLayer( SurfaceInput<Varyings> i, MaterialTexture2D texture, float2 uv, int uvSet, float2 scale, Projection p )
+	// Keep the texture footprint fixed when parallax shifts the sample position.
+	float4 LayerGradient( SurfaceInput<Varyings> i, int uvSet, float2 scale, float rotation )
 	{
-		if ( uvSet != 0 ) return i.Sample( texture, uv );
+		float2 dx = uvSet == 2 ? ddx( i.Uv2 ) : i.UvDdx;
+		float2 dy = uvSet == 2 ? ddy( i.Uv2 ) : i.UvDdy;
+		return float4( RotateTextureUv( dx * scale, rotation ), RotateTextureUv( dy * scale, rotation ) );
+	}
+
+	float4 SampleLayer( SurfaceInput<Varyings> i, MaterialTexture2D texture, float2 uv, int uvSet, float2 scale, Projection p, float4 gradient )
+	{
+		if ( uvSet != 0 ) return i.SampleGrad( texture, uv, gradient.xy, gradient.zw );
 		float4 first = SamplePlane( i, texture, p.first, scale );
 		if ( p.blend == 0 ) return first;
 		return lerp( first, SamplePlane( i, texture, p.second, scale ), p.blend );
@@ -367,12 +375,12 @@ public struct EnvironmentBlend : ISurface
 	};
 
 	LayerSurface SampleLayerSurface( SurfaceInput<Varyings> i, MaterialTexture2D texture, float2 uv, int uvSet, float2 scale,
-		Projection p, float rotation, float normalContrast, float roughnessContrast, float roughnessBrightness )
+		Projection p, float4 gradient, float rotation, float normalContrast, float roughnessContrast, float roughnessBrightness )
 	{
 		LayerSurface surface;
 		if ( uvSet != 0 )
 		{
-			float3 sample = i.Sample( texture, uv ).rgb;
+			float3 sample = i.SampleGrad( texture, uv, gradient.xy, gradient.zw ).rgb;
 			surface.normal = EnvironmentNormal( i, sample.rg, rotation );
 			surface.roughness = sample.b;
 		}
@@ -402,7 +410,7 @@ public struct EnvironmentBlend : ISurface
 		int uvSet = detailSet == -1 ? layerSet : detailSet;
 		float2 inheritedScale = detailSet == -1 ? layerScale : float2( 1 );
 		float2 uv = LayerUv( uvSet == 2 ? i.Uv2 : i.Uv, scale, center, offset, rotation ) * inheritedScale;
-		LayerSurface detail = SampleLayerSurface( i, texture, uv, uvSet, scale * inheritedScale, projection, rotation, strength, 1, 1 );
+		LayerSurface detail = SampleLayerSurface( i, texture, uv, uvSet, scale * inheritedScale, projection, LayerGradient( i, uvSet, scale, rotation ) * inheritedScale.xyxy, rotation, strength, 1, 1 );
 		return normalize( normal + detail.normal - i.Normal );
 	}
 
@@ -603,9 +611,12 @@ public struct EnvironmentBlend : ISurface
 		float4 paint = i.Varyings.Weights;
 		float2 paintedLayers = saturate( paint.xy * 1.1 - 0.05 );
 		float2 uv3 = LayerUv( UVSet3 == 2 ? i.Uv2 : i.Uv, TexCoordScale3, TexCoordCenter3, TexCoordOffset3, TexCoordRotation3 );
-		if ( ParallaxOcclusion ) ApplyParallax( i, paintedLayers, uv1, uv2, uv3 );
-		float4 h1 = SampleLayer( i, Height1, uv1, UVSet1, TexCoordScale1, projection );
-		float4 h2 = SampleLayer( i, Height2, uv2, UVSet2, TexCoordScale2, projection );
+		float4 g1 = LayerGradient( i, UVSet1, TexCoordScale1, TexCoordRotation1 );
+		float4 g2 = LayerGradient( i, UVSet2, TexCoordScale2, TexCoordRotation2 );
+		float4 g3 = LayerGradient( i, UVSet3, TexCoordScale3, TexCoordRotation3 );
+		if ( ParallaxOcclusion ) ApplyParallax( i, paintedLayers, uv1, uv2, uv3, g1, g2, g3 );
+		float4 h1 = SampleLayer( i, Height1, uv1, UVSet1, TexCoordScale1, projection, g1 );
+		float4 h2 = SampleLayer( i, Height2, uv2, UVSet2, TexCoordScale2, projection, g2 );
 		float3 layerWeights = normalize( float3( saturate( 1 - paintedLayers.x - paintedLayers.y ), paintedLayers ) );
 		float baseAdjustment = layerWeights.x * MipSoftness( Height1, uv1, h1.r * HeightMapScale1 );
 		float adjustment2 = baseAdjustment + layerWeights.y * MipSoftness( Height2, uv2, h2.r * HeightMapScale2 );
@@ -614,7 +625,7 @@ public struct EnvironmentBlend : ISurface
 		float2 zero = float2( HeightMapZeroPoint1, HeightMapZeroPoint2 );
 		if ( !NewBlending ) zero += 0.5 * float2( baseAdjustment, adjustment2 );
 		float2 heights = float2( h1.r, h2.r ) - zero;
-		LayerSurface baseSurface = SampleLayerSurface( i, Normal1, uv1, UVSet1, TexCoordScale1, projection, TexCoordRotation1,
+		LayerSurface baseSurface = SampleLayerSurface( i, Normal1, uv1, UVSet1, TexCoordScale1, projection, g1, TexCoordRotation1,
 			TextureNormalContrast1, TextureRoughnessContrast1, TextureRoughnessBrightness1 );
 		if ( DetailNormal )
 			baseSurface.normal = ApplyDetailNormal( i, baseSurface.normal, NormalDetail1, projection, UVSet1, TexCoordScale1,
@@ -635,11 +646,11 @@ public struct EnvironmentBlend : ISurface
 		float mask1 = TintMask( h1.g, TintMaskContrast1, TintMaskBrightness1 );
 		float mask2 = TintMask( h2.g, TintMaskContrast2, TintMaskBrightness2 );
 		float3 modelTint = i.VertexTint.rgb;
-		float4 color1 = EnvironmentColor( SampleLayer( i, Color1, uv1, UVSet1, TexCoordScale1, projection ), TextureColorTint1, mask1, AverageColor1, TextureColorContrast1, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
+		float4 color1 = EnvironmentColor( SampleLayer( i, Color1, uv1, UVSet1, TexCoordScale1, projection, g1 ), TextureColorTint1, mask1, AverageColor1, TextureColorContrast1, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
 		color1.rgb = ApplyModelTint( color1.rgb, modelTint, mask1, ModelTint1 ? ModelTintAmount : 0 );
-		float4 color2 = EnvironmentColor( SampleLayer( i, Color2, uv2, UVSet2, TexCoordScale2, projection ), TextureColorTint2, mask2, AverageColor2, TextureColorContrast2, TextureColorBrightness2, TextureColorSaturation2, ColorCorrectionMode2 );
+		float4 color2 = EnvironmentColor( SampleLayer( i, Color2, uv2, UVSet2, TexCoordScale2, projection, g2 ), TextureColorTint2, mask2, AverageColor2, TextureColorContrast2, TextureColorBrightness2, TextureColorSaturation2, ColorCorrectionMode2 );
 		color2.rgb = ApplyModelTint( color2.rgb, modelTint, mask2, ModelTint2 ? ModelTintAmount : 0 );
-		LayerSurface secondSurface = SampleLayerSurface( i, Normal2, uv2, UVSet2, TexCoordScale2, projection, TexCoordRotation2,
+		LayerSurface secondSurface = SampleLayerSurface( i, Normal2, uv2, UVSet2, TexCoordScale2, projection, g2, TexCoordRotation2,
 			TextureNormalContrast2, TextureRoughnessContrast2, TextureRoughnessBrightness2 );
 		if ( DetailNormal )
 			secondSurface.normal = ApplyDetailNormal( i, secondSurface.normal, NormalDetail2, projection, UVSet2, TexCoordScale2,
@@ -676,7 +687,7 @@ public struct EnvironmentBlend : ISurface
 			float3( AOCombine2, RoughnessCombine2, MetalnessCombine2 ), float3( AOReplace2, RoughnessReplace2, MetalnessReplace2 ) );
 		if ( ThirdLayer )
 		{
-			float4 h3 = SampleLayer( i, Height3, uv3, UVSet3, TexCoordScale3, projection );
+			float4 h3 = SampleLayer( i, Height3, uv3, UVSet3, TexCoordScale3, projection, g3 );
 			float layer3 = paintedLayers.y;
 			if ( DirectionalLayer3 )
 				layer3 *= FacingMask( FacingDirection3, lerp( i.Normal, normal, FacingDirectionMaskNormalMapStrength3 ), FacingDirectionMaskSpread3, FacingDirectionMaskSoftness3 );
@@ -685,9 +696,9 @@ public struct EnvironmentBlend : ISurface
 			float zero3 = HeightMapZeroPoint3 + ( NewBlending ? 0 : 0.5 * adjustment3 );
 			float height3 = h3.r - zero3;
 			float mask3 = TintMask( h3.g, TintMaskContrast3, TintMaskBrightness3 );
-			float4 color3 = EnvironmentColor( SampleLayer( i, Color3, uv3, UVSet3, TexCoordScale3, projection ), TextureColorTint3, mask3, AverageColor3, TextureColorContrast3, TextureColorBrightness3, TextureColorSaturation3, ColorCorrectionMode3 );
+			float4 color3 = EnvironmentColor( SampleLayer( i, Color3, uv3, UVSet3, TexCoordScale3, projection, g3 ), TextureColorTint3, mask3, AverageColor3, TextureColorContrast3, TextureColorBrightness3, TextureColorSaturation3, ColorCorrectionMode3 );
 			color3.rgb = ApplyModelTint( color3.rgb, modelTint, mask3, ModelTint3 ? ModelTintAmount : 0 );
-			LayerSurface thirdSurface = SampleLayerSurface( i, Normal3, uv3, UVSet3, TexCoordScale3, projection, TexCoordRotation3,
+			LayerSurface thirdSurface = SampleLayerSurface( i, Normal3, uv3, UVSet3, TexCoordScale3, projection, g3, TexCoordRotation3,
 				TextureNormalContrast3, TextureRoughnessContrast3, TextureRoughnessBrightness3 );
 			if ( DetailNormal )
 				thirdSurface.normal = ApplyDetailNormal( i, thirdSurface.normal, NormalDetail3, projection, UVSet3, TexCoordScale3,
@@ -767,7 +778,7 @@ public struct EnvironmentBlend : ISurface
 		if ( UseSharedOverlay && overlay > 0 )
 		{
 			float2 uv = LayerUv( ColorOverlayUVSet == 2 ? i.Uv2 : i.Uv, OverlayTexCoordScale, OverlayTexCoordCenter, OverlayTexCoordOffset, OverlayTexCoordRotation );
-			float3 value = 2 * SampleLayer( i, SharedColorOverlay, uv, ColorOverlayUVSet, OverlayTexCoordScale, projection ).rgb - 1;
+			float3 value = 2 * SampleLayer( i, SharedColorOverlay, uv, ColorOverlayUVSet, OverlayTexCoordScale, projection, LayerGradient( i, ColorOverlayUVSet, OverlayTexCoordScale, OverlayTexCoordRotation ) ).rgb - 1;
 			float3 light = ( 1 - pow( 1 - max( value, 0 ), OverlayBrightnessContrast ) ) * OverlayBrightnessContrast;
 			float3 dark = ( pow( 1 + min( value, 0 ), OverlayDarknessContrast ) - 1 ) * OverlayDarknessContrast;
 			color.rgb *= lerp( 1.0, max( 0, 1 + light + dark ), overlay );
