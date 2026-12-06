@@ -117,6 +117,89 @@ public abstract class Tower : BaseNpc
 		public TimeSince Animated;
 		public TimeUntil Falls;
 		public readonly List<TimeUntil> Ready = [];
+
+		// The tower it is kept by, the beast of another handler it has joined, and the strength others have
+		// given it by joining it.
+		public Tower Of;
+		public Helper LentTo;
+		public int Given;
+	}
+
+	// How near a beast is brought to another of its kind to join it, in the game's units, and how much bigger
+	// a beast at its strongest is shown.
+	const float Joins = 8, Grows = 0.5f;
+
+	static readonly Dictionary<(GameModel.Tower, int), GameModel.Tower> powered = [];
+
+	// A beast as strong as those that joined it have made it.
+	static GameModel.Tower Strong( Helper helper )
+	{
+		if ( helper.Given <= 0 || helper.Stats.Pet is not { } pet ) return helper.Stats;
+		var key = (helper.Stats, pet.Base + helper.Given);
+		if ( !powered.TryGetValue( key, out var stats ) ) powered[key] = stats = GameModel.Powered( helper.Stats, key.Item2 );
+		return stats;
+	}
+
+	// Where a beast is: one that flies is where its handler is.
+	static Vector3 Stands( Helper helper ) => helper.Free && helper.Shown.IsValid() ? helper.Shown.WorldPosition : helper.Of.WorldPosition;
+
+	/// <summary>
+	/// A beast brought to a stronger one of its kind, of another handler, joins it: it is gone, and the other
+	/// is as much stronger as the game says, up to the most it can be. Its handler has it back when it is
+	/// picked up, or when the other is gone.
+	/// </summary>
+	void Join()
+	{
+		foreach ( var mine in helpers )
+		{
+			if ( mine.Stats.Pet is not { } pet ) continue;
+			if ( mine.LentTo is { } lent )
+			{
+				if ( Lifted || !lent.Of.IsValid() || !lent.Of.helpers.Contains( lent ) ) Unjoin( mine );
+				continue;
+			}
+			if ( mine.Given > 0 || (mine.Free && !mine.Shown.IsValid()) ) continue;
+			foreach ( var other in Scene.GetAllComponents<Tower>() )
+			{
+				if ( other == this || mine.LentTo is not null ) continue;
+				foreach ( var theirs in other.helpers )
+				{
+					if ( theirs.Stats.Pet is not { } into || into.Path != pet.Path || theirs.LentTo is not null || (theirs.Free && !theirs.Shown.IsValid()) ) continue;
+					if ( into.Base + theirs.Given >= into.Max || into.Base < pet.Base ) continue;
+					// Of two as strong, one joins the other.
+					if ( into.Base == pet.Base && other.GameObject.Id.CompareTo( GameObject.Id ) > 0 ) continue;
+					if ( Stands( mine ).Distance( Stands( theirs ) ) > Joins * BloonsTD6Mount.Scale ) continue;
+					mine.LentTo = theirs;
+					theirs.Given += pet.Base;
+					if ( mine.Free ) mine.Shown.Destroy();
+					else if ( mine.Shown.IsValid() ) mine.Shown.Enabled = false;
+					Size( theirs );
+					break;
+				}
+			}
+		}
+	}
+
+	void Unjoin( Helper mine )
+	{
+		var lent = mine.LentTo;
+		mine.LentTo = null;
+		lent.Given = Math.Max( lent.Given - mine.Stats.Pet.Base, 0 );
+		Size( lent );
+		if ( !mine.Free )
+		{
+			if ( mine.Shown.IsValid() ) mine.Shown.Enabled = true;
+			return;
+		}
+		if ( BloonsTD6Mount.ModelOf( BloonsTD6Mount.BodyOf( mine.Stats ) ) is { } path && Model.Load( path ) is { IsError: false } model )
+			mine.Shown = Companion.Stand( mine.Stats.Id, model, WorldPosition + WorldRotation.Forward * (Leash * BloonsTD6Mount.Scale), WorldRotation );
+	}
+
+	// A beast is shown bigger the stronger others have made it.
+	static void Size( Helper beast )
+	{
+		if ( !beast.Shown.IsValid() || beast.Stats.Pet is not { } pet || pet.Max <= pet.Base ) return;
+		beast.Shown.WorldScale = 1 + Grows * Math.Clamp( beast.Given / (float)(pet.Max - pet.Base), 0, 1 );
 	}
 
 	readonly List<Helper> helpers = [];
@@ -185,7 +268,15 @@ public abstract class Tower : BaseNpc
 	/// </summary>
 	void Keep( GameModel.Tower tower )
 	{
-		foreach ( var old in helpers ) old.Shown?.Destroy();
+		foreach ( var old in helpers )
+		{
+			if ( old.LentTo is not null && old.Stats.Pet is { } pet )
+			{
+				old.LentTo.Given = Math.Max( old.LentTo.Given - pet.Base, 0 );
+				Size( old.LentTo );
+			}
+			old.Shown?.Destroy();
+		}
 		helpers.Clear();
 		if ( Networking.IsHost )
 		{
@@ -213,6 +304,11 @@ public abstract class Tower : BaseNpc
 		if ( !Networking.IsHost ) return;
 		foreach ( var helper in helpers )
 		{
+			if ( helper.LentTo is not null && helper.Stats.Pet is { } pet )
+			{
+				helper.LentTo.Given = Math.Max( helper.LentTo.Given - pet.Base, 0 );
+				Size( helper.LentTo );
+			}
 			if ( helper.Free && helper.Shown.IsValid() ) helper.Shown.Destroy();
 		}
 	}
@@ -223,7 +319,7 @@ public abstract class Tower : BaseNpc
 	/// </summary>
 	Helper Add( GameModel.Tower stats, Vector3 at, Rotation facing )
 	{
-		var helper = new Helper { Stats = stats, Free = stats.Flies is null };
+		var helper = new Helper { Stats = stats, Free = stats.Flies is null, Of = this };
 		helpers.Add( helper );
 		if ( helper.Free && !Networking.IsHost ) return helper;
 		if ( BloonsTD6Mount.ModelOf( stats.Aircraft ?? BloonsTD6Mount.BodyOf( stats ) ) is not { } path || Model.Load( path ) is not { IsError: false } model ) return helper;
@@ -456,7 +552,8 @@ public abstract class Tower : BaseNpc
 		float reach = flight.Reach * BloonsTD6Mount.Scale;
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
-			if ( bloon.Stats is null || !bloon.Track.IsValid() ) continue;
+			// What it has hold of it doesn't go for again: it carries that to the next, or back to its tower.
+			if ( bloon.Stats is null || !bloon.Track.IsValid() || bloon.IsCarried ) continue;
 			if ( reach > 0 && bloon.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) > reach + bloon.Radius ) continue;
 			if ( target is null || bloon.Travelled > target.Travelled ) target = bloon;
 		}
@@ -505,8 +602,8 @@ public abstract class Tower : BaseNpc
 		if ( own ) Wield( tower.Attacks, tower.Flies, ready, from, -1 );
 		for ( int i = 0; i < helpers.Count; i++ )
 		{
-			if ( helpers[i].Free && !helpers[i].Shown.IsValid() ) continue;
-			Wield( helpers[i].Stats.Attacks, helpers[i].Stats.Flies, helpers[i].Ready, Where( i ) + Vector3.Up * helpers[i].Throws, i );
+			if ( (helpers[i].Free && !helpers[i].Shown.IsValid()) || helpers[i].LentTo is not null ) continue;
+			Wield( Strong( helpers[i] ).Attacks, helpers[i].Stats.Flies, helpers[i].Ready, Where( i ) + Vector3.Up * helpers[i].Throws, i );
 		}
 	}
 
@@ -531,6 +628,7 @@ public abstract class Tower : BaseNpc
 	{
 		if ( !helped ) return;
 		helped = Helped;
+		Join();
 		(reaches, further, slower, through, sees) = (1, 0, 1, 0, false);
 		string family = GameModel.FamilyOf( tower.Id ), set = GameModel.SetOf + tower.Set;
 		var had = new HashSet<string>();
@@ -708,6 +806,9 @@ public abstract class Tower : BaseNpc
 
 		if ( weapon.Fired is { } fired ) Projectile.Shown( fired.Asset, from, Rotation.LookAt( aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ) ), fired.Lifespan, fired.Scale );
 		if ( weapon.Sounds.Length > 0 ) Projectile.Heard( weapon.Sounds[Game.Random.Next( weapon.Sounds.Length )], from );
+
+		// What a falcon lands on it takes up, if it is no blimp.
+		if ( thrown.Carries && helper >= 0 && !target.IsBlimp && helpers[helper].Shown.IsValid() ) target.Carry( helpers[helper].Shown, thrown.SlowFor );
 
 		var side = Vector3.Cross( Vector3.Up, aim ).Normal;
 		for ( int i = 0; i < emission.Count; i++ )

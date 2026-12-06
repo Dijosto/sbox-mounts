@@ -103,6 +103,24 @@ public sealed class Bloon : BaseNpc
 		frozen = freezes;
 	}
 
+	// What has hold of it and carries it off its track, and when it lets go.
+	GameObject carrier;
+	TimeUntil dropped;
+
+	/// <summary>
+	/// Whether something has it off its track: a falcon.
+	/// </summary>
+	internal bool IsCarried => carrier.IsValid() && !dropped;
+
+	/// <summary>
+	/// Something takes it off its track and carries it for a time. Let go, it is back where it was taken from.
+	/// </summary>
+	internal void Carry( GameObject by, float seconds )
+	{
+		carrier = by;
+		dropped = seconds;
+	}
+
 	// Damage that keeps coming for a time: how much, how often, what can't pop, and from whom.
 	float wearing, wearEvery;
 	int wearStoppedBy;
@@ -181,6 +199,11 @@ public sealed class Bloon : BaseNpc
 		if ( Stats is null ) return;
 		if ( grownFrom is not null && sinceGrew > RegrowSeconds ) Regrow();
 		if ( !Track.IsValid() ) return;
+		if ( IsCarried )
+		{
+			WorldPosition = carrier.WorldPosition - Vector3.Up * Radius;
+			return;
+		}
 		float step = Stats.Speed * BloonsTD6Mount.Scale * Time.Delta * (let ? 1 : held);
 		Distance += step;
 		Travelled += step;

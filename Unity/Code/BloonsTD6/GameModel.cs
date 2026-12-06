@@ -44,7 +44,7 @@ internal sealed class GameModel
 	/// <summary>
 	/// What a weapon lets go. Distances are in the game's units, times in seconds.
 	/// </summary>
-	public sealed class Projectile
+	public sealed record Projectile
 	{
 		public string Id, Display;
 
@@ -129,6 +129,19 @@ internal sealed class GameModel
 		public float Cash, Collects;
 
 		/// <summary>
+		/// Whether what lands it takes the bloon it holds up with it: a falcon's talons.
+		/// </summary>
+		public bool Carries;
+
+		/// <summary>
+		/// The same, doing more damage and going through more bloons.
+		/// </summary>
+		public Projectile Stronger( float damage, float pierce )
+		{
+			return this with { Damage = Damage + damage, Pierce = Pierce + pierce };
+		}
+
+		/// <summary>
 		/// Whether it is something that lies where it lands to be picked up: a banana.
 		/// </summary>
 		public bool Collected => Cash > 0 && Collects > 0;
@@ -158,6 +171,30 @@ internal sealed class GameModel
 		public int PerRound { get; init; }
 	}
 	public sealed record Attack( float Range, Weapon[] Weapons, bool SeesCamo );
+
+	/// <summary>
+	/// How strong a beast is and can be made by other handlers' beasts of its kind joining it, and how much
+	/// less time between attacks, how many more bloons gone through and how much more damage that is at its
+	/// strongest. <see cref="Path"/> is its kind: fish, lizard or bird.
+	/// </summary>
+	public sealed record Pet( int Path, int Base, int Max, float Faster, int Pierce, int Damage );
+
+	/// <summary>
+	/// A beast as it is at a strength.
+	/// </summary>
+	public static Tower Powered( Tower beast, int power )
+	{
+		if ( beast.Pet is not { } pet || pet.Max <= pet.Base ) return beast;
+		float share = Math.Clamp( (power - pet.Base) / (float)(pet.Max - pet.Base), 0, 1 );
+		if ( share <= 0 ) return beast;
+		return beast with
+		{
+			Attacks = [.. beast.Attacks.Select( a => a with
+			{
+				Weapons = [.. a.Weapons.Select( w => w with { Interval = w.Interval * (1 - pet.Faster * share), Projectile = w.Projectile.Stronger( pet.Damage * share, pet.Pierce * share ) } )]
+			} )]
+		};
+	}
 
 	/// <summary>
 	/// What a tower does for the towers near it: those no further off than <see cref="Radius"/>, or than its
@@ -199,6 +236,11 @@ internal sealed class GameModel
 		/// What the tower does for the towers near it, and how far it reaches itself, in the game's units.
 		/// </summary>
 		public Buff[] Buffs { get; init; } = [];
+
+		/// <summary>
+		/// How strong it is, if it is a beast.
+		/// </summary>
+		public Pet Pet { get; init; }
 		public float Range { get; init; }
 
 		/// <summary>
@@ -987,9 +1029,15 @@ internal sealed class GameModel
 				if ( held?.Known == "AbilityModel" && ReadAbility( held, behaviour ) is { Useful: true } ability ) abilities.Add( ability );
 				if ( ReadBuff( held, behaviour, GameModel.FamilyOf( name ) ) is { } buff ) buffs.Add( buff );
 				if ( !placed ) continue;
+				int before = helpers.Count;
 				foreach ( int kept in Kept( held, behaviour ) )
 				{
 					if ( towers.Holds( kept ) ) helpers.Add( Read( towers.Names[kept - towers.First] ?? name, kept - towers.First, false ) );
+				}
+				// A handler's beasts are in the order of their kinds, as is how strong each is.
+				if ( held?.Known == "BeastHandlerLeashModel" && Pets( held, behaviour ) is { } pets && pets.Length == helpers.Count - before )
+				{
+					for ( int n = 0; n < pets.Length; n++ ) helpers[before + n] = helpers[before + n] with { Pet = pets[n] };
 				}
 				helpers.AddRange( Sent( held, behaviour ) );
 			}
@@ -1243,6 +1291,41 @@ internal sealed class GameModel
 			return [];
 		}
 
+		// Where in a leash its three kinds of beast are, and what follows a beast's numbers: the name of its picture.
+		const int LeashPets = 231, PetSize = 59;
+
+		/// <summary>
+		/// How strong the beasts of a leash are: those of the kinds it has, in their order.
+		/// </summary>
+		Pet[] Pets( Section section, int id )
+		{
+			try
+			{
+				int leash = section.Body + LeashSize * (id - section.First);
+				var pets = new List<Pet>();
+				for ( int kind = 0; kind < 3; kind++ )
+				{
+					int pet = I32( leash + LeashPets + kind * 4 );
+					if ( Holding( pet ) is not { Known: "BeastHandlerPetModel" } held ) continue;
+					// How far along and which kind, how strong and how strong at most, then what that adds.
+					var (tier, read) = Uneven( held, pet, 0, ( ref int at ) =>
+					{
+						var one = (I32( at ), new Pet( I32( at + 4 ), I32( at + 14 ), I32( at + 18 ), F32( at + 23 ), I32( at + 27 ), I32( at + 31 ) ));
+						at += PetSize;
+						Text( ref at, false );
+						return one;
+					} );
+					if ( tier > 0 ) pets.Add( read );
+				}
+				return [.. pets.OrderBy( p => p.Path )];
+			}
+			catch ( InvalidDataException e )
+			{
+				complaints.Add( e.Message );
+				return null;
+			}
+		}
+
 		// How what goes round the middle of the map does: its speed, then a flag.
 		const int CircledSize = 5;
 
@@ -1265,7 +1348,7 @@ internal sealed class GameModel
 			{
 				if ( Holding( behaviour ) is not { Known: "GyrfalconPatternModel" } pattern ) continue;
 				int own = Fields( pattern, behaviour, SwoopBase, SwoopSize );
-				var talons = new Projectile { Id = "Talons", Display = "", Pierce = 1, Instant = true };
+				var talons = new Projectile { Id = "Talons", Display = "", Pierce = 1, Instant = true, Carries = true };
 				int damage = I32( own + SwoopDamage );
 				ReadBehaviour( talons, Holding( damage ), damage, 0 );
 				if ( !talons.Damages ) return null;
