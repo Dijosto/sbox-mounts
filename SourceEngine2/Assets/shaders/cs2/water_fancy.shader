@@ -46,6 +46,8 @@ public struct FancyWater : ISurface
 	float WavesSharpness = 0.5;
 	float WavesPhaseOffset = 0.5;
 	float WavesNormalStrength = 1;
+	float ReflectionDistanceEffect = 0.5;
+	float SkyBoxScale = 16;
 	float WavesHeightOffset = 1;
 	float LowFreqWeight = 1;
 	float MedFreqWeight = 1;
@@ -104,8 +106,12 @@ public struct FancyWater : ISurface
 		refracted = 0;
 		float3 paint = saturate( i.Varyings.Weights.rgb );
 		float amplitude = lerp( WaterRoughnessMin, WaterRoughnessMax, paint.r );
-		float2 viewSlope = i.View.xy / max( 0.25 + abs( i.View.z ), 0.25 );
-		float2 baseUv = (i.Position.xy + viewSlope * (0.5 - WaterPlaneOffset)) / 30;
+		float2 viewSlope = i.View.xy / (0.25 + abs( i.View.z ));
+		float2 projected = i.View.xy / max( abs( i.View.z ), 0.0001 );
+		float2 baseUv = (i.Skybox ? i.Position.xy * SkyBoxScale : i.Position.xy + projected * (0.5 - WaterPlaneOffset)) / 30;
+		float2 dx = ddx( baseUv ), dy = ddy( baseUv );
+		float distanceEffect = 0.5 * pow( max( dot( dx, dx ), dot( dy, dy ) ), 0.1 ) * ReflectionDistanceEffect;
+		float waveBias = -clamp( distanceEffect, 0, 0.5 );
 		float2 scale = max( WaveScale, 0.001 );
 		float angle = WaterInitialDirection;
 		float2 normal = 0, phase = 0, displacement = 0;
@@ -115,12 +121,11 @@ public struct FancyWater : ISurface
 			float weight = lerp( lerp( LowFreqWeight, MedFreqWeight, saturate( t * 2 ) ), HighFreqWeight * amplitude, saturate( t * 2 - 1 ) );
 			float2 scroll = float2( sin( angle ), cos( angle ) ) * i.Time * WavesSpeed * 0.5 * rsqrt( scale );
 			float2 uv = scroll + (baseUv + 3 * displacement + phase) / scale;
-			float3 wave = i.Sample( WavesNormalHeight, uv ).rgb - 0.5;
+			float3 wave = WavesNormalHeight.SampleBias( WaveSampler, uv, waveBias ).rgb - 0.5;
 			float2 strength = min( 1, scale.yx / scale ) * weight * 0.2;
-			displacement -= viewSlope * wave.b * weight * length( scale ) * 0.01 * WavesHeightOffset * amplitude;
+			displacement += viewSlope * wave.b * weight * length( scale ) * 0.01 * WavesHeightOffset * amplitude;
 			float2 shift = wave.rg * strength * WavesSharpness * WavesPhaseOffset;
-			float2 bent = scroll + (baseUv + 3 * displacement + phase) / scale + shift;
-			normal += (i.Sample( WavesNormalHeight, bent ).rg - 0.5) * strength;
+			normal += wave.rg * strength;
 			phase += shift * scale;
 			scale = max( scale * WavesPhaseOffset, 0.001 );
 			angle += 3.5 / (n + 1);
@@ -144,13 +149,15 @@ public struct FancyWater : ISurface
 		float4 debris = i.Sample( Debris, debrisUv );
 		float debrisMask = saturate( (debris.a + debrisAmount - 1) * DebrisEdgeSharpness );
 		float2 debrisNormal = (i.Sample( DebrisNormal, debrisUv ).rg - 0.5) * float2( 1, -1 );
-		float2 surfaceNormal = lerp( normal * amplitude * WavesNormalStrength, debrisNormal * DebrisNormalStrength, debrisMask );
+		float depth = clamp( dot( i.ScenePosition - i.Position, i.CameraDirection ) * 0.01, 0, WaterMaxDepth );
+		float shallowBoost = 1 + 8 * saturate( 0.2 - depth );
+		float2 waveNormal = normal * (2 * amplitude * WavesNormalStrength * (1 + distanceEffect) * shallowBoost);
+		float2 surfaceNormal = lerp( waveNormal, debrisNormal * DebrisNormalStrength, debrisMask );
 		surfaceNormal += ripple * (2 * (1 - saturate( debrisMask + foam )));
-		o.Normal = normalize( float3( surfaceNormal, 1 ) );
+		o.Normal = normalize( float3( surfaceNormal, sqrt( 1 - saturate( dot( surfaceNormal, surfaceNormal ) ) ) ) );
 		o.Roughness = saturate( 1 - Glossiness );
 		o.SpecularScale = Reflectance / 0.04;
 
-		float depth = clamp( dot( i.ScenePosition - i.Position, i.CameraDirection ) * 0.01, 0, WaterMaxDepth );
 		float3 decay = exp( (WaterDecayColor - 1) * WaterDecayStrength * depth );
 		float fog = 1 - exp( -depth * fogStrength );
 		float3 body = SrgbGammaToLinear( WaterFogColor ) * decay;
