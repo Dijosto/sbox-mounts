@@ -52,6 +52,7 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 		"vr_energy_field.vfx" => "shaders/hlvr/energy_field.shader",
 		"vr_monitor.vfx" => "shaders/hlvr/monitor.shader",
 		"vr_panorama.vfx" => "shaders/hlvr/panorama.shader",
+		"vr_simple_markable.vfx" => "shaders/hlvr/simple_markable.shader",
 		"vr_simple.vfx" => "shaders/hlvr/simple.shader",
 		"vr_simple_liquid.vfx" => "shaders/cs2/simple_liquid.shader",
 		"vr_glass.vfx" => "shaders/glass.shader",
