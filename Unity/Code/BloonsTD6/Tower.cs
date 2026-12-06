@@ -59,6 +59,26 @@ public abstract class Tower : BaseNpc
 
 	// When each weapon of the tower this is can next be used.
 	readonly List<TimeUntil> ready = [];
+
+	// When each of its abilities can next be used and till when it is in use, and when each weapon of one can be.
+	readonly List<TimeUntil> cooled = [], used = [];
+	readonly List<List<TimeUntil>> wielded = [];
+
+	/// <summary>
+	/// Whether the tower uses what it can do now and then, such as call down a storm, as soon as it can and
+	/// there is a bloon to use it on.
+	/// </summary>
+	[Property, ClientEditable, Group( "Abilities" ), Sync( SyncFlags.FromHost )] public bool UsesAbilities { get; set; } = true;
+
+	/// <summary>
+	/// What the game calls the abilities this has.
+	/// </summary>
+	[Property, ClientEditable, ReadOnly, Group( "Abilities" ), Title( "Has" )]
+	public string Abilities
+	{
+		get => Stats is { } tower ? string.Join( ", ", tower.Abilities.Select( a => a.Name ) ) : "";
+		set { }
+	}
 	string armed, shown;
 	string idle, attack;
 	bool attacking;
@@ -425,23 +445,82 @@ public abstract class Tower : BaseNpc
 		{
 			armed = tower.Id;
 			ready.Clear();
+			cooled.Clear();
+			used.Clear();
+			wielded.Clear();
 		}
 
-		Wield( tower, ready, aircraft.IsValid() ? aircraft.WorldPosition : EyePosition, -1 );
+		var from = aircraft.IsValid() ? aircraft.WorldPosition : EyePosition;
+		bool own = true;
+		for ( int i = 0; i < tower.Abilities.Length; i++ )
+		{
+			var ability = tower.Abilities[i];
+			if ( cooled.Count <= i )
+			{
+				cooled.Add( 0 );
+				used.Add( 0 );
+				wielded.Add( [] );
+			}
+			bool begun = UsesAbilities && cooled[i] && Begin( tower, ability, from );
+			if ( begun )
+			{
+				cooled[i] = ability.Cooldown;
+				used[i] = ability.Lasts;
+				wielded[i].Clear();
+			}
+			if ( !begun && used[i] ) continue;
+			Wield( ability.Attacks, tower.Flies, wielded[i], from, -1 );
+			own &= !ability.Instead;
+		}
+		if ( own ) Wield( tower.Attacks, tower.Flies, ready, from, -1 );
 		for ( int i = 0; i < helpers.Count; i++ )
 		{
 			if ( helpers[i].Free && !helpers[i].Shown.IsValid() ) continue;
-			Wield( helpers[i].Stats, helpers[i].Ready, Where( i ) + Vector3.Up * helpers[i].Throws, i );
+			Wield( helpers[i].Stats.Attacks, helpers[i].Stats.Flies, helpers[i].Ready, Where( i ) + Vector3.Up * helpers[i].Throws, i );
 		}
+	}
+
+	// How far an ability that isn't an attack looks for a bloon to be used on, from a tower that has no attack.
+	const float Anywhere = 100000;
+
+	/// <summary>
+	/// Uses an ability, if there is a bloon to use it on: one its attacks reach, or the tower's own do. It is
+	/// seen and heard, lets go what it lets go once, stands by the tower the towers it makes, and hurts every
+	/// bloon there is if it does that. Its attacks are for the tower to use while it lasts.
+	/// </summary>
+	bool Begin( GameModel.Tower tower, GameModel.Ability ability, Vector3 from )
+	{
+		Bloon target = null;
+		foreach ( var attack in ability.Attacks ) target ??= Target( from, attack, tower.Flies );
+		var reach = new GameModel.Attack( tower.Attacks.Length > 0 ? tower.Attacks.Max( a => a.Range ) : Anywhere, [], true );
+		if ( ability.Attacks.Length == 0 ) target = Target( from, reach, tower.Flies );
+		if ( target is null ) return false;
+
+		if ( ability.Shown is { } shown ) Projectile.Shown( shown.Asset, WorldPosition, WorldRotation, shown.Lifespan, shown.Scale );
+		if ( ability.Sounds.Length > 0 ) Projectile.Heard( ability.Sounds[Game.Random.Next( ability.Sounds.Length )], from );
+		foreach ( var weapon in ability.Once ) Use( weapon, reach, from, target, -1 );
+		foreach ( var made in ability.Makes )
+		{
+			// One that stands for good is made once.
+			if ( made.Lasts > 0 || !Raised.Contains( made.Built ) ) Raise( [made], WorldPosition + WorldRotation.Forward * (Leash * BloonsTD6Mount.Scale) );
+		}
+		if ( ability.Hurts > 0 )
+		{
+			foreach ( var bloon in Scene.GetAll<Bloon>().ToArray() )
+			{
+				if ( bloon.IsValid() && bloon.Stats is not null ) bloon.Hurt( ability.Hurts, 0, GameObject );
+			}
+		}
+		return true;
 	}
 
 	/// <summary>
 	/// Uses each weapon that is ready of the tower, or of one it keeps, on the bloon furthest along within its range.
 	/// </summary>
-	void Wield( GameModel.Tower tower, List<TimeUntil> ready, Vector3 from, int helper )
+	void Wield( GameModel.Attack[] attacks, GameModel.Flight flies, List<TimeUntil> ready, Vector3 from, int helper )
 	{
 		int index = 0;
-		foreach ( var attack in tower.Attacks )
+		foreach ( var attack in attacks )
 		{
 			Bloon target = null;
 			bool sought = false;
@@ -452,7 +531,7 @@ public abstract class Tower : BaseNpc
 				if ( !ready[mine] ) continue;
 				if ( !sought )
 				{
-					target = Target( from, attack, tower.Flies );
+					target = Target( from, attack, flies );
 					sought = true;
 				}
 				if ( target is null ) break;

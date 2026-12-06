@@ -144,6 +144,17 @@ internal sealed class GameModel
 	public sealed record Attack( float Range, Weapon[] Weapons, bool SeesCamo );
 
 	/// <summary>
+	/// Something a tower can do every <see cref="Cooldown"/> seconds. It attacks with <see cref="Attacks"/> for
+	/// <see cref="Lasts"/> seconds, in place of its own attacks if <see cref="Instead"/>, or once with each
+	/// if it lasts no time. <see cref="Once"/> are let go as it is used, <see cref="Makes"/> are towers it
+	/// stands by it, and <see cref="Hurts"/> is damage done to every bloon there is.
+	/// </summary>
+	public sealed record Ability( string Name, float Cooldown, Attack[] Attacks, float Lasts, bool Instead, Weapon[] Once, Tower[] Makes, int Hurts, Effect? Shown, string[] Sounds )
+	{
+		public bool Useful => Attacks.Length > 0 || Once.Length > 0 || Makes.Length > 0 || Hurts > 0;
+	}
+
+	/// <summary>
 	/// A tower as it is at one step of its upgrades. <see cref="Display"/> names its model, and
 	/// <see cref="Aircraft"/> that of what it flies, if it flies anything. A tower that stands on something
 	/// and turns apart from it has a <see cref="Body"/>, the model that turns to aim; <see cref="Parts"/>
@@ -153,6 +164,11 @@ internal sealed class GameModel
 	public sealed record Tower( string Id, string Display, string Body, string[] Parts, string Aircraft, Flight Flies, Attack[] Attacks )
 	{
 		public Tower[] Helpers { get; init; } = [];
+
+		/// <summary>
+		/// What the tower can do now and then, besides attack.
+		/// </summary>
+		public Ability[] Abilities { get; init; } = [];
 
 		/// <summary>
 		/// How long the tower stands, in seconds, if it is one that is made to stand for a while: a sentry.
@@ -631,7 +647,9 @@ internal sealed class GameModel
 			("CreateTypedTowerModel", "DamageModel", -3),
 			("CreateDistanceProjectileOnExhaustFractionModel", "CreateProjectileOnExhaustFractionModel", -12),
 			("DroneSupportModel", "DruidVengeanceEffectModel", -2),
-			("SubTowerFilterModel", "ThrowMarkerOffsetModel", -5)
+			("SubTowerFilterModel", "ThrowMarkerOffsetModel", -5),
+			("CreateProjectileOnAbilityActivateModel", "CreateEffectOnAbilityModel", 1),
+			("AbilityCreateTowerModel", "AbilityDamageAllModel", -1)
 		];
 
 		Dictionary<string, Section> byClass;
@@ -851,6 +869,7 @@ internal sealed class GameModel
 			var attacks = new List<Attack>();
 			var parts = new List<string>();
 			var helpers = new List<Tower>();
+			var abilities = new List<Ability>();
 			string aircraft = null, body = null;
 			Flight flies = null, swoops = null;
 			float lasts = 0;
@@ -881,6 +900,7 @@ internal sealed class GameModel
 				if ( held?.Known == "PathMovementFromScreenCenterModel" ) flies = new( false, F32( Fields( held, behaviour, 0, CircledSize ) ), 0 );
 				if ( held?.Known == "DisplayModel" && Shown( held, behaviour ) is { Length: > 0 } part && part != fields[i].Display && !parts.Contains( part ) ) parts.Add( part );
 				body ??= Aims( behaviour );
+				if ( held?.Known == "AbilityModel" && ReadAbility( held, behaviour ) is { Useful: true } ability ) abilities.Add( ability );
 				if ( !placed ) continue;
 				foreach ( int kept in Kept( held, behaviour ) )
 				{
@@ -898,7 +918,85 @@ internal sealed class GameModel
 				// One that would stand off further than it reaches keeps to its tower's bloons, and goes right up to them.
 				else if ( drone.Flies is { Hovers: true, Reach: 0 } hovers && hovers.Stand >= reach ) helpers[h] = drone with { Flies = hovers with { Stand = 0, Reach = reach } };
 			}
-			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Lasts = lasts < Forever ? lasts : 0, Built = number };
+			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Lasts = lasts < Forever ? lasts : 0, Built = number };
+		}
+
+		// What follows an ability's names, picture and behaviours, and where in it is how long it takes to be ready again.
+		const int AbilityRest = 49, AbilityCooldown = 45;
+
+		// An attack an ability turns on: the attacks, seven flags, of which the third turns the tower's own
+		// attacks off, and how long they stay on.
+		const int TurnedOnSize = 15, TurnedOnInstead = 6, TurnedOnFor = 11;
+
+		/// <summary>
+		/// An ability, from the behaviours it holds: those that attack, make something or are seen and heard.
+		/// </summary>
+		Ability ReadAbility( Section section, int id )
+		{
+			try
+			{
+				var (name, behaviours, cooldown) = Uneven( section, id, 0, ( ref int at ) =>
+				{
+					// Its class's name, the name it is shown by and what it is said to do, then its picture.
+					Text( ref at, true );
+					string shown = Text( ref at, true );
+					Text( ref at, true );
+					Text( ref at, false );
+					int holds = I32( at );
+					at += 6;
+					Text( ref at, true );
+					at += AbilityRest;
+					return (shown, holds, F32( at - AbilityRest + AbilityCooldown ));
+				} );
+
+				var attacks = new List<Attack>();
+				var once = new List<Weapon>();
+				var makes = new List<Tower>();
+				float lasts = 0;
+				bool instead = false;
+				int hurts = 0;
+				Effect? effect = null;
+				string[] sounds = [];
+				foreach ( int behaviour in Objects( behaviours ) )
+				{
+					var held = Holding( behaviour );
+					int at;
+					switch ( held?.Known )
+					{
+						case "ActivateAttackModel":
+							at = Fields( held, behaviour, 0, TurnedOnSize );
+							foreach ( int turned in Objects( I32( at ) ) )
+							{
+								if ( ReadAttack( turned ) is { } attack ) attacks.Add( attack );
+							}
+							lasts = MathF.Max( lasts, F32( at + TurnedOnFor ) );
+							instead |= data[at + TurnedOnInstead] != 0;
+							break;
+						case "CreateProjectileOnAbilityActivateModel":
+							at = Fields( held, behaviour, 0, 13 );
+							if ( ReadProjectile( I32( at ), 0 ) is { Useful: true } thrown ) once.Add( new( 0, ReadEmission( I32( at + 4 ), out _ ), thrown, null, [] ) );
+							break;
+						case "AbilityCreateTowerModel":
+							if ( Builds( I32( Fields( held, behaviour, 0, 15 ) ) ) is { } made ) makes.Add( made );
+							break;
+						case "AbilityDamageAllModel":
+							hurts = Math.Max( hurts, I32( Fields( held, behaviour, 0, 9 ) ) );
+							break;
+						case "CreateEffectOnAbilityModel":
+							effect ??= EffectOf( I32( Fields( held, behaviour, 0, 9 ) ) );
+							break;
+						case "CreateSoundOnAbilityModel":
+							if ( sounds.Length == 0 ) sounds = SoundsAt( Fields( held, behaviour, 0, 12 ), 1 );
+							break;
+					}
+				}
+				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds );
+			}
+			catch ( InvalidDataException e )
+			{
+				complaints.Add( e.Message );
+				return null;
+			}
 		}
 
 		// A tower made by another: the tower, then a flag.
