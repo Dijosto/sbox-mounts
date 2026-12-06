@@ -23,7 +23,7 @@ public sealed partial class MountedPawn
 
 	internal void HitByVomit( GameObject source )
 	{
-		if ( !ReactToAnimalSplash( source ) ) ForceVomit( source );
+		if ( !TryReactToSplash( source ) ) ForceVomit( source );
 	}
 
 	void ForceVomit( GameObject source, bool attacked = false )
@@ -53,13 +53,13 @@ public sealed partial class MountedPawn
 
 	internal void DousedInGas( GameObject source )
 	{
-		if ( !ReactToAnimalSplash( source ) && !vomiting ) Startle( source, Surprised );
+		if ( !TryReactToSplash( source ) && !vomiting ) Startle( source, Surprised );
 	}
 
 	bool hissBeforeEscape;
 	internal void Splashed( GameObject source )
 	{
-		if ( ReactToAnimalSplash( source ) || vomiting ) return;
+		if ( TryReactToSplash( source ) || vomiting ) return;
 		if ( (RetaliatesWhenSplashed || WetReaction is not null) && IsLiveTarget( source ) )
 		{
 			if ( Police && ActiveSchedule is CombatEngageSchedule )
@@ -71,9 +71,14 @@ public sealed partial class MountedPawn
 		}
 	}
 
-	bool ReactToAnimalSplash( GameObject source )
+	bool TryReactToSplash( GameObject source )
 	{
-		if ( CowCalmDownChance >= 0 ) ScareCow();
+		if ( UsesZombieController )
+		{
+			if ( Health > 0 && !Stationary && !IsLiveTarget( opponent ) && IsLiveTarget( source ) && Hunt( source ) )
+				EndCurrentSchedule();
+		}
+		else if ( CowCalmDownChance >= 0 ) ScareCow();
 		else if ( Rearing is not null ) ReactToSpray();
 		else if ( BiteDamage > 0 ) ReactToDogSplash( source );
 		else if ( Cat.IsValid() && IsLiveTarget( source ) ) HissOrRunFrom( source );
