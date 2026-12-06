@@ -527,6 +527,30 @@ public abstract class Tower : BaseNpc
 	// How far an attack reaches with what other towers add to it, in the game's units.
 	float Reach( GameModel.Attack attack ) => attack.Range * reaches + further;
 
+	// The round each weapon that makes what is picked up last made it in, and how many it has made in it.
+	readonly Dictionary<GameModel.Weapon, (int Round, int Made)> grown = [];
+
+	/// <summary>
+	/// Makes what a weapon makes to be picked up, as a farm does bananas: so many in a round, spread over
+	/// it, each thrown out to somewhere the tower reaches. There are rounds while a spawner sends them.
+	/// </summary>
+	void Grow( GameModel.Weapon weapon, GameModel.Attack attack, Vector3 from )
+	{
+		var rounds = Scene.GetAllComponents<BloonSpawner>().FirstOrDefault( s => s.Running && s.Round > 0 );
+		if ( rounds is null ) return;
+		var (round, made) = grown.GetValueOrDefault( weapon );
+		if ( round != rounds.Round ) (round, made) = (rounds.Round, 0);
+		int most = Math.Max( weapon.PerRound, 1 ) * Math.Max( weapon.Emission.Count, 1 );
+		while ( made < most && rounds.Through >= (made + 0.5f) / most )
+		{
+			made++;
+			float out_ = Game.Random.Float( 0.5f, 1 ) * Reach( attack ) * BloonsTD6Mount.Scale;
+			var to = WorldPosition + Rotation.FromYaw( Game.Random.Float( 0, 360 ) ).Forward * out_;
+			Collectable.Drop( weapon.Projectile, from, to );
+		}
+		grown[weapon] = (round, made);
+	}
+
 	// How far an ability that isn't an attack looks for a bloon to be used on, from a tower that has no attack.
 	const float Anywhere = 100000;
 
@@ -575,6 +599,11 @@ public abstract class Tower : BaseNpc
 			{
 				if ( ready.Count <= index ) ready.Add( 0 );
 				int mine = index++;
+				if ( weapon.Projectile.Collected )
+				{
+					Grow( weapon, attack, from );
+					continue;
+				}
 				if ( !ready[mine] ) continue;
 				if ( !sought )
 				{

@@ -121,7 +121,17 @@ internal sealed class GameModel
 		/// <summary>
 		/// Whether it does anything to a bloon, itself or by what it makes.
 		/// </summary>
-		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0;
+		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Collected;
+
+		/// <summary>
+		/// What it is worth, if it is cash, and how near it is picked up from, in the game's units.
+		/// </summary>
+		public float Cash, Collects;
+
+		/// <summary>
+		/// Whether it is something that lies where it lands to be picked up: a banana.
+		/// </summary>
+		public bool Collected => Cash > 0 && Collects > 0;
 	}
 
 	/// <summary>
@@ -140,7 +150,13 @@ internal sealed class GameModel
 	/// A weapon lets its projectiles go every <see cref="Interval"/> seconds, with an effect and a sound
 	/// of its own if it has them.
 	/// </summary>
-	public sealed record Weapon( float Interval, Emission Emission, Projectile Projectile, Effect? Fired, string[] Sounds );
+	public sealed record Weapon( float Interval, Emission Emission, Projectile Projectile, Effect? Fired, string[] Sounds )
+	{
+		/// <summary>
+		/// How many times it is used in a round, if it is used only so many.
+		/// </summary>
+		public int PerRound { get; init; }
+	}
 	public sealed record Attack( float Range, Weapon[] Weapons, bool SeesCamo );
 
 	/// <summary>
@@ -682,7 +698,10 @@ internal sealed class GameModel
 			("CreateProjectileOnAbilityActivateModel", "CreateEffectOnAbilityModel", 1),
 			("AbilityCreateTowerModel", "AbilityDamageAllModel", -1),
 			("FilterInBaseTowerIdModel", "ProjectileModel", 10),
-			("FilterInSetModel", "ProjectileModel", 14)
+			("FilterInSetModel", "ProjectileModel", 14),
+			("CashModel", "ChilledModel", -1),
+			("PickupModel", "ProjectileFilterModel", -7),
+			("EmissionsPerRoundFilterModel", "CreateSoundOnProjectileCreatedModel", 12)
 		];
 
 		Dictionary<string, Section> byClass;
@@ -1376,11 +1395,13 @@ internal sealed class GameModel
 				if ( instant ) thrown.Instant = true;
 				Effect? fired = null;
 				string[] sounds = [];
+				int perRound = 0;
 				foreach ( int behaviour in Objects( behaviours ) )
 				{
 					var held = Holding( behaviour );
 					try
 					{
+						if ( held?.Known == "EmissionsPerRoundFilterModel" ) perRound = I32( Fields( held, behaviour, 0, 4 ) );
 						if ( held?.Known == "EjectEffectModel" ) fired ??= EffectOf( I32( Fields( held, behaviour, 0, 16 ) ) );
 						// Five sounds, five more for another kind of projectile, and which kinds those are.
 						else if ( held?.Known == "CreateSoundOnProjectileCreatedModel" && sounds.Length == 0 ) sounds = SoundsAt( Uneven( held, behaviour, 0, ( ref int next ) =>
@@ -1396,7 +1417,7 @@ internal sealed class GameModel
 						complaints.Add( e.Message );
 					}
 				}
-				weapons.Add( new( rate, let, thrown, fired, sounds ) );
+				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound } );
 			}
 			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo );
 		}
@@ -1520,6 +1541,17 @@ internal sealed class GameModel
 					break;
 				case "AgeModel":
 					projectile.Age = F32( Fields( section, id, Pass, 13 ) + 5 );
+					break;
+				// The least and the most it is worth, which are the same, among how it is shared out.
+				case "CashModel":
+					projectile.Cash = F32( Fields( section, id, Pass, 26 ) );
+					break;
+				// How near it is picked up from, and how long after it lands.
+				case "PickupModel":
+					projectile.Collects = F32( Fields( section, id, Pass, 9 ) );
+					break;
+				case "CreateSoundOnPickupModel":
+					Sounds( projectile, When.Spent, SoundsAt( Fields( section, id, Pass, 4 ), 1 ) );
 					break;
 				case "InstantModel":
 					Fields( section, id, Pass, 3 );

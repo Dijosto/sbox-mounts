@@ -52,6 +52,11 @@ public sealed class BloonSpawner : Component, Component.IPressable
 		next = 0;
 	}
 
+	/// <summary>
+	/// How far through sending its round a spawner that is running is, from nothing to all of it.
+	/// </summary>
+	internal float Through => !Running || round.Count == 0 ? 0 : sent >= round.Count ? 1 : Math.Clamp( began / Math.Max( round[^1].At, 1 ), 0, 1 );
+
 	IEnumerable<BloonTrack> Starts() => Scene.GetAll<BloonTrack>().Where( t => t.Starts && t.Points.Count > 1 );
 
 	protected override void OnUpdate()
