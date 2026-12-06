@@ -30,6 +30,13 @@ public abstract class Tower : BaseNpc
 	// What hovers is as near as it goes once it is this close to where it would stop, in the game's units.
 	const float Near = 1;
 
+	// A tower kept by another that doesn't fly stands this far from it, in the game's units: the game has the
+	// player say where.
+	const float Leash = 20;
+
+	// What is kept on the ground throws from this far up its height.
+	const float ThrowFrom = 0.5f;
+
 	// Projectiles let go side by side are this far apart, in the game's units, where it gives no width.
 	const float Abreast = 4;
 
@@ -66,6 +73,29 @@ public abstract class Tower : BaseNpc
 	readonly List<GameObject> parts = [];
 	TimeSince animated;
 
+	/// <summary>
+	/// A tower this one keeps by it, which attacks for itself: a beast, a spirit.
+	/// </summary>
+	sealed class Helper
+	{
+		public GameModel.Tower Stats;
+		public GameObject Shown;
+		public SkinnedModelRenderer Body;
+		public string Idle, Attack;
+		public bool Attacking;
+		public float Round, Throws;
+		public TimeSince Animated;
+		public readonly List<TimeUntil> Ready = [];
+	}
+
+	readonly List<Helper> helpers = [];
+
+	/// <summary>
+	/// Where each tower this one keeps is from it, and the way it faces.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] NetList<Vector3> Kept { get; set; } = new();
+	[Sync( SyncFlags.FromHost )] NetList<Rotation> Faced { get; set; } = new();
+
 	protected override void OnStart()
 	{
 		if ( Networking.IsHost ) Faction = MonkeyFaction;
@@ -97,6 +127,7 @@ public abstract class Tower : BaseNpc
 		if ( tower.Body is not null ) still = Wear( tower.Display, 0 );
 		foreach ( var part in tower.Parts ) Wear( part, 0 );
 		aircraft = Wear( tower.Aircraft, Flies * BloonsTD6Mount.Scale );
+		Keep( tower );
 		if ( Renderer.Model is not { } worn ) return;
 
 		var names = Enumerable.Range( 0, worn.AnimationCount ).Select( worn.GetAnimationName ).ToArray();
@@ -105,6 +136,56 @@ public abstract class Tower : BaseNpc
 		Renderer.UseAnimGraph = false;
 		Rest();
 	}
+
+	/// <summary>
+	/// Makes the towers this one keeps by it: what flies starts over the tower, what doesn't is stood round it.
+	/// </summary>
+	void Keep( GameModel.Tower tower )
+	{
+		foreach ( var old in helpers ) old.Shown?.Destroy();
+		helpers.Clear();
+		if ( Networking.IsHost )
+		{
+			Kept.Clear();
+			Faced.Clear();
+		}
+		for ( int i = 0; i < tower.Helpers.Length; i++ )
+		{
+			var stats = tower.Helpers[i];
+			var helper = new Helper { Stats = stats };
+			helpers.Add( helper );
+			if ( Networking.IsHost )
+			{
+				var away = WorldRotation * Rotation.FromYaw( 360f * i / tower.Helpers.Length );
+				Kept.Add( stats.Flies is null ? away.Forward * (Leash * BloonsTD6Mount.Scale) : Vector3.Zero );
+				Faced.Add( away );
+			}
+			if ( BloonsTD6Mount.ModelOf( stats.Aircraft ?? stats.Body ?? stats.Display ) is not { } path || Model.Load( path ) is not { IsError: false } model ) continue;
+			helper.Shown = new GameObject( GameObject, true, "Helper" );
+			helper.Shown.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+			helper.Body = helper.Shown.AddComponent<SkinnedModelRenderer>();
+			helper.Body.Model = model;
+			helper.Body.UseAnimGraph = false;
+			helper.Throws = model.Bounds.Mins.z + model.Bounds.Size.z * ThrowFrom;
+			var names = Enumerable.Range( 0, model.AnimationCount ).Select( model.GetAnimationName ).ToArray();
+			helper.Attack = names.FirstOrDefault( n => Has( n, "Attack" ) && !Has( n, "Idle" ) );
+			helper.Idle = Resting( model ) ?? names.FirstOrDefault();
+			Rest( helper );
+		}
+	}
+
+	static void Rest( Helper helper )
+	{
+		helper.Attacking = false;
+		if ( helper.Idle is null ) return;
+		helper.Body.Sequence.Name = helper.Idle;
+		helper.Body.Sequence.Looping = true;
+	}
+
+	/// <summary>
+	/// Where a tower this one keeps is.
+	/// </summary>
+	Vector3 Where( int index ) => WorldPosition + (index < Kept.Count ? Kept[index] : Vector3.Zero) + Vector3.Up * (helpers[index].Stats.Flies is null ? 0 : Flies * BloonsTD6Mount.Scale);
 
 	/// <summary>
 	/// Shows another of the game's models with the tower: one that moves by itself, or an effect that plays
@@ -155,17 +236,37 @@ public abstract class Tower : BaseNpc
 		if ( Stats is { } tower && tower.Id != shown ) Show( tower );
 		if ( attacking && Renderer.IsValid() && Renderer.Sequence.IsFinished ) Rest();
 		if ( still.IsValid() ) still.WorldRotation = Rotation.Identity;
+		for ( int i = 0; i < helpers.Count; i++ )
+		{
+			var helper = helpers[i];
+			if ( Networking.IsHost && helper.Stats.Flies is { } roams && i < Kept.Count )
+			{
+				var (kept, faced) = (Kept[i], Faced[i]);
+				Fly( roams, ref kept, ref faced, ref helper.Round );
+				(Kept[i], Faced[i]) = (kept, faced);
+			}
+			if ( !helper.Shown.IsValid() ) continue;
+			helper.Shown.WorldPosition = Where( i );
+			if ( i < Faced.Count ) helper.Shown.WorldRotation = Faced[i];
+			if ( helper.Attacking && helper.Body.Sequence.IsFinished ) Rest( helper );
+		}
 		if ( !aircraft.IsValid() ) return;
-		if ( Networking.IsHost && Stats?.Flies is { } flight ) Fly( flight );
+		if ( Networking.IsHost && Stats?.Flies is { } flight )
+		{
+			var (flown, heading) = (Flown, Heading);
+			Fly( flight, ref flown, ref heading, ref round );
+			(Flown, Heading) = (flown, heading);
+		}
 		aircraft.WorldPosition = WorldPosition + Flown + Vector3.Up * (Flies * BloonsTD6Mount.Scale);
 		aircraft.WorldRotation = Heading;
 	}
 
 	/// <summary>
-	/// Moves what the tower flies: a plane round its pad, and what hovers towards the bloon furthest along,
-	/// as near as it stands off, or back to its pad when there is none.
+	/// Moves what the tower flies or keeps in the air: a plane round its pad, and what hovers towards the bloon
+	/// furthest along, as near as it stands off, or back to its tower when there is none. What keeps to its
+	/// tower goes only for bloons no further from it than it reaches.
 	/// </summary>
-	void Fly( GameModel.Flight flight )
+	void Fly( GameModel.Flight flight, ref Vector3 flown, ref Rotation heading, ref float round )
 	{
 		float speed = flight.Speed * BloonsTD6Mount.Scale;
 		if ( !flight.Hovers )
@@ -173,22 +274,24 @@ public abstract class Tower : BaseNpc
 			float radius = Circle * BloonsTD6Mount.Scale;
 			round += speed / radius * Time.Delta;
 			var away = new Vector3( MathF.Cos( round ), MathF.Sin( round ), 0 );
-			Flown = away * radius;
-			Heading = Rotation.LookAt( new Vector3( -away.y, away.x, 0 ) );
+			flown = away * radius;
+			heading = Rotation.LookAt( new Vector3( -away.y, away.x, 0 ) );
 			return;
 		}
 
 		Bloon target = null;
+		float reach = flight.Reach * BloonsTD6Mount.Scale;
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
 			if ( bloon.Stats is null || !bloon.Track.IsValid() ) continue;
+			if ( reach > 0 && bloon.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) > reach + bloon.Radius ) continue;
 			if ( target is null || bloon.Travelled > target.Travelled ) target = bloon;
 		}
 		var goal = target is null ? Vector3.Zero : (target.WorldPosition - WorldPosition).WithZ( 0 );
-		var to = goal - Flown;
+		var to = goal - flown;
 		float left = to.Length - (target is null ? 0 : flight.Stand * BloonsTD6Mount.Scale);
-		if ( left > Near * BloonsTD6Mount.Scale ) Flown += to.Normal * MathF.Min( speed * Time.Delta, left );
-		if ( target is not null && !to.IsNearZeroLength ) Heading = Rotation.LookAt( to );
+		if ( left > Near * BloonsTD6Mount.Scale ) flown += to.Normal * MathF.Min( speed * Time.Delta, left );
+		if ( target is not null && !to.IsNearZeroLength ) heading = Rotation.LookAt( to );
 	}
 
 	protected override void Think()
@@ -200,7 +303,15 @@ public abstract class Tower : BaseNpc
 			ready.Clear();
 		}
 
-		var from = aircraft.IsValid() ? aircraft.WorldPosition : EyePosition;
+		Wield( tower, ready, aircraft.IsValid() ? aircraft.WorldPosition : EyePosition, -1 );
+		for ( int i = 0; i < helpers.Count; i++ ) Wield( helpers[i].Stats, helpers[i].Ready, Where( i ) + Vector3.Up * helpers[i].Throws, i );
+	}
+
+	/// <summary>
+	/// Uses each weapon that is ready of the tower, or of one it keeps, on the bloon furthest along within its range.
+	/// </summary>
+	void Wield( GameModel.Tower tower, List<TimeUntil> ready, Vector3 from, int helper )
+	{
 		int index = 0;
 		foreach ( var attack in tower.Attacks )
 		{
@@ -213,21 +324,21 @@ public abstract class Tower : BaseNpc
 				if ( !ready[mine] ) continue;
 				if ( !sought )
 				{
-					target = Target( from, attack );
+					target = Target( from, attack, tower.Flies );
 					sought = true;
 				}
 				if ( target is null ) break;
 				ready[mine] = weapon.Interval;
-				Use( weapon, attack, from, target );
+				Use( weapon, attack, from, target, helper );
 			}
 		}
 	}
 
-	Bloon Target( Vector3 from, GameModel.Attack attack )
+	Bloon Target( Vector3 from, GameModel.Attack attack, GameModel.Flight flies )
 	{
 		float range = attack.Range * BloonsTD6Mount.Scale;
 		// A plane shoots as it goes round whether or not a bloon is near it, for as long as there are bloons to shoot at.
-		bool anywhere = Stats?.Flies is { Hovers: false };
+		bool anywhere = flies is { Hovers: false };
 		Bloon target = null, far = null;
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
@@ -242,7 +353,7 @@ public abstract class Tower : BaseNpc
 		return target ?? far;
 	}
 
-	void Use( GameModel.Weapon weapon, GameModel.Attack attack, Vector3 from, Bloon target )
+	void Use( GameModel.Weapon weapon, GameModel.Attack attack, Vector3 from, Bloon target, int helper )
 	{
 		var thrown = weapon.Projectile;
 		var aim = (target.WorldPosition - from).Normal;
@@ -260,11 +371,26 @@ public abstract class Tower : BaseNpc
 		var emission = weapon.Emission;
 		bool allRound = emission.Kind == GameModel.Emit.Arc && emission.Spread >= 360;
 		// What a tower flies does its aiming: the pad it flies from stays as it was put.
-		if ( !allRound && !aircraft.IsValid() && !aim.WithZ( 0 ).IsNearZeroLength ) WorldRotation = Rotation.LookAt( aim.WithZ( 0 ) );
-		if ( animated > AnimationGap )
+		bool turns = !allRound && !aim.WithZ( 0 ).IsNearZeroLength;
+		if ( helper >= 0 )
 		{
-			animated = 0;
-			Attacked();
+			// What is kept on the ground turns to what it attacks: what flies faces the way it goes.
+			var kept = helpers[helper];
+			if ( turns && kept.Stats.Flies is null && helper < Faced.Count ) Faced[helper] = Rotation.LookAt( aim.WithZ( 0 ) );
+			if ( kept.Animated > AnimationGap )
+			{
+				kept.Animated = 0;
+				Attacked( helper );
+			}
+		}
+		else
+		{
+			if ( turns && !aircraft.IsValid() ) WorldRotation = Rotation.LookAt( aim.WithZ( 0 ) );
+			if ( animated > AnimationGap )
+			{
+				animated = 0;
+				Attacked( -1 );
+			}
 		}
 
 		if ( weapon.Fired is { } fired ) Projectile.Shown( fired.Asset, from, Rotation.LookAt( aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ) ), fired.Lifespan, fired.Scale );
@@ -279,7 +405,7 @@ public abstract class Tower : BaseNpc
 				float apart = (emission.Spread > 0 ? emission.Spread / Math.Max( emission.Count - 1, 1 ) : Abreast) * BloonsTD6Mount.Scale;
 				start += side * (apart * (i - (emission.Count - 1) / 2f));
 			}
-			Projectile.Launch( GameObject, thrown, start, Projectile.Heading( emission, i, aim ), target, goal, range, 0 );
+			Projectile.Launch( GameObject, thrown, start, Projectile.Heading( emission, i, aim ), target, goal, range, 0, helper >= 0 && helpers[helper].Stats.Flies is not null );
 		}
 	}
 
@@ -306,8 +432,17 @@ public abstract class Tower : BaseNpc
 	protected override GameObject CreateRagdoll() => null;
 
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
-	void Attacked()
+	void Attacked( int helper )
 	{
+		if ( helper >= 0 )
+		{
+			if ( helper >= helpers.Count || helpers[helper] is not { Attack: not null, Shown.IsValid: true } kept ) return;
+			kept.Body.Sequence.Name = kept.Attack;
+			kept.Body.Sequence.Looping = false;
+			kept.Body.Sequence.Time = 0;
+			kept.Attacking = true;
+			return;
+		}
 		if ( attack is null || !Renderer.IsValid() ) return;
 		Renderer.Sequence.Name = attack;
 		Renderer.Sequence.Looping = false;

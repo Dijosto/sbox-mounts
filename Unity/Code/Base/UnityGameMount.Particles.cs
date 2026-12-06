@@ -608,7 +608,7 @@ public abstract partial class UnityGameMount
 
 			// A picture with no alpha, drawn by a shader that blends, is a mask the shader makes a shape and its
 			// colours from. Added to what is behind it, the mask's black is clear, in the colours the material has.
-			if ( !additive && texture.ClassId == ClassId.Texture2D && Array.IndexOf( Opaque, texture.Read().Int( "m_TextureFormat" ) ) >= 0 )
+			if ( !additive && texture.ClassId == ClassId.Texture2D && Array.IndexOf( OpaqueFormats, texture.Read().Int( "m_TextureFormat" ) ) >= 0 )
 			{
 				additive = true;
 				if ( !legacy && !state.Name.StartsWith( "Universal Render Pipeline/" ) ) tint = Painted( properties ) ?? tint;
@@ -616,8 +616,6 @@ public abstract partial class UnityGameMount
 			return new( texture, tint ?? Color.White, additive );
 		}
 
-		// Unity's texture formats that hold no alpha: RGB24, RGB565, DXT1, ETC and ETC2.
-		static readonly int[] Opaque = [3, 7, 10, 34, 45];
 
 		// A colour less vivid than this is a grey: one of a shader's settings that isn't a colour to draw in.
 		const float Vivid = 0.25f;

@@ -141,15 +141,19 @@ internal sealed class GameModel
 	/// A tower as it is at one step of its upgrades. <see cref="Display"/> names its model, and
 	/// <see cref="Aircraft"/> that of what it flies, if it flies anything. A tower that stands on something
 	/// and turns apart from it has a <see cref="Body"/>, the model that turns to aim; <see cref="Parts"/>
-	/// are the other models it is shown with.
+	/// are the other models it is shown with. <see cref="Helpers"/> are the towers it keeps by it, which attack
+	/// for themselves: a beast, a spirit.
 	/// </summary>
-	public sealed record Tower( string Id, string Display, string Body, string[] Parts, string Aircraft, Flight Flies, Attack[] Attacks );
+	public sealed record Tower( string Id, string Display, string Body, string[] Parts, string Aircraft, Flight Flies, Attack[] Attacks )
+	{
+		public Tower[] Helpers { get; init; } = [];
+	}
 
 	/// <summary>
 	/// How what a tower flies moves, in the game's units: round its pad at a speed, or, if it hovers, to within
-	/// a distance of what it attacks.
+	/// a distance of what it attacks. One that keeps to its tower goes no further from it than <see cref="Reach"/>.
 	/// </summary>
-	public sealed record Flight( bool Hovers, float Speed, float Stand );
+	public sealed record Flight( bool Hovers, float Speed, float Stand, float Reach = 0 );
 
 	/// <summary>
 	/// A tower that can be upgraded: a monkey, or a hero, which has levels instead of paths.
@@ -597,7 +601,10 @@ internal sealed class GameModel
 			("PsiEffectModel", "ScaleDamageWithTimeModel", -17),
 			("SilasApplyRimeModel", "ScaleDamageWithTimeModel", 6),
 			("PathMovementModel", "AttackAirUnitModel", 309),
-			("HeliMovementModel", "AttackAirUnitModel", 256)
+			("HeliMovementModel", "AttackAirUnitModel", 256),
+			("TowerCreateTowerModel", "SpiritTowerMovementModel", 30),
+			("BeastHandlerLeashModel", "BeastHandlerPetModel", -2),
+			("PathMovementFromScreenCenterModel", "SpiritTowerMovementModel", -53)
 		];
 
 		Dictionary<string, Section> byClass;
@@ -726,6 +733,41 @@ internal sealed class GameModel
 				at += 8;
 			}
 
+			// A tower as its behaviours make it, and with the towers it keeps by it, if it is one that is placed.
+			Tower Read( string name, int i, bool placed )
+			{
+				var attacks = new List<Attack>();
+				var parts = new List<string>();
+				var helpers = new List<Tower>();
+				string aircraft = null, body = null;
+				Flight flies = null, swoops = null;
+				foreach ( int behaviour in Objects( fields[i].Behaviours ) )
+				{
+					if ( ReadAttack( behaviour ) is { } attack ) attacks.Add( attack );
+					else if ( Swoops( behaviour ) is { } swoop )
+					{
+						swoops = swoop.Flies;
+						attacks.Add( swoop.Strikes );
+					}
+					var held = Holding( behaviour );
+					if ( held?.Known == "AirUnitModel" )
+					{
+						aircraft = Aircraft( held, behaviour );
+						flies = Flies( flown.GetValueOrDefault( behaviour ) );
+					}
+					if ( held?.Known == "SpiritTowerMovementModel" ) flies = Roams( held, behaviour );
+					if ( held?.Known == "PathMovementFromScreenCenterModel" ) flies = new( false, F32( Fields( held, behaviour, 0, CircledSize ) ), 0 );
+					if ( held?.Known == "DisplayModel" && Shown( held, behaviour ) is { Length: > 0 } part && part != fields[i].Display && !parts.Contains( part ) ) parts.Add( part );
+					body ??= Aims( behaviour );
+					if ( !placed ) continue;
+					foreach ( int kept in Kept( held, behaviour ) )
+					{
+						if ( towers.Holds( kept ) ) helpers.Add( Read( towers.Names[kept - towers.First] ?? name, kept - towers.First, false ) );
+					}
+				}
+				return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers] };
+			}
+
 			var index = new Dictionary<string, int>();
 			for ( int i = 0; i < towers.Count; i++ )
 			{
@@ -747,23 +789,7 @@ internal sealed class GameModel
 				if ( FamilyOf( name ) is not { } family || !game.Families.Exists( f => f.Id == family ) ) continue;
 				try
 				{
-					var attacks = new List<Attack>();
-					var parts = new List<string>();
-					string aircraft = null, body = null;
-					Flight flies = null;
-					foreach ( int behaviour in Objects( fields[i].Behaviours ) )
-					{
-						if ( ReadAttack( behaviour ) is { } attack ) attacks.Add( attack );
-						var held = Holding( behaviour );
-						if ( held?.Known == "AirUnitModel" )
-						{
-							aircraft = Aircraft( held, behaviour );
-							flies = Flies( flown.GetValueOrDefault( behaviour ) );
-						}
-						if ( held?.Known == "DisplayModel" && Shown( held, behaviour ) is { Length: > 0 } part && part != fields[i].Display && !parts.Contains( part ) ) parts.Add( part );
-						body ??= Aims( behaviour );
-					}
-					game.Towers[name] = new( name, fields[i].Display, body, [.. parts], aircraft, flies, [.. attacks] );
+					game.Towers[name] = Read( name, i, true );
 				}
 				catch ( Exception e ) when ( e is InvalidDataException or IndexOutOfRangeException or ArgumentException )
 				{
@@ -799,6 +825,74 @@ internal sealed class GameModel
 
 		// A helicopter's movement, and where in it is how near it comes to what it attacks.
 		const int HeliSize = 76, HeliStand = 8;
+
+		// A tower made by another: the tower, then a flag.
+		const int CreatedSize = 5;
+
+		// A beast handler's leash, and where in it its second beast is. Its first is at the start.
+		const int LeashSize = 247, LeashSecond = 8;
+
+		/// <summary>
+		/// The towers a behaviour has its tower keep by it.
+		/// </summary>
+		int[] Kept( Section section, int id )
+		{
+			if ( section?.Known == "TowerCreateTowerModel" )
+			{
+				if ( section.End - section.Body != (long)CreatedSize * section.Count ) throw new InvalidDataException( "TowerCreateTowerModel isn't laid out as expected." );
+				return [I32( section.Body + CreatedSize * (id - section.First) )];
+			}
+			if ( section?.Known == "BeastHandlerLeashModel" )
+			{
+				if ( section.End - section.Body != (long)LeashSize * section.Count ) throw new InvalidDataException( "BeastHandlerLeashModel isn't laid out as expected." );
+				int at = section.Body + LeashSize * (id - section.First);
+				return [I32( at ), I32( at + LeashSecond )];
+			}
+			return [];
+		}
+
+		// How what goes round the middle of the map does: its speed, then a flag.
+		const int CircledSize = 5;
+
+		// A falcon's swoop, after a byte for the class it derives from, and where in it are how near it comes to
+		// what it goes for, how long it waits between swoops, and the damage it does as it lands on a bloon. Its
+		// speed is at the start.
+		const int SwoopBase = 1, SwoopSize = 217, SwoopNear = 16, SwoopWait = 20, SwoopDamage = 28;
+
+		/// <summary>
+		/// How a falcon attacks, which has no weapon: it flies at a bloon no further from its handler than its
+		/// attack reaches, and hurts it as it lands on it.
+		/// </summary>
+		(Flight Flies, Attack Strikes)? Swoops( int id )
+		{
+			var section = Holding( id );
+			if ( section?.Known != "AttackAirUnitModel" ) return null;
+			int at = section.Body + AttackSize * (id - section.First);
+			foreach ( int behaviour in Objects( I32( at + 4 ) ) )
+			{
+				if ( Holding( behaviour ) is not { Known: "GyrfalconPatternModel" } pattern ) continue;
+				int own = Fields( pattern, behaviour, SwoopBase, SwoopSize );
+				var talons = new Projectile { Id = "Talons", Display = "", Pierce = 1, Instant = true };
+				int damage = I32( own + SwoopDamage );
+				ReadBehaviour( talons, Holding( damage ), damage, 0 );
+				if ( !talons.Damages ) return null;
+				return (new( true, F32( own ), 0, F32( at + 8 ) ), new( F32( own + SwoopNear ), [new( F32( own + SwoopWait ), Emission.One, talons, null, [] )], true ));
+			}
+			return null;
+		}
+
+		// A spirit's movement, and where in it is the fastest it goes. How far it goes from its tower is at the start.
+		const int RoamSize = 72, RoamSpeed = 28;
+
+		/// <summary>
+		/// How a spirit moves: to what it attacks, no further from its tower than it is let.
+		/// </summary>
+		Flight Roams( Section section, int id )
+		{
+			if ( section.End - section.Body != (long)RoamSize * section.Count ) throw new InvalidDataException( "SpiritTowerMovementModel isn't laid out as expected." );
+			int at = section.Body + RoamSize * (id - section.First);
+			return new( true, F32( at + RoamSpeed ), 0, F32( at ) );
+		}
 
 		/// <summary>
 		/// How an aircraft moves, from the behaviours it holds: a plane's path or a helicopter's movement.

@@ -68,9 +68,10 @@ public sealed class Projectile : Component
 	}
 
 	/// <summary>
-	/// Lets a projectile go. One that lands at once, or goes off where it is made, never takes shape.
+	/// Lets a projectile go. One that lands at once, or goes off where it is made, never takes shape: nor does
+	/// one that would lie where it is let go, when what lets it go carries it about instead.
 	/// </summary>
-	internal static void Launch( GameObject thrower, GameModel.Projectile model, Vector3 from, Vector3 heading, Bloon target, Vector3 goal, float range, int depth )
+	internal static void Launch( GameObject thrower, GameModel.Projectile model, Vector3 from, Vector3 heading, Bloon target, Vector3 goal, float range, int depth, bool carried = false )
 	{
 		if ( depth > Deepest ) return;
 		bool moves = model.Speed > 0 || model.Returns || model.Lobbed;
@@ -82,7 +83,7 @@ public sealed class Projectile : Component
 			Jump( thrower, model, target, lands, heading, depth );
 			return;
 		}
-		if ( !moves && model.Age <= GameModel.Projectile.Brief )
+		if ( !moves && (carried || model.Age <= GameModel.Projectile.Brief) )
 		{
 			// A blow that doesn't fly lands towards what it is aimed at, at its height, as far out as still leaves it in range.
 			float reach = Math.Min( from.WithZ( 0 ).Distance( goal.WithZ( 0 ) ), Math.Max( range - model.Radius * BloonsTD6Mount.Scale, 0 ) );

@@ -81,6 +81,9 @@ public abstract partial class UnityGameMount
 		}
 	}
 
+	// Unity's texture formats that hold no alpha: RGB24, RGB565, DXT1, ETC and ETC2.
+	internal static readonly int[] OpaqueFormats = [3, 7, 10, 34, 45];
+
 	Material CreateMaterial( UnityAsset asset, string name, bool painted = false )
 	{
 		var data = asset.Read();
@@ -91,11 +94,14 @@ public abstract partial class UnityGameMount
 		var material = Material.Create( name, UnlitShader );
 
 		var colorTexture = FindColorTexture( properties );
+		bool opaque = false;
 		// With no texture, the tint alone colours the surface.
 		material.Set( "g_tColor", Texture.White );
 		if ( colorTexture is not null )
 		{
-			if ( LoadTexture( asset.Resolve( colorTexture.Pointer( "m_Texture" ) ) ) is { } texture ) material.Set( "g_tColor", texture );
+			var picture = asset.Resolve( colorTexture.Pointer( "m_Texture" ) );
+			opaque = picture.ClassId == ClassId.Texture2D && Array.IndexOf( OpaqueFormats, picture.Read().Int( "m_TextureFormat" ) ) >= 0;
+			if ( LoadTexture( picture ) is { } texture ) material.Set( "g_tColor", texture );
 			var scale = colorTexture.Struct( "m_Scale" );
 			var offset = colorTexture.Struct( "m_Offset" );
 			// Textures are turned upright, so their V axis runs the other way.
@@ -125,8 +131,6 @@ public abstract partial class UnityGameMount
 		}
 		// Water, fire and the like are drawn by shaders that make their picture up: such a surface gets one of its colours.
 		if ( colorTexture is null && !painted && flat is { } stand && tint.r >= 1 && tint.g >= 1 && tint.b >= 1 ) tint = stand.WithAlpha( tint.a );
-		material.Set( "g_vColorTint", new Vector3( tint.r, tint.g, tint.b ) );
-		material.Set( "g_flTintOpacity", tint.a );
 
 		var state = ReadShaderState( asset.Resolve( data.Pointer( "m_Shader" ) ) );
 		var shader = state.Name;
@@ -135,6 +139,16 @@ public abstract partial class UnityGameMount
 		float targetBlend = state.TargetBlend.Of( floats );
 		bool blends = targetBlend != 0 && state.DepthWrite.Of( floats ) == 0;
 		bool additive = IsAdditive( state, floats );
+		// A picture with no alpha, blended by a shader of the game's own with nothing see-through in its tint, is
+		// a mask the shader makes a shape from, whether or not it hides what is behind it. Added to what is
+		// behind it, the mask's black is clear, in one of the material's colours.
+		if ( targetBlend != 0 && !additive && opaque && !painted && tint.a >= 1 && shader.StartsWith( "Shader Graphs/" ) )
+		{
+			additive = true;
+			if ( flat is { } glow && tint.r >= 1 && tint.g >= 1 && tint.b >= 1 ) tint = glow;
+		}
+		material.Set( "g_vColorTint", new Vector3( tint.r, tint.g, tint.b ) );
+		material.Set( "g_flTintOpacity", tint.a );
 		bool translucent = blends || additive || floats.GetValueOrDefault( "_Surface" ) == 1 || floats.GetValueOrDefault( "_DstBlend" ) > 1 || queue >= 3000
 			|| shader.Contains( "Transparent", StringComparison.OrdinalIgnoreCase ) || shader.Contains( "Particle", StringComparison.OrdinalIgnoreCase )
 			|| shader.Contains( "AlphaBlend", StringComparison.OrdinalIgnoreCase );
