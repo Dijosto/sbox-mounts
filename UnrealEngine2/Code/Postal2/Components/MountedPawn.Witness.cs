@@ -599,12 +599,14 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			var source = noise.Source;
 			bool player = source.GetComponent<PlayerController>().IsValid();
 			var shooter = source.GetComponent<BaseNpc>();
-			bool rival = GunCrazy && shooter.IsValid() && !(shooter is MountedPawn gangmate && Gang is { Length: > 0 } && Gang == gangmate.Gang);
-			if ( (player || rival) && HasLineOfSight( source ) )
+			bool sameGang = shooter is MountedPawn member && Gang is { Length: > 0 } && Gang == member.Gang;
+			var target = sameGang ? (shooter.ActiveSchedule as CombatEngageSchedule)?.Target : source;
+			bool responds = sameGang || ((player || (GunCrazy && shooter.IsValid())) && HasLineOfSight( source ));
+			if ( responds )
 			{
-				if ( (!player || !PlayerIsFriend) && WillReturnFire( source ) )
+				if ( (!player || !PlayerIsFriend) && target.IsValid() && target != GameObject && WillReturnFire( target ) )
 				{
-					opponent = source;
+					opponent = target;
 					return SelectGunfight();
 				}
 				return Watch( noise.Position, player ? source : null );
@@ -615,8 +617,8 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		return Police ? Investigate( noise.Position ) : Watch( noise.Position );
 	}
 
-	bool WillReturnFire( GameObject shooter ) => HasUsableFirearm && Health >= FleeBelowHealth
-		&& IsLiveTarget( shooter ) && Courage > Game.Random.Float();
+	bool WillReturnFire( GameObject target ) => HasUsableFirearm && Health >= FleeBelowHealth
+		&& IsLiveTarget( target ) && Courage > Game.Random.Float();
 
 	EscapeSchedule EscapeNoise( Vector3 origin, float? distance = null )
 	{
