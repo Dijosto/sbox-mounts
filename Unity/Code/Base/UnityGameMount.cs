@@ -65,7 +65,7 @@ public abstract partial class UnityGameMount : BaseGameMount
 					{
 						// Interface prefabs draw no mesh or sprite, and nor do effects made of particles alone: there is
 						// no model to make of them. A prefab with particle systems is an effect, model or no.
-						var (drawn, particles) = Loads( file, preload, listed.Int( "preloadIndex" ), listed.Int( "preloadSize" ) );
+						var (drawn, particles) = Loads( file, asset, preload, listed.Int( "preloadIndex" ), listed.Int( "preloadSize" ) );
 						if ( (!drawn && !particles) || IsInterface( asset ) ) continue;
 						prefabs.TryAdd( path, (path, asset) );
 						if ( particles && registered.Add( $"{ResourceType.PrefabFile}:{path}" ) ) context.Add( ResourceType.PrefabFile, path, new EffectLoader( path ) );
@@ -131,7 +131,7 @@ public abstract partial class UnityGameMount : BaseGameMount
 	/// Whether the objects a bundle loads along with an asset include anything a model is built from, and
 	/// whether they include a particle system.
 	/// </summary>
-	static (bool Drawn, bool Particles) Loads( UnityFile file, object[] preload, int first, int count )
+	static (bool Drawn, bool Particles) Loads( UnityFile file, UnityAsset prefab, object[] preload, int first, int count )
 	{
 		// Something that draws a mesh or a sprite draws nothing without one: many of the game's prefabs are given
 		// theirs as it runs.
@@ -154,12 +154,48 @@ public abstract partial class UnityGameMount : BaseGameMount
 		// none: one of them has to name its own.
 		bool drawn = false;
 		for ( int i = 0; ((meshed && mesh) || (sprited && sprite)) && !drawn && i < draws.Count; i++ )
-			drawn = draws[i].Read().Pointer( draws[i].ClassId == ClassId.SpriteRenderer ? "m_Sprite" : "m_Mesh" ).PathId != 0;
+			drawn = draws[i].Read().Pointer( draws[i].ClassId == ClassId.SpriteRenderer ? "m_Sprite" : "m_Mesh" ).PathId != 0 && Shows( draws[i], prefab );
 
 		// One of the meshes Unity builds in isn't among what is loaded: what draws it says so itself.
 		for ( int i = 0; !drawn && filters is not null && i < filters.Count; i++ )
 			drawn = UnityMesh.BuiltIn( filters[i], filters[i].Read().Pointer( "m_Mesh" ) ) is not null;
 		return (drawn, particles);
+	}
+
+	// A material by this name is one the game draws nothing with: it is on what is there to be clicked.
+	const string Unseen = "Invisible";
+
+	/// <summary>
+	/// Whether something that draws is the prefab's own and is seen: what is loaded with a prefab includes
+	/// what the prefabs it names draw. It is seen unless it or something it hangs from is shrunk to nothing,
+	/// as what the game grows when it is used is, it is switched off, or its only material is one that draws nothing.
+	/// </summary>
+	static bool Shows( UnityAsset draws, UnityAsset prefab )
+	{
+		var gameObject = draws.Resolve( draws.Read().Pointer( "m_GameObject" ) );
+		if ( !gameObject.IsValid || gameObject.Read() is not { } owner ) return false;
+		if ( draws.ClassId != ClassId.MeshFilter && !draws.Read().Bool( "m_Enabled" ) ) return false;
+		UnityAsset transform = default;
+		foreach ( UnityStruct component in owner.Array( "m_Component" ) )
+		{
+			var held = gameObject.Resolve( component.Pointer( "component" ) );
+			if ( held.ClassId is ClassId.Transform or ClassId.RectTransform ) transform = held;
+			if ( held.ClassId != ClassId.MeshRenderer ) continue;
+			if ( !held.Read().Bool( "m_Enabled" ) ) return false;
+			if ( held.Read().Array( "m_Materials" ) is not { Length: 1 } materials ) continue;
+			var material = held.Resolve( ((UnityStruct)materials[0]).AsPointer() );
+			if ( material.IsValid && material.Read()?.String( "m_Name" ) == Unseen ) return false;
+		}
+		for ( int depth = 0; transform.IsValid && depth < 64; depth++ )
+		{
+			var data = transform.Read();
+			var scale = data.Struct( "m_LocalScale" );
+			if ( scale.Float( "x" ) == 0 && scale.Float( "y" ) == 0 && scale.Float( "z" ) == 0 ) return false;
+			var parent = data.Pointer( "m_Father" );
+			if ( parent.IsNull ) return transform.Resolve( data.Pointer( "m_GameObject" ) ).Equals( prefab );
+			transform = transform.Resolve( parent );
+		}
+		return false;
 	}
 
 	/// <summary>
