@@ -594,23 +594,28 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		}
 		if ( noise.Kind == Weapons.Kick.MissStimulus )
 			return !Animal && noise.Source.IsValid() && CanWitness( noise.Source ) ? Watch( noise.Position, noise.Source ) : null;
-		if ( noise.Kind == StimulusKinds.Gunshot && !Police && SafeDistance > 0 && noise.Source.IsValid()
-			&& noise.Source.GetComponent<PlayerController>().IsValid() )
+		if ( noise.Kind == StimulusKinds.Gunshot && !Police && SafeDistance > 0 && noise.Source.IsValid() )
 		{
-			if ( !HasLineOfSight( noise.Source ) )
-				return PlayerIsFriend ? Investigate( noise.Position, Movement.RunSpeed ) : Watch( noise.Position );
-			if ( WillReturnFire( noise.Source ) )
+			var source = noise.Source;
+			bool player = source.GetComponent<PlayerController>().IsValid();
+			var shooter = source.GetComponent<BaseNpc>();
+			bool rival = GunCrazy && shooter.IsValid() && !(shooter is MountedPawn gangmate && Gang is { Length: > 0 } && Gang == gangmate.Gang);
+			if ( (player || rival) && HasLineOfSight( source ) )
 			{
-				opponent = noise.Source;
-				return SelectGunfight();
+				if ( (!player || !PlayerIsFriend) && WillReturnFire( source ) )
+				{
+					opponent = source;
+					return SelectGunfight();
+				}
+				return Watch( noise.Position, player ? source : null );
 			}
-			return Watch( noise.Position, noise.Source );
+			if ( player && PlayerIsFriend ) return Investigate( noise.Position, Movement.RunSpeed );
 		}
 		if ( noise.Kind == PoliceOrder && (Animal || (!Police && HasViolentWeapon && Courage > Game.Random.Float())) ) return null;
 		return Police ? Investigate( noise.Position ) : Watch( noise.Position );
 	}
 
-	bool WillReturnFire( GameObject shooter ) => !PlayerIsFriend && HasUsableFirearm && Health >= FleeBelowHealth
+	bool WillReturnFire( GameObject shooter ) => HasUsableFirearm && Health >= FleeBelowHealth
 		&& IsLiveTarget( shooter ) && Courage > Game.Random.Float();
 
 	EscapeSchedule EscapeNoise( Vector3 origin, float? distance = null )
