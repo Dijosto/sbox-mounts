@@ -734,6 +734,9 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	float reaches = 1, further, slower = 1, through, harder;
 	bool leads;
 
+	// How high above the ground what a plane drops is let go, in the game's units.
+	const float DropsFrom = 60;
+
 	// The most a weapon throws at once to make up for throws it had no time for.
 	const int MostThrows = 8;
 
@@ -939,6 +942,15 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				if ( weapon.Projectile.Brew is { } brew )
 				{
 					if ( ready[mine] && Brews( weapon, attack, from, brew ) ) ready[mine] = weapon.Interval * slower;
+					continue;
+				}
+				if ( weapon.Projectile.Delivers )
+				{
+					if ( !ready[mine] ) continue;
+					ready[mine] = weapon.Interval * slower;
+					// It comes down somewhere the tower reaches.
+					var onto = WorldPosition + Rotation.FromYaw( Game.Random.Float( 0, 360 ) ).Forward * (Game.Random.Float( 0.4f, 1 ) * Reach( attack ) * BloonsTD6Mount.Scale);
+					Projectile.Launch( GameObject, weapon.Projectile, onto + Vector3.Up * (DropsFrom * BloonsTD6Mount.Scale), Vector3.Down, null, onto + Vector3.Up * (DropsFrom * BloonsTD6Mount.Scale), 0, 0 );
 					continue;
 				}
 				if ( weapon.Projectile.Pays )

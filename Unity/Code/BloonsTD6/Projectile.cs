@@ -317,7 +317,11 @@ public sealed class Projectile : Component
 		{
 			if ( made.When != when ) continue;
 			for ( int i = 0; i < made.Emission.Count; i++ )
-				Launch( thrower, made.Projectile, at, Heading( made.Emission, i, heading ), null, at, 0, depth + 1 );
+			{
+				// What is to be picked up drops to the ground and lies there: a crate from a plane.
+				if ( made.Projectile.Collected ) Collectable.Drop( made.Projectile, at, at.WithZ( thrower.IsValid() ? thrower.WorldPosition.z : at.z ) );
+				else Launch( thrower, made.Projectile, at, Heading( made.Emission, i, heading ), null, at, 0, depth + 1 );
+			}
 		}
 	}
 

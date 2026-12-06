@@ -182,6 +182,12 @@ internal sealed class GameModel
 		public bool Collected => Cash > 0 && Collects > 0;
 
 		/// <summary>
+		/// Whether it is there to leave something to be picked up, such as a plane that drops a crate: it
+		/// is sent whether or not there is a bloon to send it at.
+		/// </summary>
+		public bool Delivers => !Damages && Makes.Any( m => m.Projectile.Collected );
+
+		/// <summary>
 		/// Whether it is cash, picked up or not: what is not picked up is had at once.
 		/// </summary>
 		public bool Pays => Cash > 0;

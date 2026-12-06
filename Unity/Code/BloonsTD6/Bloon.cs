@@ -217,7 +217,7 @@ public sealed class Bloon : BaseNpc
 			WorldPosition = carrier.WorldPosition - Vector3.Up * Radius;
 			return;
 		}
-		float step = Stats.Speed * BloonsTD6Mount.Scale * Time.Delta * (let ? 1 : held) * (unzoned ? 1 : zoned);
+		float step = Stats.Speed * BloonsTD6Mount.Scale * Time.Delta * (let ? 1 : held) * (unzoned ? 1 : zoned) * BloonSpawner.Pace( Scene );
 		Distance += step;
 		Travelled += step;
 		while ( Distance >= Track.Length )
@@ -225,6 +225,7 @@ public sealed class Bloon : BaseNpc
 			var next = Track.TakeNext();
 			if ( next is null || ++tracks > MostTracks )
 			{
+				if ( next is null ) BloonSpawner.Leaked( Scene, Stats );
 				GameObject.Destroy();
 				return;
 			}

@@ -18,19 +18,95 @@ public sealed class BloonSpawner : Component, Component.IPressable
 	[Sync( SyncFlags.FromHost )] public bool Running { get; set; }
 	[Sync( SyncFlags.FromHost )] public int Round { get; set; }
 
-	// What the game starts a player with, and gives for each bloon popped.
-	const int StartingCash = 650, CashPerPop = 1;
+	// What the game starts a player with on its middle difficulty: cash and lives.
+	const int GameCash = 650, GameLives = 150;
+
+	/// <summary>
+	/// Whether it is sending bloons: ticking it starts them from the round chosen, clearing it stops them.
+	/// </summary>
+	[Property, ClientEditable, Group( "Rounds" ), Title( "Sending Bloons" )]
+	public bool Sending
+	{
+		get => Running;
+		set { if ( value != Running ) Toggle(); }
+	}
+
+	/// <summary>
+	/// The round the bloons start from when they are next sent.
+	/// </summary>
+	[Property, ClientEditable, Group( "Rounds" ), Range( 1, 140 ), Step( 1 ), Sync( SyncFlags.FromHost )] public int FirstRound { get; set; } = 1;
+
+	/// <summary>
+	/// Whether each round follows the last by itself. If not, the next waits to be sent.
+	/// </summary>
+	[Property, ClientEditable, Group( "Rounds" ), Sync( SyncFlags.FromHost )] public bool RoundsFollow { get; set; } = true;
+
+	/// <summary>
+	/// Ticking it sends the next round now, when rounds wait to be sent: a button.
+	/// </summary>
+	[Property, ClientEditable, Group( "Rounds" ), Title( "Send Next Round Now" )]
+	public bool SendNext
+	{
+		get => false;
+		set { if ( value ) AskNext(); }
+	}
+
+	[Rpc.Host]
+	void AskNext() => asked = true;
+
+	bool asked;
+
+	/// <summary>
+	/// How fast the bloons go and come, as the game's fast forward: one is its usual speed.
+	/// </summary>
+	[Property, ClientEditable, Group( "Rounds" ), Range( 0.25f, 4 ), Step( 0.25f ), Sync( SyncFlags.FromHost )] public float Speed { get; set; } = 1;
+
+	/// <summary>
+	/// The round it is sending, and how many there are.
+	/// </summary>
+	[Property, ReadOnly, Group( "Rounds" ), Title( "Round" )]
+	public string RoundNow => Running ? $"{Round} of {Math.Max( BloonsTD6Mount.Game.Rounds.Count, Round )}" : "Not sending";
+
+	/// <summary>
+	/// The cash a game starts with, and how much each bloon popped gives.
+	/// </summary>
+	[Property, ClientEditable, Group( "Cash" ), Sync( SyncFlags.FromHost )] public int StartingCash { get; set; } = GameCash;
+	[Property, ClientEditable, Group( "Cash" ), Range( 0, 5 ), Step( 0.25f ), Sync( SyncFlags.FromHost )] public float CashPerPop { get; set; } = 1;
+
+	/// <summary>
+	/// Whether bloons that reach the end of the track cost lives, and the bloons stop when none are left.
+	/// </summary>
+	[Property, ClientEditable, Group( "Lives" ), Sync( SyncFlags.FromHost )] public bool BloonsCostLives { get; set; } = true;
+	[Property, ClientEditable, Group( "Lives" ), Sync( SyncFlags.FromHost )] public int StartingLives { get; set; } = GameLives;
+	[Property, ClientEditable, Group( "Lives" ), Sync( SyncFlags.FromHost )] public int Lives { get; set; } = GameLives;
+
+	/// <summary>
+	/// How much faster a spawner that is sending bloons has them go.
+	/// </summary>
+	internal static float Pace( Scene scene ) => scene.GetAll<BloonSpawner>().FirstOrDefault( s => s.Running )?.Speed ?? 1;
+
+	/// <summary>
+	/// A bloon got to the end of its track: it costs as many lives as it would have taken pops.
+	/// </summary>
+	internal static void Leaked( Scene scene, GameModel.Bloon bloon )
+	{
+		if ( !Networking.IsHost || scene.GetAll<BloonSpawner>().FirstOrDefault( s => s.Running && s.BloonsCostLives ) is not { } spawner ) return;
+		spawner.Lives -= (int)MathF.Ceiling( BloonKind.Strength( bloon ) );
+		if ( spawner.Lives > 0 ) return;
+		spawner.Lives = 0;
+		spawner.Toggle();
+	}
 
 	/// <summary>
 	/// Whether upgrades cost cash while the bloons are being sent. Placing towers costs nothing.
 	/// </summary>
-	[Property, ClientEditable, Sync( SyncFlags.FromHost )] public bool UpgradesCostCash { get; set; } = true;
+	[Property, ClientEditable, Group( "Cash" ), Sync( SyncFlags.FromHost )] public bool UpgradesCostCash { get; set; } = true;
 
 	/// <summary>
 	/// The cash there is for upgrades: what the game starts with, and what popping bloons and picking up
 	/// what farms make has added to it.
 	/// </summary>
-	[Property, ClientEditable, Sync( SyncFlags.FromHost )] public int Cash { get; set; } = StartingCash;
+	[Property, ClientEditable, Group( "Cash" ), Sync( SyncFlags.FromHost )] public int Cash { get; set; } = GameCash;
 
 	/// <summary>
 	/// The spawner whose cash upgrades are paid from, if they cost any: one that is sending bloons.
@@ -45,7 +121,7 @@ public sealed class BloonSpawner : Component, Component.IPressable
 		if ( Networking.IsHost && cash > 0 && Charging( scene ) is { } spawner ) spawner.Cash += (int)MathF.Round( cash );
 	}
 
-	internal static void Popped( Scene scene, int pops ) => Earn( scene, pops * CashPerPop );
+	internal static void Popped( Scene scene, int pops ) => Earn( scene, pops * (Charging( scene )?.CashPerPop ?? 0) );
 
 	// The bloons of the round, by when each is sent, and how many of them have been.
 	readonly List<(float At, string Bloon)> round = [];
@@ -60,7 +136,7 @@ public sealed class BloonSpawner : Component, Component.IPressable
 	}
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e ) => new IPressable.Tooltip(
-		Running ? (UpgradesCostCash ? $"Round {Round} · ${Cash}" : $"Round {Round}") : "Bloon Spawner", Running ? "stop_circle" : "play_circle",
+		Running ? $"Round {Round}{(UpgradesCostCash ? $" · ${Cash}" : "")}{(BloonsCostLives ? $" · {Lives} lives" : "")}" : "Bloon Spawner", Running ? "stop_circle" : "play_circle",
 		Running ? "Stop the bloons" : Starts().Any() ? "Send the bloons" : "Needs a track: place a Bloon Start" );
 
 	[Rpc.Host]
@@ -77,15 +153,17 @@ public sealed class BloonSpawner : Component, Component.IPressable
 			}
 			return;
 		}
-		Round = 0;
+		Round = Math.Max( FirstRound, 1 ) - 1;
 		next = 0;
+		asked = false;
 		Cash = StartingCash;
+		Lives = StartingLives;
 	}
 
 	/// <summary>
 	/// How far through sending its round a spawner that is running is, from nothing to all of it.
 	/// </summary>
-	internal float Through => !Running || round.Count == 0 ? 0 : sent >= round.Count ? 1 : Math.Clamp( began / Math.Max( round[^1].At, 1 ), 0, 1 );
+	internal float Through => !Running || round.Count == 0 ? 0 : sent >= round.Count ? 1 : Math.Clamp( began * Speed / Math.Max( round[^1].At, 1 ), 0, 1 );
 
 	IEnumerable<BloonTrack> Starts() => Scene.GetAll<BloonTrack>().Where( t => t.Starts && t.Points.Count > 1 );
 
@@ -102,6 +180,9 @@ public sealed class BloonSpawner : Component, Component.IPressable
 				return;
 			}
 			if ( !next ) return;
+			// The first round is sent at once: those after wait to be asked for, if rounds don't follow by themselves.
+			if ( !RoundsFollow && !asked && Round >= Math.Max( FirstRound, 1 ) ) return;
+			asked = false;
 			if ( !Fill( Round + 1 ) )
 			{
 				Running = false;
@@ -119,7 +200,7 @@ public sealed class BloonSpawner : Component, Component.IPressable
 			Running = false;
 			return;
 		}
-		while ( sent < round.Count && round[sent].At <= began ) Send( round[sent++].Bloon, starts[turn++ % starts.Length] );
+		while ( sent < round.Count && round[sent].At <= began * Speed ) Send( round[sent++].Bloon, starts[turn++ % starts.Length] );
 	}
 
 	void Send( string id, BloonTrack track )
