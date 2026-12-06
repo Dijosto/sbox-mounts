@@ -85,9 +85,26 @@ public sealed partial class MountedPawn
 			EndCurrentSchedule();
 			return;
 		}
+		if ( ActiveSchedule is BegSchedule )
+		{
+			if ( Crying is { Length: > 0 } ) PlayVoice( Game.Random.FromArray( Crying ).Path, false, interrupt: true );
+			if ( !hit.DamageInfo.Tags.Has( "shock" ) && Game.Random.Float() >= Health / MaxHealth * 0.25f ) return;
+			danger = attacker;
+			EndCurrentSchedule();
+			return;
+		}
 		if ( ActiveSchedule is EscapeSchedule escape && escape.Attacker == attacker ) return;
 		if ( opponent is not null && inventory.IsValid() ) inventory.Switch( null, allowHolster: true );
 		opponent = null;
+		if ( BegChance > 0 && !hit.DamageInfo.Tags.Has( "shock" ) && Game.Random.Float() < BegChance )
+		{
+			danger = null;
+			var beg = GetSchedule<BegSchedule>();
+			beg.Attacker = attacker;
+			EndCurrentSchedule();
+			observation = beg;
+			return;
+		}
 		danger = attacker;
 		EndCurrentSchedule();
 	}

@@ -350,6 +350,12 @@ internal sealed class PawnPrefab( string title, PawnCatalog.Defaults data, strin
 			npc.Gang = data.Gang;
 			if ( data.BystanderResponse )
 			{
+				if ( !data.NoExtendedAnims && LocomotionGraph.FindClipPath( Host, path, "c_base_beg", data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is not null )
+				{
+					npc.BegChance = data.Beg;
+					npc.Pleas = data.Pleas;
+					npc.Crying = data.Crying;
+				}
 				npc.FleeBelowHealth = data.Health * (1 - data.PainThreshold);
 				npc.ReportLooksRadius = data.ReportLooksRadius * Units.InchesPerUnit;
 				npc.SafeDistance = System.MathF.Max( 150, data.SafeRange * (2 - data.PainThreshold.Clamp( 0, 1 )) ) * Units.InchesPerUnit;

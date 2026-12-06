@@ -47,7 +47,8 @@ internal sealed partial class PawnCatalog
 		public float GroundSpeedMax, PounceSpeed;
 		public string Hiss, Sniff, Purr, CatPickupSound;
 		public string[] Meows;
-		public float Stomach;
+		public float Stomach, Beg;
+		public MountedPawn.VoiceLine[] Pleas, Crying;
 		public bool Feminine, Ghetto;
 		public int AnimGroup;
 		public float FemWalkPct, GhettoWalkPct, GhettoFemWalkPct;
@@ -195,11 +196,12 @@ internal sealed partial class PawnCatalog
 				var coded = skin.Length > 5 && skin[3..5] == "__";
 				var female = coded ? char.ToUpperInvariant( skin[0] ) == 'F' : data.Female;
 				var voice = female ? "DialogFemale" : "DialogMale";
-				var variant = coded ? char.ToUpperInvariant( skin[1] ) switch { 'B' => "Black", 'M' => "Mex", _ => "" } : "";
+				var skinGroup = coded ? char.ToUpperInvariant( skin[1] ) : default;
+				var variant = skinGroup switch { 'B' => "Black", 'M' => "Mex", _ => "" };
 				var dialog = data.Cop ? (female ? "BasePeople/DialogFemaleCop" : "BasePeople/DialogMaleCop")
 					: data.Dialog ?? $"BasePeople/{voice}{variant}";
 				var lines = Voice( dialog, files, mount, voices );
-				data = data with { HurtSounds = lines[0].Paths, Screams = lines[1].Paths, FireScreams = lines[23].Paths, Surprised = lines[2].Lines, WatchingCrazy = lines[41].Lines, PhotoReaction = lines[3].Lines,
+				data = data with { HurtSounds = lines[0].Paths, Screams = lines[1].Paths, FireScreams = lines[23].Paths, Surprised = lines[2].Lines, WatchingCrazy = lines[41].Lines, Pleas = lines[skinGroup is 'B' or 'M' or 'A' or 'H' ? 44 : 42].Lines, Crying = lines[43].Lines, PhotoReaction = lines[3].Lines,
 					PetitionReplies = new( Agreement: lines[4].Lines, Apology: lines[5].Lines, Refusal: lines[6].Lines, Bothered: lines[7].Lines ), WetReaction = lines[8].Lines, NauseaSounds = lines[9].Paths, VomitSounds = lines[10].Paths,
 					InsultReplies = new( lines[20].Lines, lines[21].Lines, lines[22].Paths ), AttackAnimal = lines[19].Paths, CallCat = lines[15].Paths, HateCat = lines[16].Paths, TellOffLines = lines[14].Lines, Greeting = new( Questions: lines[11].Lines, Replies: lines[12].Lines, FollowUps: lines[13].Lines ),
 					Female = female, HotGreeting = new( lines[35].Lines, lines[36].Lines, lines[37].Lines ), SmallTalk = new( Questions: lines[17].Lines, Replies: lines[14].Lines, FollowUps: lines[18].Lines ),
@@ -221,7 +223,7 @@ internal sealed partial class PawnCatalog
 			if ( data.BystanderResponse && !data.NoExtendedAnims && !data.TellsOffPetitioners )
 				gestures = [.. gestures, "s_angry", "s_midfinger", .. LaughGestures];
 			if ( data.BiteDamage > 0 ) gestures = [.. gestures, "limp"];
-			if ( data.BystanderResponse && !data.NoExtendedAnims ) gestures = [.. gestures, "body_kick"];
+			if ( data.BystanderResponse && !data.NoExtendedAnims ) gestures = [.. gestures, "body_kick", "c_beg1", "c_beg2"];
 			if ( data.CanPatFire ) gestures = [.. gestures, "s_flames"];
 			bool humanEscape = data.PersonController && data.Idle == "s_base1" && !data.Animal;
 			var run = humanEscape && data.Run == "s_run1a" ? (data.Feminine ? "sf_run2" : "s_run2") : data.Run;
@@ -362,6 +364,7 @@ internal sealed partial class PawnCatalog
 					case "bNoExtendedAnims": data.NoExtendedAnims = tag.BoolValue; break;
 					case "bCannotTrain": data.CannotTrain = tag.BoolValue; break;
 					case "bIsTrained": data.Trained = tag.BoolValue; break;
+					case "Beg": data.Beg = reader.ReadSingle(); break;
 					case "Stomach": data.Stomach = reader.ReadSingle(); break;
 					case "AnimGroupUsed": data.AnimGroup = reader.ReadInt32(); break;
 					case "FemWalkPct": data.FemWalkPct = reader.ReadSingle(); break;

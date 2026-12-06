@@ -49,6 +49,8 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		var resting = canRest || dogBite ? builder.BoolParameter( "resting" ) : default;
 		var crouch = walkName is null ? null : FindClip( "c_base_pose" );
 		var crouching = crouch is null ? default : builder.BoolParameter( "crouching" );
+		var kneeling = canTalk ? FindClip( "c_base_beg" ) : null;
+		var begging = kneeling is null ? default : builder.BoolParameter( "begging" );
 		var rest = builder.Clip( idle, new() { SampleRootMotion = false } );
 		if ( walkName is null ) return builder.Create( rest, Path );
 		var walk = FindClip( walkName ) ?? (idleName == "s_base1" ? FindClip( "s_walk1" ) : null);
@@ -147,6 +149,16 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		if ( gestures.Length > 0 || canTalk )
 		{
 			var states = builder.StateMachine();
+			if ( kneeling is not null )
+			{
+				var posture = builder.StateMachine();
+				var upright = posture.AddState( movement );
+				var knees = posture.AddState( builder.Clip( kneeling, new() { Looping = true, SampleRootMotion = false } ) );
+				var blend = new GraphBuilder.TransitionSettings { Duration = 0.25f };
+				posture.AddTransition( upright, knees, begging, blend );
+				posture.AddTransition( knees, upright, builder.Not( begging ), blend );
+				movement = posture.Build();
+			}
 			var normal = states.AddState( movement );
 			foreach ( var (gesture, trigger) in gestureTriggers )
 			{
