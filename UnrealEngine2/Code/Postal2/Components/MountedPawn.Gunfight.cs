@@ -11,6 +11,7 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 	[Property] public string CloseFirearm { get; set; }
 	[Property] public float WeaponChangeDistance { get; set; }
 	[Property] public float FleeBelowHealth { get; set; }
+	[Property] public float HolsterFrequency { get; set; }
 	[Property] public bool Authority { get; set; }
 	[Property] public bool FriendOfAuthority { get; set; }
 	[Property] public bool Animal { get; set; }

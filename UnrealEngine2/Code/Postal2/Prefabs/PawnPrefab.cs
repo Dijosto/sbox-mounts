@@ -246,11 +246,12 @@ internal sealed class PawnPrefab( string title, PawnCatalog.Defaults data, strin
 			{
 				npc.RecognitionRange = Host.PlayerVisibilityRange;
 				npc.RecognitionLines = data.RecognizesEnemy;
-				npc.RiotMode = data.RiotMode;
 			}
 			npc.DogFriend = data.DogFriend;
 			npc.RefusesDonations = data.RefusesDonations;
 			npc.GunCrazy = data.GunCrazy;
+			npc.RiotMode = data.RiotMode;
+			npc.HolsterFrequency = data.HolsterFrequency;
 			npc.SwitchWeaponFrequency = data.SwitchWeaponFrequency;
 			npc.Screams = data.Screams;
 			if ( witness ) npc.FireScreams = data.FireScreams;

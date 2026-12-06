@@ -59,7 +59,8 @@ internal sealed partial class PawnCatalog
 		public int NotifyTime;
 		public bool ReportsDeath;
 		public float SafeRange, PainThreshold, FriendDamageThreshold;
-		public float ReportLooksRadius, SwitchWeaponFrequency;
+		public float ReportLooksRadius, SwitchWeaponFrequency, HolsterFrequency;
+		public bool BystanderHolster;
 		public bool PlayerHater, RiotMode, FriendlyCatCalls;
 		public MountedPawn.VoiceLine[] RecognizesEnemy;
 		public bool IgnoresTalker, RecognizesTaintedFood, TellsOffPetitioners, RefusesDonations, PlayerIsEnemy, PlayerIsFriend, BystanderResponse, GunCrazy, PersonController, DogFriend, SparesDogFriends;
@@ -210,7 +211,7 @@ internal sealed partial class PawnCatalog
 				if ( data.PounceRate > 0 && !data.Immune )
 					data = data with { BiteDamage = controller.BiteDamage, MouthBone = controller.MouthBone };
 				data = data with { IgnoresTalker = controller.IgnoresTalker, RecognizesTaintedFood = controller.RecognizesTaintedFood, IgnoresIgnition = controller.IgnoresIgnition, SparesDogFriends = controller.SparesDogFriends, TellsOffPetitioners = controller.TellsOffPetitioners, RefusesDonations = controller.RefusesDonations, PersonController = controller.PersonController, BystanderResponse = controller.BystanderResponse, PoliceResponse = controller.PoliceResponse, CollisionBoltons = controller.CollisionBoltons ?? data.CollisionBoltons, CollisionClass = controller.CollisionClass ?? data.CollisionClass,
-					SwitchWeaponFrequency = controller.SwitchWeaponFrequency, RunsFromFire = controller.RunsFromFire, ShakesOffFire = controller.ShakesOffFire, SuperChamp = controller.SuperChamp, HurtSounds = controller.HurtSounds.Length > 0 ? controller.HurtSounds : data.HurtSounds, IdleSounds = controller.IdleSounds ?? data.IdleSounds,
+					HolsterFrequency = controller.BystanderHolster ? controller.HolsterFrequency : 0, SwitchWeaponFrequency = controller.SwitchWeaponFrequency, RunsFromFire = controller.RunsFromFire, ShakesOffFire = controller.ShakesOffFire, SuperChamp = controller.SuperChamp, HurtSounds = controller.HurtSounds.Length > 0 ? controller.HurtSounds : data.HurtSounds, IdleSounds = controller.IdleSounds ?? data.IdleSounds,
 					FriendlyCatCalls = controller.FriendlyCatCalls, CatPickupSound = controller.CatPickupSound, IdleInterval = controller.IdleInterval == default ? data.IdleInterval : controller.IdleInterval,
 					PainInterval = controller.PainInterval == default ? data.PainInterval : controller.PainInterval, DeathSounds = controller.DeathSounds ?? data.DeathSounds };
 			}
@@ -265,8 +266,8 @@ internal sealed partial class PawnCatalog
 				case "People/AWCatController": data.FriendlyCatCalls = true; break;
 				case "People/AWDogController": data.SparesDogFriends = true; break;
 				case "AIPack/RWSController": case "AWPawns/AWRWSController": data.RecognizesTaintedFood = true; break;
-				case "AIPack/RobberController": data.IgnoresTalker = true; break;
-				case "AIPack/BystanderController": data.BystanderResponse = true; break;
+				case "AIPack/RobberController": data.IgnoresTalker = true; data.BystanderHolster = false; break;
+				case "AIPack/BystanderController": data.BystanderResponse = data.BystanderHolster = true; break;
 				case "AIPack/PoliceController": data.PoliceResponse = true; break;
 				case "AIPack/MilitaryController": case "AWPawns/AWMilitaryController": data.PoliceResponse = false; break;
 				case "PLPawns/MutantChamp": data.HitPoses = []; data.TrotRate = data.ScaredRunRate = data.PounceRate = 0; break;
@@ -369,6 +370,7 @@ internal sealed partial class PawnCatalog
 					case "bIsGhetto": data.Ghetto = tag.BoolValue; break;
 					case "bIsFeminine": data.Feminine = tag.BoolValue; break;
 					case "SafeRangeMin": data.SafeRange = reader.ReadSingle(); break;
+					case "BackToHandsFreq": data.HolsterFrequency = reader.ReadSingle(); break;
 					case "SwitchWeaponFreq": data.SwitchWeaponFrequency = reader.ReadSingle(); break;
 					case "bGunCrazy": data.GunCrazy = tag.BoolValue; break;
 					case "Rebel": data.Rebel = reader.ReadSingle(); break;
