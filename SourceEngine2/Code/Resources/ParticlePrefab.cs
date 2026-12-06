@@ -21,14 +21,18 @@ internal static class ParticlePrefab
 			return Build( ident, path, children, null );
 
 		string texture = null;
+		Action<GameObject> waterSprite = null;
 		bool additive = false;
 		float brightness = 1;
 		if ( renderers.Length > 0 )
 		{
-			if ( renderers is not [Dictionary<string, object> renderer] || renderer.GetValueOrDefault( "_class" ) as string != "C_OP_RenderSprites"
-				|| renderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true
-				|| SpriteTexture( renderer ) is not { } spritePath ) return null;
-			texture = spritePath;
+			if ( renderers is not [Dictionary<string, object> renderer] || renderer.GetValueOrDefault( "_class" ) as string != "C_OP_RenderSprites" ) return null;
+			if ( renderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true )
+			{
+				if ( ident != "cs2" || !CounterStrike2.WaterFoamSprite.TryConfigure( renderer, out waterSprite ) ) return null;
+			}
+			else if ( SpriteTexture( renderer ) is { } spritePath ) texture = spritePath;
+			else return null;
 			brightness = Number( renderer, "m_flOverbrightFactor", 1 );
 			switch ( renderer.GetValueOrDefault( "m_nOutputBlendMode" ) )
 			{
@@ -225,6 +229,7 @@ internal static class ParticlePrefab
 			source.Duration = instantaneous ? 0 : float.MaxValue;
 			source.Burst = Number( root, "m_nInitialParticles", 0 ) + (instantaneous ? emission : 0);
 			source.Rate = instantaneous ? 0 : emission;
+			waterSprite?.Invoke( go );
 			if ( sprite is null ) return;
 			var draw = go.AddComponent<ParticleSpriteRenderer>();
 			draw.Sprite = sprite;
