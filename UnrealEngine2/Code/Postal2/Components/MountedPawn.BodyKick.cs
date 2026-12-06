@@ -11,6 +11,7 @@ public sealed partial class MountedPawn : Component.IAnimationEvent
 	[Property] public float Conscience { get; set; }
 	[Property] public string[] KickDead { get; set; }
 	GameObject kickBody;
+	bool kicking;
 
 	sealed class ConsiderBodyKickTask( GameObject body, float curiosity ) : WaitTask( 1 + curiosity )
 	{
@@ -50,9 +51,12 @@ public sealed partial class MountedPawn : Component.IAnimationEvent
 		{
 			base.OnStart();
 			var pawn = (MountedPawn)Npc;
+			pawn.kicking = true;
 			pawn.PlayGesture( "body_kick" );
 			if ( taunt && Game.Random.Float() < 0.3f ) pawn.Vocalize( pawn.KickDead );
 		}
+
+		protected override void OnEnd() => ((MountedPawn)Npc).kicking = false;
 	}
 
 	void Component.IAnimationEvent.OnAnimationEvent( AnimationEvent data )

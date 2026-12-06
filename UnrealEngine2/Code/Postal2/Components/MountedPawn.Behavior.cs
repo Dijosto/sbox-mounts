@@ -33,7 +33,7 @@ public sealed partial class MountedPawn
 		EndCurrentSchedule();
 	}
 
-	internal bool CanConverse => AnswersQuestions && !vomiting && !opponent.IsValid() && !danger.IsValid()
+	internal bool CanConverse => AnswersQuestions && !vomiting && !kicking && !opponent.IsValid() && !danger.IsValid()
 		&& !(ActiveSchedule?.Priority >= SchedulePriorities.Combat);
 
 	[Property] public string Gang { get; set; }
