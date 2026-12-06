@@ -18,12 +18,12 @@ float2 AnimatedTextureUv( float2 uv, float2 animationGrid, int cells, int mode, 
 }
 
 // Texture rotation also rotates the decoded tangent-space direction, before the tangent Y flip.
-float3 EnvironmentNormal<V>( SurfaceInput<V> i, float2 texel, float degrees )
+float3 EnvironmentNormal<V>( SurfaceInput<V> i, float2 texel, float degrees, float strength = 1 )
 {
-	if ( degrees == 0 ) return i.NormalFromHemiOctahedron( texel );
+	if ( degrees == 0 && strength == 1 ) return i.NormalFromHemiOctahedron( texel );
 	float2 xy = float2( texel.x + texel.y - 1.00392163, texel.x - texel.y );
 	float z = 1 - abs( xy.x ) - abs( xy.y );
-	xy = RotateTextureUv( xy, degrees );
+	xy = RotateTextureUv( xy, degrees ) * strength;
 	return normalize( xy.x * normalize( i.TangentU ) - xy.y * normalize( i.TangentV ) + z * i.Normal );
 }
 

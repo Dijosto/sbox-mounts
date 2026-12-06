@@ -36,6 +36,10 @@ public struct StaticOverlay : ISurface
 	float TextureColorContrast = 1;
 	float TextureColorBrightness = 1;
 	float TextureColorSaturation = 1;
+	float TextureNormalContrast = 1;
+	float TextureRoughnessContrast = 1;
+	float TextureRoughnessBrightness = 1;
+	bool MaskRoughnessAdjustmentsByTintMask;
 	float ModelTintAmount = 1;
 	float OpacityScale = 1;
 	float AlphaTestReference = 0.5;
@@ -91,8 +95,11 @@ public struct StaticOverlay : ISurface
 		if ( Lit )
 		{
 			float3 packed = i.Sample( Normal, uv ).rgb;
-			o.Normal = i.NormalFromHemiOctahedron( packed.rg );
-			o.Roughness = packed.b;
+			o.Normal = EnvironmentNormal( i, packed.rg, 0, TextureNormalContrast );
+			float roughnessMask = MaskRoughnessAdjustmentsByTintMask ? tintMask : 1;
+			float contrast = lerp( 1, TextureRoughnessContrast, roughnessMask );
+			float brightness = lerp( 1, TextureRoughnessBrightness, roughnessMask );
+			o.Roughness = saturate( ( (packed.b - 0.5) * contrast + 0.5 ) * brightness );
 			o.Metalness = i.Sample( MetalnessMap, uv ).g;
 			o.AmbientOcclusion = i.Sample( AmbientOcclusion, uv ).r;
 			float3 mask = i.Sample( SelfIllumMask, uv + frac( i.Time * SelfIllumScrollSpeed ) ).rgb;
