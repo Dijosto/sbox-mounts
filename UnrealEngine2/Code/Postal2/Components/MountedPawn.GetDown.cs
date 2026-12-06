@@ -64,13 +64,15 @@ public sealed partial class MountedPawn
 		foreach ( var obj in Scene.FindInPhysics( new Sphere( center, radius ) ) )
 		{
 			if ( obj == GameObject || obj == opponent || !IsLiveTarget( obj ) ) continue;
-			var eye = obj.GetComponent<BaseNpc>()?.EyePosition ?? obj.GetComponent<PlayerController>()?.EyeTransform.Position;
+			var npc = obj.GetComponent<BaseNpc>();
+			if ( npc is MountedPawn { Animal: true } ) continue;
+			var eye = npc?.EyePosition ?? obj.GetComponent<PlayerController>()?.EyeTransform.Position;
 			if ( eye is not { } position ) continue;
 			bool Obstructed( Vector3 end ) => Scene.Trace.Ray( position, end ).IgnoreGameObjectHierarchy( obj )
 				.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "npc", "player" ).Run().Hit;
 			if ( Obstructed( center ) || Obstructed( origin ) ) continue;
 			heard = true;
-			var listener = obj.GetComponent<MountedPawn>();
+			var listener = npc as MountedPawn;
 			if ( listener is { HuntsSpeaker: true } ) listener.HuntIfIdle( GameObject );
 			else listener?.HearGetDown( this, line.Duration );
 		}
