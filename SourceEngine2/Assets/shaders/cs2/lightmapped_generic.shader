@@ -13,6 +13,12 @@ public struct LightmappedGeneric : ISurface
 {
 	typealias Varyings = BlendPaint;
 
+	[Sampler( Filter.Anisotropic, Address.Wrap, 8 )] SamplerState WrapSampler;
+	[Sampler( Filter.Anisotropic, Address.Clamp, 8 )] SamplerState ClampSampler;
+	[Sampler( Filter.Trilinear, Address.Wrap )] SamplerState OcclusionSampler;
+	int TextureAddressModeU;
+	int TextureAddressModeV;
+
 	[Feature, DepthBias] bool Overlay;
 
 	[Srgb, Opacity] Texture2D Color;
@@ -83,13 +89,21 @@ public struct LightmappedGeneric : ISurface
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
+		if ( TextureAddressModeU == 2 && TextureAddressModeV == 2 )
+			EvaluateLayers( i, o, ClampSampler );
+		else
+			EvaluateLayers( i, o, WrapSampler );
+	}
+
+	void EvaluateLayers( SurfaceInput<Varyings> i, inout SurfaceOutput o, SamplerState filtering )
+	{
 		float2 uv = i.Uv;
 		uv = TextureTransforms ? SecondaryTextureUv( uv, Layer1TexCoordScale, Layer1TexCoordCenter, Layer1TexCoordOffset, Layer1TexCoordRotation ) : uv;
 		float2 normalUv = TextureTransforms ? SecondaryTextureUv( uv, Layer1NormalTexCoordScale, Layer1NormalTexCoordCenter, Layer1NormalTexCoordOffset, Layer1NormalTexCoordRotation ) : uv;
-		float4 color = i.Sample( Color, uv );
+		float4 color = i.Sample( Color, uv, filtering );
 		color.rgb *= Layer1Tint;
-		float3 normalRoughness = i.Sample( Layer1NormalRoughness, normalUv ).rgb;
-		float ao = i.Sample( Layer1AmbientOcclusion, uv ).r;
+		float3 normalRoughness = i.Sample( Layer1NormalRoughness, normalUv, filtering ).rgb;
+		float ao = i.Sample( Layer1AmbientOcclusion, uv, OcclusionSampler ).r;
 		float weight = 0;
 		float3 bevelContribution = 0;
 		if ( Layers )
@@ -99,7 +113,7 @@ public struct LightmappedGeneric : ISurface
 			if ( FancyBlending > 0 )
 			{
 				float2 maskUv = TextureTransforms ? SecondaryTextureUv( uv, BlendModulateTexCoordScale, BlendModulateTexCoordCenter, BlendModulateTexCoordOffset, BlendModulateTexCoordRotation ) : uv;
-				float4 modulation = i.Sample( BlendModulation, maskUv );
+				float4 modulation = i.Sample( BlendModulation, maskUv, filtering );
 				float mask = FancyBlending == 3 ? modulation.a : modulation.g;
 				weight = LayerWeight( paint, mask, FancyBlending == 1 ? modulation.r : BlendSoftness );
 				if ( FancyBlending > 1 )
@@ -116,20 +130,20 @@ public struct LightmappedGeneric : ISurface
 			}
 			float2 layer2Uv = TextureTransforms ? SecondaryTextureUv( uv, Layer2TexCoordScale, Layer2TexCoordCenter, Layer2TexCoordOffset, Layer2TexCoordRotation ) : uv;
 			float2 normal2Uv = TextureTransforms ? SecondaryTextureUv( uv, Layer2NormalTexCoordScale, Layer2NormalTexCoordCenter, Layer2NormalTexCoordOffset, Layer2NormalTexCoordRotation ) : uv;
-			float4 second = i.Sample( Layer2Color, layer2Uv );
+			float4 second = i.Sample( Layer2Color, layer2Uv, filtering );
 			second.rgb *= Layer2Tint;
 			color = lerp( color, second, weight );
-			normalRoughness = lerp( normalRoughness, i.Sample( Layer2NormalRoughness, normal2Uv ).rgb, weight );
-			ao = lerp( ao, i.Sample( Layer2AmbientOcclusion, layer2Uv ).r, weight );
+			normalRoughness = lerp( normalRoughness, i.Sample( Layer2NormalRoughness, normal2Uv, filtering ).rgb, weight );
+			ao = lerp( ao, i.Sample( Layer2AmbientOcclusion, layer2Uv, OcclusionSampler ).r, weight );
 		}
 
 		if ( DetailMode > 0 )
 		{
-			float3 detail = i.Sample( Layer1Detail, uv * Layer1DetailScale ).rgb * Layer1DetailTintAndBlend.rgb;
+			float3 detail = i.Sample( Layer1Detail, uv * Layer1DetailScale, filtering ).rgb * Layer1DetailTintAndBlend.rgb;
 			float strength = Layer1DetailTintAndBlend.a;
 			if ( DetailMode == 2 && Layers )
 			{
-				float3 second = i.Sample( Layer2Detail, uv * Layer2DetailScale ).rgb * Layer2DetailTintAndBlend.rgb;
+				float3 second = i.Sample( Layer2Detail, uv * Layer2DetailScale, filtering ).rgb * Layer2DetailTintAndBlend.rgb;
 				detail = lerp( detail, second, weight );
 				strength = lerp( strength, Layer2DetailTintAndBlend.a, weight );
 			}
