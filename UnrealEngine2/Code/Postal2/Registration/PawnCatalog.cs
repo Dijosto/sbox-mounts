@@ -106,7 +106,7 @@ internal sealed partial class PawnCatalog
 		public float Mass;
 		public string Trumpet, ChargingSound;
 		public float ChargingVolume, ChargingRadius;
-		public float CalmDownChance;
+		public float CalmDownChance, FeedChance, StandBeforeFeedChance;
 		public string[] HurtSounds = [], Barks = [], Growls = [], BitingSounds = [];
 		public string[] Skins, BodyChoices, HeadChoices, BodyPackages, HeadPackages;
 		public float Acceleration, Speed, WalkingPct, TrottingPct, Health, Radius, Height, Scale = 1, WalkRate = 1, TrotRate, RunRate = 2.5f, ScaredRunRate;
@@ -252,6 +252,7 @@ internal sealed partial class PawnCatalog
 			if ( data.BystanderResponse && !data.NoExtendedAnims && !data.TellsOffPetitioners )
 				gestures = [.. gestures, "s_angry", "s_midfinger"];
 			if ( data.PersonController && !data.NoExtendedAnims ) gestures = [.. gestures, "s_applause", "s_pant", "body_kick", .. LaughGestures];
+			if ( data.RunsScaredWhenHit ) gestures = [.. gestures, "feed"];
 			if ( data.RearsWhenHit ) gestures = [.. gestures, data.NoRearUp ? "idle" : "stand", "buck", "gore"];
 			if ( data.BiteDamage > 0 ) gestures = [.. gestures, "limp"];
 			if ( data.BystanderResponse && !data.NoExtendedAnims ) gestures = [.. gestures, "c_beg1", "c_beg2"];
@@ -622,6 +623,8 @@ internal sealed partial class PawnCatalog
 					case "DervishEndSound": data.DervishEnd = ReadSound(); break;
 					case "TrottingPct": data.TrottingPct = reader.ReadSingle(); break;
 					case "WalkingPct": data.WalkingPct = reader.ReadSingle(); break;
+					case "FeedFreq": data.FeedChance = reader.ReadSingle(); break;
+					case "StandThenFeedFreq": data.StandBeforeFeedChance = reader.ReadSingle(); break;
 					case "CalmDownFreq": data.CalmDownChance = reader.ReadSingle(); break;
 					case "HealthMax": data.Health = reader.ReadSingle(); break;
 					case "CrouchRadius": data.CrouchRadius = reader.ReadSingle() * Units.InchesPerUnit; break;

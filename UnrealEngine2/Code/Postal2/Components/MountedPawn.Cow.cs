@@ -9,6 +9,62 @@ public sealed partial class MountedPawn
 	[Property] public float CowCalmDownChance { get; set; } = -1;
 	int scaredCowRuns;
 
+	public sealed record GrazingSettings( float FeedChance, float StandChance, float FeedTime, float StandTime );
+	[Property] public GrazingSettings Grazing { get; set; }
+	[Sync( SyncFlags.FromHost ), Change( nameof( OnFeedingChanged ) )] bool Feeding { get; set; }
+
+	void OnFeedingChanged( bool previous, bool feeding ) => Renderer?.Animation.Parameters.TrySet( "feed", feeding );
+
+	GrazeSchedule ChooseGrazing()
+	{
+		if ( Game.Random.Float() < IdleChance ) Vocalize( IdleSounds, idle: true );
+		bool stand = Game.Random.Float() < Grazing.StandChance;
+		if ( !stand && Game.Random.Float() >= Grazing.FeedChance ) return null;
+		var schedule = GetSchedule<GrazeSchedule>();
+		schedule.StandFirst = stand;
+		return schedule;
+	}
+
+	sealed class GrazeSchedule : BaseSchedule
+	{
+		public bool StandFirst { get; set; }
+		public override int Priority => SchedulePriorities.Ambient;
+
+		protected override void OnStart()
+		{
+			var cow = (MountedPawn)Npc;
+			cow.Movement.Stop();
+			if ( StandFirst )
+			{
+				if ( Game.Random.Float() < cow.IdleChance ) cow.Vocalize( cow.IdleSounds, idle: true );
+				AddTask( new WaitTask( cow.Grazing.StandTime ) );
+			}
+			AddTask( new FeedTask() );
+		}
+
+		sealed class FeedTask : BaseTask
+		{
+			TimeUntil next;
+			protected override void OnStart()
+			{
+				var cow = (MountedPawn)Npc;
+				cow.Feeding = true;
+				next = cow.Grazing.FeedTime;
+			}
+
+			protected override TaskResult OnUpdate()
+			{
+				if ( next > 0 ) return TaskResult.Running;
+				var cow = (MountedPawn)Npc;
+				if ( Game.Random.Float() >= cow.Grazing.FeedChance ) return TaskResult.Success;
+				next = cow.Grazing.FeedTime;
+				return TaskResult.Running;
+			}
+
+			protected override void OnEnd() => ((MountedPawn)Npc).Feeding = false;
+		}
+	}
+
 	sealed class ScaredCowSchedule : AnimalRunSchedule
 	{
 		public override int Priority => SchedulePriorities.Survival;

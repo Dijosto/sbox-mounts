@@ -201,11 +201,13 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 				bool kick = gesture == "body_kick";
 				var gestureClip = kick ? FindBodyKick( Host, path, coreAnimation, extraAnimation, linkedAnimations ) : FindClip( gesture );
 				if ( gestureClip is null ) continue;
-				var gesturePose = states.AddState( builder.Clip( gestureClip, new() { SampleRootMotion = false, Looping = false, Speed = kick ? BodyKickSpeed : 1 } ) );
+				bool feeding = gesture == "feed";
+				bool held = feeding || gesture == "s_block";
+				var gesturePose = states.AddState( builder.Clip( gestureClip, new() { SampleRootMotion = false, Looping = feeding, Speed = kick ? BodyKickSpeed : 1 } ) );
 				states.AddTransition( normal, gesturePose, trigger, new GraphBuilder.TransitionSettings { Duration = kick ? 0.15f : gesture == "s_flames" ? 0.3f : 0.2f } );
-				var end = gesture == "s_block" ? builder.Not( trigger ) : IsReply( gesture ) ? builder.Or( gestureEnd, talkEnd ) : gestureEnd;
+				var end = held ? builder.Not( trigger ) : IsReply( gesture ) ? builder.Or( gestureEnd, talkEnd ) : gestureEnd;
 				states.AddTransition( gesturePose, normal, end, new GraphBuilder.TransitionSettings { Duration = 0.1f } );
-				if ( gesture != "s_block" ) states.AddTransition( gesturePose, normal, states.Completed( gesturePose ), new GraphBuilder.TransitionSettings { Duration = 0.1f } );
+				if ( !held ) states.AddTransition( gesturePose, normal, states.Completed( gesturePose ), new GraphBuilder.TransitionSettings { Duration = 0.1f } );
 			}
 			if ( canTalk && FindClip( "s_gesture1" ) is { } first && FindClip( "s_gesture2" ) is { } second && FindClip( "s_gesture3" ) is { } third )
 			{

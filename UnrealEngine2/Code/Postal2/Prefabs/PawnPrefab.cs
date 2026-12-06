@@ -373,7 +373,12 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			}
 			if ( (data.RunsScaredWhenHit || data.RearsWhenHit) && data.ChargingSound is not null )
 				npc.RunningSound = new( $"{data.ChargingSound}/loop.vsnd", data.ChargingVolume / 255f, data.ChargingRadius * Units.InchesPerUnit );
-			if ( data.RunsScaredWhenHit ) npc.CowCalmDownChance = data.CalmDownChance;
+			if ( data.RunsScaredWhenHit )
+			{
+				npc.CowCalmDownChance = data.CalmDownChance;
+				if ( Clip.Load( $"{path}/feed.anim" ) is { Duration: > 0 } feed && Clip.Load( $"{path}/{data.Idle}.anim" ) is { } stand )
+					npc.Grazing = new( data.FeedChance, data.StandBeforeFeedChance, feed.Duration, stand.Duration );
+			}
 			npc.Authority = data.Authority;
 			npc.ResistsCharge = data.Persistent || data.AuthorityClass;
 			npc.FriendOfAuthority = data.FriendOfAuthority;
@@ -470,7 +475,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			npc.IdleChance = data.IdleChance;
 			npc.IdleSounds = data.IdleSounds;
 			npc.IdleInterval = data.IdleInterval;
-			if ( data.IdleChance > 0 && data.IdleSounds is { Length: > 0 } && Clip.Load( $"{path}/{data.Idle}.anim" ) is { } idle )
+			if ( npc.Grazing is null && data.IdleChance > 0 && data.IdleSounds is { Length: > 0 } && Clip.Load( $"{path}/{data.Idle}.anim" ) is { } idle )
 				npc.IdleInterval = new Vector2( idle.Duration, idle.Duration );
 			if ( data.WalkSteps is { Length: > 0 } && data.RunSteps is { Length: > 0 } )
 			{
