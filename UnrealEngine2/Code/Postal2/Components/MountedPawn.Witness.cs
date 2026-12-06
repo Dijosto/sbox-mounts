@@ -637,10 +637,12 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			var pawn = (MountedPawn)Npc;
 			if ( pawn.Senses?.Disturbance is not { Kind: StimulusKinds.Gunshot } shot || shot.Source != Interest || shot == lastShot ) return false;
 			lastShot = shot;
-			if ( pawn.Police || pawn.SafeDistance <= 0 || pawn.PlayerIsFriend || !pawn.HasLineOfSight( Interest )
-				|| (pawn.HasViolentWeapon && pawn.Courage > Game.Random.Float()) ) return false;
+			if ( pawn.Police || pawn.SafeDistance <= 0 || pawn.PlayerIsFriend || !pawn.HasLineOfSight( Interest ) ) return false;
 
-			pawn.observation = pawn.EscapeNoise( shot.Position, pawn.SafeDistance );
+			if ( pawn.HasUsableFirearm && pawn.Health >= pawn.FleeBelowHealth && pawn.Courage > Game.Random.Float() )
+				pawn.opponent = Interest;
+			else
+				pawn.observation = pawn.EscapeNoise( shot.Position, pawn.SafeDistance );
 			return true;
 		}
 		public override int Priority => SchedulePriorities.Alert;
