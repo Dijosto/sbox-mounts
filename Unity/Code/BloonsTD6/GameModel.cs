@@ -102,6 +102,11 @@ internal sealed class GameModel
 		public bool Instant, Lobbed, Homing, Returns;
 
 		/// <summary>
+		/// Whether it bounces off what stands in its way, and whether it can then hit again the bloons it has hit.
+		/// </summary>
+		public bool Rebounds, HitsAgain;
+
+		/// <summary>
 		/// What is left of the speed of a bloon it touches, and for how long.
 		/// </summary>
 		public float SlowTo = 1, SlowFor;
@@ -849,6 +854,7 @@ internal sealed class GameModel
 		static readonly (string Class, string Near, int Apart)[] Unnamed =
 		[
 			("AttackFilterModel", "AttackModel", 3),
+			("ProjectileBlockerCollisionReboundModel", "ProjectileFilterModel", -3),
 			("ImfLoanModel", "ImmunityModel", -1),
 			("CashPerTowerInRangeModel", "CreateEffectOnAbilityEndModel", -5),
 			("BonusLivesOnAbilityModel", "ArcaneMetamorphosisModel", 6),
@@ -2242,6 +2248,11 @@ internal sealed class GameModel
 					at = Fields( section, id, Pass, 8 );
 					projectile.Speed = F32( at );
 					projectile.Lifespan = F32( at + 4 );
+					break;
+				// Whether it then forgets the bloons it has hit, and whether it turns to face its new way.
+				case "ProjectileBlockerCollisionReboundModel":
+					projectile.Rebounds = true;
+					projectile.HitsAgain = data[Fields( section, id, Pass, 2 )] != 0;
 					break;
 				case "AgeModel":
 					projectile.Age = F32( Fields( section, id, Pass, 13 ) + 5 );

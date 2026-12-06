@@ -1,6 +1,8 @@
 using Sandbox;
+using Sandbox.Npcs;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Unity.BloonsTD6;
 
@@ -23,6 +25,9 @@ public sealed class Projectile : Component
 	// How fast a thrown thing crosses the ground where the game gives it no time, in the game's units
 	// a second, and how high it rises for how far it goes.
 	const float ThrowSpeed = 300, ThrowRise = 0.25f;
+
+	// A face that leans no more than this from upright is a wall to bounce off.
+	const float Steep = 0.7f;
 
 	// A picture this thin from front to back stands upright.
 	const float Upright = 0.01f;
@@ -49,6 +54,7 @@ public sealed class Projectile : Component
 	TimeSince made;
 	int depth;
 	readonly HashSet<Bloon> met = [];
+	readonly HashSet<BaseNpc> wounded = [];
 	readonly List<Bloon> born = [];
 
 	/// <summary>
@@ -169,6 +175,16 @@ public sealed class Projectile : Component
 			Touch( thrower, model, bloon, at, heading, null, depth );
 			pierce--;
 		}
+		if ( model.Damages && Game.ActiveScene is { } all )
+		{
+			foreach ( var foe in Tower.Foes( all ).ToArray() )
+			{
+				if ( pierce <= 0 ) break;
+				if ( Tower.Middle( foe, at ).Distance( at ) > radius + Tower.FoeRadius ) continue;
+				Wound( thrower, model, foe );
+				pierce--;
+			}
+		}
 		Tell( model, GameModel.When.Spent, at, heading );
 		Make( thrower, model, GameModel.When.Spent, at, heading, depth );
 	}
@@ -197,6 +213,15 @@ public sealed class Projectile : Component
 			if ( !bloon.IsValid() ) continue;
 			Tell( model, GameModel.When.Contact, bloon.WorldPosition, along );
 			Touch( thrower, model, bloon, bloon.WorldPosition, along, null, 0 );
+		}
+		if ( model.Damages )
+		{
+			foreach ( var foe in Tower.Foes( scene ).ToArray() )
+			{
+				if ( pierce-- <= 0 ) break;
+				if ( Passes( from, to, Tower.Middle( foe, from ), Tower.FoeRadius + radius ) ) Wound( thrower, model, foe );
+				else pierce++;
+			}
 		}
 		if ( line.Beam is not null ) Drawn( line.Beam, from, to, line.BeamFor, line.BeamLength > 0 ? length / (line.BeamLength * BloonsTD6Mount.Scale) : 1 );
 		if ( line.AtStart is { } start ) Shown( start.Asset, from, Rotation.LookAt( along ), start.Lifespan, start.Scale );
@@ -250,6 +275,15 @@ public sealed class Projectile : Component
 			break;
 		}
 		Shown( model.Bolts[reaches], from, Rotation.LookAt( to - from ), model.BoltFor, 1 );
+	}
+
+	/// <summary>
+	/// What a projectile does to an NPC that isn't of the game: the damage it does a bloon.
+	/// </summary>
+	static void Wound( GameObject thrower, GameModel.Projectile model, BaseNpc foe )
+	{
+		if ( !Networking.IsHost || !foe.IsValid() || !model.Damages ) return;
+		((IDamageable)foe).OnDamage( new DamageInfo( model.Damage * Bloon.DamagePerLayer, thrower, thrower ) );
 	}
 
 	/// <summary>
@@ -362,6 +396,30 @@ public sealed class Projectile : Component
 					if ( target.IsValid() && !(target.WorldPosition - before).WithZ( 0 ).IsNearZeroLength ) heading = (target.WorldPosition - before).Normal;
 				}
 				after = before + heading * step;
+				if ( model.Rebounds )
+				{
+					// Off a wall, or anything else that stands in its way, it goes on the other way.
+					var wall = Scene.Trace.Sphere( MathF.Max( model.Radius * BloonsTD6Mount.Scale, 1 ), before, after ).WithoutTags( "npc", "player", "trigger", "water", "projectile" ).IgnoreGameObjectHierarchy( thrower ).Run();
+					if ( wall.Hit && Vector3.Dot( heading, wall.Normal ) < 0 && !(wall.GameObject.IsValid() && wall.GameObject.Root.GetComponent<BaseNpc>().IsValid()) )
+					{
+						if ( MathF.Abs( wall.Normal.z ) < Steep )
+						{
+							heading = Vector3.Reflect( heading, wall.Normal ).WithZ( 0 ).Normal;
+							after = wall.EndPosition + heading * (step * (1 - wall.Fraction));
+							if ( model.HitsAgain )
+							{
+								met.Clear();
+								wounded.Clear();
+							}
+						}
+						else if ( !heading.WithZ( 0 ).IsNearZeroLength )
+						{
+							// Along the ground it goes on level.
+							heading = heading.WithZ( 0 ).Normal;
+							after = wall.EndPosition + heading * (step * (1 - wall.Fraction));
+						}
+					}
+				}
 				direction = heading;
 				break;
 		}
@@ -399,6 +457,20 @@ public sealed class Projectile : Component
 		}
 		foreach ( var bloon in born ) met.Add( bloon );
 		born.Clear();
+		if ( flight != Flight.Thrown )
+		{
+			foreach ( var foe in Tower.Foes( Scene ).ToArray() )
+			{
+				if ( pierce <= 0 ) break;
+				if ( wounded.Contains( foe ) || !Passes( before, after, Tower.Middle( foe, after ), Tower.FoeRadius + width ) ) continue;
+				wounded.Add( foe );
+				pierce--;
+				Art = Look( pierce );
+				Tell( model, GameModel.When.Contact, after, direction );
+				Wound( thrower, model, foe );
+				Make( thrower, model, GameModel.When.Contact, after, direction, depth );
+			}
+		}
 
 		bool over = flight == Flight.Lying ? made > model.Age : flown >= reach;
 		if ( pierce > 0 && !over ) return;

@@ -345,6 +345,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	{
 		base.SetupRelationships();
 		SetRelationship( Bloon.BloonFaction, Disposition.Hostile );
+		SetRelationship( Factions.Enemy, Disposition.Hostile );
 	}
 
 	/// <summary>
@@ -1037,12 +1038,14 @@ public abstract class Tower : BaseNpc, Component.IPressable
 					target = Target( from, attack, flies );
 					sought = true;
 				}
-				if ( target is null ) break;
+				// With no bloon to attack, it attacks an NPC that is hostile.
+				var foe = target is null ? Foe( from, attack ) : null;
+				if ( target is null && foe is null ) break;
 				float every = weapon.Interval * slower;
 				ready[mine] = every;
 				// One that throws more often than the game is drawn throws all it should have since.
 				int throws = every > 0 && every < Time.Delta ? Math.Clamp( (int)(Time.Delta / every), 1, MostThrows ) : 1;
-				for ( int thrown = throws - 1; thrown >= 0 && target.IsValid(); thrown-- ) Use( weapon, attack, from, target, helper, thrown * every );
+				for ( int thrown = throws - 1; thrown >= 0 && (target.IsValid() || foe.IsValid()); thrown-- ) Use( weapon, attack, from, target, helper, thrown * every, foe );
 			}
 		}
 	}
@@ -1066,11 +1069,39 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		return target ?? far;
 	}
 
-	void Use( GameModel.Weapon weapon, GameModel.Attack attack, Vector3 from, Bloon target, int helper, float ago = 0 )
+	// How tall and how wide an NPC that isn't of the game is taken to be.
+	internal const float FoeHeight = 72, FoeRadius = 16;
+
+	/// <summary>
+	/// The NPCs that aren't of the game and are hostile: the engine's enemies and monsters, while they live.
+	/// </summary>
+	internal static IEnumerable<BaseNpc> Foes( Scene scene ) => scene.GetAll<BaseNpc>().Where( n => n is not Bloon && n is not Tower && n.Faction is Factions.Enemy or Factions.Monster && n.Health > 0 );
+
+	/// <summary>
+	/// The point of such an NPC nearest a place: somewhere up the middle of it.
+	/// </summary>
+	internal static Vector3 Middle( BaseNpc foe, Vector3 near ) => foe.WorldPosition.WithZ( Math.Clamp( near.z, foe.WorldPosition.z, foe.WorldPosition.z + FoeHeight ) );
+
+	BaseNpc Foe( Vector3 from, GameModel.Attack attack )
+	{
+		float range = Reach( attack ) * BloonsTD6Mount.Scale;
+		BaseNpc nearest = null;
+		foreach ( var foe in Foes( Scene ) )
+		{
+			float away = foe.WorldPosition.WithZ( 0 ).Distance( from.WithZ( 0 ) );
+			if ( away > range + FoeRadius ) continue;
+			range = away - FoeRadius;
+			nearest = foe;
+		}
+		return nearest;
+	}
+
+	void Use( GameModel.Weapon weapon, GameModel.Attack attack, Vector3 from, Bloon target, int helper, float ago = 0, BaseNpc foe = null )
 	{
 		var thrown = weapon.Projectile;
-		var aim = (target.WorldPosition - from).Normal;
-		var goal = target.WorldPosition;
+		var aimed = target.IsValid() ? target.WorldPosition : Middle( foe, foe.WorldPosition + Vector3.Up * (FoeHeight / 2) );
+		var aim = (aimed - from).Normal;
+		var goal = aimed;
 		float range = Reach( attack ) * BloonsTD6Mount.Scale;
 
 		// What is thrown to lie in wait is thrown onto the track, anywhere the monkey reaches.
@@ -1116,14 +1147,14 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			var feet = helper >= 0 ? Where( helper ) : WorldPosition;
 			var ahead = turns ? aim.WithZ( 0 ).Normal : (helper >= 0 && helpers[helper].Shown.IsValid() ? helpers[helper].Shown.WorldRotation : WorldRotation).Forward;
 			from = feet + (ahead * weapon.Eject.y + Vector3.Cross( Vector3.Up, ahead ) * weapon.Eject.x + Vector3.Up * weapon.Eject.z) * BloonsTD6Mount.Scale;
-			if ( !thrown.Waits && weapon.Spin == 0 && !(target.WorldPosition - from).IsNearZeroLength ) aim = (target.WorldPosition - from).Normal;
+			if ( !thrown.Waits && weapon.Spin == 0 && !(aimed - from).IsNearZeroLength ) aim = (aimed - from).Normal;
 		}
 
 		if ( weapon.Fired is { } fired ) Projectile.Shown( fired.Asset, from, Rotation.LookAt( aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ) ), fired.Lifespan, fired.Scale );
 		if ( weapon.Sounds.Length > 0 ) Projectile.Heard( weapon.Sounds[Game.Random.Next( weapon.Sounds.Length )], from );
 
 		// What a falcon lands on it takes up, if it is no blimp.
-		if ( thrown.Carries && helper >= 0 && !target.IsBlimp && helpers[helper].Shown.IsValid() ) target.Carry( helpers[helper].Shown, thrown.SlowFor );
+		if ( thrown.Carries && target.IsValid() && helper >= 0 && !target.IsBlimp && helpers[helper].Shown.IsValid() ) target.Carry( helpers[helper].Shown, thrown.SlowFor );
 
 		if ( emission.Kind == GameModel.Emit.Line )
 		{

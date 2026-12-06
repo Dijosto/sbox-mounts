@@ -17,7 +17,7 @@ public sealed class Bloon : BaseNpc
 	/// <summary>
 	/// How much of a weapon's damage is one point of the game's: what pops one layer.
 	/// </summary>
-	const float DamagePerLayer = 10;
+	internal const float DamagePerLayer = 10;
 
 	// A bloon placed by hand takes to a track this near.
 	const float JoinRange = 512;
