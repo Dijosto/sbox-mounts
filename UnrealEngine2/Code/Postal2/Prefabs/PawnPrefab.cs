@@ -533,6 +533,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.BodyFlowDelay = bodyUrine.Delay;
 				npc.BodyFlowDuration = bodyUrine.Duration;
 				npc.ShockLines = data.ShockLines;
+				npc.CowerSounds = data.CowerSounds;
 			}
 			npc.Armor = data.Armor;
 			npc.MaxHealth = data.Health;

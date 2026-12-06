@@ -13,6 +13,7 @@ public sealed partial class MountedPawn
 	[Property] public bool KeepsBaton { get; set; }
 	[Property] public VoiceLine[] ShockLines { get; set; }
 	[Property] public float ShockFallDuration { get; set; }
+	[Property] public string[] CowerSounds { get; set; }
 	[Property] public float CowerDuration { get; set; }
 	// Negative during the fall, positive while the cower clip is playing.
 	[Sync( SyncFlags.FromHost ), Change( nameof( OnCowerRateChanged ) )] float CowerRate { get; set; }
@@ -138,6 +139,7 @@ public sealed partial class MountedPawn
 				}
 				if ( clipEnd > 0 ) return TaskResult.Running;
 				bool first = pawn.CowerRate < 0;
+				if ( first ) pawn.Vocalize( pawn.CowerSounds, interrupt: true );
 				if ( first && !pawn.hasWetPants && pawn.ShockSocket.IsValid() && pawn.BodyPuddle.IsValid() )
 				{
 					pawn.hasWetPants = true;
