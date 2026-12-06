@@ -175,7 +175,10 @@ public struct FancyWater : ISurface
 		float2 drift2 = float2( sin( time + i.Position.y * 0.06 ), cos( time + i.Position.x * 0.06 ) );
 		float2 uv1 = foamUv + motion * (wobble + drift1 * ((0.05 + silt) * 0.03));
 		float2 uv2 = foamUv.yx * 0.731 + motion * (wobble.yx * 0.731 + drift2 * ((0.05 + silt) * 0.02));
-		float density = max( i.Sample( Foam, uv1 ).b, i.Sample( Foam, uv2 ).b );
+		float3 foam1 = i.Sample( Foam, uv1 ).rgb;
+		float3 foam2 = i.Sample( Foam, uv2 ).rgb;
+		float3 foamSample = foam2.b > foam1.b ? foam2 : foam1;
+		float density = foamSample.b;
 		density = saturate( density + 0.125 * sin( noise.x * 0.5 + 0.5 ) );
 		float foam = 0.25 * foamAmount * density + 0.75 * saturate( foamAmount + density - 1 );
 		float debrisAmount = i.Skybox ? 0 : lerp( DebrisMin, DebrisMax, paint.b );
@@ -187,6 +190,7 @@ public struct FancyWater : ISurface
 		float shallowBoost = 1 + 8 * saturate( 0.2 - depth );
 		float2 waveNormal = normal * (2 * amplitude * WavesNormalStrength * (1 + distanceEffect) * shallowBoost);
 		float2 surfaceNormal = lerp( waveNormal, debrisNormal * DebrisNormalStrength, debrisMask );
+		surfaceNormal += (foamSample.rg - 0.5) * foam;
 		surfaceNormal += ripple * (2 * (1 - saturate( debrisMask + foam )));
 		surfaceNormal *= 1 + noise * WavesNormalJitter;
 		o.Normal = normalize( float3( surfaceNormal, sqrt( 1 - saturate( dot( surfaceNormal, surfaceNormal ) ) ) ) );
