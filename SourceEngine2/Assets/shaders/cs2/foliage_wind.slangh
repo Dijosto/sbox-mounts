@@ -1,0 +1,31 @@
+public struct MaterialTexture3D
+{
+	public uint Slot;
+
+	public float3 SampleNoise( float3 uvw )
+	{
+		return Bindless::GetTexture3D( Slot ).SampleLevel( g_sTrilinearWrap, uvw, 0 ).rgb;
+	}
+};
+
+// The red and blue vertex channels weight sway and flutter. Green offsets the noise phase.
+struct FoliageWind
+{
+	MaterialTexture3D Noise;
+	float3 SwayScale, FlutterScale;
+	float3 SwayOffset, FlutterOffset;
+	float SwayWeight, FlutterWeight;
+
+	float3 Displace( float3 position )
+	{
+		float3 uvw = position * SwayScale + SwayOffset;
+		float gust = Noise.SampleNoise( uvw * float3( 0.4, 0.4, 0.125 ) ).b;
+		gust = saturate( gust * gust * 1.5 );
+		float2 sample = Noise.SampleNoise( uvw ).rg - 0.5;
+		float3 swayNoise = float3( sample, sample.y * 0.5 );
+		float3 sway = ( swayNoise * gust + g_vWindDirection.xyz ) * ( SwayWeight * gust );
+		float3 flutterNoise = Noise.SampleNoise( position * FlutterScale + FlutterOffset ) * 2 - 1;
+		float3 flutter = flutterNoise * ( g_vWindDirection.xyz + swayNoise ) * FlutterWeight;
+		return position + sway + flutter - float3( 0, 0, 0.314 * ( length( sway.xy ) + length( flutter.xy ) ) );
+	}
+};

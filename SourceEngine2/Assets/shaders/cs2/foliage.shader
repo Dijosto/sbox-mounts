@@ -1,6 +1,7 @@
 import sbox.surface.v1;
 #include "cubemap_fog.slangh"
 #include "environment_color.slangh"
+#include "foliage_wind.slangh"
 
 // The per-light hook uses the sampled color only for direct backlighting.
 static float3 directBacklightColor;
@@ -20,6 +21,16 @@ public struct Foliage : ISurface
 	Texture2D Normal;
 	Texture2D AmbientOcclusion;
 	Texture2D TintMask;
+	MaterialTexture3D NoiseMap;
+	[Feature, Range( 0, 2 )] int VertexAnimation;
+	float SwayAmount = 0.25;
+	float SwayFalloff = 1;
+	float SwayNoiseScale = 1;
+	float SwaySpeed = 1;
+	float FlutterAmount = 0.25;
+	float FlutterFalloff = 1;
+	float FlutterNoiseScale = 1;
+	float FlutterSpeed = 1;
 	[Srgb] Texture2D TransmissiveColor;
 	[Feature, AlphaTest] bool AlphaTest;
 	[Feature, TwoSided] bool RenderBackfaces;
@@ -55,6 +66,32 @@ public struct Foliage : ISurface
 	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<Varyings> i )
 	{
 		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, false ) : shaded;
+	}
+
+	public void Vertex( inout WorldVertexInput v, inout Varyings values )
+	{
+		if ( VertexAnimation != 1 || NoiseMap.Slot <= 1 || g_vWindStrengthFreqMulHighStrength.x == 0 ) return;
+		float3 weights = clamp( values.Color.rgb, 0.001, 1 );
+		float phase = 2 * weights.g - 1;
+		FoliageWind wind;
+		wind.Noise = NoiseMap;
+		wind.SwayScale = float3( 0.00075, 0.00075, 0.00005 ) * SwayNoiseScale;
+		wind.FlutterScale = float3( 0.0025, 0.0025, 0.0005 ) * FlutterNoiseScale;
+		wind.SwayOffset = phase * float3( 100, 0, 50 ) * wind.SwayScale + float3( -0.3, 0, -0.03 ) * SwaySpeed * v.Time;
+		wind.FlutterOffset = phase * float3( 10, 5, 5 ) * wind.FlutterScale + float3( -0.35, 0, 0.1 ) * FlutterSpeed * v.Time;
+		wind.SwayWeight = 150 * SwayAmount * pow( weights.r, SwayFalloff ) * g_vWindStrengthFreqMulHighStrength.x;
+		wind.FlutterWeight = 25 * FlutterAmount * pow( weights.b, FlutterFalloff ) * g_vWindStrengthFreqMulHighStrength.x;
+
+		float3 position = wind.Displace( v.Position );
+		float3 tangent = normalize( v.TangentU );
+		float3 bitangent = cross( normalize( v.Normal ), tangent );
+		float handedness = sign( dot( bitangent, v.TangentV ) );
+		float3 bentU = wind.Displace( v.Position + tangent ) - position;
+		float3 bentV = wind.Displace( v.Position + bitangent ) - position;
+		v.Position = position;
+		v.Normal = normalize( cross( bentU, bentV ) );
+		v.TangentU = normalize( bentU );
+		v.TangentV = cross( v.Normal, v.TangentU ) * handedness;
 	}
 
 	float3 CorrectColor( float3 color, float3 average )
