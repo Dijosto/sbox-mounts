@@ -23,6 +23,11 @@ public struct EnvironmentBlend : ISurface
 {
 	typealias Varyings = BlendPaint;
 
+	[Feature] bool ParallaxOcclusion;
+	float ParallaxStrength1 = 1;
+	float ParallaxStrength2 = 1;
+	float ParallaxStrength3 = 1;
+
 	[Feature] bool Wetness;
 	Texture2D RainRipples;
 	float WetnessStrength = 1;
@@ -577,6 +582,8 @@ public struct EnvironmentBlend : ISurface
 		return saturate( ( ( mask - 0.5 ) * contrast + 0.5 ) * brightness );
 	}
 
+#include "environment_parallax.slangh"
+
 	bool FogEnabled = true;
 
 	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<Varyings> i )
@@ -593,10 +600,12 @@ public struct EnvironmentBlend : ISurface
 			projection = Project( i.Normal );
 		float2 uv1 = LayerUv( UVSet1 == 2 ? i.Uv2 : i.Uv, TexCoordScale1, TexCoordCenter1, TexCoordOffset1, TexCoordRotation1 );
 		float2 uv2 = LayerUv( UVSet2 == 2 ? i.Uv2 : i.Uv, TexCoordScale2, TexCoordCenter2, TexCoordOffset2, TexCoordRotation2 );
-		float4 h1 = SampleLayer( i, Height1, uv1, UVSet1, TexCoordScale1, projection );
-		float4 h2 = SampleLayer( i, Height2, uv2, UVSet2, TexCoordScale2, projection );
 		float4 paint = i.Varyings.Weights;
 		float2 paintedLayers = saturate( paint.xy * 1.1 - 0.05 );
+		float2 uv3 = LayerUv( UVSet3 == 2 ? i.Uv2 : i.Uv, TexCoordScale3, TexCoordCenter3, TexCoordOffset3, TexCoordRotation3 );
+		if ( ParallaxOcclusion ) ApplyParallax( i, paintedLayers, uv1, uv2, uv3 );
+		float4 h1 = SampleLayer( i, Height1, uv1, UVSet1, TexCoordScale1, projection );
+		float4 h2 = SampleLayer( i, Height2, uv2, UVSet2, TexCoordScale2, projection );
 		float3 layerWeights = normalize( float3( saturate( 1 - paintedLayers.x - paintedLayers.y ), paintedLayers ) );
 		float baseAdjustment = layerWeights.x * MipSoftness( Height1, uv1, h1.r * HeightMapScale1 );
 		float adjustment2 = baseAdjustment + layerWeights.y * MipSoftness( Height2, uv2, h2.r * HeightMapScale2 );
@@ -667,7 +676,6 @@ public struct EnvironmentBlend : ISurface
 			float3( AOCombine2, RoughnessCombine2, MetalnessCombine2 ), float3( AOReplace2, RoughnessReplace2, MetalnessReplace2 ) );
 		if ( ThirdLayer )
 		{
-			float2 uv3 = LayerUv( UVSet3 == 2 ? i.Uv2 : i.Uv, TexCoordScale3, TexCoordCenter3, TexCoordOffset3, TexCoordRotation3 );
 			float4 h3 = SampleLayer( i, Height3, uv3, UVSet3, TexCoordScale3, projection );
 			float layer3 = paintedLayers.y;
 			if ( DirectionalLayer3 )
