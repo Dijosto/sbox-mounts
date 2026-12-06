@@ -7,7 +7,7 @@ public struct BlendPaint
 }
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Translucent, NoDepthWrite,
-	ShaderFlag( "translucent" ), ShaderFlag( "DoNotCastShadows" ), ShaderFlagOf( "bWantsFBCopyTexture", "Refraction" )]
+	ShaderFlag( "translucent" ), ShaderFlag( "DoNotCastShadows" ), ShaderFlagOf( "bWantsFBCopyTexture", "Refraction || ReflectionType == 2" )]
 public struct FancyWater : ISurface
 {
 	typealias Varyings = BlendPaint;
@@ -36,6 +36,10 @@ public struct FancyWater : ISurface
 	float FresnelExponent = 5;
 	float EnvironmentMapBrightness = 1;
 	float SSRBrightness = 1;
+	int SSRMaxForwardSteps = 20;
+	float SSRStepSize = 0.1;
+	float SSRMaxThickness = 4;
+	float SSRSampleJitter = 0.02;
 	float SSRBoost;
 	float SSRBoostThreshold = 1;
 	int WaveIterations = 3;
@@ -100,7 +104,7 @@ public struct FancyWater : ISurface
 		return normalize( float3( slope, 1 ) ).xy * (4 * abs( height ) * WaterEffectsRippleStrength);
 	}
 
-	float2 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float2 ripple, out float2 refractionUv, out float3 refracted, out float reflectionRoughness )
+	float2 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float2 ripple, out float2 refractionUv, out float3 refracted, out float distanceEffect )
 	{
 		refractionUv = i.ScreenUv;
 		refracted = 0;
@@ -110,7 +114,7 @@ public struct FancyWater : ISurface
 		float2 projected = i.View.xy / max( abs( i.View.z ), 0.0001 );
 		float2 baseUv = (i.Skybox ? i.Position.xy * SkyBoxScale : i.Position.xy + projected * (0.5 - WaterPlaneOffset)) / 30;
 		float2 dx = ddx( baseUv ), dy = ddy( baseUv );
-		float distanceEffect = 0.5 * pow( max( dot( dx, dx ), dot( dy, dy ) ), 0.1 ) * ReflectionDistanceEffect;
+		distanceEffect = 0.5 * pow( max( dot( dx, dx ), dot( dy, dy ) ), 0.1 ) * ReflectionDistanceEffect;
 		float waveBias = -clamp( distanceEffect, 0, 0.5 );
 		float2 scale = max( WaveScale, 0.001 );
 		float angle = WaterInitialDirection;
@@ -157,7 +161,6 @@ public struct FancyWater : ISurface
 		surfaceNormal += ripple * (2 * (1 - saturate( debrisMask + foam )));
 		o.Normal = normalize( float3( surfaceNormal, sqrt( 1 - saturate( dot( surfaceNormal, surfaceNormal ) ) ) ) );
 		o.Roughness = saturate( 1 - Glossiness );
-		reflectionRoughness = lerp( max( 0.01, o.Roughness ), 1, clamp( distanceEffect, 0, 0.35 ) );
 		o.SpecularScale = Reflectance / 0.04;
 
 		float3 decay = exp( (WaterDecayColor - 1) * WaterDecayStrength * depth );
@@ -229,12 +232,54 @@ public struct FancyWater : ISurface
 		return pow( max( pattern, 0.001 ) * 8, 2.5 ) * i.SunColor * CausticsTint * (CausticsStrength * 0.1 * visibility);
 	}
 
+	// Trace from the waves against opaque scene depth. A miss leaves the scene probe visible.
+	float4 TraceWaterReflection<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting,
+		float3 normal, float facing, float distanceEffect )
+	{
+		float pitchFade = saturate( (i.CameraDirection.z + 0.75) * 4 );
+		int steps = int( min( SSRMaxForwardSteps, 200 ) * pitchFade );
+		float noise = frac( 52.9829189 * frac( dot( floor( i.ScreenPosition.xy ), float2( 0.06711056, 0.00583715 ) ) ) );
+		float jitter = (2 * noise - 1) * SSRSampleJitter;
+		float stride = (SSRStepSize + jitter) * lerp( 20, 1, facing ) / (1 + 2 * distanceEffect);
+		if ( steps <= 0 || stride <= 0 ) return 0;
+		float3 direction = reflect( -i.View, normal );
+		float4 clip = lighting.ProjectPosition( i.Position );
+		float4 clipStep = lighting.ProjectDirection( direction );
+		float depth = dot( i.Position - i.Camera, i.CameraDirection );
+		float depthStep = dot( direction, i.CameraDirection );
+		float2 previousUv = i.ScreenUv;
+		float previousDelta = 0;
+
+		for ( int n = 1; n <= steps; n++ )
+		{
+			stride *= 1.15;
+			clip += clipStep * stride;
+			depth += depthStep * stride;
+			if ( clip.w <= 0 ) break;
+			float2 uv = clip.xy / clip.w * float2( 0.5, -0.5 ) + 0.5;
+			if ( any( uv < 0 ) || any( uv >= 1 ) ) break;
+			float3 receiver = lighting.ScenePosition( i.ViewportOffset + uv * i.ViewportSize );
+			float delta = depth - dot( receiver - i.Camera, i.CameraDirection );
+			if ( delta >= 0 && delta < stride * (SSRMaxThickness + jitter) )
+			{
+				float blend = delta == previousDelta ? 0 : saturate( delta / (delta - previousDelta) );
+				float2 hit = lerp( uv, previousUv, blend );
+				float fraction = (n - blend) / steps;
+				float weight = (1 - pow( fraction, 4 )) * saturate( hit.y * 8 ) * saturate( pitchFade * 2 );
+				return float4( Background.SampleLevel( ClampSampler, hit * i.FrameBufferUvScale, 0 ).rgb, weight );
+			}
+			previousUv = uv;
+			previousDelta = delta;
+		}
+		return 0;
+	}
+
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		float2 uv;
 		float3 refracted;
-		float reflectionRoughness;
-		EvaluateWater( i, o, 0, uv, refracted, reflectionRoughness );
+		float distanceEffect;
+		EvaluateWater( i, o, 0, uv, refracted, distanceEffect );
 	}
 
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
@@ -242,8 +287,8 @@ public struct FancyWater : ISurface
 		i.ScenePosition = lighting.ScenePosition( i.ScreenPosition.xy );
 		float2 uv;
 		float3 refracted;
-		float reflectionRoughness;
-		float2 cover = EvaluateWater( i, o, RippleNormal( i, lighting ), uv, refracted, reflectionRoughness );
+		float distanceEffect;
+		float2 cover = EvaluateWater( i, o, RippleNormal( i, lighting ), uv, refracted, distanceEffect );
 		if ( Refraction && Caustics )
 		{
 			float3 receiver = lighting.ScenePosition( i.ViewportOffset + min( uv * i.ViewportSize, i.ViewportSize - 1 ) );
@@ -258,10 +303,13 @@ public struct FancyWater : ISurface
 			// Water exaggerates the wave slope for probe reflections, including its tilt in view space.
 			float3 viewNormal = lighting.WorldToView( float3( o.Normal.xy * 6, o.Normal.z ) );
 			float3 reflectionNormal = lighting.ViewToWorld( normalize( viewNormal * float3( 1, 2, 2 ) ) );
+			float reflectionRoughness = lerp( max( 0.01, o.Roughness ), 1, clamp( distanceEffect, 0, 0.35 ) );
 			float3 reflection = lighting.Environment( reflectionNormal, reflectionRoughness ) * EnvironmentMapBrightness;
+			float2 slope = o.Normal.xy * 3;
+			float facing = saturate( dot( i.View, float3( slope, sqrt( 1 - saturate( dot( slope, slope ) ) ) ) ) );
 			if ( ReflectionType == 2 )
 			{
-				float4 screen = lighting.ScreenReflection( o.Roughness );
+				float4 screen = TraceWaterReflection( i, lighting, reflectionNormal, facing, distanceEffect );
 				if ( SSRBoost != 0 )
 				{
 					float luminance = dot( screen.rgb, float3( 0.2125, 0.7154, 0.0721 ) );
@@ -270,7 +318,7 @@ public struct FancyWater : ISurface
 				reflection = lerp( reflection, screen.rgb * SSRBrightness, saturate( screen.a ) );
 			}
 			float baseReflectance = lerp( Reflectance, DebrisReflectance, cover.y );
-			float grazing = pow( 1 - saturate( dot( i.View, o.Normal ) ), FresnelExponent );
+			float grazing = pow( 1 - facing, FresnelExponent );
 			float visibility = 1 - saturate( cover.x + cover.y ) * 0.75 - cover.x * 2;
 			color = lerp( light.Color( o ), reflection, saturate( lerp( baseReflectance, 1, grazing ) * visibility * 1.5 ) );
 		}
