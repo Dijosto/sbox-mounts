@@ -382,6 +382,14 @@ internal sealed class GameModel
 	/// </summary>
 	public sealed record Tower( string Id, string Display, string Body, string[] Parts, string Aircraft, Flight Flies, Attack[] Attacks )
 	{
+		/// <summary>
+		/// What is shown and heard as it is put down, and as it is upgraded to this step: one of the sounds.
+		/// </summary>
+		public Effect? Placed { get; init; }
+		public string[] PlacedSounds { get; init; } = [];
+		public Effect? Upgraded { get; init; }
+		public string[] UpgradedSounds { get; init; } = [];
+
 		public Tower[] Helpers { get; init; } = [];
 
 		/// <summary>
@@ -1228,6 +1236,8 @@ internal sealed class GameModel
 			string aircraft = null, body = null;
 			Flight flies = null, swoops = null;
 			float lasts = 0;
+			Effect? putDown = null, upgraded = null;
+			string[] placedSounds = [], upgradedSounds = [];
 			foreach ( int behaviour in Objects( fields[i].Behaviours ) )
 			{
 				if ( ReadAttack( behaviour ) is { } attack ) attacks.Add( attack );
@@ -1243,6 +1253,19 @@ internal sealed class GameModel
 					flies = Flies( flown.GetValueOrDefault( behaviour ) );
 				}
 				if ( held?.Known == "SpiritTowerMovementModel" ) flies = Roams( held, behaviour );
+				// An effect and a flag.
+				if ( held?.Known == "CreateEffectOnPlaceModel" ) putDown ??= EffectOf( I32( Fields( held, behaviour, 0, 5 ) ) );
+				if ( held?.Known == "CreateEffectOnUpgradeModel" ) upgraded ??= EffectOf( I32( Fields( held, behaviour, 0, 5 ) ) );
+				if ( held?.Known == "CreateSoundOnUpgradeModel" && upgradedSounds.Length == 0 ) upgradedSounds = SoundsAt( Fields( held, behaviour, 0, 36 ), 9 );
+				// Two sounds, two on water, two a hero says, six others say back with the towers that say them, and how long after.
+				if ( held?.Known == "CreateSoundOnTowerPlaceModel" && placedSounds.Length == 0 ) placedSounds = Uneven( held, behaviour, 0, ( ref int at ) =>
+				{
+					var sounds = SoundsAt( at, 2 );
+					at += 48;
+					for ( int text = 0; text < 6; text++ ) Text( ref at, true );
+					at += 4;
+					return sounds;
+				} );
 				if ( held?.Known == "TowerExpireModel" ) lasts = Uneven( held, behaviour, 0, ( ref int at ) =>
 				{
 					// Two flags and two names, then how long it lasts and how many rounds.
@@ -1284,7 +1307,7 @@ internal sealed class GameModel
 				// One that would stand off further than it reaches keeps to its tower's bloons, and goes right up to them.
 				else if ( drone.Flies is { Hovers: true, Reach: 0 } hovers && hovers.Stand >= reach ) helpers[h] = drone with { Flies = hovers with { Stand = 0, Reach = reach } };
 			}
-			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number };
+			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Placed = putDown, PlacedSounds = placedSounds, Upgraded = upgraded, UpgradedSounds = upgradedSounds };
 		}
 
 		delegate Buff ReadBuffOf( ref int at, string id, float radius, bool own, string[] only );

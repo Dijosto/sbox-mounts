@@ -714,6 +714,13 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		if ( Stats is not { } tower ) return;
 		if ( armed != tower.Id )
 		{
+			// What the game shows and plays as a tower is put down, and as it is upgraded.
+			if ( Morphed < 0 && tower.Lasts <= 0 )
+			{
+				var (seen, heard) = armed is null ? (tower.Placed, tower.PlacedSounds) : (tower.Upgraded, tower.UpgradedSounds);
+				if ( seen is { } effect ) Projectile.Shown( effect.Asset, WorldPosition, WorldRotation, effect.Lifespan, effect.Scale );
+				if ( heard.Length > 0 ) Projectile.Heard( heard[Game.Random.Next( heard.Length )], WorldPosition );
+			}
 			armed = tower.Id;
 			ready.Clear();
 			cooled.Clear();
