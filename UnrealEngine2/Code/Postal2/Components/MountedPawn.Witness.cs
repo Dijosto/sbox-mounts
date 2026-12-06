@@ -144,11 +144,17 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		var side = Vector3.Cross( Vector3.Up, offset.Normal );
 		if ( side.Dot( forward ) > 0 ) side = -side;
 		if ( Movement.ProjectPoint( WorldPosition + side * ((safeRange - distance) * 0.5f) ) is not { } point ) return null;
-		var shy = GetSchedule<GiveSpaceSchedule>();
-		shy.Destination = point;
-		shy.Source = source;
-		shy.Run = distance < safeRange * 0.3f || Game.Random.Float() > CurrentPatience;
-		return shy;
+		return MoveAway( source, point, distance < safeRange * 0.3f || Game.Random.Float() > CurrentPatience );
+	}
+
+	GiveSpaceSchedule MoveAway( GameObject source, Vector3 destination, bool run, int watchRank = 0 )
+	{
+		var move = GetSchedule<GiveSpaceSchedule>();
+		move.Destination = destination;
+		move.Source = source;
+		move.Run = run;
+		move.WatchRank = watchRank;
+		return move;
 	}
 
 	sealed class DisgustSchedule : BaseSchedule
@@ -548,6 +554,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		public Vector3 Destination;
 		public GameObject Source;
 		public bool Run;
+		public int WatchRank;
 		public override int Priority => SchedulePriorities.Alert;
 		protected override void OnStart()
 		{
@@ -555,6 +562,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			if ( !Run ) pawn.remainingPatience = System.MathF.Max( 0, pawn.CurrentPatience - 0.05f );
 			AddTask( new MoveToTask( Destination ) { Speed = Run ? Npc.Movement.RunSpeed : Npc.Movement.WalkSpeed, FaceTarget = Run ? null : Source } );
 			AddTask( new LookAtTask( Source ) );
+			if ( WatchRank > 0 ) AddTask( new WatchThreatTask( Source, WatchRank ) );
 		}
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
 	}
@@ -631,7 +639,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				if ( player ) return Watch( noise.Position, source );
 			}
 			if ( player && PlayerIsFriend ) return Investigate( noise.Position, Movement.RunSpeed );
-			if ( shooter.IsValid() && !sameGang && !HasUsableFirearm ) return Watch( noise.Position, source );
+			if ( shooter.IsValid() && !sameGang ) return Watch( noise.Position, source );
 		}
 		if ( noise.Kind == PoliceOrder && (Animal || (!Police && HasViolentWeapon && Courage > Game.Random.Float())) ) return null;
 		return Police ? Investigate( noise.Position ) : Watch( noise.Position );
@@ -764,10 +772,18 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				return ++missed > patience ? TaskResult.Success : TaskResult.Running;
 
 			missed = 0;
-			if ( pawn.Stationary || pawn.HasViolentWeapon || weapon.Threat.Rank <= 0 ) return TaskResult.Running;
+			if ( pawn.Stationary || weapon.Threat.Rank <= 0 ) return TaskResult.Running;
 			var offset = pawn.WorldPosition - shooter.WorldPosition;
-			var forward = shooter.GetComponent<PlayerController>()?.EyeTransform.Rotation.Forward ?? shooter.WorldRotation.Forward;
 			var horizontal = offset.WithZ( 0 );
+			if ( pawn.HasViolentWeapon )
+			{
+				float safe = System.MathF.Max( 150 * Units.InchesPerUnit, pawn.SafeDistance * 0.5f );
+				if ( horizontal.Length >= safe - 70 * Units.InchesPerUnit || horizontal.IsNearlyZero() ) return TaskResult.Running;
+				if ( pawn.Movement.ProjectPoint( pawn.WorldPosition + horizontal.Normal * safe ) is not { } point ) return TaskResult.Running;
+				pawn.observation = pawn.MoveAway( shooter, point, run: true, watchRank: weapon.Threat.Rank );
+				return TaskResult.Success;
+			}
+			var forward = shooter.GetComponent<PlayerController>()?.EyeTransform.Rotation.Forward ?? shooter.WorldRotation.Forward;
 			if ( offset.Length <= weapon.Threat.RecognitionDistance && forward.Dot( offset.Normal ) > 0.995f
 				&& Game.Random.Float() <= pawn.Reactivity + (pawn.Reactivity + 1) * 0.5f )
 			{
