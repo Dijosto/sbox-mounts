@@ -14,6 +14,7 @@ internal sealed partial class WeaponCatalog
 		{
 			if ( pair.Value.Export.Size == 0 ) return false;
 			if ( pair.Value.Parent == "Postal2Game/xCatSilencer" ) return true;
+			if ( pair.Key is "AWEffects/VomitSplatMaker" or "AWEffects/VomitSplat" ) return true;
 			if ( pair.Key is "BasePeople/VomitProjectile" or "PLFX/PLVomitProjectile" or "Postal2Holidays/SkeletonProjectileZombie" or "FX/VomitExplosion" or "Postal2Holidays/BoneExplosion" ) return true;
 			if ( pair.Key == "Inventory/BouncyProjectile" ) return true;
 			if ( pair.Key is "BaseFX/MeatExplosion" or "Postal2Game/ShockerSteamEmitter" or "FX/UrineBodyFeeder" or "FX/BloodBodyFeeder" or "FX/UrinePuddleNoBubbles" ) return true;
@@ -223,6 +224,7 @@ internal sealed partial class WeaponCatalog
 				case "mysparkclass" when tag.Type == 5: entry.SparkClass = Reference(); break;
 				case "mysmokeclass" when tag.Type == 5: entry.SmokeClass = Reference(); break;
 				case "mydirtclass" when tag.Type == 5: entry.DirtClass = Reference(); break;
+				case "splatmakerclass" when tag.Type == 5: entry.SplatMaker = Reference(); break;
 				case "mysplatclass" when tag.Type == 5: entry.SplatClass = Reference(); break;
 				case "RandSpark": entry.SparkChance = reader.ReadSingle(); break;
 				case "RandDirt": entry.DirtChance = reader.ReadSingle(); break;
@@ -233,11 +235,12 @@ internal sealed partial class WeaponCatalog
 				case "MaxTraceDistance" when tag.Type == 2: entry.ProjectorDepth = reader.ReadInt32(); break;
 				case "sizerange": entry.SplatSizeRange = reader.ReadSingle(); break;
 				case "sizestart": entry.SplatSizeStart = reader.ReadSingle(); break;
+				case "TexSprites" when name == "AWEffects" && tag.Type == 5:
 				case "BloodSprites" when tag.Type == 5:
 				case "ProjTexture" when tag.Type == 5:
 					int material = reader.ReadIndex();
 					string path = Base.GameMount.MaterialPath( package.ClassName( material ), package.ObjectPath( material, name ) ) + ".vmat";
-					if ( tag.Name == "BloodSprites" ) (entry.BloodSprites ??= new string[5])[tag.ArrayIndex] = path;
+					if ( tag.Name != "ProjTexture" ) (entry.BloodSprites ??= new string[5])[tag.ArrayIndex] = path;
 					else entry.ProjectedMaterial = path;
 					break;
 				case "RicHit" when tag.Type == 5: (entry.Ricochets ??= new string[2])[tag.ArrayIndex] = Reference(); break;

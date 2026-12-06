@@ -11,6 +11,8 @@ public class VomitProjectile : Component, Component.IDamageable
 	[Property] public float Spin { get; set; }
 	[Property] public Vector3 Gravity { get; set; }
 
+	[Property] public ProjectileSplat Splat { get; set; }
+
 	protected GameObject attacker;
 	protected Vector3 velocity, acceleration;
 	protected float spinRate;
@@ -50,22 +52,45 @@ public class VomitProjectile : Component, Component.IDamageable
 		WorldRotation *= Rotation.From( spin * Time.Delta );
 		if ( hit.Hit )
 		{
-			bool pawn = SeekingRocket.TargetFor( hit.GameObject, attacker ).IsValid();
+			var pawn = SeekingRocket.TargetFor( hit.GameObject, attacker );
 			bool wall = hit.Body?.BodyType == PhysicsBodyType.Static || (hit.Body?.BodyType == PhysicsBodyType.Keyframed
 				&& hit.GameObject.GetComponentInParent<BaseNpc>() is null && hit.GameObject.GetComponentInParent<PlayerController>() is null);
-			if ( pawn || wall )
+			if ( pawn.IsValid() || wall )
 			{
 				WorldPosition = hit.EndPosition;
-				if ( !pawn && wall && Bounces( hit.Normal ) )
+				TryPlaceSplat( hit, pawn );
+				if ( !pawn.IsValid() && wall && Bounces( hit.Normal ) )
 				{
 					Bounce( hit.Normal );
 					WorldPosition += hit.Normal * 0.1f;
 				}
-				else Explode( hit.HitPosition, hit.Normal, pawn );
+				else Explode( hit.HitPosition, hit.Normal, pawn.IsValid() );
 				return;
 			}
 		}
 		WorldPosition = end;
+	}
+
+	void TryPlaceSplat( SceneTraceResult hit, GameObject pawn )
+	{
+		if ( Splat.Marks is not { Length: > 0 } ) return;
+		if ( pawn.IsValid() )
+		{
+			// On body impact, retail looks a short distance along the flight path for a wall to mark.
+			hit = Scene.Trace.Ray( hit.HitPosition, hit.HitPosition + velocity.Normal * (100 * Units.InchesPerUnit) )
+				.IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( pawn ).WithoutTags( "trigger" ).Run();
+		}
+		if ( hit.Hit && IsSplatSurface( hit ) ) PlaceSplat( hit.HitPosition, hit.Normal );
+	}
+
+	static bool IsSplatSurface( SceneTraceResult hit ) => hit.Body?.BodyType == PhysicsBodyType.Static ||
+		(hit.Body?.BodyType == PhysicsBodyType.Keyframed && !hit.GameObject.GetComponentInParent<Rigidbody>().IsValid()
+			&& hit.GameObject.GetComponentInParent<IDamageable>() is null);
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void PlaceSplat( Vector3 position, Vector3 normal )
+	{
+		if ( !Application.IsDedicatedServer ) Splat.Place( position, normal );
 	}
 
 	void IDamageable.OnDamage( in DamageInfo damage )

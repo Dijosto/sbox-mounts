@@ -5,7 +5,7 @@ using System.Linq;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed class CatProjectilePrefab( string model, string graph, string[] skins, float radius, float height, float speed, float mass, Vector3 acceleration,
-	float lifetime, float fuse, string launchSound, string introSample, string flightSound, string bounceSound, string trail, string impactEffect, string[] marks, Vector2 scale, float netScale, float markLife, float markDepth )
+	float lifetime, float fuse, string launchSound, string introSample, string flightSound, string bounceSound, string trail, string impactEffect, SplatSetup splat )
 	: Base.WorldModelPrefab( model, null, skinned: true )
 {
 	internal const string SilencerPath = "entities/projectiles/Inventory/CatRocket.prefab";
@@ -42,11 +42,7 @@ internal sealed class CatProjectilePrefab( string model, string graph, string[] 
 		launch.DistanceAttenuation = true;
 		launch.Distance = 100 * Units.InchesPerUnit;
 		cat.BounceSound = GameResource.Load<SoundEvent>( $"mount://{Host.Ident}/{bounceSound}" );
-		cat.Splats = marks.Select( path => GameResource.Load<DecalDefinition>( $"mount://{Host.Ident}/{path}" ) ).ToArray();
-		cat.SplatScale = scale;
-		cat.NetworkSplatScale = netScale;
-		cat.SplatLife = markLife;
-		cat.SplatDepth = markDepth * Units.InchesPerUnit;
+		cat.Splat = splat.Load( Host.Ident );
 		cat.ImpactEffect = GameObject.GetPrefab( $"mount://{Host.Ident}/{impactEffect}" );
 		cat.Lifetime = lifetime;
 		cat.Fuse = fuse;

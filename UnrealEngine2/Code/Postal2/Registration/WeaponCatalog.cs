@@ -96,7 +96,7 @@ internal sealed partial class WeaponCatalog
 		public float? VelocityMagnitude;
 		public float? ImpactSpeed;
 		public float? PuffTimeMax, PuffTimeDivisor, PuffMinLifeRatio;
-		public string SparkClass, SmokeClass, DirtClass, SplatClass, ProjectedMaterial;
+		public string SparkClass, SmokeClass, DirtClass, SplatMaker, SplatClass, ProjectedMaterial;
 		public string[] Ricochets, WallSounds;
 		public float? SparkChance, DirtChance, WallSoundChance, RicochetChance, Lifetime;
 		public int? ProjectorDepth;
@@ -331,7 +331,8 @@ internal sealed partial class WeaponCatalog
 			var blast = assets.RegisterExplosion( context, Inherited( key, e => e.ExplosionClass ), null, 0, spit: true );
 			context.Add( ResourceType.PrefabFile, $"entities/projectiles/{key}.prefab", new VomitProjectilePrefab(
 				Inherited( key, e => e.Model ), Inherited( key, e => e.Scale ).Value, Inherited( key, e => e.ProjectileRadius ).Value,
-				Inherited( key, e => e.ProjectileMaxSpeed ).Value, Inherited( key, e => e.Acceleration ).Value, Inherited( key, e => e.Spin ).Value, classes["Engine/Projectile"].LifeSpan.Value, trail, blast ) );
+				Inherited( key, e => e.ProjectileMaxSpeed ).Value, Inherited( key, e => e.Acceleration ).Value, Inherited( key, e => e.Spin ).Value, classes["Engine/Projectile"].LifeSpan.Value, trail, blast,
+				assets.RegisterSplat( context, Inherited( Inherited( key, e => e.SplatMaker ), e => e.SplatClass ) ) ) );
 		}
 		DervishEffects SpinEffects( MountContext mountContext, string pawn ) => new(
 			assets.RegisterSpriteEffect( mountContext, Inherited( pawn, e => e.DustClass ), true ), assets.RegisterSpriteEffect( mountContext, Inherited( pawn, e => e.BloodMistClass ), true ),
@@ -388,13 +389,7 @@ internal sealed partial class WeaponCatalog
 			null, classes[shockSteam].PlayTime.Value, classes[shockSteam].FinishTime.Value ) );
 		var catExplosion = assets.RegisterParticleEffect( context, "FX/CatExplosion" );
 		const string splat = "Postal2Game/BloodMachineGunSplat";
-		var mark = classes[splat];
-		var marks = new string[mark.BloodSprites.Length];
-		for ( int i = 0; i < marks.Length; i++ )
-		{
-			marks[i] = $"decals/{splat}/{i}.decal";
-			context.Add( ResourceType.GameResource, marks[i], new BulletHole( mark.BloodSprites[i], Units.InchesPerUnit ) );
-		}
+		var catSplat = assets.RegisterSplat( context, splat );
 		context.Add( ResourceType.PrefabFile, CatProjectilePrefab.SilencerPath, Projectile( cat ) );
 		if ( classes.ContainsKey( variant ) )
 			context.Add( ResourceType.PrefabFile, catPath, Projectile( variant ) );
@@ -427,8 +422,7 @@ internal sealed partial class WeaponCatalog
 			skins ?? Inherited( type, e => e.CatSkins ), Inherited( cat, e => e.ProjectileRadius ).Value, Inherited( cat, e => e.ProjectileHeight ).Value,
 			Inherited( cat, e => e.ProjectileSpeed ).Value, Inherited( cat, e => e.Mass ).Value, Inherited( cat, e => e.Acceleration ).Value,
 			Inherited( type, e => e.LifeSpan ).Value, Inherited( type, e => e.Lifetime ).GetValueOrDefault(), catStart,
-			catIntro, catFlight, catBounce, catTrail, catExplosion, marks, new Vector2( mark.SplatSizeStart, mark.SplatSizeStart + mark.SplatSizeRange ),
-			mark.Scale.Value, mark.Lifetime.Value, Inherited( splat, e => e.ProjectorDepth ).Value );
+			catIntro, catFlight, catBounce, catTrail, catExplosion, catSplat );
 
 		foreach ( string key in weapons )
 		{

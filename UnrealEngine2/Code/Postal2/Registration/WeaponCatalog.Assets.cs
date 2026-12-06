@@ -17,6 +17,23 @@ internal sealed partial class WeaponCatalog
 		readonly HashSet<string> sprites = new( StringComparer.OrdinalIgnoreCase );
 		readonly Dictionary<string, UnrealParticleEmitter[]> emitters = new( StringComparer.OrdinalIgnoreCase );
 
+		readonly Dictionary<string, SplatSetup> splats = new( StringComparer.OrdinalIgnoreCase );
+
+		public SplatSetup RegisterSplat( MountContext context, string key )
+		{
+			if ( string.IsNullOrEmpty( key ) ) return null;
+			if ( splats.TryGetValue( key, out var existing ) ) return existing;
+			var mark = catalog.classes[key];
+			var marks = new string[mark.BloodSprites.Length];
+			for ( int i = 0; i < marks.Length; i++ )
+			{
+				marks[i] = $"decals/{key}/{i}.decal";
+				context.Add( ResourceType.GameResource, marks[i], new BulletHole( mark.BloodSprites[i], Units.InchesPerUnit ) );
+			}
+			return splats[key] = new( marks, new( mark.SplatSizeStart, mark.SplatSizeStart + mark.SplatSizeRange ),
+				mark.Scale.Value, mark.Lifetime.Value, catalog.Inherited( key, e => e.ProjectorDepth ).Value * Units.InchesPerUnit );
+		}
+
 		public Ammo.Hits RegisterBulletHits( MountContext context, string pack, string ammo )
 		{
 			var splat = catalog.Inherited( pack, e => e.SplatClass );

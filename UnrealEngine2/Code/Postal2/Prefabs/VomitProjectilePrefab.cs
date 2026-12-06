@@ -2,7 +2,7 @@ using Sandbox;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed class VomitProjectilePrefab( string mesh, float scale, float radius, float maximumSpeed, Vector3 acceleration, float spin, float lifetime, string trail, string blast )
+internal sealed class VomitProjectilePrefab( string mesh, float scale, float radius, float maximumSpeed, Vector3 acceleration, float spin, float lifetime, string trail, string blast, SplatSetup splat )
 	: Base.WorldModelPrefab( $"models/{mesh}.vmdl", null, new Transform( Vector3.Zero, Rotation.Identity, scale ) )
 {
 	protected override void Configure( GameObject root, ModelRenderer renderer )
@@ -11,6 +11,7 @@ internal sealed class VomitProjectilePrefab( string mesh, float scale, float rad
 		var spit = root.AddComponent<VomitProjectile>();
 		spit.Radius = radius * Units.InchesPerUnit;
 		spit.MaximumSpeed = maximumSpeed * Units.InchesPerUnit;
+		if ( splat is not null ) spit.Splat = splat.Load( Host.Ident );
 		spit.Gravity = acceleration * Units.InchesPerUnit;
 		spit.Spin = spin * (360f / 65536);
 		spit.Blast = GameObject.GetPrefab( $"mount://{Host.Ident}/{blast}" );
