@@ -1,4 +1,6 @@
+using System.Linq;
 using Sandbox;
+using Sandbox.Npcs;
 using Sandbox.Npcs.Schedules;
 using Sandbox.Npcs.Tasks;
 
@@ -36,9 +38,46 @@ public sealed partial class MountedPawn
 		observation = rear;
 	}
 
+	GameObject FindRampageTarget()
+	{
+		const float radius = 4096 * Units.InchesPerUnit;
+		bool nearest = Game.Random.Float() > 0.4f;
+		float step = 0;
+		if ( !nearest )
+		{
+			int people = Scene.GetAllComponents<BaseNpc>().Count( npc => npc.Active && npc is not MountedPawn { Animal: true } )
+				+ Scene.GetAllComponents<PlayerController>().Count( player => player.Active );
+			step = Game.Random.Float() / System.Math.Max( 1, people );
+		}
+
+		float chance = step, bestDistance = radius * radius;
+		GameObject chosen = null;
+		foreach ( var actor in Scene.FindInPhysics( new Sphere( WorldPosition, radius ) ) )
+		{
+			var npc = actor.GetComponent<BaseNpc>();
+			if ( npc is MountedPawn { Animal: true } || npc is { Health: <= 0 }
+				|| (!npc.IsValid() && !actor.GetComponent<PlayerController>().IsValid()) || !IsLiveTarget( actor ) ) continue;
+			float distance = WorldPosition.DistanceSquared( actor.WorldPosition );
+			if ( distance > bestDistance || !HasLineOfSight( actor ) ) continue;
+			if ( nearest )
+			{
+				chosen = actor;
+				bestDistance = distance;
+			}
+			else
+			{
+				chosen ??= actor;
+				if ( Game.Random.Float() <= chance ) return actor;
+				chance += step;
+			}
+		}
+		return chosen;
+	}
+
 	void ChargeAt( GameObject target )
 	{
-		if ( !IsLiveTarget( target ) ) return;
+		if ( !IsLiveTarget( target ) || target.GetComponent<BaseNpc>() is { Health: <= 0 } ) target = FindRampageTarget();
+		if ( !target.IsValid() ) return;
 		var charge = GetSchedule<ChargeSchedule>();
 		charge.Target = target;
 		observation = charge;
