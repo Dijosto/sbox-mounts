@@ -287,13 +287,14 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	{
 		public Weapons.Weapon Weapon;
 		MountedPawn leader;
+		PlayerController player;
 		public override int Priority => SchedulePriorities.Alert;
-		protected override bool ShouldCancel() => !Weapon.IsValid() || !Weapon.IsActive || Weapon.Holder is not PlayerController;
+		protected override bool ShouldCancel() => !player.IsValid() || !Weapon.IsValid() || !Weapon.IsActive || Weapon.Holder != player;
 		protected override void OnStart()
 		{
+			player = Weapon.IsValid() ? Weapon.Holder as PlayerController : null;
 			if ( ShouldCancel() ) return;
 			var pawn = (MountedPawn)Npc;
-			var player = (PlayerController)Weapon.Holder;
 			Npc.Animation.SetLookTarget( player.GameObject );
 			leader = pawn;
 			foreach ( var obj in pawn.Scene.FindInPhysics( new Sphere( pawn.WorldPosition, 2048 * Units.InchesPerUnit ) ) )
@@ -309,6 +310,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		protected override void OnEnd()
 		{
 			leader = null;
+			player = null;
 			Npc.Animation.ClearLookTarget();
 		}
 
