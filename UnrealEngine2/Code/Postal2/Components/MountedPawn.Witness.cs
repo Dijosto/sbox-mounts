@@ -398,16 +398,20 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			if ( ShouldCancel() ) return;
 			var pawn = (MountedPawn)Npc;
 			Npc.Animation.SetLookTarget( suspect.GameObject );
-			leader = pawn;
+			leader = FindLeader( pawn );
+			AddTask( new OrderTask( this, suspect.GameObject ) );
+		}
+
+		MountedPawn FindLeader( MountedPawn pawn )
+		{
 			foreach ( var obj in pawn.Scene.FindInPhysics( new Sphere( pawn.WorldPosition, 2048 * Units.InchesPerUnit ) ) )
 			{
 				var other = obj.GetComponent<MountedPawn>();
-				if ( other == pawn || other?.ActiveSchedule is not PoliceWarningSchedule warning || warning.leader != other
+				if ( other == pawn || other?.ActiveSchedule is not PoliceWarningSchedule warning || other.Health <= 0 || warning.leader != other
 					|| warning.Weapon != Weapon || !pawn.HasLineOfSight( other.GameObject ) ) continue;
-				leader = other;
-				break;
+				return other;
 			}
-			AddTask( new OrderTask( this, suspect.GameObject ) );
+			return pawn;
 		}
 		protected override void OnCancelled()
 		{
@@ -445,6 +449,8 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				if ( approaching && pawn.Movement.Status != MovementLayer.MovementStatus.Moving )
 					StopApproach();
 				var shot = pawn.Senses.Disturbance;
+				if ( !warning.leader.IsValid() || warning.leader.Health <= 0 )
+					warning.leader = warning.FindLeader( pawn );
 				bool leaderEngaged = warning.leader.IsValid() && warning.leader != pawn && warning.leader.opponent == suspect;
 				if ( shot is { Kind: StimulusKinds.Gunshot } && shot != initialNoise
 					&& (shot.Value.Source == suspect || (leaderEngaged && shot.Value.Source == warning.leader.GameObject)) )
