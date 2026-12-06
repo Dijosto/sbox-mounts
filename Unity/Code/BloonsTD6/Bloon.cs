@@ -95,6 +95,19 @@ public sealed class Bloon : BaseNpc
 	/// <summary>
 	/// Leaves it a part of its speed for a time. A stronger hold replaces a weaker one.
 	/// </summary>
+	// The share of its speed a tower's zone leaves it, until the tower says so again or it is out of it.
+	float zoned = 1;
+	TimeUntil unzoned;
+
+	/// <summary>
+	/// Slows it to a share of its speed for a moment, as a zone it is in does over and over.
+	/// </summary>
+	internal void Zone( float speed, float seconds )
+	{
+		zoned = unzoned ? speed : MathF.Min( zoned, speed );
+		unzoned = seconds;
+	}
+
 	public void Slow( float speed, float seconds, bool freezes )
 	{
 		if ( !let && held < speed ) return;
@@ -204,7 +217,7 @@ public sealed class Bloon : BaseNpc
 			WorldPosition = carrier.WorldPosition - Vector3.Up * Radius;
 			return;
 		}
-		float step = Stats.Speed * BloonsTD6Mount.Scale * Time.Delta * (let ? 1 : held);
+		float step = Stats.Speed * BloonsTD6Mount.Scale * Time.Delta * (let ? 1 : held) * (unzoned ? 1 : zoned);
 		Distance += step;
 		Travelled += step;
 		while ( Distance >= Track.Length )

@@ -718,6 +718,15 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			paidFor = rounds.Round;
 		}
 		Join();
+		foreach ( var zone in tower.Slows )
+		{
+			float reach = (zone.Radius > 0 ? zone.Radius : tower.Range + zone.Further) * BloonsTD6Mount.Scale;
+			foreach ( var bloon in Scene.GetAll<Bloon>() )
+			{
+				if ( bloon.Stats is not { } kind || (zone.Tag is not null && kind.Has( zone.Tag ) != zone.Has) ) continue;
+				if ( bloon.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) <= reach ) bloon.Zone( zone.Speed, Helped * 1.5f );
+			}
+		}
 		(reaches, further, slower, through, sees, harder) = (1, 0, 1, 0, false, 0);
 		string family = GameModel.FamilyOf( tower.Id ), set = GameModel.SetOf + tower.Set;
 		var had = new HashSet<string>();

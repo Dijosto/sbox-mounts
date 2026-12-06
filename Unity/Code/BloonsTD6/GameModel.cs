@@ -211,6 +211,20 @@ internal sealed class GameModel
 	public sealed record Buff( string Id, float Radius, bool Own, string[] Only, float RangeTimes, float RangeAdd, float RateTimes, float Pierce, bool SeesCamo, float Damage = 0 );
 
 	/// <summary>
+	/// Upgrades a tower makes cheaper for the towers in its reach, or everywhere: by a share of their price,
+	/// for steps up to <see cref="Furthest"/> along a path, of the kinds named or of any. Of several by one
+	/// <see cref="Id"/> a tower has one.
+	/// </summary>
+	public sealed record Discount( string Id, float Share, int Furthest, string[] Only, bool Everywhere, bool Own );
+
+	/// <summary>
+	/// Bloons a tower slows while they are near it: within <see cref="Radius"/>, or its reach and
+	/// <see cref="Further"/> if that is nothing, to a share of their speed. With a <see cref="Tag"/> it slows
+	/// only bloons that have it, or only those that don't.
+	/// </summary>
+	public sealed record SlowZone( float Radius, float Further, float Speed, string Tag, bool Has );
+
+	/// <summary>
 	/// In place of the kinds of tower a <see cref="Buff"/> is for: it is for none but the tower that gives it.
 	/// </summary>
 	public const string Itself = "itself";
@@ -251,6 +265,8 @@ internal sealed class GameModel
 		/// What the tower does for the towers near it, and how far it reaches itself, in the game's units.
 		/// </summary>
 		public Buff[] Buffs { get; init; } = [];
+		public Discount[] Discounts { get; init; } = [];
+		public SlowZone[] Slows { get; init; } = [];
 
 		/// <summary>
 		/// The cash it gives at the start of each round.
@@ -775,7 +791,8 @@ internal sealed class GameModel
 			("ActivateVisibilitySupportZoneModel", "ArcaneMetamorphosisModel", -2),
 			("IncreaseRangeModel", "ImmunityModel", 1),
 			("TurboModel", "UCAVModel", -1),
-			("PerRoundCashBonusTowerModel", "PetRabbitMergeModel", -1)
+			("PerRoundCashBonusTowerModel", "PetRabbitMergeModel", -1),
+			("SlowBloonsZoneModel", "SniperAmmoSwapTowerBehaviorModel", -1)
 		];
 
 		Dictionary<string, Section> byClass;
@@ -1057,6 +1074,8 @@ internal sealed class GameModel
 			var helpers = new List<Tower>();
 			var abilities = new List<Ability>();
 			var buffs = new List<Buff>();
+			var discounts = new List<Discount>();
+			var slows = new List<SlowZone>();
 			float roundCash = 0;
 			string aircraft = null, body = null;
 			Flight flies = null, swoops = null;
@@ -1090,6 +1109,8 @@ internal sealed class GameModel
 				body ??= Aims( behaviour );
 				if ( held?.Known == "AbilityModel" && ReadAbility( held, behaviour, FamilyOf( name ) ) is { Useful: true } ability ) abilities.Add( ability );
 				if ( ReadBuff( held, behaviour, GameModel.FamilyOf( name ) ) is { } buff ) buffs.Add( buff );
+				if ( held?.Known == "DiscountZoneModel" && ReadDiscount( held, behaviour ) is { } discount ) discounts.Add( discount );
+				if ( held?.Known == "SlowBloonsZoneModel" && ReadSlow( held, behaviour ) is { } slow ) slows.Add( slow );
 				// The cash it gives each round, a share more, a time, a picture and a flag.
 				if ( held?.Known == "PerRoundCashBonusTowerModel" ) roundCash += F32( Fields( held, behaviour, 0, 46 ) );
 				if ( !placed ) continue;
@@ -1115,7 +1136,7 @@ internal sealed class GameModel
 				// One that would stand off further than it reaches keeps to its tower's bloons, and goes right up to them.
 				else if ( drone.Flies is { Hovers: true, Reach: 0 } hovers && hovers.Stand >= reach ) helpers[h] = drone with { Flies = hovers with { Stand = 0, Reach = reach } };
 			}
-			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number };
+			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number };
 		}
 
 		delegate Buff ReadBuffOf( ref int at, string id, float radius, bool own, string[] only );
@@ -1156,6 +1177,15 @@ internal sealed class GameModel
 					at++;
 					return new( name, radius, self, only, 0, 0, 1, more, false );
 				},
+				// How much more damage, a name and a flag.
+				"DamageSupportModel" => ( ref int at, string _, float radius, bool self, string[] only ) =>
+				{
+					float more = F32( at );
+					at += 4;
+					string name = Text( ref at, true );
+					at++;
+					return new( name, radius, self, only, 0, 0, 1, 0, false, more );
+				},
 				// A flag and a name.
 				"VisibilitySupportModel" => ( ref int at, string _, float radius, bool self, string[] only ) =>
 				{
@@ -1192,6 +1222,90 @@ internal sealed class GameModel
 				// One for only some towers is for those of the kinds it names. Told any other way, it is taken
 				// to be for its own kind.
 				return buff with { Id = buff.Id ?? section.Known, Only = Kinds( int.Parse( buff.Only[0] ), family ) };
+			}
+			catch ( InvalidDataException e )
+			{
+				complaints.Add( e.Message );
+				return null;
+			}
+		}
+
+		readonly Dictionary<int, Discount> discountsOf = [];
+
+		/// <summary>
+		/// A discount. The section holds two names, a count and whether it is everywhere of every object, then
+		/// of each: the share, a count, a name, whether for itself, the furthest step and the least, the kinds
+		/// of tower as text and as a list, a flag, an upgrade, two flags and filters.
+		/// </summary>
+		Discount ReadDiscount( Section section, int id )
+		{
+			try
+			{
+				if ( discountsOf.Count == 0 )
+				{
+					int at = section.Body;
+					var everywhere = new bool[section.Count];
+					for ( int i = 0; i < section.Count; i++ )
+					{
+						Text( ref at, true );
+						Text( ref at, true );
+						everywhere[i] = data[at + 4] != 0;
+						at += 5;
+					}
+					for ( int i = 0; i < section.Count; i++ )
+					{
+						float share = F32( at );
+						at += 8;
+						string name = Text( ref at, true );
+						bool own = data[at] != 0;
+						int furthest = I32( at + 1 );
+						at += 9;
+						Text( ref at, true );
+						int kinds = I32( at );
+						at += 5;
+						Text( ref at, true );
+						everywhere[i] |= data[at + 1] != 0;
+						at += 6;
+						discountsOf[section.First + i] = new( name ?? section.Known, share, furthest, kinds > 0 && Strings( kinds ) is { Length: > 0 } only ? only : null, everywhere[i], own );
+					}
+					if ( at != section.End )
+					{
+						discountsOf.Clear();
+						throw new InvalidDataException( "DiscountZoneModel isn't laid out as expected." );
+					}
+				}
+				return discountsOf.GetValueOrDefault( id );
+			}
+			catch ( Exception e ) when ( e is InvalidDataException or IndexOutOfRangeException )
+			{
+				complaints.Add( e.Message );
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// A zone bloons are slow in: how far it reaches, a name, a flag, filters, the share of their speed
+		/// they keep and a change to it, whether it reaches as far as the tower and how much further, the kind
+		/// of bloon as text and as a list, whether those or all others, an angle and a flag.
+		/// </summary>
+		SlowZone ReadSlow( Section section, int id )
+		{
+			try
+			{
+				return Uneven( section, id, 0, ( ref int at ) =>
+				{
+					float radius = F32( at );
+					at += 4;
+					Text( ref at, true );
+					float speed = F32( at + 5 );
+					bool bound = data[at + 13] != 0;
+					float further = F32( at + 14 );
+					at += 18;
+					string tag = Text( ref at, true );
+					bool has = data[at + 4] != 0;
+					at += 10;
+					return new SlowZone( bound ? 0 : radius, bound ? further : 0, speed, tag is { Length: > 0 } ? tag : null, has );
+				} );
 			}
 			catch ( InvalidDataException e )
 			{

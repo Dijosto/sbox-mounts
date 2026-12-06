@@ -1,5 +1,7 @@
 using Sandbox;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace Unity.BloonsTD6;
 
@@ -61,9 +63,29 @@ public sealed class Monkey : Tower
 		for ( int step = from + 1; step <= to; step++ )
 		{
 			steps[path] = (char)('0' + step);
-			price += PriceOf( $"{kind.Id}-{steps}" );
+			price += (int)MathF.Round( PriceOf( $"{kind.Id}-{steps}" ) * (1 - Cheaper( kind.Id, step )) );
 		}
 		return price;
+	}
+
+	// The share of a step's price that towers that make upgrades cheaper take off it.
+	float Cheaper( string family, int step )
+	{
+		float share = 0;
+		var had = new HashSet<string>();
+		foreach ( var other in Scene.GetAll<Tower>() )
+		{
+			if ( other.Stats is not { Discounts.Length: > 0 } gives ) continue;
+			float apart = other.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) );
+			foreach ( var discount in gives.Discounts )
+			{
+				if ( other == this && !discount.Own ) continue;
+				if ( !discount.Everywhere && apart > gives.Range * BloonsTD6Mount.Scale ) continue;
+				if ( step > discount.Furthest || (discount.Only is { } only && !only.Contains( family )) || !had.Add( discount.Id ) ) continue;
+				share += discount.Share;
+			}
+		}
+		return Math.Clamp( share, 0, 1 );
 	}
 
 	// Takes what an upgrade costs from the cash, if upgrades cost any: they do while a spawner that says so
