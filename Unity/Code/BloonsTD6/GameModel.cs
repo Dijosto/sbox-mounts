@@ -917,12 +917,13 @@ internal sealed class GameModel
 
 		// A falcon's swoop, after a byte for the class it derives from, and where in it are how near it comes to
 		// what it goes for, how long it waits between swoops, and the damage it does as it lands on a bloon. Its
-		// speed is at the start.
-		const int SwoopBase = 1, SwoopSize = 217, SwoopNear = 16, SwoopWait = 20, SwoopDamage = 28;
+		// speed is at the start. Then the damage it goes on doing to a bloon it holds, and how often.
+		const int SwoopBase = 1, SwoopSize = 217, SwoopNear = 16, SwoopWait = 20, SwoopDamage = 28, SwoopHeld = 32, SwoopHurts = 40;
 
 		/// <summary>
 		/// How a falcon attacks, which has no weapon: it flies at a bloon no further from its handler than its
-		/// attack reaches, and hurts it as it lands on it.
+		/// attack reaches, hurts it as it lands on it, and holds it still, hurting it again and again, until it
+		/// swoops next.
 		/// </summary>
 		(Flight Flies, Attack Strikes)? Swoops( int id )
 		{
@@ -937,6 +938,15 @@ internal sealed class GameModel
 				int damage = I32( own + SwoopDamage );
 				ReadBehaviour( talons, Holding( damage ), damage, 0 );
 				if ( !talons.Damages ) return null;
+				var grip = new Projectile();
+				int held = I32( own + SwoopHeld );
+				ReadBehaviour( grip, Holding( held ), held, 0 );
+				float wait = F32( own + SwoopWait ), every = F32( own + SwoopHurts );
+				if ( grip.Damages && every > 0 )
+				{
+					(talons.SlowTo, talons.SlowFor) = (0, wait);
+					(talons.WearDamage, talons.WearEvery, talons.WearFor) = (grip.Damage, every, wait);
+				}
 				return (new( true, F32( own ), 0, F32( at + 8 ) ), new( F32( own + SwoopNear ), [new( F32( own + SwoopWait ), Emission.One, talons, null, [] )], true ));
 			}
 			return null;

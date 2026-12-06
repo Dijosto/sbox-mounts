@@ -83,6 +83,9 @@ public abstract class Tower : BaseNpc
 		public SkinnedModelRenderer Body;
 		public string Idle, Attack;
 		public bool Attacking;
+
+		// Whether it stands on the ground as an object of its own, which only the host makes.
+		public bool Free;
 		public float Round, Throws;
 		public TimeSince Animated;
 		public TimeUntil Falls;
@@ -164,24 +167,42 @@ public abstract class Tower : BaseNpc
 		for ( int i = 0; i < tower.Helpers.Length; i++ )
 		{
 			var stats = tower.Helpers[i];
+			var away = WorldRotation * Rotation.FromYaw( 360f * i / tower.Helpers.Length );
 			if ( Networking.IsHost )
 			{
-				var away = WorldRotation * Rotation.FromYaw( 360f * i / tower.Helpers.Length );
-				Kept.Add( stats.Flies is null ? away.Forward * (Leash * BloonsTD6Mount.Scale) : Vector3.Zero );
+				Kept.Add( Vector3.Zero );
 				Faced.Add( away );
 			}
-			Add( stats );
+			Add( stats, WorldPosition + away.Forward * (Leash * BloonsTD6Mount.Scale), away );
+		}
+	}
+
+	protected override void OnDestroy()
+	{
+		base.OnDestroy();
+		if ( !Networking.IsHost ) return;
+		foreach ( var helper in helpers )
+		{
+			if ( helper.Free && helper.Shown.IsValid() ) helper.Shown.Destroy();
 		}
 	}
 
 	/// <summary>
-	/// Makes one more tower of this one's, and shows it.
+	/// Makes one more tower of this one's, and shows it: one that flies with this tower, one that stands on the
+	/// ground as an object of its own, at a place, where it can be picked up and moved.
 	/// </summary>
-	Helper Add( GameModel.Tower stats )
+	Helper Add( GameModel.Tower stats, Vector3 at, Rotation facing )
 	{
-		var helper = new Helper { Stats = stats };
+		var helper = new Helper { Stats = stats, Free = stats.Flies is null };
 		helpers.Add( helper );
+		if ( helper.Free && !Networking.IsHost ) return helper;
 		if ( BloonsTD6Mount.ModelOf( stats.Aircraft ?? stats.Body ?? stats.Display ) is not { } path || Model.Load( path ) is not { IsError: false } model ) return helper;
+		if ( helper.Free )
+		{
+			helper.Shown = Companion.Stand( stats.Id, model, at, facing );
+			helper.Throws = model.Bounds.Mins.z + model.Bounds.Size.z * ThrowFrom;
+			return helper;
+		}
 		helper.Shown = new GameObject( GameObject, true, "Helper" );
 		helper.Shown.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
 		helper.Body = helper.Shown.AddComponent<SkinnedModelRenderer>();
@@ -196,15 +217,34 @@ public abstract class Tower : BaseNpc
 	}
 
 	/// <summary>
-	/// Stands a tower where a projectile of this one's made it, for as long as it lasts.
+	/// Stands a tower where a projectile of this one's made it, for as long as it lasts. Where the projectile
+	/// can make one of several, it makes the first that can pop the bloon nearest where it ended: the one for
+	/// bloons with a shell, if that bloon has one.
 	/// </summary>
-	internal void Raise( GameModel.Tower stats, Vector3 at )
+	internal void Raise( GameModel.Tower[] choices, Vector3 at )
 	{
-		if ( !Networking.IsHost || stats.Built < 0 ) return;
+		if ( !Networking.IsHost || choices.Length == 0 ) return;
+		var stats = choices[0];
+		if ( choices.Length > 1 )
+		{
+			Bloon near = null;
+			foreach ( var bloon in Scene.GetAll<Bloon>() )
+			{
+				if ( bloon.Stats is not null && (near is null || bloon.WorldPosition.DistanceSquared( at ) < near.WorldPosition.DistanceSquared( at )) ) near = bloon;
+			}
+			if ( near is not null )
+			{
+				bool Pops( GameModel.Tower tower ) => tower.Attacks.Any( a => a.Weapons.Any( w => (Stopped( w.Projectile, 0 ) & near.Stats.Immune) == 0 ) );
+				bool shelled = near.IsBlimp || near.Stats.Has( BloonKind.ShellTag );
+				stats = (shelled && Pops( choices[0] ) ? choices[0] : null) ?? choices.Skip( 1 ).FirstOrDefault( Pops ) ?? choices.FirstOrDefault( Pops ) ?? choices[0];
+			}
+			else stats = choices[1];
+		}
+		if ( stats.Built < 0 ) return;
 		Kept.Add( (at - WorldPosition).WithZ( 0 ) );
 		Faced.Add( WorldRotation );
 		Raised.Add( stats.Built );
-		var helper = Add( stats );
+		var helper = Add( stats, at.WithZ( WorldPosition.z ), WorldRotation );
 		helper.Falls = stats.Lasts > 0 ? stats.Lasts : float.MaxValue;
 	}
 
@@ -217,7 +257,8 @@ public abstract class Tower : BaseNpc
 		{
 			for ( int i = helpers.Count - 1; i >= keeps; i-- )
 			{
-				if ( !helpers[i].Falls ) continue;
+				// One that was taken away is gone for good.
+				if ( !helpers[i].Falls && !(helpers[i].Free && !helpers[i].Shown.IsValid()) ) continue;
 				helpers[i].Shown?.Destroy();
 				helpers.RemoveAt( i );
 				Kept.RemoveAt( i );
@@ -238,7 +279,7 @@ public abstract class Tower : BaseNpc
 		}
 		foreach ( int made in Raised )
 		{
-			if ( made >= 0 && made < built.Count ) Add( built[made] );
+			if ( made >= 0 && made < built.Count ) Add( built[made], WorldPosition, WorldRotation );
 		}
 	}
 
@@ -253,7 +294,21 @@ public abstract class Tower : BaseNpc
 	/// <summary>
 	/// Where a tower this one keeps is.
 	/// </summary>
-	Vector3 Where( int index ) => WorldPosition + (index < Kept.Count ? Kept[index] : Vector3.Zero) + Vector3.Up * (helpers[index].Stats.Flies is null ? 0 : Flies * BloonsTD6Mount.Scale);
+	Vector3 Where( int index ) => helpers[index] is { Free: true, Shown: var stood } ? (stood.IsValid() ? stood.WorldPosition : WorldPosition)
+		: WorldPosition + (index < Kept.Count ? Kept[index] : Vector3.Zero) + Vector3.Up * (Flies * BloonsTD6Mount.Scale);
+
+	/// <summary>
+	/// What a projectile can't pop, or what the first thing it makes that does damage can't.
+	/// </summary>
+	static int Stopped( GameModel.Projectile projectile, int depth )
+	{
+		if ( projectile.Damages || depth > 4 ) return projectile.CantPop;
+		foreach ( var made in projectile.Makes )
+		{
+			if ( made.Projectile.Damages || made.Projectile.Makes.Count > 0 ) return Stopped( made.Projectile, depth + 1 );
+		}
+		return projectile.CantPop;
+	}
 
 	/// <summary>
 	/// Shows another of the game's models with the tower: one that moves by itself, or an effect that plays
@@ -314,7 +369,7 @@ public abstract class Tower : BaseNpc
 				Fly( roams, ref kept, ref faced, ref helper.Round );
 				(Kept[i], Faced[i]) = (kept, faced);
 			}
-			if ( !helper.Shown.IsValid() ) continue;
+			if ( !helper.Shown.IsValid() || helper.Free ) continue;
 			helper.Shown.WorldPosition = Where( i );
 			if ( i < Faced.Count ) helper.Shown.WorldRotation = Faced[i];
 			if ( helper.Attacking && helper.Body.Sequence.IsFinished ) Rest( helper );
@@ -373,7 +428,11 @@ public abstract class Tower : BaseNpc
 		}
 
 		Wield( tower, ready, aircraft.IsValid() ? aircraft.WorldPosition : EyePosition, -1 );
-		for ( int i = 0; i < helpers.Count; i++ ) Wield( helpers[i].Stats, helpers[i].Ready, Where( i ) + Vector3.Up * helpers[i].Throws, i );
+		for ( int i = 0; i < helpers.Count; i++ )
+		{
+			if ( helpers[i].Free && !helpers[i].Shown.IsValid() ) continue;
+			Wield( helpers[i].Stats, helpers[i].Ready, Where( i ) + Vector3.Up * helpers[i].Throws, i );
+		}
 	}
 
 	/// <summary>
@@ -443,13 +502,14 @@ public abstract class Tower : BaseNpc
 		bool turns = !allRound && !aim.WithZ( 0 ).IsNearZeroLength;
 		if ( helper >= 0 )
 		{
-			// What is kept on the ground turns to what it attacks: what flies faces the way it goes.
+			// What stands on the ground turns to what it attacks: what flies faces the way it goes.
 			var kept = helpers[helper];
-			if ( turns && kept.Stats.Flies is null && helper < Faced.Count ) Faced[helper] = Rotation.LookAt( aim.WithZ( 0 ) );
+			if ( turns && kept.Free ) kept.Shown.WorldRotation = Rotation.LookAt( aim.WithZ( 0 ) );
 			if ( kept.Animated > AnimationGap )
 			{
 				kept.Animated = 0;
-				Attacked( helper );
+				if ( kept.Free ) kept.Shown.GetComponent<Companion>()?.Attacked();
+				else Attacked( helper );
 			}
 		}
 		else

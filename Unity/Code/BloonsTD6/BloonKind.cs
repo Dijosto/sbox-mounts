@@ -26,7 +26,7 @@ internal sealed record BloonKind( string Name, string Title, string Model, GameM
 	/// <summary>
 	/// The tags the game gives the MOAB class, and a bloon monkeys can't see without help.
 	/// </summary>
-	public const string BlimpTag = "Moabs", CamoTag = "Camo";
+	public const string BlimpTag = "Moabs", CamoTag = "Camo", ShellTag = "Ceramic";
 
 	public static readonly BloonKind[] All =
 	[
