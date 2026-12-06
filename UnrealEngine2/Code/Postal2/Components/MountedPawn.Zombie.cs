@@ -68,8 +68,8 @@ public sealed partial class MountedPawn
 	}
 
 	bool AllowsZombieOpponent( GameObject target ) => (Hero.IsValid() || !target.Tags.Has( "postal2_cowboss" ))
-		&& (target.GetComponent<MountedPawn>() is not { Zombie: true } zombie || !zombie.opponent.IsValid()
-			|| zombie.opponent == GameObject || zombie.opponent == Hero);
+		&& (target.GetComponent<MountedPawn>() is not { Zombie: true } zombie
+			|| (zombie.UsesZombieController && (!zombie.opponent.IsValid() || zombie.opponent == GameObject || zombie.opponent == Hero)) );
 
 	bool CanHunt( GameObject target )
 	{
