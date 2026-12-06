@@ -15,7 +15,7 @@ public struct UnlitGeneric : ISurface
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
 	[Feature, ParameterKey( "Twotexture" )] bool TwoTexture;
 	[Feature] bool VertexColor;
-	[Srgb, Opacity] Texture2D Color;
+	[Srgb, Opacity, ParameterKey( "Color" )] Texture2D BaseColor;
 	[Srgb] Texture2D Color2;
 	[Color] float3 ColorTint = 1;
 	float ModelTintAmount = 1;
@@ -44,7 +44,7 @@ public struct UnlitGeneric : ISurface
 		sincos( radians( TexCoordRotation ), s, c );
 		float2 uv = i.Uv * TexCoordScale - TexCoordCenter;
 		uv = float2( c * uv.x - s * uv.y, s * uv.x + c * uv.y ) + TexCoordCenter + TexCoordOffset + TexCoordScrollSpeed * i.Time;
-		float4 color = i.Sample( Color, uv );
+		float4 color = i.Sample( BaseColor, uv );
 		if ( TwoTexture )
 			color *= i.Sample( Color2, SecondaryTextureUv( i.Uv, Tex2CoordScale, Tex2CoordCenter, Tex2CoordOffset, Tex2CoordRotation ) );
 
