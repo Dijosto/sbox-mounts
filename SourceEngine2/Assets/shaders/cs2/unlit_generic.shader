@@ -1,8 +1,10 @@
 import sbox.surface.v1;
 #include "texture_coordinates.slangh"
+#include "surface_layers.slangh"
 
 public struct UnlitPaint
 {
+	public float2 Primary;
 	public float4 Color : COLOR0;
 }
 
@@ -25,6 +27,13 @@ public struct UnlitGeneric : ISurface
 	float FadeExponent = 1;
 	float AlphaTestReference = 0.5;
 	float OpacityScale = 1;
+	[Feature] bool TextureAnimation;
+	[Feature, Range( 0, 2 )] int TextureAnimationMode;
+	float2 AnimationGrid = 1;
+	int NumAnimationCells = 1;
+	float AnimationFrame;
+	float AnimationTimeOffset;
+	float AnimationTimePerFrame = 0.1;
 	float2 TexCoordScale = 1;
 	float2 TexCoordCenter = 0.5;
 	float TexCoordRotation;
@@ -39,6 +48,11 @@ public struct UnlitGeneric : ISurface
 	public void Vertex( inout WorldVertexInput v, inout Varyings paint )
 	{
 		if ( !any( paint.Color ) ) paint.Color = 1;
+		float2 uv = RotateTextureUv( v.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation ) + TexCoordCenter + TexCoordOffset;
+		if ( TextureAnimation )
+			uv = AnimatedTextureUv( uv, AnimationGrid, NumAnimationCells, TextureAnimationMode, AnimationFrame, v.Time + AnimationTimeOffset, AnimationTimePerFrame );
+
+		paint.Primary = uv + TexCoordScrollSpeed * v.Time;
 	}
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
@@ -51,11 +65,7 @@ public struct UnlitGeneric : ISurface
 
 	void EvaluateUnlit( SurfaceInput<Varyings> i, inout SurfaceOutput o, SamplerState filtering )
 	{
-		float s, c;
-		sincos( radians( TexCoordRotation ), s, c );
-		float2 uv = i.Uv * TexCoordScale - TexCoordCenter;
-		uv = float2( c * uv.x - s * uv.y, s * uv.x + c * uv.y ) + TexCoordCenter + TexCoordOffset + TexCoordScrollSpeed * i.Time;
-		float4 color = i.Sample( BaseColor, uv, filtering );
+		float4 color = i.Sample( BaseColor, i.Varyings.Primary, filtering );
 		if ( TwoTexture )
 			color *= i.Sample( Color2, SecondaryTextureUv( i.Uv, Tex2CoordScale, Tex2CoordCenter, Tex2CoordOffset, Tex2CoordRotation ), filtering );
 
