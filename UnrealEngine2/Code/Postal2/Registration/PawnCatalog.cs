@@ -70,10 +70,11 @@ internal sealed partial class PawnCatalog
 		public MountedPawn.GreetingDialogue Greeting, SmallTalk;
 		public MountedPawn.HotGreetingDialogue HotGreeting;
 		public MountedPawn.InsultDialogue InsultReplies;
-		public float IdleSneezeChance, Talkative, Confidence, TalkBeforeFighting;
+		public string[] FartSounds;
+		public float IdleFartChance, IdleSneezeChance, Talkative, Confidence, TalkBeforeFighting;
 		public byte ViolenceTolerance;
 		public float BlockMeleeFreq, BlockMeleeTime, DonutLove, Conscience, Courage, Rebel, Curiosity, Patience, Anger, Temper, Reactivity;
-		public MountedPawn.VoiceLine[] Carnage, Sneezes;
+		public MountedPawn.VoiceLine[] Carnage, Sneezes, PleasureResponses;
 		public MountedPawn.VoiceLine[] Hmm, AfterEating, Disgusted;
 		public string[] KickDead;
 		public string[] Screams, FireScreams, CallCat, HateCat, AttackAnimal;
@@ -123,6 +124,7 @@ internal sealed partial class PawnCatalog
 		var resolved = new Dictionary<string, Defaults>( StringComparer.OrdinalIgnoreCase );
 		if ( entries.ContainsKey( "BasePeople/Dude" ) ) mount.PlayerVisibilityRange = Resolve( "BasePeople/Dude" ).ReportLooksRadius * Units.InchesPerUnit;
 		mount.GunshotRange = Resolve( "Postal2Game/GunfireMarker" ).Radius;
+		if ( entries.ContainsKey( "Postal2Game/GrossThingMarker" ) ) mount.GrossThingRange = Resolve( "Postal2Game/GrossThingMarker" ).Radius;
 		if ( entries.ContainsKey( "MoreGame/AuthorityOrderMarker" ) ) mount.PoliceOrderRange = Resolve( "MoreGame/AuthorityOrderMarker" ).Radius;
 		if ( entries.ContainsKey( "MoreGame/AnimalAttackMarker" ) ) mount.AnimalAttackRange = Resolve( "MoreGame/AnimalAttackMarker" ).Radius;
 		var bodyMarker = Resolve( "Postal2Game/DeadBodyMarker" );
@@ -204,7 +206,7 @@ internal sealed partial class PawnCatalog
 				var dialog = data.Cop ? (female ? "BasePeople/DialogFemaleCop" : "BasePeople/DialogMaleCop")
 					: data.Dialog ?? $"BasePeople/{voice}{variant}";
 				var lines = Voice( dialog, files, mount, voices );
-				data = data with { Sneezes = lines[54].Lines, HurtSounds = lines[0].Paths, Screams = lines[1].Paths, FireScreams = lines[23].Paths, Surprised = lines[2].Lines, WatchingCrazy = lines[41].Lines, Pleas = lines[skinGroup is 'B' or 'M' or 'A' or 'H' ? 44 : 42].Lines, Crying = lines[43].Lines, FrightenedApologies = lines[45].Lines, TrashTalk = lines[46].Lines, Report = new( lines[47].Lines, lines[48].Lines, lines[49].Lines, lines[51].Lines ), PhotoReaction = lines[3].Lines,
+				data = data with { PleasureResponses = lines[55].Lines, Sneezes = lines[54].Lines, HurtSounds = lines[0].Paths, Screams = lines[1].Paths, FireScreams = lines[23].Paths, Surprised = lines[2].Lines, WatchingCrazy = lines[41].Lines, Pleas = lines[skinGroup is 'B' or 'M' or 'A' or 'H' ? 44 : 42].Lines, Crying = lines[43].Lines, FrightenedApologies = lines[45].Lines, TrashTalk = lines[46].Lines, Report = new( lines[47].Lines, lines[48].Lines, lines[49].Lines, lines[51].Lines ), PhotoReaction = lines[3].Lines,
 					PetitionReplies = new( Agreement: lines[4].Lines, Apology: lines[5].Lines, Refusal: lines[6].Lines, Bothered: lines[7].Lines ), WetReaction = lines[8].Lines, NauseaSounds = lines[9].Paths, VomitSounds = lines[10].Paths,
 					InsultReplies = new( lines[20].Lines, lines[21].Lines, lines[22].Paths ), AttackAnimal = lines[19].Paths, CallCat = lines[15].Paths, HateCat = lines[16].Paths, TellOffLines = lines[14].Lines, Greeting = new( Questions: lines[11].Lines, Replies: lines[12].Lines, FollowUps: lines[13].Lines ),
 					Female = female, HotGreeting = new( lines[35].Lines, lines[36].Lines, lines[37].Lines ), SmallTalk = new( Questions: lines[17].Lines, Replies: lines[14].Lines, FollowUps: lines[18].Lines ),
@@ -215,7 +217,7 @@ internal sealed partial class PawnCatalog
 				var controller = Resolve( data.Controller );
 				if ( data.PounceRate > 0 && !data.Immune )
 					data = data with { BiteDamage = controller.BiteDamage, MouthBone = controller.MouthBone, CatchChance = controller.CatchesProjectiles ? data.CatchChance : 0 };
-				data = data with { RetaliatesWhenSplashed = controller.RetaliatesWhenSplashed, IgnoresTalker = controller.IgnoresTalker, RecognizesTaintedFood = controller.RecognizesTaintedFood, IgnoresIgnition = controller.IgnoresIgnition, SparesDogFriends = controller.SparesDogFriends, TellsOffPetitioners = controller.TellsOffPetitioners, RefusesDonations = controller.RefusesDonations, PersonController = controller.PersonController, BystanderResponse = controller.BystanderResponse, PoliceResponse = controller.PoliceResponse, CollisionBoltons = controller.CollisionBoltons ?? data.CollisionBoltons, CollisionClass = controller.CollisionClass ?? data.CollisionClass,
+				data = data with { FartSounds = controller.FartSounds, RetaliatesWhenSplashed = controller.RetaliatesWhenSplashed, IgnoresTalker = controller.IgnoresTalker, RecognizesTaintedFood = controller.RecognizesTaintedFood, IgnoresIgnition = controller.IgnoresIgnition, SparesDogFriends = controller.SparesDogFriends, TellsOffPetitioners = controller.TellsOffPetitioners, RefusesDonations = controller.RefusesDonations, PersonController = controller.PersonController, BystanderResponse = controller.BystanderResponse, PoliceResponse = controller.PoliceResponse, CollisionBoltons = controller.CollisionBoltons ?? data.CollisionBoltons, CollisionClass = controller.CollisionClass ?? data.CollisionClass,
 					GunCrazy = data.GunCrazy || controller.GunCrazy, DrawWeaponWhenIdle = controller.DrawWeaponWhenIdle, HolsterFrequency = controller.BystanderResponse && !controller.DrawWeaponWhenIdle ? controller.HolsterFrequency : 0, SwitchWeaponFrequency = controller.SwitchWeaponFrequency, RunsFromFire = controller.RunsFromFire, ShakesOffFire = controller.ShakesOffFire, SuperChamp = controller.SuperChamp, HurtSounds = controller.HurtSounds.Length > 0 ? controller.HurtSounds : data.HurtSounds, IdleSounds = controller.IdleSounds ?? data.IdleSounds,
 					FriendlyCatCalls = controller.FriendlyCatCalls, CatPickupSound = controller.CatPickupSound, IdleInterval = controller.IdleInterval == default ? data.IdleInterval : controller.IdleInterval,
 					PainInterval = controller.PainInterval == default ? data.PainInterval : controller.PainInterval, DeathSounds = controller.DeathSounds ?? data.DeathSounds };
@@ -387,6 +389,8 @@ internal sealed partial class PawnCatalog
 					case "bGunCrazy": data.GunCrazy = tag.BoolValue; break;
 					case "Rebel": data.Rebel = reader.ReadSingle(); break;
 					case "TalkBeforeFighting": data.TalkBeforeFighting = reader.ReadSingle(); break;
+					case "FartSounds" when tag.Type == 9: data.FartSounds = reader.ReadArray( 1, ReadSound ); break;
+					case "IdleFartPct": data.IdleFartChance = reader.ReadSingle(); break;
 					case "IdleSneezePct": data.IdleSneezeChance = reader.ReadSingle(); break;
 					case "Talkative": data.Talkative = reader.ReadSingle(); break;
 					case "Curiosity": data.Curiosity = reader.ReadSingle(); break;

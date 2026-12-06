@@ -231,6 +231,11 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 					npc.Conscience = data.Conscience;
 					npc.KickDead = data.KickDead;
 				}
+				npc.IdleFartChance = data.IdleFartChance;
+				npc.FartSounds = data.FartSounds;
+				npc.PleasureResponses = data.PleasureResponses;
+				npc.GrossThingRange = Host.GrossThingRange;
+				npc.NoticesGrossThings = !data.IgnoresSenses;
 				npc.IdleSneezeChance = data.IdleSneezeChance;
 				npc.Sneezes = data.Sneezes;
 				npc.Confidence = data.Confidence;

@@ -135,13 +135,15 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	internal static void PlaySoundAt( string path, Vector3 position, float volume = 1 )
+	internal static void PlaySoundAt( string path, Vector3 position, float volume = 1, float distance = 0, float pitch = 1 )
 	{
 		if ( Application.IsDedicatedServer || SoundFile.Load( path ) is not { } sound ) return;
 		var handle = Sound.PlayFile( sound );
 		if ( !handle.IsValid() ) return;
 		handle.Position = position;
 		handle.Volume = volume;
+		handle.Pitch = pitch;
+		if ( distance > 0 ) handle.Distance = distance;
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]

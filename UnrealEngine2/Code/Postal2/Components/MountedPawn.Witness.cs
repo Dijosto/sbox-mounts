@@ -183,6 +183,20 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		return move;
 	}
 
+	void NotifyGrossThing()
+	{
+		foreach ( var obj in Scene.FindInPhysics( new Sphere( WorldPosition, GrossThingRange ) ) )
+		{
+			if ( obj.GetComponent<MountedPawn>() is not { NoticesGrossThings: true } witness || witness == this
+				|| witness.Health <= 0 || witness.ActiveSchedule is not WanderSchedule || witness.observation is not null
+				|| Game.Random.Float() >= 0.5f || !witness.CanWitness( GameObject ) ) continue;
+			var watch = witness.GetSchedule<DisgustSchedule>();
+			watch.Player = GameObject;
+			witness.observation = watch;
+			witness.EndCurrentSchedule();
+		}
+	}
+
 	sealed class DisgustSchedule : BaseSchedule
 	{
 		public GameObject Player;
@@ -831,7 +845,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				AddTask( new WaitTask( Game.Random.Float() ) );
 				var lines = ((MountedPawn)Npc).Surprised;
 				AddTask( new SurprisedLineTask( Interest, lines is { Length: > 0 } ? Game.Random.FromArray( lines ) : default, gesture: true ) );
-				// WatchPlayer waits 5–13 counts, then exits on the check after the count is exceeded.
+				// WatchPlayer waits 5â€“13 counts, then exits on the check after the count is exceeded.
 				AddTask( new WatchPlayerTask( Interest, Game.Random.Float( 1, 2 ) * (Game.Random.Int( 5, 13 ) + 2) ) );
 			}
 			else

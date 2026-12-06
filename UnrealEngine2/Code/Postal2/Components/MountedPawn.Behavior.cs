@@ -8,6 +8,11 @@ namespace UnrealEngine2.Postal2.Npcs;
 public sealed partial class MountedPawn
 {
 	[Property] public bool AnswersQuestions { get; set; }
+	[Property] public float IdleFartChance { get; set; }
+	[Property] public string[] FartSounds { get; set; }
+	[Property] public VoiceLine[] PleasureResponses { get; set; }
+	[Property] public float GrossThingRange { get; set; }
+	[Property] public bool NoticesGrossThings { get; set; }
 	[Property] public float IdleSneezeChance { get; set; }
 	[Property] public VoiceLine[] Sneezes { get; set; }
 	[Property] public CatchableCat Cat { get; set; }
@@ -205,6 +210,17 @@ public sealed partial class MountedPawn
 		protected override void OnStart()
 		{
 			var pawn = (MountedPawn)Npc;
+			if ( pawn.FartSounds is { Length: > 0 } sounds && Game.Random.Float() < pawn.IdleFartChance )
+			{
+				pawn.Movement.Stop();
+				pawn.NotifyGrossThing();
+				PlaySoundAt( Game.Random.FromArray( sounds ), pawn.WorldPosition, distance: 128 * Units.InchesPerUnit, pitch: Game.Random.Float( 0.96f, 1.04f ) );
+				AddTask( new WaitTask( 1 ) );
+				if ( pawn.PleasureResponses is { Length: > 0 } responses )
+					AddTask( new VoiceLineTask( Game.Random.FromArray( responses ) ) );
+				AddTask( new WaitTask( Game.Random.Float() ) );
+				return;
+			}
 			if ( pawn.IdleSneezeChance > 0 && Game.Random.Float() < pawn.IdleSneezeChance )
 			{
 				bool walking = Game.Random.Float() < 0.5f;
