@@ -636,7 +636,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			{
 				Npc.Animation.SetLookTarget( Position );
 				AddTask( new WaitTask( Game.Random.Float() ) );
-				AddTask( new SurprisedLineTask( Interest, Response ) );
+				AddTask( new SurprisedLineTask( Interest, Response, gesture: true ) );
 				// WatchPlayer waits 5–13 counts, then exits on the check after the count is exceeded.
 				AddTask( new WatchPlayerTask( Interest, Game.Random.Float( 1, 2 ) * (Game.Random.Int( 5, 13 ) + 2) ) );
 			}
@@ -678,13 +678,15 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		}
 	}
 
-	sealed class SurprisedLineTask( GameObject interest, VoiceLine line ) : WaitTask( line.Duration )
+	sealed class SurprisedLineTask( GameObject interest, VoiceLine line, bool gesture = false ) : WaitTask( line.Duration )
 	{
 		protected override void OnStart()
 		{
 			base.OnStart();
 			if ( interest.IsValid() ) Npc.Animation.SetLookTarget( interest );
-			if ( line.Path is not null ) ((MountedPawn)Npc).PlayVoice( line.Path, false );
+			var pawn = (MountedPawn)Npc;
+			if ( line.Path is not null ) pawn.PlayVoice( line.Path, false );
+			if ( gesture ) pawn.GestureWhileTalking();
 		}
 	}
 
