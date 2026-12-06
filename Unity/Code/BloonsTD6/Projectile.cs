@@ -398,9 +398,9 @@ public sealed class Projectile : Component
 				after = before + heading * step;
 				if ( model.Rebounds )
 				{
-					// Off a wall, or anything else that stands in its way, it goes on the other way.
+					// Off a wall, or anything else that stands still in its way, it goes on the other way: not off what can move, an NPC, a prop.
 					var wall = Scene.Trace.Sphere( MathF.Max( model.Radius * BloonsTD6Mount.Scale, 1 ), before, after ).WithoutTags( "npc", "player", "trigger", "water", "projectile" ).IgnoreGameObjectHierarchy( thrower ).Run();
-					if ( wall.Hit && Vector3.Dot( heading, wall.Normal ) < 0 && !(wall.GameObject.IsValid() && wall.GameObject.Root.GetComponent<BaseNpc>().IsValid()) )
+					if ( wall.Hit && Vector3.Dot( heading, wall.Normal ) < 0 && (wall.Body is null || wall.Body.BodyType == PhysicsBodyType.Static) && !(wall.GameObject.IsValid() && wall.GameObject.Root.GetComponent<BaseNpc>().IsValid()) )
 					{
 						if ( MathF.Abs( wall.Normal.z ) < Steep )
 						{
