@@ -111,6 +111,7 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 		if ( ActiveSchedule is WarnPeopleSchedule warning && warning.Target == opponent ) return warning;
 		if ( warningTarget != opponent )
 		{
+			if ( SafeDistance > 0 ) GetComponent<CarriedAccessories>()?.Drop();
 			warningTarget = opponent;
 			if ( active is Weapons.Weapon && WarnPeople > 0 && Game.Random.Float() < WarnPeople && WarnBystanders() is { } shout ) return shout;
 		}
