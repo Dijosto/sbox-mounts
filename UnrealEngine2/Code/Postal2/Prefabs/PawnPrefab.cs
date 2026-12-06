@@ -357,8 +357,8 @@ internal sealed class PawnPrefab( string title, PawnCatalog.Defaults data, strin
 					npc.Crying = data.Crying;
 					npc.FrightenedApologies = data.FrightenedApologies;
 					npc.TrashTalk = data.TrashTalk;
-					npc.Report = data.Report;
 				}
+				npc.Report = data.Report;
 				npc.FleeBelowHealth = data.Health * (1 - data.PainThreshold);
 				npc.ReportLooksRadius = data.ReportLooksRadius * Units.InchesPerUnit;
 				npc.SafeDistance = System.MathF.Max( 150, data.SafeRange * (2 - data.PainThreshold.Clamp( 0, 1 )) ) * Units.InchesPerUnit;

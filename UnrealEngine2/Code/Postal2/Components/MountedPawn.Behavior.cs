@@ -105,6 +105,13 @@ public sealed partial class MountedPawn
 			observation = beg;
 			return;
 		}
+		if ( SafeDistance > 0 && pawn is not MountedPawn { Authority: true } && Game.Random.Float() < 0.1f )
+		{
+			danger = null;
+			EndCurrentSchedule();
+			SearchForPolice( attacker, attacker.WorldPosition, SafeDistance );
+			return;
+		}
 		danger = attacker;
 		EndCurrentSchedule();
 	}
