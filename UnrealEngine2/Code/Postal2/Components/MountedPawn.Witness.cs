@@ -18,7 +18,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	[Property] public float Anger { get; set; }
 	[Property] public float Reactivity { get; set; }
 	[Property] public float Temper { get; set; }
-	public record struct PoliceCommands( VoiceLine[] Freeze, VoiceLine[] DropWeapon, VoiceLine[] Disobeyed, VoiceLine[] PouringGas );
+	public record struct PoliceCommands( VoiceLine[] Freeze, VoiceLine[] DropWeapon, VoiceLine[] Disobeyed, VoiceLine[] PouringGas, VoiceLine[] UnderArrest );
 	[Property] public VoiceLine[] Disgusted { get; set; }
 	[Property] public PoliceCommands Commands { get; set; }
 	[Property] public float Courage { get; set; }
@@ -284,11 +284,41 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		}
 	}
 
+	sealed class PrepareArrestSchedule : BaseSchedule
+	{
+		public PlayerController Player;
+		public override int Priority => SchedulePriorities.Alert;
+
+		public bool CanApproach( MountedPawn pawn )
+		{
+			const float range = 400 * Units.InchesPerUnit;
+			if ( !Player.IsValid() || !IsLiveTarget( Player.GameObject ) || pawn.WorldPosition.DistanceSquared( Player.WorldPosition ) > range * range )
+				return false;
+			var held = Player.GetComponent<BaseInventoryComponent>()?.ActiveItem;
+			return (held is not BaseCombatWeapon || held is Weapons.Weapon { Violent: false } and not Weapons.Urethra)
+				&& pawn.HasLineOfSight( Player.GameObject );
+		}
+
+		protected override bool ShouldCancel() => !CanApproach( (MountedPawn)Npc );
+		protected override void OnStart()
+		{
+			var pawn = (MountedPawn)Npc;
+			if ( ShouldCancel() || pawn.Commands.UnderArrest is not { Length: > 0 } lines ) return;
+			var line = Game.Random.FromArray( lines );
+			Npc.Animation.SetLookTarget( Player.GameObject );
+			pawn.PlayVoice( line.Path, false, interrupt: true );
+			AddTask( new WaitTask( line.Duration ) );
+			AddTask( new MoveToTask( Player.GameObject, 100 * Units.InchesPerUnit ) { Speed = pawn.Movement.WalkSpeed } );
+		}
+		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
+	}
+
 	sealed class PoliceWarningSchedule : BaseSchedule
 	{
 		public Weapons.Weapon Weapon;
 		MountedPawn leader;
 		PlayerController player;
+		bool issuedOrder;
 		public override int Priority => SchedulePriorities.Alert;
 		protected override bool ShouldCancel() => !player.IsValid() || !Weapon.IsValid() || !Weapon.IsActive || Weapon.Holder != player;
 		protected override void OnStart()
@@ -308,8 +338,17 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			}
 			AddTask( new OrderTask( this, player ) );
 		}
+		protected override void OnCancelled()
+		{
+			if ( !issuedOrder || !player.IsValid() || player.WishVelocity.WithZ( 0 ).LengthSquared > 0 ) return;
+			var pawn = (MountedPawn)Npc;
+			var arrest = pawn.GetSchedule<PrepareArrestSchedule>();
+			arrest.Player = player;
+			if ( arrest.CanApproach( pawn ) ) pawn.observation = arrest;
+		}
 		protected override void OnEnd()
 		{
+			issuedOrder = false;
 			leader = null;
 			player = null;
 			Npc.Animation.ClearLookTarget();
@@ -397,6 +436,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				askedToFreeze = moving;
 				var lines = moving ? pawn.Commands.Freeze : pawn.Commands.DropWeapon;
 				if ( lines is not { Length: > 0 } ) return TaskResult.Success;
+				warning.issuedOrder = true;
 				var line = Game.Random.FromArray( lines );
 				pawn.PlayVoice( line.Path, false, interrupt: true );
 				var stopDistance = (400 + 700 * (1 - pawn.Anger)) * Units.InchesPerUnit;
