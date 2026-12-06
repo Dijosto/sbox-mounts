@@ -100,7 +100,7 @@ public struct FancyWater : ISurface
 		return normalize( float3( slope, 1 ) ).xy * (4 * abs( height ) * WaterEffectsRippleStrength);
 	}
 
-	float2 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float2 ripple, out float2 refractionUv, out float3 refracted )
+	float2 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float2 ripple, out float2 refractionUv, out float3 refracted, out float reflectionRoughness )
 	{
 		refractionUv = i.ScreenUv;
 		refracted = 0;
@@ -125,8 +125,9 @@ public struct FancyWater : ISurface
 			float2 strength = min( 1, scale.yx / scale ) * weight * 0.2;
 			displacement += viewSlope * wave.b * weight * length( scale ) * 0.01 * WavesHeightOffset * amplitude;
 			float2 shift = wave.rg * strength * WavesSharpness * WavesPhaseOffset;
-			normal += wave.rg * strength;
 			phase += shift * scale;
+			float2 displacedUv = scroll + (baseUv + 3 * displacement + phase) / scale;
+			normal += (WavesNormalHeight.SampleBias( WaveSampler, displacedUv, waveBias ).rg - 0.5) * strength;
 			scale = max( scale * WavesPhaseOffset, 0.001 );
 			angle += 3.5 / (n + 1);
 		}
@@ -156,6 +157,7 @@ public struct FancyWater : ISurface
 		surfaceNormal += ripple * (2 * (1 - saturate( debrisMask + foam )));
 		o.Normal = normalize( float3( surfaceNormal, sqrt( 1 - saturate( dot( surfaceNormal, surfaceNormal ) ) ) ) );
 		o.Roughness = saturate( 1 - Glossiness );
+		reflectionRoughness = lerp( max( 0.01, o.Roughness ), 1, clamp( distanceEffect, 0, 0.35 ) );
 		o.SpecularScale = Reflectance / 0.04;
 
 		float3 decay = exp( (WaterDecayColor - 1) * WaterDecayStrength * depth );
@@ -231,7 +233,8 @@ public struct FancyWater : ISurface
 	{
 		float2 uv;
 		float3 refracted;
-		EvaluateWater( i, o, 0, uv, refracted );
+		float reflectionRoughness;
+		EvaluateWater( i, o, 0, uv, refracted, reflectionRoughness );
 	}
 
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
@@ -239,7 +242,8 @@ public struct FancyWater : ISurface
 		i.ScenePosition = lighting.ScenePosition( i.ScreenPosition.xy );
 		float2 uv;
 		float3 refracted;
-		float2 cover = EvaluateWater( i, o, RippleNormal( i, lighting ), uv, refracted );
+		float reflectionRoughness;
+		float2 cover = EvaluateWater( i, o, RippleNormal( i, lighting ), uv, refracted, reflectionRoughness );
 		if ( Refraction && Caustics )
 		{
 			float3 receiver = lighting.ScenePosition( i.ViewportOffset + min( uv * i.ViewportSize, i.ViewportSize - 1 ) );
@@ -251,7 +255,10 @@ public struct FancyWater : ISurface
 		if ( ReflectionType > 0 )
 		{
 			light.IndirectSpecular = 0;
-			float3 reflection = lighting.Environment( o.Normal, o.Roughness ) * EnvironmentMapBrightness;
+			// Water exaggerates the wave slope for probe reflections, including its tilt in view space.
+			float3 viewNormal = lighting.WorldToView( float3( o.Normal.xy * 6, o.Normal.z ) );
+			float3 reflectionNormal = lighting.ViewToWorld( normalize( viewNormal * float3( 1, 2, 2 ) ) );
+			float3 reflection = lighting.Environment( reflectionNormal, reflectionRoughness ) * EnvironmentMapBrightness;
 			if ( ReflectionType == 2 )
 			{
 				float4 screen = lighting.ScreenReflection( o.Roughness );
