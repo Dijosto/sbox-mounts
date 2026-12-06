@@ -23,7 +23,7 @@ public struct BlendPaint
 
 static const float3 ProjectionScale = float3( -1, 1, -1 ) / 64;
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.Color ), Stream( Stream.SecondaryUv ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" )]
+[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.Color ), Stream( Stream.SecondaryUv ), Subsurface( SubsurfaceModel.Wrap ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" )]
 public struct EnvironmentBlend : ISurface
 {
 	typealias Varyings = BlendPaint;
@@ -112,7 +112,7 @@ public struct EnvironmentBlend : ISurface
 		float3 absorption = saturate( pow( o.Albedo, 0.25 ) * ( wet * o.Roughness * 8 ) ) * darkening;
 		float3 albedo = lerp( o.Albedo, pow( o.Albedo, 1.3 ) * 0.8, absorption ) * lerp( 1, o.AmbientOcclusion, puddle );
 		o.Albedo = lerp( albedo, SrgbGammaToLinear( PuddleSedimentColor ), sediment ) * ( 1 + splash ) + 0.1 * splash;
-		o.Normal = normalize( lerp( o.Normal, normalize( waterNormal ), puddle ) );
+		ApplyPuddleNormals( o, normalize( waterNormal ), sediment, puddle );
 		float roughnessWeight = max( puddle, ( 1 - o.Roughness * o.Roughness ) * wet );
 		o.Roughness = saturate( lerp( o.Roughness, PuddleRoughness, roughnessWeight ) + rippleRoughness + 0.5 * length( fwidth( o.Normal ) ) );
 		o.AmbientOcclusion = lerp( o.AmbientOcclusion, 1, puddle );

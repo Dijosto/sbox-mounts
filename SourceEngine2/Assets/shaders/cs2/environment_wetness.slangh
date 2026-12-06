@@ -1,3 +1,11 @@
+	// The zero-wrap diffuse lobe keeps the underlying surface normal until sediment covers it.
+	// Reflections follow the water surface as the puddle fills.
+	static void ApplyPuddleNormals( inout SurfaceOutput o, float3 waterNormal, float sediment, float coverage )
+	{
+		o.SssNormal = normalize( lerp( o.Normal, waterNormal, sediment ) );
+		o.Normal = normalize( lerp( o.Normal, waterNormal, coverage ) );
+	}
+
 	float2 PuddleRipples( SurfaceInput<Varyings> i, float paint, out float roughness )
 	{
 		float angle = MapRain.z * 6.2831853;
@@ -93,7 +101,7 @@
 		float3 albedo = lerp( o.Albedo, pow( o.Albedo, 1.3 ) * 0.8, absorption );
 		albedo *= lerp( 1, 0.5, saturate( puddle * 1.5 ) ) * lerp( 1, o.AmbientOcclusion, edge ) * lerp( 1, 1 - depth, sediment );
 		o.Albedo = lerp( albedo, SrgbGammaToLinear( PuddleSedimentColor ), edge * sediment ) * ( 1 + splash ) + splash * 0.1;
-		o.Normal = normalize( lerp( o.Normal, waterNormal, saturate( puddle * PuddleStrength * 4 ) ) );
+		ApplyPuddleNormals( o, waterNormal, edge * sediment, saturate( puddle * PuddleStrength * 4 ) );
 		o.Roughness = saturate( lerp( o.Roughness, PuddleRoughness, wet ) + rippleRoughness + 0.5 * length( fwidth( o.Normal ) ) );
 		o.AmbientOcclusion = lerp( o.AmbientOcclusion, 1, edge );
 	}
