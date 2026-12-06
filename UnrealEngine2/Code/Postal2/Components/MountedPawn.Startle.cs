@@ -159,7 +159,7 @@ public sealed partial class MountedPawn
 		{
 			var pawn = (MountedPawn)Npc;
 			pawn.lookForTrouble = false;
-			pawn.EquipFirearm( pawn.FarFirearm );
+			pawn.EquipWeapon( pawn.FarFirearm );
 			float wait = 2 + pawn.Curiosity;
 			AddTask( new WaitTask( wait ) );
 			do

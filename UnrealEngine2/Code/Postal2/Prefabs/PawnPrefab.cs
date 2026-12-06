@@ -175,6 +175,9 @@ internal sealed class PawnPrefab( string title, PawnCatalog.Defaults data, strin
 			if ( npc.Police )
 			{
 				npc.Commands = data.PoliceCommands;
+				const string cuffs = "Inventory/HandCuffsWeapon";
+				if ( data.Equipment is not null && System.Array.Exists( data.Equipment, item => string.Equals( item, cuffs, System.StringComparison.OrdinalIgnoreCase ) ) )
+					npc.Handcuffs = $"mount://{Host.Ident}/entities/weapons/{cuffs}.prefab".ToLowerInvariant();
 				npc.Anger = data.Anger;
 				npc.Temper = data.Temper;
 				npc.Reactivity = data.Reactivity;

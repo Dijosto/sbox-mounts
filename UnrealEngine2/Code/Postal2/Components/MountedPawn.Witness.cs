@@ -21,6 +21,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	public record struct PoliceCommands( VoiceLine[] Freeze, VoiceLine[] DropWeapon, VoiceLine[] Disobeyed, VoiceLine[] PouringGas, VoiceLine[] UnderArrest, VoiceLine[] HoldStill, VoiceLine[] Miranda );
 	[Property] public VoiceLine[] Disgusted { get; set; }
 	[Property] public PoliceCommands Commands { get; set; }
+	[Property] public string Handcuffs { get; set; }
 	[Property] public float Courage { get; set; }
 	[Property] public string[] Screams { get; set; }
 	Stimulus? lastGunshot;
@@ -174,7 +175,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			}
 			if ( pawn.GunCrazy || Game.Random.Float() < pawn.SwitchWeaponFrequency )
 			{
-				if ( pawn.FarFirearm is { } path ) pawn.EquipFirearm( path );
+				if ( pawn.FarFirearm is { } path ) pawn.EquipWeapon( path );
 				else if ( pawn.CarriedFirearm() is { } carried ) pawn.inventory.Switch( carried );
 			}
 			Npc.Animation.SetLookTarget( player.GameObject );
@@ -315,10 +316,27 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			AddTask( new MoveToTask( Player.GameObject, 100 * Units.InchesPerUnit ) { Speed = pawn.Movement.WalkSpeed } );
 			if ( pawn.Commands.HoldStill is { Length: > 0 } holdStill )
 				AddTask( new VoiceLineTask( Game.Random.FromArray( holdStill ) ) );
+			if ( pawn.Handcuffs is not null ) AddTask( new DrawCuffsTask() );
 			if ( pawn.Commands.Miranda is { Length: > 0 } rights )
 				AddTask( new VoiceLineTask( Game.Random.FromArray( rights ) ) );
 		}
-		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
+		protected override void OnEnd()
+		{
+			var pawn = (MountedPawn)Npc;
+			if ( pawn.inventory?.ActiveItem is { } item && item.GameObject.PrefabInstanceSource == pawn.Handcuffs )
+				pawn.inventory.Switch( null, allowHolster: true );
+			Npc.Animation.ClearLookTarget();
+		}
+
+		sealed class DrawCuffsTask : BaseTask
+		{
+			protected override TaskResult OnUpdate()
+			{
+				var pawn = (MountedPawn)Npc;
+				pawn.EquipWeapon( pawn.Handcuffs );
+				return TaskResult.Success;
+			}
+		}
 	}
 
 	sealed class PoliceWarningSchedule : BaseSchedule

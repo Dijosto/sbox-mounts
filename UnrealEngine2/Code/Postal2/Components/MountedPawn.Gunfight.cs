@@ -59,7 +59,7 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 		}
 		else if ( !active.IsValid() || active.GameObject.PrefabInstanceSource != path )
 		{
-			active = EquipFirearm( path );
+			active = EquipWeapon( path );
 			if ( !active.IsValid() ) return null;
 		}
 		var engage = GetSchedule<CombatEngageSchedule>();
@@ -69,7 +69,7 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 		return engage;
 	}
 
-	BaseCombatWeapon EquipFirearm( string path )
+	BaseCombatWeapon EquipWeapon( string path )
 	{
 		if ( path is null ) return null;
 		if ( !inventory.IsValid() ) inventory = GetComponent<BaseNpcInventory>();

@@ -94,7 +94,7 @@ public sealed partial class MountedPawn
 			var pawn = (MountedPawn)Npc;
 			body = pawn.searchBody;
 			pawn.searchBody = null;
-			pawn.EquipFirearm( pawn.FarFirearm );
+			pawn.EquipWeapon( pawn.FarFirearm );
 			AddTask( new WaitTask( Game.Random.Float( 0.1f, 1.1f ) ) );
 			AddTask( new LookAroundTask( Game.Random.Float( 0.1f, 1.1f ) ) );
 			AddTask( new LookAroundTask( Game.Random.Float( 0.1f, 1.1f ) ) );
