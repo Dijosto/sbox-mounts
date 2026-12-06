@@ -69,7 +69,7 @@ public sealed partial class MountedPawn
 			FriendlyDamageRemaining -= hit.AcceptedDamage;
 			if ( FriendlyDamageRemaining > 0 ) return;
 		}
-		if ( pawn is MountedPawn other && !string.IsNullOrEmpty( Gang ) && Gang == other.Gang ) return;
+		if ( SameGang( pawn as MountedPawn ) ) return;
 		if ( Health >= FleeBelowHealth && HasUsableFirearm )
 		{
 			if ( (Police || Authority) && pawn is MountedPawn ally && (ally.Authority || ally.FriendOfAuthority) ) return;
