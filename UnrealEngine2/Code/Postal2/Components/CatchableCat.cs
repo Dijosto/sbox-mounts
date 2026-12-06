@@ -67,6 +67,9 @@ public sealed class CatchableCat : Component, Component.ICollisionListener
 
 	void OnRestChanged( bool before, bool after ) => GetComponent<MountedPawn>()?.Renderer?.Animation.Parameters.TrySet( "resting", after );
 
+	[Sync( SyncFlags.FromHost ), Change( nameof( OnShockedChanged ) )] internal bool Shocked { get; set; }
+	void OnShockedChanged( bool before, bool after ) => GetComponent<MountedPawn>()?.Renderer?.Animation.Parameters.TrySet( "shocked", after );
+
 	[Property] public string Hiss { get; set; }
 	[Property] public bool HearsDanger { get; set; }
 	[Property] public float HissDuration { get; set; }

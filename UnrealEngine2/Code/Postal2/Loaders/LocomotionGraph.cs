@@ -42,6 +42,8 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		var catnip = canRest ? builder.BoolParameter( "catnip_sleep" ) : default;
 		var flashStunned = canBeBlinded ? builder.BoolParameter( "flash_stunned" ) : default;
 		var phonePhase = canCall ? builder.FloatParameter( "cell_phase", 0, 4 ) : default;
+		var shockClip = canRest ? FindClip( "fall" ) : null;
+		var shocked = shockClip is not null ? builder.BoolParameter( "shocked" ) : default;
 		var markClip = canRest ? FindClip( "piss" ) : null;
 		var markRate = markClip is null ? default : builder.FloatParameter( "mark_rate", 0, 1 );
 		var gestureTriggers = System.Array.ConvertAll( gestures, name => (name, trigger: builder.BoolParameter( name )) );
@@ -299,6 +301,16 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 			glance.AddTransition( active, off, builder.Or( glance.Completed( active ), talkEnd ), new GraphBuilder.TransitionSettings { Duration = 0.2f } );
 			movement = builder.Layers( movement ).AddLayer( glance, new() { BoneMask = builder.BoneMask( "MALE01 head" ),
 				Weight = glanceWeight, IgnoreEvents = true } );
+		}
+		if ( shockClip is not null )
+		{
+			var shock = builder.StateMachine();
+			var normal = shock.AddState( movement );
+			var shake = shock.AddState( builder.Clip( shockClip, new() { Speed = 10, Looping = true, SampleRootMotion = false } ) );
+			var blend = new GraphBuilder.TransitionSettings { Duration = 0.15f };
+			shock.AddTransition( normal, shake, shocked, blend );
+			shock.AddTransition( shake, normal, builder.Not( shocked ), blend );
+			movement = shock.Build();
 		}
 		if ( !hasHits ) return builder.Create( movement, Path );
 

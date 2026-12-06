@@ -96,6 +96,33 @@ public sealed partial class MountedPawn
 		PlayVoice( sounds[roll < 0.3f ? 0 : roll < 0.6f ? 1 : 2], false, interrupt: true );
 	}
 
+	GameObject shockSource;
+
+	sealed class ShockedCatSchedule : BaseSchedule
+	{
+		public override int Priority => SchedulePriorities.Survival;
+		public override bool Interruptible => false;
+
+		protected override void OnStart()
+		{
+			var pawn = (MountedPawn)Npc;
+			pawn.Movement.Stop();
+			pawn.GetComponent<Rigidbody>().Velocity = Vector3.Zero;
+			pawn.Animation.ClearLookTarget();
+			pawn.Cat.Shocked = true;
+			pawn.PlayVoice( pawn.Cat.Hiss, false, interrupt: true );
+			AddTask( new WaitTask( 1 ) );
+		}
+
+		protected override void OnEnd()
+		{
+			var pawn = (MountedPawn)Npc;
+			pawn.Cat.Shocked = false;
+			pawn.danger = pawn.shockSource;
+			pawn.shockSource = null;
+		}
+	}
+
 	sealed class StandingCatSchedule : BaseSchedule
 	{
 		public override int Priority => SchedulePriorities.Ambient;

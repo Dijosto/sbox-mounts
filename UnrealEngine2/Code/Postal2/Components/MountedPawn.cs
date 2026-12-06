@@ -75,6 +75,12 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 			if ( DeathSounds is { Length: > 0 } ) PlaySoundAt( Game.Random.FromArray( DeathSounds ), EyePosition );
 			return;
 		}
+		if ( Cat.IsValid() && hit.DamageInfo.Tags.Has( "shock" ) && Animation.IsGrounded && !Cat.Whirling && IsLiveTarget( hit.Instigator ) )
+		{
+			if ( !shockSource.IsValid() ) EndCurrentSchedule();
+			shockSource = hit.Instigator;
+			return;
+		}
 		if ( hit.DamageInfo.Tags.Has( "burn" ) && !Burning.IsValid() && BodyFirePrefab.IsValid()
 			&& hit.DamageInfo.Weapon.IsValid() && !GetComponentInChildren<FireDamage>().IsValid() )
 		{
