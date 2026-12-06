@@ -59,6 +59,8 @@ internal static class ParticlePrefab
 		float drag = 0;
 		Vector3 gravity = default;
 		ParticleFloat? radiusScale = null;
+		Curve? alphaScale = null;
+		Vector2 alphaLimits = default;
 		Dictionary<string, object> fade = null;
 		foreach ( var op in Operators( root, "m_Operators" ) )
 		{
@@ -66,7 +68,11 @@ internal static class ParticlePrefab
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
 				case "C_OP_Decay": decay = true; break;
-				case "C_OP_FadeOut" when fade is null:
+				case "C_OP_SetFloat" when alphaScale is null && fade is null:
+					if ( !ParticleAlphaCurve.TryRead( entry, out var curve, out alphaLimits ) ) return null;
+					alphaScale = curve;
+					break;
+				case "C_OP_FadeOut" when fade is null && alphaScale is null:
 					if ( entry.Keys.Any( key => key is not ("_class" or "m_flFadeOutTimeMin" or "m_flFadeOutTimeMax" or "m_bEaseInAndOut" or "m_bProportional") ) ) return null;
 					fade = entry;
 					break;
@@ -188,7 +194,13 @@ internal static class ParticlePrefab
 			}
 			if ( spin ) effect.AngularVelocity = new ParticleVector3 { Z = rollSpeed };
 			effect.ApplyColor = effect.ApplyShape = true;
-			effect.ApplyAlpha = fade is null;
+			effect.ApplyAlpha = fade is null && alphaScale is null;
+			if ( alphaScale is { } scale )
+			{
+				var controller = go.AddComponent<ParticleAlphaCurve>();
+				controller.Scale = scale;
+				controller.Limits = alphaLimits;
+			}
 			if ( fade is not null )
 			{
 				var controller = go.AddComponent<ParticleFadeOut>();
