@@ -181,7 +181,7 @@ public sealed partial class MountedPawn
 			partner = cat.catPartner;
 			if ( cat.waitingForSniff )
 			{
-				AddTask( new WaitForPartnerTask() );
+				AddTask( new WaitForPartnerTask( cat ) );
 				return;
 			}
 			waitingPosition = partner.WorldPosition;
@@ -199,9 +199,30 @@ public sealed partial class MountedPawn
 		}
 	}
 
-	sealed class WaitForPartnerTask : BaseTask
+	sealed class WaitForPartnerTask( MountedPawn cat ) : BaseTask
 	{
-		protected override TaskResult OnUpdate() => TaskResult.Running;
+		TimeUntil nextLook;
+
+		protected override void OnStart() => nextLook = cat.StandDuration;
+
+		protected override TaskResult OnUpdate()
+		{
+			if ( nextLook > 0 ) return TaskResult.Running;
+			cat.AlertNearbyDogs();
+			nextLook = cat.StandDuration;
+			if ( cat.Cat.SniffDuration > 0 && Game.Random.Float() < 0.4f )
+			{
+				cat.Sniff();
+				nextLook += cat.Cat.SniffDuration;
+			}
+			return TaskResult.Running;
+		}
+	}
+
+	void Sniff()
+	{
+		PlayGesture( "sniff" );
+		PlayVoice( Cat.SniffSound, false, interrupt: true );
 	}
 
 	sealed class SniffTask( MountedPawn cat ) : WaitTask( cat.Cat.SniffDuration )
@@ -209,8 +230,7 @@ public sealed partial class MountedPawn
 		protected override void OnStart()
 		{
 			base.OnStart();
-			cat.PlayGesture( "sniff" );
-			cat.PlayVoice( cat.Cat.SniffSound, false, interrupt: true );
+			cat.Sniff();
 		}
 	}
 }
