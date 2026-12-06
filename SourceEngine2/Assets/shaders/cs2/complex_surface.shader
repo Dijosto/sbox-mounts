@@ -2,6 +2,10 @@ import sbox.surface.v1;
 #include "cubemap_fog.slangh"
 #include "surface_layers.slangh"
 
+SamplerState WrapUClampV < Filter( ANISOTROPIC ); MaxAniso( 8 ); AddressU( WRAP ); AddressV( CLAMP ); >;
+SamplerState MirrorUWrapV < Filter( ANISOTROPIC ); MaxAniso( 8 ); AddressU( MIRROR ); AddressV( WRAP ); >;
+SamplerState WrapUBorderV < Filter( ANISOTROPIC ); MaxAniso( 8 ); AddressU( WRAP ); AddressV( BORDER ); >;
+
 public struct ComplexUvs
 {
 	public float2 Primary;
@@ -14,6 +18,9 @@ public struct ComplexSurface : ISurface
 {
 	typealias Varyings = ComplexUvs;
 
+	int TextureAddressModeU;
+	int TextureAddressModeV;
+	[Sampler( Filter.Anisotropic, Address.Border, 8 )] SamplerState BorderSampler;
 	[Srgb, Opacity] Texture2D Color;
 	Texture2D Normal;
 	Texture2D AmbientOcclusion;
@@ -103,17 +110,33 @@ public struct ComplexSurface : ISurface
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
+		if ( TextureAddressModeU == 0 && TextureAddressModeV == 0 )
+			EvaluateMaterial( i, o, g_MaterialFiltering );
+		else if ( TextureAddressModeU == 0 && TextureAddressModeV == 2 )
+			EvaluateMaterial( i, o, WrapUClampV );
+		else if ( TextureAddressModeU == 1 && TextureAddressModeV == 0 )
+			EvaluateMaterial( i, o, MirrorUWrapV );
+		else if ( TextureAddressModeU == 0 && TextureAddressModeV == 3 )
+			EvaluateMaterial( i, o, WrapUBorderV );
+		else if ( TextureAddressModeU == 3 && TextureAddressModeV == 3 )
+			EvaluateMaterial( i, o, BorderSampler );
+		else
+			EvaluateMaterial( i, o, g_MaterialFiltering );
+	}
+
+	void EvaluateMaterial( SurfaceInput<Varyings> i, inout SurfaceOutput o, SamplerState filtering )
+	{
 		float2 uv = i.Varyings.Primary;
-		float4 color = i.Sample( Color, uv );
+		float4 color = i.Sample( Color, uv, filtering );
 		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount ) * i.Varyings.Tint.rgb;
-		float mask = UseTintMask ? i.Sample( TintMask, LayerUv( uv, i.Uv2, UseSecondaryUvForTintMask ) ).r : 1;
+		float mask = UseTintMask ? i.Sample( TintMask, LayerUv( uv, i.Uv2, UseSecondaryUvForTintMask ), filtering ).r : 1;
 		o.Albedo = color.rgb * lerp( 1, tint, mask );
 
-		float3 packed = i.Sample( Normal, uv ).rgb;
+		float3 packed = i.Sample( Normal, uv, filtering ).rgb;
 		o.Normal = i.NormalFromHemiOctahedron( packed.rg );
 		o.Roughness = packed.b;
-		o.Metalness = MetalnessTexture ? ( AlphaTest || Translucent ? i.Sample( MetalnessMap, uv ).g : color.a ) : Metalness;
-		o.AmbientOcclusion = i.Sample( AmbientOcclusion, LayerUv( uv, i.Uv2, UseSecondaryUvForAmbientOcclusion ) ).r;
+		o.Metalness = MetalnessTexture ? ( AlphaTest || Translucent ? i.Sample( MetalnessMap, uv, filtering ).g : color.a ) : Metalness;
+		o.AmbientOcclusion = i.Sample( AmbientOcclusion, LayerUv( uv, i.Uv2, UseSecondaryUvForAmbientOcclusion ), filtering ).r;
 		o.AmbientOcclusionDirectDiffuse = AmbientOcclusionDirectDiffuse;
 		o.AmbientOcclusionDirectSpecular = AmbientOcclusionDirectSpecular;
 
@@ -145,7 +168,7 @@ public struct ComplexSurface : ISurface
 		if ( SelfIllum )
 		{
 			float2 illumUv = LayerUv( uv, i.Uv2, UseSecondaryUvForSelfIllum ) + frac( SelfIllumScrollSpeed * i.Time );
-			o.Emission = i.Sample( SelfIllumMask, illumUv ).rgb * exp2( SelfIllumBrightness ) * saturate( SelfIllumScale )
+			o.Emission = i.Sample( SelfIllumMask, illumUv, filtering ).rgb * exp2( SelfIllumBrightness ) * saturate( SelfIllumScale )
 				* SrgbGammaToLinear( SelfIllumTint ) * lerp( 1, o.Albedo, SelfIllumAlbedoFactor );
 		}
 		if ( TransmissiveBackfaceNdotl )
