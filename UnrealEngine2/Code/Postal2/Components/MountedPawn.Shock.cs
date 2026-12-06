@@ -12,6 +12,13 @@ public sealed partial class MountedPawn
 	[Property] public float DazedDuration { get; set; }
 	[Property] public bool KeepsBaton { get; set; }
 	[Property] public VoiceLine[] ShockLines { get; set; }
+	[Property] public float ShockFallDuration { get; set; }
+	[Property] public float CowerDuration { get; set; }
+	// Negative during the fall, positive while the cower clip is playing.
+	[Sync( SyncFlags.FromHost ), Change( nameof( OnCowerRateChanged ) )] float CowerRate { get; set; }
+	void OnCowerRateChanged( float before, float after ) => Renderer?.Animation.Parameters.TrySet( "shock_cower_rate", after );
+
+	float cowerCycles;
 	bool repeatShock;
 	GameObject shockSource;
 	TimeUntil shockEnds;
@@ -20,6 +27,11 @@ public sealed partial class MountedPawn
 
 	void ReceiveShock( GameObject source )
 	{
+		if ( CowerRate != 0 )
+		{
+			if ( CowerRate > 0 && cowerCycles < MaxHealth ) cowerCycles++;
+			return;
+		}
 		if ( ShockCycle > 0 && shockSource.IsValid() )
 		{
 			repeatShock = true;
@@ -56,14 +68,46 @@ public sealed partial class MountedPawn
 				AddTask( new MoveToTask( point ) { Speed = pawn.Movement.RunSpeed } );
 		}
 
-		void RecoverStanding( MountedPawn pawn, float startHealth )
+		void Recover( MountedPawn pawn, float startHealth )
 		{
+			float loss = System.MathF.Max( 0, startHealth - pawn.Health );
+			int breaths = (int)(loss / pawn.MaxHealth * 5);
+			if ( pawn.Health <= pawn.MaxHealth * pawn.ShockThreshold )
+			{
+				if ( pawn.ShockFallDuration <= 0 || pawn.CowerDuration <= 0 ) return;
+				AddTask( new FallAndCowerTask( loss + 1 ) );
+				breaths = 0;
+			}
 			AddTask( new ReplyTask( default, new( "s_stunned", pawn.DazedDuration ) ) );
-			int breaths = (int)((startHealth - pawn.Health) / pawn.MaxHealth * 5);
 			if ( pawn.Flashbang is { Pant: > 0 } response )
 				for ( int i = 1; i < breaths; i++ )
 					AddTask( new ReplyTask( default, new( "s_pant", response.Pant ) ) );
 			AddTask( new AssessThrowerTask( pawn.shockSource, false ) );
+		}
+
+		sealed class FallAndCowerTask( float cycles ) : BaseTask
+		{
+			TimeUntil clipEnd;
+			protected override void OnStart()
+			{
+				var pawn = (MountedPawn)Npc;
+				pawn.cowerCycles = cycles;
+				pawn.CowerRate = -1;
+				clipEnd = pawn.ShockFallDuration;
+			}
+
+			protected override TaskResult OnUpdate()
+			{
+				if ( clipEnd > 0 ) return TaskResult.Running;
+				var pawn = (MountedPawn)Npc;
+				bool first = pawn.CowerRate < 0;
+				if ( !first && --pawn.cowerCycles <= 0 ) return TaskResult.Success;
+				pawn.CowerRate = System.MathF.Min( 10, first ? pawn.cowerCycles : Game.Random.Float( pawn.cowerCycles ) + 0.5f );
+				clipEnd = pawn.CowerDuration / pawn.CowerRate;
+				return TaskResult.Running;
+			}
+
+			protected override void OnEnd() => ((MountedPawn)Npc).CowerRate = 0;
 		}
 
 		sealed class WaitForShockTask( MountedPawn pawn, ShockedSchedule schedule, float startHealth ) : BaseTask
@@ -76,8 +120,7 @@ public sealed partial class MountedPawn
 				{
 					if ( !pawn.repeatShock )
 					{
-						if ( pawn.DazedDuration > 0 && pawn.Health > pawn.MaxHealth * pawn.ShockThreshold )
-							schedule.RecoverStanding( pawn, startHealth );
+						if ( pawn.DazedDuration > 0 ) schedule.Recover( pawn, startHealth );
 						return TaskResult.Success;
 					}
 					pawn.repeatShock = false;

@@ -45,6 +45,9 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		var shockClip = canRest ? FindClip( "fall" ) : dogBite ? FindClip( "attack" ) : personStuns &&
 			FindShockClipPath( Host, path, coreAnimation, extraAnimation, linkedAnimations ) is { } shockPath ? Clip.Load( shockPath ) : null;
 		var shocked = shockClip is not null ? builder.BoolParameter( "shocked" ) : default;
+		var fall = personStuns && shockClip is not null ? FindClip( "pl_s_fall_fore_inplace" ) ?? FindClip( "s_fall_fore_inplace" ) : null;
+		var cower = fall is null ? null : FindClip( "p_cower" );
+		var cowerRate = cower is null ? default : builder.FloatParameter( "shock_cower_rate", -1, 10 );
 		var markClip = canRest ? FindClip( "piss" ) : null;
 		var markRate = markClip is null ? default : builder.FloatParameter( "mark_rate", 0, 1 );
 		var gestureTriggers = System.Array.ConvertAll( gestures, name => (name, trigger: builder.BoolParameter( name )) );
@@ -341,7 +344,23 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 			var blend = new GraphBuilder.TransitionSettings { Duration = 0.15f };
 			shock.AddTransition( normal, shake, shocked, blend );
 			shock.AddTransition( shake, normal, builder.Not( shocked ), blend );
-			return builder.Create( shock.Build(), Path );
+			var standing = shock.Build();
+			if ( cower is null )
+				return builder.Create( standing, Path );
+
+			var falling = builder.Compare( cowerRate, GraphBuilder.FloatComparison.LessThan, 0 );
+			var cowering = builder.Compare( cowerRate, GraphBuilder.FloatComparison.GreaterThan, 0 );
+			var recovery = builder.StateMachine();
+			var up = recovery.AddState( standing );
+			var down = recovery.AddState( builder.Clip( fall, new() { Speed = ShockFallRate, Looping = false, SampleRootMotion = false } ) );
+			var curled = recovery.AddState( builder.SpeedScale( builder.Clip( cower, new() { Looping = true, SampleRootMotion = false } ), cowerRate ) );
+			recovery.AddTransition( up, down, falling, new GraphBuilder.TransitionSettings { Duration = 0.3f } );
+			recovery.AddTransition( down, curled, cowering, new GraphBuilder.TransitionSettings { Duration = 0.5f } );
+			recovery.AddTransition( up, curled, cowering, blend );
+			var standingAgain = builder.Compare( cowerRate, GraphBuilder.FloatComparison.NearEqual, 0, 0.01f );
+			recovery.AddTransition( down, up, standingAgain, blend );
+			recovery.AddTransition( curled, up, standingAgain, blend );
+			return builder.Create( recovery.Build(), Path );
 		}
 
 		Clip FindClip( string name ) => FindClipPath( Host, path, name, coreAnimation, extraAnimation, linkedAnimations ) is { } clipPath ? Clip.Load( clipPath ) : null;
@@ -362,6 +381,7 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		return path is null ? null : Clip.Load( path );
 	}
 
+	internal const float ShockFallRate = 3;
 	internal const float PersonShockRate = 1.5f;
 
 	internal static string FindShockClipPath( GameMount mount, string model, string core, string extra, string[] linked ) =>
