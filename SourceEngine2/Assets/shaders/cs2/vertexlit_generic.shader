@@ -34,6 +34,7 @@ public struct VertexLitGeneric : ISurface
 	[Feature] bool SpecularIndirect;
 	[Feature, AlphaTest] bool AlphaTest;
 	[Feature, TwoSided] bool RenderBackfaces;
+	[Feature] bool DontFlipBackfaceNormals;
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
 
 	[ParameterKey( "UseSecondaryUvForAmbientOcclusion" )] bool SecondaryAo = true;
@@ -150,6 +151,9 @@ public struct VertexLitGeneric : ISurface
 				o.Normal = BlendDetailNormal( o.Normal, i.Normal, detailNormal, mask * DetailNormalStrength );
 			}
 		}
+
+		if ( DontFlipBackfaceNormals && !i.FrontFace )
+			o.Normal = reflect( o.Normal, i.Normal );
 
 		if ( UseDecal )
 		{
