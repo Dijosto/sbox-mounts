@@ -23,6 +23,7 @@ public sealed partial class MountedPawn
 
 	internal void HitByVomit( GameObject source )
 	{
+		if ( CowCalmDownChance >= 0 ) { ScareCow(); return; }
 		if ( BiteDamage > 0 ) { ReactToDogSplash( source ); return; }
 		ForceVomit( source );
 	}
@@ -54,13 +55,14 @@ public sealed partial class MountedPawn
 
 	internal void DousedInGas( GameObject source )
 	{
-		if ( Cat.IsValid() || BiteDamage > 0 ) Splashed( source );
+		if ( Cat.IsValid() || BiteDamage > 0 || CowCalmDownChance >= 0 ) Splashed( source );
 		else if ( !vomiting ) Startle( source, Surprised );
 	}
 
 	bool hissBeforeEscape;
 	internal void Splashed( GameObject source )
 	{
+		if ( CowCalmDownChance >= 0 ) { ScareCow(); return; }
 		if ( BiteDamage > 0 ) { ReactToDogSplash( source ); return; }
 		if ( vomiting ) return;
 		if ( (RetaliatesWhenSplashed || WetReaction is not null) && IsLiveTarget( source ) )

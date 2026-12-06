@@ -68,7 +68,12 @@ public sealed partial class MountedPawn
 
 	internal void StartleWhileWalking()
 	{
-		if ( Health <= 0 || ActiveSchedule is not WanderSchedule || Movement.Status != MovementLayer.MovementStatus.Moving ) return;
+		if ( ActiveSchedule is WanderSchedule && Movement.Status == MovementLayer.MovementStatus.Moving ) ScareCow();
+	}
+
+	void ScareCow()
+	{
+		if ( Health <= 0 || PanickingOnFire || ActiveSchedule is ScaredCowSchedule or BackKickSchedule ) return;
 		scaredCowRuns = 2;
 		EndCurrentSchedule();
 	}
