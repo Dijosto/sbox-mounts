@@ -69,6 +69,11 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 
 	BaseSchedule SelectGunfight()
 	{
+		if ( pendingSideStep is { } step )
+		{
+			pendingSideStep = null;
+			if ( IsLiveTarget( step.Target ) && step.Target == opponent ) return step;
+		}
 		if ( opponent is null ) return null;
 		if ( !inventory.IsValid() ) inventory = GetComponent<BaseNpcInventory>();
 		if ( !IsLiveTarget( opponent ) )

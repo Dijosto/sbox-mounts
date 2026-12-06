@@ -14,10 +14,10 @@ public sealed partial class MountedPawn
 
 	MountedPawn coveringShooter;
 
-	bool DuckForAlly( MountedPawn shooter )
+	bool ClearAllyShot( MountedPawn shooter )
 	{
 		if ( CrouchHeight <= 0 || ActiveSchedule is not (WanderSchedule or CombatEngageSchedule) || !Animation.IsGrounded ) return false;
-		if ( opponent.IsValid() && opponent.GetComponent<BaseInventoryComponent>()?.ActiveItem is Weapons.Urethra ) return false;
+		if ( opponent.IsValid() && opponent.GetComponent<BaseInventoryComponent>()?.ActiveItem is Weapons.Urethra ) return TrySideStep();
 		coveringShooter = shooter;
 		Crouching = true;
 		return true;

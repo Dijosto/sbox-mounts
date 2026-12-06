@@ -11,6 +11,26 @@ public sealed partial class MountedPawn
 	[Property] public float Cowardice { get; set; }
 	[Property] public VoiceLine[] ClearShotLines { get; set; }
 
+	ClearShotSchedule pendingSideStep;
+
+	bool TrySideStep()
+	{
+		if ( Stationary || pendingSideStep is not null ) return false;
+		var facing = WorldRotation.Forward.WithZ( 0 );
+		facing.x += Game.Random.Float( -0.0625f, 0.0625f );
+		facing.y += Game.Random.Float( -0.0625f, 0.0625f );
+		var side = facing.Normal.Cross( Vector3.Up ) * (Game.Random.Float() < 0.5f ? 1 : -1);
+		for ( int i = 0; i < 2; ++i, side = -side )
+		{
+			var goal = WorldPosition + side * (Game.Random.Int( 100, 299 ) * Units.InchesPerUnit);
+			if ( FindStepDestination( goal ) is not { } point || point.DistanceSquared( WorldPosition ) <= ClearShotSchedule.ArrivalRange * ClearShotSchedule.ArrivalRange ) continue;
+			pendingSideStep = MoveForShot( point, false );
+			EndCurrentSchedule();
+			return true;
+		}
+		return false;
+	}
+
 	BaseSchedule CheckLineOfFire( Weapons.Firearm weapon )
 	{
 		var end = opponent.GetComponent<MountedPawn>()?.CollisionCenter ?? CalculateAimPoint( opponent );
@@ -20,7 +40,7 @@ public sealed partial class MountedPawn
 			|| (!blocker.Authority && !SameGang( blocker ) && Game.Random.Float() >= Compassion) ) return null;
 		if ( ray.IgnoreGameObjectHierarchy( opponent ).WithoutTags( "npc", "player" ).Run().Hit ) return null;
 		if ( blocker.ActiveSchedule is GetDownSchedule { Defiant: false } order && order.Shooter == GameObject || WarnFrightenedBystander( blocker ) ) return null;
-		if ( SameGang( blocker ) ? blocker.DuckForAlly( this ) : blocker.HearGetDown( this, weapon ) ) return null;
+		if ( SameGang( blocker ) ? blocker.ClearAllyShot( this ) : blocker.HearGetDown( this, weapon ) ) return null;
 
 		var radius = GetComponent<NavMeshAgent>().Radius;
 		var distance = blocker.GetComponent<NavMeshAgent>().Radius + radius + Game.Random.Float( 0, 4 * radius );
@@ -29,10 +49,15 @@ public sealed partial class MountedPawn
 		if ( FindStepDestination( blocker.WorldPosition + side * distance, blocker.GameObject ) is not { } point
 			|| point.DistanceSquared( WorldPosition ) <= ClearShotSchedule.ArrivalRange * ClearShotSchedule.ArrivalRange ) return null;
 
+		return MoveForShot( point, !SameGang( blocker ) || Game.Random.Float() < 0.3f );
+	}
+
+	ClearShotSchedule MoveForShot( Vector3 point, bool callOut )
+	{
 		var move = GetSchedule<ClearShotSchedule>();
 		move.Destination = point;
 		move.Target = opponent;
-		move.CallOut = !SameGang( blocker ) || Game.Random.Float() < 0.3f;
+		move.CallOut = callOut;
 		return move;
 	}
 
