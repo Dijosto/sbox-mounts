@@ -77,6 +77,7 @@ public sealed class RefractiveParticleSprite : Component
 		sheet ??= Texture.Load( NormalSheet, false );
 		commands.Attributes.Set( "NormalSheet", sheet );
 		commands.Attributes.Set( "SheetInfo", sheet.SequenceData );
+		commands.Attributes.Set( "SnapToFrame", Effect.SnapToFrame );
 		commands.Attributes.Set( "RefractionAmount", Strength );
 		commands.Attributes.Set( "FeatherDistance", FeatherDistance );
 		commands.Draw( buffer, material, 0, Effect.Particles.Count * 6 );

@@ -18,6 +18,7 @@ struct SpritePixel
 };
 float4 g_vFrameBufferCopyRectangle < Attribute( "FrameBufferCopyRectangle" ); Default4( 0, 0, 1, 1 ); >;
 float4 SheetInfo < Attribute( "SheetInfo" ); >;
+bool SnapToFrame < Attribute( "SnapToFrame" ); >;
 Texture2D ParticleSceneDepth < Attribute( "ParticleSceneDepth" ); SrgbRead( false ); >;
 float FeatherDistance < Attribute( "FeatherDistance" ); >;
 float Strength < Attribute( "RefractionAmount" ); >;
@@ -28,7 +29,16 @@ Texture2D SceneColor < Attribute( "FrameBufferCopyTexture" ); SrgbRead( false );
 	SpritePixel o;
 	o.position = Position3WsToPs(v.position + Vector3VsToWs(float3(v.offset.xy, 0)));
 	o.tint = v.tint;
-	Sheet::Blended(SheetInfo, v.uv.z, v.uv.w, v.uv.xy, o.sheetUv.xy, o.sheetUv.zw, o.blend);
+	if ( SnapToFrame )
+	{
+		o.sheetUv.xy = Sheet::Single( SheetInfo, v.uv.z, v.uv.w, v.uv.xy );
+		o.sheetUv.zw = o.sheetUv.xy;
+		o.blend = 0;
+	}
+	else
+	{
+		Sheet::Blended( SheetInfo, v.uv.z, v.uv.w, v.uv.xy, o.sheetUv.xy, o.sheetUv.zw, o.blend );
+	}
 	return o;
 }
 RenderState( CullMode, NONE );
