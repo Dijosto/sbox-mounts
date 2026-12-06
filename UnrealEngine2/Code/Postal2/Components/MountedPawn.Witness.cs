@@ -56,6 +56,9 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 
 	const float ViewConeDot = -0.7f;
 
+	bool WatchesSmallWeapon( Weapons.Weapon weapon ) => weapon.Threat.Rank < 3 && weapon.Threat.Rank > ViolenceTolerance
+		&& weapon is not (Weapons.GasCan or Weapons.CowHeadWeapon);
+
 	[Property] public float ReportLooksRadius { get; set; }
 
 	void ReportDrawnWeapon()
@@ -101,7 +104,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				inspect.Weapon = weapon;
 				observation = inspect;
 			}
-			else if ( threat.Rank < 3 && threat.Rank > ViolenceTolerance && weapon is not (Weapons.GasCan or Weapons.CowHeadWeapon) )
+			else if ( WatchesSmallWeapon( weapon ) )
 			{
 				var watch = GetSchedule<WatchThreatSchedule>();
 				watch.Weapon = weapon;
@@ -206,7 +209,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			Npc.Animation.SetLookTarget( holder.GameObject );
 			if ( pawn.Police && holder is PlayerController player )
 			{
-				AddTask( new WatchSmallWeaponTask( player, Weapon ) );
+				AddTask( new WatchSmallWeaponTask( player ) );
 				return;
 			}
 			AddTask( new WatchThreatTask( holder.GameObject, Weapon.Threat.Rank ) );
@@ -214,23 +217,25 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
 
-		sealed class WatchSmallWeaponTask( PlayerController player, Weapons.Weapon weapon ) : BaseTask
+		sealed class WatchSmallWeaponTask( PlayerController player ) : BaseTask
 		{
 			TimeUntil check;
 			bool lostSight;
 
 			protected override TaskResult OnUpdate()
 			{
-				if ( !weapon.IsValid() || !weapon.IsActive || !player.IsValid() || weapon.Holder != player ) return TaskResult.Success;
+				if ( !player.IsValid() ) return TaskResult.Success;
 				if ( check > 0 ) return TaskResult.Running;
 				var pawn = (MountedPawn)Npc;
 				bool visible = pawn.HasLineOfSight( player.GameObject );
 				if ( !visible && lostSight ) return TaskResult.Success;
-				if ( visible && weapon.Violent && !weapon.Threat.Melee )
+				if ( visible )
 				{
+					if ( player.GetComponent<BaseInventoryComponent>()?.ActiveItem is not Weapons.Weapon weapon || !pawn.WatchesSmallWeapon( weapon ) )
+						return TaskResult.Success;
 					float range = 2 * player.BodyRadius + 60 * Units.InchesPerUnit * weapon.Threat.Rank;
 					var toOfficer = pawn.WorldPosition - player.WorldPosition;
-					if ( toOfficer.LengthSquared <= range * range && player.EyeTransform.Rotation.Forward.Dot( toOfficer.Normal ) > ViewConeDot )
+					if ( !weapon.Threat.Melee && toOfficer.LengthSquared <= range * range && player.EyeTransform.Rotation.Forward.Dot( toOfficer.Normal ) > ViewConeDot )
 					{
 						var warning = pawn.GetSchedule<PoliceWarningSchedule>();
 						warning.Weapon = weapon;
