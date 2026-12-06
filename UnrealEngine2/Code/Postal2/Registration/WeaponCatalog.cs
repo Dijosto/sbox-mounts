@@ -11,6 +11,7 @@ internal sealed partial class WeaponCatalog
 {
 	internal DervishEffects CatEffects { get; private set; }
 	internal Npcs.PawnFluidStream.Settings UrineStream { get; private set; }
+	internal (PuddleSetup Pool, float Delay, float Duration) BodyUrine { get; private set; }
 	internal Npcs.PawnFluidStream.Settings VomitStream { get; private set; }
 
 	// Both and Double are the two firing styles that can catch a melee swing.
@@ -99,7 +100,7 @@ internal sealed partial class WeaponCatalog
 		public string[] Ricochets, WallSounds;
 		public float? SparkChance, DirtChance, WallSoundChance, RicochetChance, Lifetime;
 		public int? ProjectorDepth;
-		public float? FluidRadius, PuddleRate, PuddleDelay, MaxPuddleRadius;
+		public float? FlowDelay, FluidRadius, PuddleRate, PuddleDelay, MaxPuddleRadius;
 		public string PuddleClass, RippleClass;
 		public bool? AllowPuddleRipples, FlammableFluid;
 		public int? ArcSamples;
@@ -348,6 +349,9 @@ internal sealed partial class WeaponCatalog
 			assets.RegisterSpriteEffect( context, torso, true ), Inherited( torso, e => e.LifeSpan ).Value,
 			Inherited( torso, e => e.ProjectileDamage ).Value, Inherited( torso, e => e.FireHealth ).Value ) );
 		VomitStream = Stream( context, "FX/PukePourFeeder" );
+		const string bodyFeeder = "FX/UrineBodyFeeder";
+		var bodyPool = RegisterPuddle( context, assets, files, bodyFeeder );
+		BodyUrine = (bodyPool, Inherited( bodyFeeder, e => e.FlowDelay ).Value, Inherited( bodyFeeder, e => e.FluidQuantity ).Value / bodyPool.Rate);
 		UrineStream = Stream( context, "FX/UrinePourFeeder" ) with { Puddle = RegisterPuddle( context, assets, files, "FX/UrinePourFeeder" ) };
 		Npcs.PawnFluidStream.Settings Stream( MountContext context, string feeder ) => new( assets.RegisterLineEffect( context, feeder, "StripEmitter", true ),
 			assets.RegisterSpriteEffect( context, Inherited( feeder, e => e.SplashClass ), true ), Inherited( feeder, e => e.PourSpeed ).Value,

@@ -35,6 +35,10 @@ public sealed partial class MountedPawn
 		else shockSteam.Refresh( point );
 	}
 
+	[Property] public Weapons.PuddleFeeder BodyPuddle { get; set; }
+	[Property] public float BodyFlowDelay { get; set; }
+	[Property] public float BodyFlowDuration { get; set; }
+	bool hasWetPants;
 	float cowerCycles;
 	bool repeatShock;
 	GameObject shockSource;
@@ -105,6 +109,7 @@ public sealed partial class MountedPawn
 		sealed class FallAndCowerTask( float cycles ) : BaseTask
 		{
 			TimeUntil clipEnd;
+			TimeSince? wetAge;
 			protected override void OnStart()
 			{
 				var pawn = (MountedPawn)Npc;
@@ -115,16 +120,41 @@ public sealed partial class MountedPawn
 
 			protected override TaskResult OnUpdate()
 			{
-				if ( clipEnd > 0 ) return TaskResult.Running;
 				var pawn = (MountedPawn)Npc;
+				if ( wetAge is { } age && age >= pawn.BodyFlowDelay )
+				{
+					if ( age < pawn.BodyFlowDelay + pawn.BodyFlowDuration )
+					{
+						var origin = pawn.ShockSocket.WorldPosition;
+						var height = Vector3.Up * (200 * Units.InchesPerUnit);
+						var ground = pawn.Scene.Trace.Ray( origin + height, origin - height ).IgnoreGameObjectHierarchy( pawn.GameObject ).WithoutTags( "trigger" ).Run();
+						pawn.BodyPuddle.Pour( ground, Vector3.Zero );
+					}
+					else
+					{
+						pawn.BodyPuddle.ReleasePuddle();
+						wetAge = null;
+					}
+				}
+				if ( clipEnd > 0 ) return TaskResult.Running;
 				bool first = pawn.CowerRate < 0;
+				if ( first && !pawn.hasWetPants && pawn.ShockSocket.IsValid() && pawn.BodyPuddle.IsValid() )
+				{
+					pawn.hasWetPants = true;
+					wetAge = 0;
+				}
 				if ( !first && --pawn.cowerCycles <= 0 ) return TaskResult.Success;
 				pawn.CowerRate = System.MathF.Min( 10, first ? pawn.cowerCycles : Game.Random.Float( pawn.cowerCycles ) + 0.5f );
 				clipEnd = pawn.CowerDuration / pawn.CowerRate;
 				return TaskResult.Running;
 			}
 
-			protected override void OnEnd() => ((MountedPawn)Npc).CowerRate = 0;
+			protected override void OnEnd()
+			{
+				var pawn = (MountedPawn)Npc;
+				pawn.CowerRate = 0;
+				if ( wetAge.HasValue ) pawn.BodyPuddle.ReleasePuddle();
+			}
 		}
 
 		sealed class WaitForShockTask( MountedPawn pawn, ShockedSchedule schedule, float startHealth ) : BaseTask

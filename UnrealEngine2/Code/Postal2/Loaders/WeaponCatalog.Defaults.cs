@@ -15,7 +15,7 @@ internal sealed partial class WeaponCatalog
 			if ( pair.Value.Export.Size == 0 ) return false;
 			if ( pair.Value.Parent == "Postal2Game/xCatSilencer" ) return true;
 			if ( pair.Key == "Inventory/BouncyProjectile" ) return true;
-			if ( pair.Key is "BaseFX/MeatExplosion" or "Postal2Game/ShockerSteamEmitter" ) return true;
+			if ( pair.Key is "BaseFX/MeatExplosion" or "Postal2Game/ShockerSteamEmitter" or "FX/UrineBodyFeeder" or "FX/BloodBodyFeeder" or "FX/UrinePuddleNoBubbles" ) return true;
 			if ( pair.Key is "PLInventory/DualWieldInv" or "PLInventory/DualWieldPickup" ) return true;
 			if ( pair.Key.Equals( "Inventory/CatInv", StringComparison.OrdinalIgnoreCase ) || pair.Key == "Inventory/CatPickup" ) return true;
 			if ( pair.Key is "Postal2Game/BloodMachineGunSplat" or "BaseFX/BulletHitPack" or "BaseFX/Splat" or "FX/PistolBulletSplat" or "FX/MachineGunBulletSplat" or "FX/ShotGunBulletSplat"
@@ -242,6 +242,7 @@ internal sealed partial class WeaponCatalog
 				case "RicHit" when tag.Type == 5: (entry.Ricochets ??= new string[2])[tag.ArrayIndex] = Reference(); break;
 				case "TrailClass" when tag.Type == 5: entry.FluidTrail = Reference(); break;
 				case "QuantityPerHit": entry.PuddleRate = reader.ReadSingle(); break;
+				case "StartingTime" when tag.Type == 4: entry.FlowDelay = reader.ReadSingle(); break;
 				case "TimeToMakePuddle": entry.PuddleDelay = reader.ReadSingle(); break;
 				case "RadMax": entry.MaxPuddleRadius = reader.ReadSingle(); break;
 				case "bCanBeDamaged": entry.FlammableFluid = tag.BoolValue; break;

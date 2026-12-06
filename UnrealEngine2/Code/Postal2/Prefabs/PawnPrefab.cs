@@ -8,7 +8,8 @@ using Sandbox.Npcs.Layers;
 namespace UnrealEngine2.Postal2.Npcs;
 
 internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.Defaults data, string graph, string deathGraph,
-	string[] headSkins, Transform headTransform, bool staticHead, string closeGun, string farGun, float witnessRange, PawnFluidStream.Settings vomit, PawnFluidStream.Settings urine ) : ResourceLoader<GameMount>
+	string[] headSkins, Transform headTransform, bool staticHead, string closeGun, string farGun, float witnessRange, PawnFluidStream.Settings vomit, PawnFluidStream.Settings urine,
+	(Weapons.PuddleSetup Pool, float Delay, float Duration) bodyUrine ) : ResourceLoader<GameMount>
 {
 	internal readonly record struct Attachment( string Bone, Transform Transform, float DamageScale );
 
@@ -528,6 +529,9 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			{
 				npc.ShockCycle = (Clip.Load( shockClip )?.Duration ?? 0) / LocomotionGraph.PersonShockRate;
 				npc.KeepsBaton = data.KeepsBaton;
+				npc.BodyPuddle = bodyUrine.Pool.Create( root, Host.Ident );
+				npc.BodyFlowDelay = bodyUrine.Delay;
+				npc.BodyFlowDuration = bodyUrine.Duration;
 				npc.ShockLines = data.ShockLines;
 			}
 			npc.Armor = data.Armor;
