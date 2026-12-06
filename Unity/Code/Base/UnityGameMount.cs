@@ -136,19 +136,25 @@ public abstract partial class UnityGameMount : BaseGameMount
 		// Something that draws a mesh or a sprite draws nothing without one: many of the game's prefabs are given
 		// theirs as it runs.
 		bool meshed = false, mesh = false, sprited = false, sprite = false, particles = false;
-		List<UnityAsset> filters = null;
+		List<UnityAsset> filters = null, draws = null;
 		for ( int i = Math.Max( first, 0 ); i < first + count && i < preload.Length; i++ )
 		{
 			var loaded = file.Resolve( ((UnityStruct)preload[i]).AsPointer() );
 			int classId = loaded.ClassId;
 			if ( classId == ClassId.MeshFilter ) (filters ??= []).Add( loaded );
+			if ( classId is ClassId.MeshFilter or ClassId.SkinnedMeshRenderer or ClassId.SpriteRenderer ) (draws ??= []).Add( loaded );
 			meshed |= classId is ClassId.MeshFilter or ClassId.SkinnedMeshRenderer;
 			mesh |= classId == ClassId.Mesh;
 			sprited |= classId == ClassId.SpriteRenderer;
 			sprite |= classId is ClassId.Sprite or ClassId.Texture2D;
 			particles |= classId == ClassId.ParticleSystem;
 		}
-		bool drawn = (meshed && mesh) || (sprited && sprite);
+
+		// A mesh or a picture loaded with it can be a particle system's, and what would draw one still have
+		// none: one of them has to name its own.
+		bool drawn = false;
+		for ( int i = 0; ((meshed && mesh) || (sprited && sprite)) && !drawn && i < draws.Count; i++ )
+			drawn = draws[i].Read().Pointer( draws[i].ClassId == ClassId.SpriteRenderer ? "m_Sprite" : "m_Mesh" ).PathId != 0;
 
 		// One of the meshes Unity builds in isn't among what is loaded: what draws it says so itself.
 		for ( int i = 0; !drawn && filters is not null && i < filters.Count; i++ )
