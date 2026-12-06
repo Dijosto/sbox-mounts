@@ -677,7 +677,47 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			if ( shooter.IsValid() && !sameGang ) return Watch( noise.Position, source );
 		}
 		if ( noise.Kind == PoliceOrder && (Animal || (!Police && HasViolentWeapon && Courage > Game.Random.Float())) ) return null;
+		if ( noise.Kind == PoliceOrder && Police && HasViolentWeapon && noise.Source.IsValid()
+			&& noise.Source.GetComponent<MountedPawn>() is { ActiveSchedule: PoliceWarningSchedule order } officer && officer != this )
+		{
+			var investigate = GetSchedule<InvestigateOrderSchedule>();
+			investigate.Officer = officer;
+			investigate.Weapon = order.Weapon;
+			investigate.TargetPosition = noise.Position;
+			investigate.Speed = Movement.RunSpeed;
+			return investigate;
+		}
 		return Police ? Investigate( noise.Position ) : Watch( noise.Position );
+	}
+
+	sealed class InvestigateOrderSchedule : InvestigateSchedule
+	{
+		public MountedPawn Officer;
+		public Weapons.Weapon Weapon;
+
+		protected override void OnStart()
+		{
+			base.OnStart();
+			AddTask( new CheckOrderTask( Officer, Weapon ) );
+		}
+
+		sealed class CheckOrderTask( MountedPawn officer, Weapons.Weapon weapon ) : BaseTask
+		{
+			protected override TaskResult OnUpdate()
+			{
+				var pawn = (MountedPawn)Npc;
+				if ( officer.IsValid() && officer.ActiveSchedule is PoliceWarningSchedule order && order.Weapon == weapon
+					&& weapon.IsValid() && weapon.IsActive && weapon.Holder is { } suspect
+					&& pawn.CanWitness( suspect.GameObject ) && pawn.HasLineOfSight( officer.GameObject ) )
+				{
+					pawn.DrawFirearm();
+					var warning = pawn.GetSchedule<PoliceWarningSchedule>();
+					warning.Weapon = weapon;
+					pawn.observation = warning;
+				}
+				return TaskResult.Success;
+			}
+		}
 	}
 
 	BaseSchedule InvestigateBlast( Stimulus noise )
