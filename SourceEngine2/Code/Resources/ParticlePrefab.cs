@@ -24,6 +24,8 @@ internal static class ParticlePrefab
 		Action<GameObject> waterSprite = null;
 		bool additive = false;
 		float brightness = 1;
+		float? lifetimeAnimationRate = null;
+		bool snapToFrame = false;
 		if ( ident == "cs2" && renderers.FirstOrDefault() is Dictionary<string, object> firstRenderer
 			&& firstRenderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true )
 		{
@@ -39,7 +41,15 @@ internal static class ParticlePrefab
 				|| renderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true ) return null;
 			if ( SpriteTexture( renderer ) is { } spritePath ) texture = spritePath;
 			else return null;
-			brightness = Number( renderer, "m_flOverbrightFactor", 1 );
+			if ( !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flOverbrightFactor" ) ?? 1, out brightness ) ) return null;
+			if ( renderer.GetValueOrDefault( "m_nAnimationType" ) is "ANIMATION_TYPE_FIT_LIFETIME" )
+			{
+				if ( renderer.GetValueOrDefault( "m_bAnimateInFPS" ) is true
+					|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flAnimationRate" ) ?? 0.1f, out var rate )
+					|| !float.IsFinite( rate ) || rate < 0 ) return null;
+				lifetimeAnimationRate = rate;
+				snapToFrame = renderer.GetValueOrDefault( "m_bBlendFramesSeq0" ) is false;
+			}
 			switch ( renderer.GetValueOrDefault( "m_nOutputBlendMode" ) )
 			{
 				case "PARTICLE_OUTPUT_BLEND_MODE_ADD": additive = true; break;
@@ -216,7 +226,16 @@ internal static class ParticlePrefab
 			if ( positionOffset is { } offset ) go.AddComponent<ParticlePositionOffset>().Offset = offset;
 			if ( move && localVelocity is { } velocity )
 				ParticleLocalVelocity.Add( go, velocity.Min, velocity.Max );
-			if ( sequence is { } range )
+			if ( lifetimeAnimationRate is { } rate )
+			{
+				effect.SheetSequence = true;
+				effect.SnapToFrame = snapToFrame;
+				bool fitToLife = Number( root, "m_nBehaviorVersion", 0 ) >= 10;
+				effect.SequenceTime = fitToLife ? new ParticleFloat( 0, rate ) { Evaluation = ParticleFloat.EvaluationType.Life } : 0f;
+				effect.SequenceSpeed = fitToLife ? 0f : rate;
+				if ( sequence is { } ids ) effect.SequenceId = ParticleSequence.SeededId( ids.Min, ids.Max, sequenceChoices );
+			}
+			else if ( sequence is { } range )
 			{
 				var initializer = go.AddComponent<ParticleSequence>();
 				initializer.Min = range.Min;

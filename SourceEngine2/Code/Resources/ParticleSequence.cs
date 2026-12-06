@@ -14,6 +14,24 @@ public sealed class ParticleSequence : Component
 	public record struct Choice( int Sequence, float CumulativeWeight );
 	[Property] public Choice[] Choices { get; set; }
 
+	// Sheet playback evaluates the ID each tick. A seed selects the same sequence throughout that particle's life.
+	internal static ParticleFloat SeededId( int min, int max, Choice[] choices )
+	{
+		if ( choices is null )
+			return min == max ? min : new ParticleFloat( min, MathF.BitDecrement( max + 1f ) );
+		if ( choices.Length == 0 ) return 0;
+		if ( choices.Length == 1 ) return choices[0].Sequence;
+
+		var frames = new Curve.Frame[choices.Length];
+		float start = 0;
+		for ( int i = 0; i < choices.Length; i++ )
+		{
+			frames[i] = new Curve.Frame( start, choices[i].Sequence ) { Mode = Curve.HandleMode.Stepped };
+			start = choices[i].CumulativeWeight / choices[^1].CumulativeWeight;
+		}
+		return new ParticleFloat { Type = ParticleFloat.ValueType.Curve, Evaluation = ParticleFloat.EvaluationType.Seed, CurveA = new Curve( frames ) };
+	}
+
 	internal static bool TryReadWeights( object input, out Choice[] choices )
 	{
 		choices = null;
