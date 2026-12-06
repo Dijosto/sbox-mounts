@@ -132,6 +132,7 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 		"tools_generic.vfx" => "shaders/tools/tools_generic.shader",
 		"visualize_physics.vfx" => "shaders/cs2/visualize_physics.shader",
 		"sky.vfx" => "shaders/sky.shader",
+		"unlit.vfx" => "shaders/unlit.shader",
 		"csgo_simple_3layer_parallax.vfx" => "shaders/cs2/simple_3layer_parallax.shader",
 		"csgo_simple_2way_blend.vfx" => "shaders/cs2/simple_2way_blend.shader",
 		"csgo_vertexlitgeneric.vfx" => "shaders/cs2/vertexlit_generic.shader",
