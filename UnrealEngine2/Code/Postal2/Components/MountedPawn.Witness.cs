@@ -130,13 +130,15 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 
 		var safeRange = SafeDistance * (0.3f * threat.Rank);
 		if ( distance >= safeRange - 70 * Units.InchesPerUnit ) return;
-		if ( GiveSpace( player.GameObject, forward, offset, distance, safeRange ) is not { } schedule ) return;
+		if ( GiveSpace( player.GameObject, forward, offset, safeRange ) is not { } schedule ) return;
 		observation = schedule;
 		EndCurrentSchedule();
 	}
 
-	GiveSpaceSchedule GiveSpace( GameObject source, Vector3 forward, Vector3 offset, float distance, float safeRange )
+	GiveSpaceSchedule GiveSpace( GameObject source, Vector3 forward, Vector3 offset, float safeRange )
 	{
+		float distance = offset.Length;
+		if ( distance > safeRange - 70 * Units.InchesPerUnit ) distance = 256 * Units.InchesPerUnit;
 		var side = Vector3.Cross( Vector3.Up, offset.Normal );
 		if ( side.Dot( forward ) > 0 ) side = -side;
 		if ( Movement.ProjectPoint( WorldPosition + side * ((safeRange - distance) * 0.5f) ) is not { } point ) return null;
@@ -776,7 +778,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			float range = pawn.SafeDistance * 1.1f;
 			offset = offset.WithZ( 0 );
 			pawn.observation = Game.Random.Float() > pawn.Patience ? pawn.EscapeNoise( shooter.WorldPosition, range )
-				: pawn.GiveSpace( shooter, forward, offset, offset.Length, range );
+				: pawn.GiveSpace( shooter, forward, offset, range );
 			return result;
 		}
 	}
