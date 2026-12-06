@@ -143,7 +143,13 @@ internal sealed class GameModel
 	/// and turns apart from it has a <see cref="Body"/>, the model that turns to aim; <see cref="Parts"/>
 	/// are the other models it is shown with.
 	/// </summary>
-	public sealed record Tower( string Id, string Display, string Body, string[] Parts, string Aircraft, Attack[] Attacks );
+	public sealed record Tower( string Id, string Display, string Body, string[] Parts, string Aircraft, Flight Flies, Attack[] Attacks );
+
+	/// <summary>
+	/// How what a tower flies moves, in the game's units: round its pad at a speed, or, if it hovers, to within
+	/// a distance of what it attacks.
+	/// </summary>
+	public sealed record Flight( bool Hovers, float Speed, float Stand );
 
 	/// <summary>
 	/// A tower that can be upgraded: a monkey, or a hero, which has levels instead of paths.
@@ -589,7 +595,9 @@ internal sealed class GameModel
 			("CreateLightningEffectModel", "CreateProjectileOnExhaustFractionModel", -3),
 			("SetSpriteFromPierceModel", "ScaleDamageWithTimeModel", 4),
 			("PsiEffectModel", "ScaleDamageWithTimeModel", -17),
-			("SilasApplyRimeModel", "ScaleDamageWithTimeModel", 6)
+			("SilasApplyRimeModel", "ScaleDamageWithTimeModel", 6),
+			("PathMovementModel", "AttackAirUnitModel", 309),
+			("HeliMovementModel", "AttackAirUnitModel", 256)
 		];
 
 		Dictionary<string, Section> byClass;
@@ -742,15 +750,20 @@ internal sealed class GameModel
 					var attacks = new List<Attack>();
 					var parts = new List<string>();
 					string aircraft = null, body = null;
+					Flight flies = null;
 					foreach ( int behaviour in Objects( fields[i].Behaviours ) )
 					{
 						if ( ReadAttack( behaviour ) is { } attack ) attacks.Add( attack );
 						var held = Holding( behaviour );
-						if ( held?.Known == "AirUnitModel" ) aircraft = Aircraft( held, behaviour );
+						if ( held?.Known == "AirUnitModel" )
+						{
+							aircraft = Aircraft( held, behaviour );
+							flies = Flies( flown.GetValueOrDefault( behaviour ) );
+						}
 						if ( held?.Known == "DisplayModel" && Shown( held, behaviour ) is { Length: > 0 } part && part != fields[i].Display && !parts.Contains( part ) ) parts.Add( part );
 						body ??= Aims( behaviour );
 					}
-					game.Towers[name] = new( name, fields[i].Display, body, [.. parts], aircraft, [.. attacks] );
+					game.Towers[name] = new( name, fields[i].Display, body, [.. parts], aircraft, flies, [.. attacks] );
 				}
 				catch ( Exception e ) when ( e is InvalidDataException or IndexOutOfRangeException or ArgumentException )
 				{
@@ -778,6 +791,47 @@ internal sealed class GameModel
 		}
 
 		Dictionary<int, string> aircraft;
+		readonly Dictionary<int, int> flown = [];
+		Dictionary<int, float> paths;
+
+		// A plane's path: sixteen bytes of numbers, a flag, eight more numbers, then the name of a path it is given.
+		const int PathSize = 49;
+
+		// A helicopter's movement, and where in it is how near it comes to what it attacks.
+		const int HeliSize = 76, HeliStand = 8;
+
+		/// <summary>
+		/// How an aircraft moves, from the behaviours it holds: a plane's path or a helicopter's movement.
+		/// </summary>
+		Flight Flies( int behaviours )
+		{
+			foreach ( int behaviour in Objects( behaviours ) )
+			{
+				var section = Holding( behaviour );
+				if ( section?.Known == "HeliMovementModel" )
+				{
+					if ( section.End - section.Body != (long)HeliSize * section.Count ) throw new InvalidDataException( "HeliMovementModel isn't laid out as expected." );
+					int at = section.Body + HeliSize * (behaviour - section.First);
+					return new( true, F32( at ), F32( at + HeliStand ) );
+				}
+				if ( section?.Known != "PathMovementModel" ) continue;
+				if ( paths is null )
+				{
+					var all = new Dictionary<int, float>();
+					int at = section.Body;
+					for ( int i = 0; i < section.Count; i++ )
+					{
+						all[section.First + i] = F32( at );
+						at += PathSize;
+						Text( ref at, true );
+					}
+					if ( at != section.End ) throw new InvalidDataException( "PathMovementModel isn't laid out as expected." );
+					paths = all;
+				}
+				return new( false, paths.GetValueOrDefault( behaviour ), 0 );
+			}
+			return null;
+		}
 
 		/// <summary>
 		/// The model of what a tower flies. These hold the model's name, so they aren't all the same size.
@@ -790,6 +844,7 @@ internal sealed class GameModel
 				int at = section.Body;
 				for ( int i = 0; i < section.Count; i++ )
 				{
+					flown[section.First + i] = I32( at );
 					at += 4;
 					all[section.First + i] = Text( ref at, false );
 					at += 18;

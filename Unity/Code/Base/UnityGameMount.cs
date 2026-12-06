@@ -87,6 +87,11 @@ public abstract partial class UnityGameMount : BaseGameMount
 	private protected bool IsModel( string path ) => registered.Contains( $"{ResourceType.Model}:{path}" );
 
 	/// <summary>
+	/// Whether a path is that of a prefab the mount can make an effect of.
+	/// </summary>
+	private protected bool IsEffect( string path ) => prefabs.ContainsKey( path );
+
+	/// <summary>
 	/// Reads a whole file of the game's install, or null if it has none by that path.
 	/// </summary>
 	private protected byte[] ReadGameFile( string path ) => files.FileExists( path ) ? files.ReadAllBytes( path ).ToArray() : null;

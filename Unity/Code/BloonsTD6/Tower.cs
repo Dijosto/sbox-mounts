@@ -21,6 +21,12 @@ public abstract class Tower : BaseNpc
 	// What a monkey flies hovers this far above its pad, in the game's units.
 	const float Flies = 20;
 
+	// A plane circles its pad this far out, in the game's units: the radius every circle pattern in the game's model has.
+	const float Circle = 80;
+
+	// What hovers is as near as it goes once it is this close to where it would stop, in the game's units.
+	const float Near = 1;
+
 	// Projectiles let go side by side are this far apart, in the game's units, where it gives no width.
 	const float Abreast = 4;
 
@@ -47,6 +53,13 @@ public abstract class Tower : BaseNpc
 	string idle, attack;
 	bool attacking;
 	GameObject aircraft, still;
+	float round;
+
+	/// <summary>
+	/// Where what the tower flies is from its pad, and the way it faces.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] Vector3 Flown { get; set; }
+	[Sync( SyncFlags.FromHost )] Rotation Heading { get; set; } = Rotation.Identity;
 	readonly List<GameObject> parts = [];
 	TimeSince animated;
 
@@ -135,6 +148,40 @@ public abstract class Tower : BaseNpc
 		if ( Stats is { } tower && tower.Id != shown ) Show( tower );
 		if ( attacking && Renderer.IsValid() && Renderer.Sequence.IsFinished ) Rest();
 		if ( still.IsValid() ) still.WorldRotation = Rotation.Identity;
+		if ( !aircraft.IsValid() ) return;
+		if ( Networking.IsHost && Stats?.Flies is { } flight ) Fly( flight );
+		aircraft.WorldPosition = WorldPosition + Flown + Vector3.Up * (Flies * BloonsTD6Mount.Scale);
+		aircraft.WorldRotation = Heading;
+	}
+
+	/// <summary>
+	/// Moves what the tower flies: a plane round its pad, and what hovers towards the bloon furthest along,
+	/// as near as it stands off, or back to its pad when there is none.
+	/// </summary>
+	void Fly( GameModel.Flight flight )
+	{
+		float speed = flight.Speed * BloonsTD6Mount.Scale;
+		if ( !flight.Hovers )
+		{
+			float radius = Circle * BloonsTD6Mount.Scale;
+			round += speed / radius * Time.Delta;
+			var away = new Vector3( MathF.Cos( round ), MathF.Sin( round ), 0 );
+			Flown = away * radius;
+			Heading = Rotation.LookAt( new Vector3( -away.y, away.x, 0 ) );
+			return;
+		}
+
+		Bloon target = null;
+		foreach ( var bloon in Scene.GetAll<Bloon>() )
+		{
+			if ( bloon.Stats is null || !bloon.Track.IsValid() ) continue;
+			if ( target is null || bloon.Travelled > target.Travelled ) target = bloon;
+		}
+		var goal = target is null ? Vector3.Zero : (target.WorldPosition - WorldPosition).WithZ( 0 );
+		var to = goal - Flown;
+		float left = to.Length - (target is null ? 0 : flight.Stand * BloonsTD6Mount.Scale);
+		if ( left > Near * BloonsTD6Mount.Scale ) Flown += to.Normal * MathF.Min( speed * Time.Delta, left );
+		if ( target is not null && !to.IsNearZeroLength ) Heading = Rotation.LookAt( to );
 	}
 
 	protected override void Think()
@@ -146,7 +193,7 @@ public abstract class Tower : BaseNpc
 			ready.Clear();
 		}
 
-		var from = EyePosition;
+		var from = aircraft.IsValid() ? aircraft.WorldPosition : EyePosition;
 		int index = 0;
 		foreach ( var attack in tower.Attacks )
 		{
@@ -172,14 +219,20 @@ public abstract class Tower : BaseNpc
 	Bloon Target( Vector3 from, GameModel.Attack attack )
 	{
 		float range = attack.Range * BloonsTD6Mount.Scale;
-		Bloon target = null;
+		// A plane shoots as it goes round whether or not a bloon is near it, for as long as there are bloons to shoot at.
+		bool anywhere = Stats?.Flies is { Hovers: false };
+		Bloon target = null, far = null;
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
 			if ( bloon.Stats is null || (bloon.IsCamo && !attack.SeesCamo) || !bloon.Track.IsValid() ) continue;
-			if ( bloon.WorldPosition.WithZ( 0 ).Distance( from.WithZ( 0 ) ) > range + bloon.Radius ) continue;
+			if ( bloon.WorldPosition.WithZ( 0 ).Distance( from.WithZ( 0 ) ) > range + bloon.Radius )
+			{
+				if ( anywhere && (far is null || bloon.Travelled > far.Travelled) ) far = bloon;
+				continue;
+			}
 			if ( target is null || bloon.Travelled > target.Travelled ) target = bloon;
 		}
-		return target;
+		return target ?? far;
 	}
 
 	void Use( GameModel.Weapon weapon, GameModel.Attack attack, Vector3 from, Bloon target )
@@ -199,7 +252,8 @@ public abstract class Tower : BaseNpc
 
 		var emission = weapon.Emission;
 		bool allRound = emission.Kind == GameModel.Emit.Arc && emission.Spread >= 360;
-		if ( !allRound && !aim.WithZ( 0 ).IsNearZeroLength ) WorldRotation = Rotation.LookAt( aim.WithZ( 0 ) );
+		// What a tower flies does its aiming: the pad it flies from stays as it was put.
+		if ( !allRound && !aircraft.IsValid() && !aim.WithZ( 0 ).IsNearZeroLength ) WorldRotation = Rotation.LookAt( aim.WithZ( 0 ) );
 		if ( animated > AnimationGap )
 		{
 			animated = 0;

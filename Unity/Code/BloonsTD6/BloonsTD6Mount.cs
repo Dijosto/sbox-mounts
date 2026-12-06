@@ -64,7 +64,7 @@ public sealed class BloonsTD6Mount : UnityGameMount
 	/// </summary>
 	internal static string ModelOf( string guid ) => guid is not null && displays.TryGetValue( guid, out var path ) ? $"mount://{MountIdent}/{path}" : null;
 
-	// The catalog lists some assets under a folder of their own, and the bundles without it.
+	// The catalog lists some assets under a folder of their own, and the bundles mostly without it.
 	const string Generated = "Assets/Generated/";
 
 	void ReadDisplays()
@@ -81,6 +81,7 @@ public sealed class BloonsTD6Mount : UnityGameMount
 		foreach ( var (guid, path) in AddressablesCatalog.ReadGuids( data ) )
 		{
 			string listed = path.StartsWith( Generated ) ? path[Generated.Length..] : path;
+			if ( !IsModel( listed ) && !IsEffect( listed ) && (IsModel( path ) || IsEffect( path )) ) listed = path;
 			assets[guid] = listed;
 			if ( IsModel( listed ) ) displays[guid] = $"{listed}.vmdl";
 		}
