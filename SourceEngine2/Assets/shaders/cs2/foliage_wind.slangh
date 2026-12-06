@@ -42,3 +42,15 @@ struct FoliageWind
 		return position + sway + flutter - float3( 0, 0, 0.314 * ( length( sway.xy ) + length( flutter.xy ) ) );
 	}
 };
+
+float4 TreeRotation( float3 axis, float halfAngle )
+{
+	float sine, cosine;
+	sincos( halfAngle, sine, cosine );
+	return float4( axis * sine, cosine );
+}
+
+float3 RotateTreeVector( float4 q, float3 v )
+{
+	return ( q.w * q.w - dot( q.xyz, q.xyz ) ) * v + 2 * ( q.xyz * dot( q.xyz, v ) + q.w * cross( q.xyz, v ) );
+}

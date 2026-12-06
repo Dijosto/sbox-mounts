@@ -29,6 +29,18 @@ public struct Foliage : ISurface
 	[Feature] bool FoliageAnimation;
 	float3 NoiseUvScale = 1;
 	float3 NoiseUvSpeed = 0.25;
+	float TrunkDeflection;
+	float TrunkDeflectionStart;
+	float TrunkDeflectionEnd = 300;
+	float TrunkAnimSpeed = 1;
+	float TrunkNoiseLevel = 0.5;
+	float BranchDeflection;
+	float BranchDeflectionStart;
+	float BranchDeflectionEnd = 150;
+	float BranchAnimSpeed = 1;
+	float BranchNoiseLevel = 0.5;
+	bool BranchMotionPerpendicular = true;
+	bool SmootherNoiseBranchAndTrunk = true;
 	float FrondTipStrength = 2;
 	float FrondTipAnimSpeed = 1;
 	float FrondTipSpatialIncoherence = 1;
@@ -88,23 +100,85 @@ public struct Foliage : ISurface
 		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, false ) : shaded;
 	}
 
+	float TreeWave( float3 pivot, float noiseTime, float phase, float level )
+	{
+		float3 noise = NoiseMap.SampleNoise( pivot * NoiseUvScale * 0.001 + NoiseUvSpeed * noiseTime );
+		float3 waves = sin( phase * float3( 0.71, 1.6, 1 ) );
+		level = saturate( level );
+		if ( SmootherNoiseBranchAndTrunk )
+		{
+			float3 weights = lerp( float3( 0.5, 0.5, 0 ), noise * 0.95 + 0.05, level );
+			float2 blend = weights.xy / max( dot( weights, 1.0 ), 0.01 );
+			return ( dot( waves.xy, blend ) + waves.z * weights.z ) * lerp( 1.0, 1.5, level );
+		}
+		return lerp( dot( waves.xy, 0.5 ), lerp( lerp( waves.x, waves.y, noise.x ), waves.z, noise.y ) * 1.5, level );
+	}
+
+	void AnimateTree( inout WorldVertexInput v, Varyings values )
+	{
+		float3 bitangent = cross( v.ObjectNormal, v.ObjectTangent.xyz ) * v.ObjectTangent.w;
+		float3x3 objectFrame = float3x3( v.ObjectTangent.xyz, bitangent, v.ObjectNormal );
+		float3x3 worldFrame = float3x3( v.TangentU, v.TangentV, v.Normal );
+		float3x3 toWorld = mul( transpose( worldFrame ), objectFrame );
+		float scale = length( v.Position - v.ObjectOrigin ) / max( length( v.ObjectPosition ), 1e-6 );
+		float size = sqrt( max( 0.5, scale ) );
+		float wind = g_vWindStrengthFreqMulHighStrength.x;
+		float strength = length( g_vWindDirection.xyz ) * wind / size;
+		float3 windAxis = normalize( mul( transpose( toWorld ), g_vWindDirection.xyz ) + float3( 0, 0.0001, 0 ) );
+		float3 side = cross( windAxis, float3( 0, 0, 1 ) );
+		float3 root = cross( side, windAxis ) * TrunkDeflectionStart;
+		float instancePhase = frac( dot( v.ObjectOrigin, 0.1 ) );
+		float branchPhase = frac( dot( values.Pivot, 1.0 ) + instancePhase );
+		float3 position = v.ObjectPosition;
+		float3 normal = v.ObjectNormal;
+		float3 pivot = values.Pivot;
+		float trunkSwing = 0;
+		if ( TrunkDeflection * strength > 0 )
+		{
+			float speed = TrunkAnimSpeed / size;
+			float bend = TrunkDeflection * strength * saturate( ( length( position - root ) - TrunkDeflectionStart ) / TrunkDeflectionEnd );
+			float wave = TreeWave( root, v.Time * 0.1 * TrunkAnimSpeed, ( v.Time + bend ) * speed, TrunkNoiseLevel );
+			wave = lerp( wave, wave * 0.25 - 0.5, wind );
+			float2 sway = sin( ( v.Time + instancePhase ) * speed * 0.25 * float2( 0.71, 1.6 ) );
+			float3 axis = normalize( lerp( windAxis, side, dot( sway, 0.25 ) + 0.5 ) );
+			float4 q = TreeRotation( axis, bend * wave );
+			position = root + RotateTreeVector( q, position - root );
+			pivot = root + RotateTreeVector( q, pivot - root );
+			normal = RotateTreeVector( q, normal );
+			trunkSwing = abs( wave * TrunkDeflection * strength );
+		}
+		if ( BranchDeflection * strength > 0 && any( values.Pivot != 0 ) )
+		{
+			float3 axis = cross( windAxis, normalize( pivot - root ) );
+			if ( BranchMotionPerpendicular ) axis = cross( axis, windAxis );
+			float reach = max( 0, length( position - pivot ) - BranchDeflectionStart ) / BranchDeflectionEnd;
+			float phase = ( v.Time + branchPhase - sqrt( max( 1, reach ) ) ) * 2 * BranchAnimSpeed;
+			float wave = TreeWave( pivot, v.Time * 0.1 * BranchAnimSpeed, phase, BranchNoiseLevel );
+			float bend = BranchDeflection * strength * ( values.AnimationParams.y + 0.25 ) * ( 1 + trunkSwing );
+			float4 q = TreeRotation( axis, bend * wave );
+			position = pivot + RotateTreeVector( q, position - pivot );
+			normal = RotateTreeVector( q, normal );
+		}
+		if ( FrondTipStrength != 0 )
+		{
+			float3 uvw = v.Position * NoiseUvScale * ( 0.001 * FrondTipSpatialIncoherence )
+				+ NoiseUvSpeed * ( v.Time * ( 4 + branchPhase * 0.25 ) * 0.05 * FrondTipAnimSpeed );
+			float weight = FrondTipStrength * pow( saturate( values.AnimationParams.x ), FrondTipMaskFalloff );
+			float3 noise = NoiseMap.SampleNoise( uvw ) * 2 - 1;
+			if ( FrondTipUseEnvWind ) weight *= lerp( 0.33, 1.0, dot( noise, g_vWindDirection.xyz ) ) * wind;
+			position += noise * weight;
+		}
+		v.Position += mul( toWorld, position - v.ObjectPosition ) * scale;
+		v.Normal = normalize( mul( toWorld, normal ) );
+		v.TangentV = cross( v.Normal, v.TangentU ) * v.ObjectTangent.w;
+	}
+
 	public void Vertex( inout WorldVertexInput v, inout Varyings values )
 	{
 		if ( NoiseMap.Slot <= 1 ) return;
 		if ( FoliageAnimation )
 		{
-			float phase = frac( dot( values.Pivot, 1.0 ) + frac( dot( v.ObjectOrigin, 0.1 ) ) );
-			float3 uvw = v.Position * NoiseUvScale * ( 0.001 * FrondTipSpatialIncoherence )
-				+ NoiseUvSpeed * ( v.Time * ( 4 + phase * 0.25 ) * 0.05 * FrondTipAnimSpeed );
-			float weight = FrondTipStrength * pow( saturate( values.AnimationParams.x ), FrondTipMaskFalloff );
-			float3 noise = NoiseMap.SampleNoise( uvw ) * 2 - 1;
-			if ( FrondTipUseEnvWind )
-				weight *= lerp( 0.33, 1.0, dot( noise, g_vWindDirection.xyz ) ) * g_vWindStrengthFreqMulHighStrength.x;
-			float3 bitangent = cross( v.ObjectNormal, v.ObjectTangent.xyz ) * v.ObjectTangent.w;
-			float3 direction = v.TangentU * dot( noise, v.ObjectTangent.xyz )
-				+ v.TangentV * dot( noise, bitangent ) + v.Normal * dot( noise, v.ObjectNormal );
-			float scale = length( v.Position - v.ObjectOrigin ) / max( length( v.ObjectPosition ), 1e-6 );
-			v.Position += direction * ( weight * scale );
+			AnimateTree( v, values );
 			return;
 		}
 		if ( VertexAnimation == 0 ) return;
