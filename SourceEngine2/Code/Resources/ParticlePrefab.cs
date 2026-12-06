@@ -116,7 +116,7 @@ internal static class ParticlePrefab
 					if ( !ParticleAlphaCurve.TryRead( entry, out var curve, out alphaLimits ) ) return null;
 					alphaScale = curve;
 					break;
-				case "C_OP_FadeIn" when simpleFade is null && fadeIn is null && alphaScale is null:
+				case "C_OP_FadeIn" when fadeIn is null && alphaScale is null:
 					if ( entry.Keys.Any( key => key is not ("_class" or "m_flFadeInTimeMin" or "m_flFadeInTimeMax" or "m_bProportional") ) ) return null;
 					fadeIn = entry;
 					fadeInLast = fadeOut is not null;
