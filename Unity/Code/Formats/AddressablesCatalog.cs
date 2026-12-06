@@ -7,69 +7,90 @@ namespace Unity.Formats;
 
 /// <summary>
 /// The binary catalog Unity's Addressables writes beside a game's bundles. A game's data names an asset by its
-/// GUID, and the catalog says which path that is.
+/// GUID, and the catalog says which path that is: it lists keys, each with the locations it stands for.
 /// </summary>
 internal static class AddressablesCatalog
 {
 	const int GuidLength = 32;
 
-	// A pointer to a string kept in parts, rather than whole, has this bit set.
-	const uint Split = 0x40000000, Offset = 0x3fffffff;
+	// Where the header says the keys are. An array's size in bytes comes right before it, as a text's does.
+	const int KeysOffset = 8;
 
-	// A location names its GUID, and its path within this many values after.
-	const int Reach = 4;
+	// A key is where its object is and where its locations are. An object is its type and where its value is.
+	const int KeySize = 8, ObjectValue = 4;
 
-	// A path is kept as a chain of its folders, never this deep.
-	const int Deepest = 32;
+	// A location's path is its second field.
+	const int LocationPath = 4;
+
+	// A pointer to a text says how the text is kept: in two-byte characters, or as a chain of parts.
+	const uint Wide = 0x80000000, Chained = 0x40000000, Offset = 0x3fffffff;
+
+	// A path is a chain of its folders, never this many.
+	const int Deepest = 64;
 
 	/// <summary>
 	/// The path of every asset the catalog names by a GUID.
 	/// </summary>
 	public static Dictionary<string, string> ReadGuids( byte[] data )
 	{
-		// A GUID is written as 32 hex digits, after its length.
-		var guids = new Dictionary<uint, string>();
-		for ( int i = 4; i + GuidLength <= data.Length; i++ )
-		{
-			if ( data[i - 4] != GuidLength || data[i - 3] != 0 || data[i - 2] != 0 || data[i - 1] != 0 ) continue;
-			bool hex = true;
-			for ( int k = 0; k < GuidLength && hex; k++ ) hex = data[i + k] is (>= (byte)'0' and <= (byte)'9') or (>= (byte)'a' and <= (byte)'f');
-			if ( hex ) guids[(uint)i] = Encoding.ASCII.GetString( data, i, GuidLength );
-		}
-
 		var paths = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
-		for ( int i = 0; i + 4 * (Reach + 1) <= data.Length; i++ )
+		if ( data.Length < KeysOffset + 4 ) return paths;
+		uint keys = U32( data, KeysOffset );
+		if ( keys < 4 || keys > data.Length ) return paths;
+		uint count = U32( data, keys - 4 ) / KeySize;
+
+		for ( uint i = 0; i < count; i++ )
 		{
-			if ( !guids.TryGetValue( BinaryPrimitives.ReadUInt32LittleEndian( data.AsSpan( i ) ), out var guid ) || paths.ContainsKey( guid ) ) continue;
-			for ( int k = 1; k <= Reach; k++ )
-			{
-				uint pointer = BinaryPrimitives.ReadUInt32LittleEndian( data.AsSpan( i + 4 * k ) );
-				if ( (pointer & ~Offset) != Split || ReadPath( data, (int)(pointer & Offset), 0 ) is not { } path ) continue;
-				int name = path.LastIndexOf( '/' );
-				if ( name < 0 || path.IndexOf( '.', name ) < 0 ) continue;
-				paths[guid] = path;
-				break;
-			}
+			uint key = keys + i * KeySize;
+			if ( key + KeySize > data.Length ) break;
+			uint value = U32( data, U32( data, key ) + ObjectValue ), locations = U32( data, key + 4 );
+			// A key that is text is where the text is, and what joins its parts.
+			if ( Text( data, U32( data, value ), '\0' ) is not { Length: GuidLength } guid || !IsHex( guid ) ) continue;
+			if ( locations < 4 || U32( data, locations - 4 ) < 4 ) continue;
+			uint location = U32( data, locations );
+			if ( Text( data, U32( data, location + LocationPath ), '/' ) is { Length: > 0 } path ) paths.TryAdd( guid, path );
 		}
 		return paths;
 	}
 
-	static string ReadPath( byte[] data, int at, int depth )
+	static uint U32( byte[] data, uint at ) => at + 4 <= data.Length ? BinaryPrimitives.ReadUInt32LittleEndian( data.AsSpan( (int)at ) ) : 0;
+
+	static bool IsHex( string text )
 	{
-		if ( at < 0 || at + 8 > data.Length || depth > Deepest ) return null;
-		var part = ReadString( data, (int)(BinaryPrimitives.ReadUInt32LittleEndian( data.AsSpan( at ) ) & Offset) );
-		if ( part is null ) return null;
-		uint parent = BinaryPrimitives.ReadUInt32LittleEndian( data.AsSpan( at + 4 ) );
-		if ( parent is 0 or uint.MaxValue ) return part;
-		var folder = ReadPath( data, (int)(parent & Offset), depth + 1 );
-		return folder is null ? null : $"{folder}/{part}";
+		foreach ( char c in text )
+		{
+			if ( !(c is (>= '0' and <= '9') or (>= 'a' and <= 'f')) ) return false;
+		}
+		return true;
 	}
 
-	static string ReadString( byte[] data, int at )
+	/// <summary>
+	/// Reads a text: whole, or as its last part and a pointer to the parts before it.
+	/// </summary>
+	static string Text( byte[] data, uint pointer, char join )
 	{
+		if ( (pointer & Chained) == 0 ) return Whole( data, pointer );
+
+		var parts = new List<string>();
+		uint at = pointer & Offset;
+		for ( int depth = 0; depth < Deepest; depth++ )
+		{
+			if ( Whole( data, U32( data, at ) ) is not { } part ) return null;
+			parts.Add( part );
+			uint before = U32( data, at + 4 );
+			if ( before is 0 or uint.MaxValue ) break;
+			at = before & Offset;
+		}
+		parts.Reverse();
+		return join == '\0' ? string.Concat( parts ) : string.Join( join, parts );
+	}
+
+	static string Whole( byte[] data, uint pointer )
+	{
+		uint at = pointer & Offset;
 		if ( at < 4 || at > data.Length ) return null;
-		int length = BinaryPrimitives.ReadInt32LittleEndian( data.AsSpan( at - 4 ) );
-		if ( length < 0 || length > 1024 || at + length > data.Length ) return null;
-		return Encoding.UTF8.GetString( data, at, length );
+		uint length = U32( data, at - 4 );
+		if ( length > 4096 || at + length > data.Length ) return null;
+		return ((pointer & Wide) != 0 ? Encoding.Unicode : Encoding.UTF8).GetString( data, (int)at, (int)length );
 	}
 }

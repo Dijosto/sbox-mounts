@@ -32,6 +32,14 @@ public sealed class Projectile : Component
 
 	enum Flight { Straight, Curve, Thrown, Lying }
 
+	/// <summary>
+	/// The GUID of what it looks like now: a model, or an effect that plays for as long as it lasts.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public string Art { get; set; }
+
+	string dressed;
+	GameObject picture;
+
 	GameModel.Projectile model;
 	GameObject thrower;
 	Bloon target;
@@ -68,27 +76,25 @@ public sealed class Projectile : Component
 		bool moves = model.Speed > 0 || model.Returns || model.Lobbed;
 		if ( model.Instant )
 		{
-			Strike( thrower, model, target.IsValid() ? target.WorldPosition : goal, heading, target, depth );
+			var lands = target.IsValid() ? target.WorldPosition : goal;
+			Bolt( model, from, lands );
+			Strike( thrower, model, lands, heading, target, depth );
+			Jump( thrower, model, target, lands, heading, depth );
 			return;
 		}
 		if ( !moves && model.Age <= GameModel.Projectile.Brief )
 		{
-			Strike( thrower, model, from, heading, null, depth );
+			// A blow that doesn't fly lands towards what it is aimed at, at its height, as far out as still leaves it in range.
+			float reach = Math.Min( from.WithZ( 0 ).Distance( goal.WithZ( 0 ) ), Math.Max( range - model.Radius * BloonsTD6Mount.Scale, 0 ) );
+			Strike( thrower, model, depth == 0 && target.IsValid() ? (from + (goal - from).WithZ( 0 ).Normal * reach).WithZ( goal.z ) : from, heading, null, depth );
 			return;
 		}
 
 		var thrown = new GameObject( false, model.Id ?? "Projectile" ) { WorldPosition = from, NetworkMode = NetworkMode.Object };
 		thrown.Flags |= GameObjectFlags.NotSaved;
-		if ( BloonsTD6Mount.ModelOf( model.Display ) is { } path && Model.Load( path ) is { IsError: false } picture )
-		{
-			// Most are pictures lying flat, pointing the way they fly. One drawn upright is turned to the camera.
-			var shown = new GameObject( thrown, true, "Model" );
-			shown.AddComponent<ModelRenderer>().Model = picture;
-			if ( picture.Bounds.Size.x < Upright ) shown.AddComponent<FaceCamera>();
-		}
-
 		var projectile = thrown.AddComponent<Projectile>();
 		projectile.model = model;
+		projectile.Art = projectile.Look( model.Pierce );
 		projectile.thrower = thrower;
 		projectile.target = target;
 		projectile.from = from;
@@ -114,7 +120,7 @@ public sealed class Projectile : Component
 			projectile.flight = Flight.Thrown;
 			float distance = from.Distance( goal );
 			projectile.reach = Math.Max( distance, 1 );
-			projectile.speed = model.LobTime > 0 ? projectile.reach / model.LobTime : ThrowSpeed * scale;
+			projectile.speed = model.LobTime > 0 ? projectile.reach / model.LobTime : (model.LobSpeed > 0 ? model.LobSpeed : ThrowSpeed) * scale;
 		}
 		else if ( model.Speed > 0 )
 		{
@@ -152,11 +158,58 @@ public sealed class Projectile : Component
 		{
 			if ( pierce <= 0 ) break;
 			if ( !bloon.IsValid() || bloon.Stats is null || (bloon.IsCamo && !model.SeesCamo) ) continue;
+			Tell( model, GameModel.When.Contact, bloon.WorldPosition, heading );
 			Touch( thrower, model, bloon, at, heading, null, depth );
 			pierce--;
 		}
+		Tell( model, GameModel.When.Spent, at, heading );
 		Make( thrower, model, GameModel.When.Spent, at, heading, depth );
-		if ( model.Id is { } id && id.Contains( "Explosion", StringComparison.OrdinalIgnoreCase ) ) Burst( at );
+	}
+
+	/// <summary>
+	/// Lightning that has landed jumps on to the nearest bloon it hasn't hit, as often as it can.
+	/// </summary>
+	static void Jump( GameObject thrower, GameModel.Projectile model, Bloon first, Vector3 at, Vector3 heading, int depth )
+	{
+		if ( model.Jumps <= 0 || Game.ActiveScene is not { } scene ) return;
+		var hit = new HashSet<Bloon> { first };
+		float reach = model.JumpRange * BloonsTD6Mount.Scale;
+		for ( int i = 0; i < model.Jumps; i++ )
+		{
+			Bloon next = null;
+			float least = reach;
+			foreach ( var bloon in scene.GetAll<Bloon>() )
+			{
+				if ( hit.Contains( bloon ) || bloon.Stats is null || (bloon.IsCamo && !model.SeesCamo) ) continue;
+				float away = bloon.WorldPosition.Distance( at );
+				if ( away < least ) (next, least) = (bloon, away);
+			}
+			if ( next is null ) return;
+			hit.Add( next );
+			Bolt( model, at, next.WorldPosition );
+			at = next.WorldPosition;
+			Touch( thrower, model, next, at, heading, null, depth );
+		}
+	}
+
+	/// <summary>
+	/// Draws lightning from one place to another, with the shortest of its pictures that reaches.
+	/// </summary>
+	static void Bolt( GameModel.Projectile model, Vector3 from, Vector3 to )
+	{
+		if ( model.Bolts.Length == 0 || (to - from).IsNearZeroLength ) return;
+		float length = from.Distance( to ) / BloonsTD6Mount.Scale;
+		int reaches = model.Bolts.Length - 1;
+		for ( int i = 0; i < model.Bolts.Length && i < model.BoltLengths.Length; i++ )
+		{
+			if ( model.BoltLengths[i] < length ) continue;
+			// There are a few of each length to pick from.
+			int alike = 1;
+			while ( i + alike < model.BoltLengths.Length && model.BoltLengths[i + alike] == model.BoltLengths[i] ) alike++;
+			reaches = i + Game.Random.Next( alike );
+			break;
+		}
+		Shown( model.Bolts[reaches], from, Rotation.LookAt( to - from ), model.BoltFor, 1 );
 	}
 
 	/// <summary>
@@ -169,7 +222,52 @@ public sealed class Projectile : Component
 		bool holds = model.SlowFor > 0 && (!blimp || model.SlowsBlimps) && (!model.Freezes || (bloon.Stats.Immune & model.CantPop) == 0);
 		if ( holds ) bloon.Slow( model.SlowTo, model.SlowFor, model.Freezes );
 		if ( model.Damages ) bloon.Hurt( model.Damage, model.CantPop, thrower, born );
+		if ( model.WearDamage > 0 ) bloon.Wear( model.WearDamage, model.WearEvery, model.WearFor, model.CantPop, thrower );
 		Make( thrower, model, GameModel.When.Contact, at, heading, depth );
+	}
+
+	/// <summary>
+	/// Shows and plays what the game does at a moment of a projectile's flight.
+	/// </summary>
+	static void Tell( GameModel.Projectile model, GameModel.When when, Vector3 at, Vector3 heading )
+	{
+		var facing = heading.WithZ( 0 ).IsNearZeroLength ? Rotation.Identity : Rotation.LookAt( heading.WithZ( 0 ) );
+		foreach ( var shown in model.Effects )
+		{
+			if ( shown.When == when ) Shown( shown.Effect.Asset, at, facing, shown.Effect.Lifespan, shown.Effect.Scale );
+		}
+		foreach ( var heard in model.Sounds )
+		{
+			if ( heard.When == when ) Heard( heard.Takes[Game.Random.Next( heard.Takes.Length )], at );
+		}
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
+	internal static void Shown( string effect, Vector3 at, Rotation facing, float lifespan, float scale ) => GameEffect.Show( effect, at, facing, lifespan, scale );
+
+	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
+	internal static void Heard( string sound, Vector3 at ) => Sounds.PlayAsset( sound, at );
+
+	/// <summary>
+	/// What it looks like with so much pierce left: some look different as they wear out.
+	/// </summary>
+	string Look( float left ) => model.Worn.Length > 0 ? model.Worn[Math.Clamp( (int)MathF.Ceiling( left ) - 1, 0, model.Worn.Length - 1 )] : model.Display;
+
+	void Dress()
+	{
+		if ( dressed == Art ) return;
+		dressed = Art;
+		picture?.Destroy();
+		picture = null;
+		if ( BloonsTD6Mount.ModelOf( Art ) is { } path && Model.Load( path ) is { IsError: false } drawn )
+		{
+			// Most are pictures lying flat, pointing the way they fly. One drawn upright is turned to the camera.
+			picture = new GameObject( GameObject, true, "Model" );
+			picture.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+			picture.AddComponent<ModelRenderer>().Model = drawn;
+			if ( drawn.Bounds.Size.x < Upright ) picture.AddComponent<FaceCamera>();
+		}
+		else picture = GameEffect.Make( Art, GameObject );
 	}
 
 	static void Make( GameObject thrower, GameModel.Projectile model, GameModel.When when, Vector3 at, Vector3 heading, int depth )
@@ -182,9 +280,6 @@ public sealed class Projectile : Component
 		}
 	}
 
-	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
-	static void Burst( Vector3 at ) => Sounds.Play( Sounds.Explosion, at );
-
 	void Face( Vector3 direction )
 	{
 		if ( flight == Flight.Lying ) return;
@@ -193,6 +288,7 @@ public sealed class Projectile : Component
 
 	protected override void OnUpdate()
 	{
+		Dress();
 		if ( !Networking.IsHost || model is null ) return;
 
 		turned += model.Spin * Time.Delta;
@@ -251,6 +347,8 @@ public sealed class Projectile : Component
 			if ( bloon.Stats is null || (bloon.IsCamo && !model.SeesCamo) ) continue;
 			met.Add( bloon );
 			pierce--;
+			Art = Look( pierce );
+			Tell( model, GameModel.When.Contact, bloon.WorldPosition, direction );
 			// What can't be hurt still stops a projectile that has nothing left.
 			Touch( thrower, model, bloon, after, direction, born, depth );
 		}
@@ -259,6 +357,7 @@ public sealed class Projectile : Component
 
 		bool over = flight == Flight.Lying ? made > model.Age : flown >= reach;
 		if ( pierce > 0 && !over ) return;
+		Tell( model, GameModel.When.Spent, after, direction );
 		Make( thrower, model, GameModel.When.Spent, after, direction, depth );
 		GameObject.Destroy();
 	}

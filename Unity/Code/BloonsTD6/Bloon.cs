@@ -103,6 +103,36 @@ public sealed class Bloon : BaseNpc
 		frozen = freezes;
 	}
 
+	// Damage that keeps coming for a time: how much, how often, what can't pop, and from whom.
+	float wearing, wearEvery;
+	int wearStoppedBy;
+	TimeUntil wornOut;
+	TimeSince sinceWorn;
+	GameObject wearer;
+
+	/// <summary>
+	/// Leaves it taking damage again and again for a time. The bloons it lets out go on taking it.
+	/// </summary>
+	public void Wear( float damage, float every, float seconds, int cantPop, GameObject attacker )
+	{
+		if ( !Networking.IsHost || damage <= 0 || every <= 0 || seconds <= 0 ) return;
+		(wearing, wearEvery, wearStoppedBy, wearer) = (damage, every, cantPop, attacker);
+		wornOut = seconds;
+		sinceWorn = 0;
+	}
+
+	void Worn()
+	{
+		if ( wearing <= 0 || !Networking.IsHost ) return;
+		if ( wornOut ) { wearing = 0; return; }
+		if ( sinceWorn < wearEvery ) return;
+		sinceWorn = 0;
+		var (damage, every, left, stoppedBy, from) = (wearing, wearEvery, wornOut.Relative, wearStoppedBy, wearer);
+		var freed = new List<Bloon>();
+		Hurt( damage, stoppedBy, from, freed );
+		foreach ( var bloon in freed ) bloon.Wear( damage, every, left, stoppedBy, from );
+	}
+
 	// A hit in the game's own terms, while it is being taken.
 	bool gameHit, shruggedOff;
 	int stoppedBy;
@@ -136,7 +166,8 @@ public sealed class Bloon : BaseNpc
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		if ( Stats is null || !Art.IsValid() ) return;
+		Worn();
+		if ( !GameObject.IsValid() || Stats is null || !Art.IsValid() ) return;
 
 		int state = MaxHealth > 0 ? Math.Clamp( (int)((1 - Health / MaxHealth) * (DamageStates + 1)), 0, DamageStates ) : 0;
 		string showing = $"{Stats.Id}/{state}";
@@ -222,7 +253,7 @@ public sealed class Bloon : BaseNpc
 
 		// Any other weapon pops a layer at least, and a blast is stopped by what stops the game's.
 		float damage = gameHit ? e.DamageInfo.Damage / DamagePerLayer : MathF.Max( 1, MathF.Ceiling( e.DamageInfo.Damage / DamagePerLayer ) );
-		int cantPop = gameHit ? stoppedBy : e.DamageInfo.IsExplosion ? GameModel.Black : 0;
+		int cantPop = gameHit ? stoppedBy : e.DamageInfo.Tags.Has( "explosion" ) ? GameModel.Black : 0;
 		if ( ((Stats.Immune | (IsFrozen ? GameModel.Frozen : 0)) & cantPop) != 0 )
 		{
 			e.Cancelled = true;

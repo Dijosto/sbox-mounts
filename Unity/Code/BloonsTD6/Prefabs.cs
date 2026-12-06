@@ -90,7 +90,7 @@ internal sealed class MonkeyPrefab( MonkeyKind kind, string model ) : EntityPref
 		collider.Center = bounds.Center;
 		collider.Scale = bounds.Size;
 
-		var monkey = root.AddComponent<Monkey>();
+		Tower monkey = kind.Hero ? root.AddComponent<Hero>() : root.AddComponent<Monkey>();
 		monkey.Kind = kind.Name;
 		monkey.Renderer = renderer;
 		monkey.DisplayName = kind.Title;

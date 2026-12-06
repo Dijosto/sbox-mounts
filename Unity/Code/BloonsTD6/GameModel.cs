@@ -60,11 +60,16 @@ internal sealed class GameModel
 		public int CantPop;
 
 		/// <summary>
+		/// Damage it leaves a bloon taking: so much, so often, for so long.
+		/// </summary>
+		public float WearDamage, WearEvery, WearFor;
+
+		/// <summary>
 		/// A projectile with a speed flies straight for its lifespan. Without one it stays where it is made
 		/// for its <see cref="Age"/>, unless it is thrown to where it is aimed in <see cref="LobTime"/>, or
 		/// lands there at once.
 		/// </summary>
-		public float Speed, Lifespan, Age, LobTime, Spin;
+		public float Speed, Lifespan, Age, LobTime, LobSpeed, Spin;
 		public bool Instant, Lobbed, Homing, Returns;
 
 		/// <summary>
@@ -75,6 +80,27 @@ internal sealed class GameModel
 
 		public bool SeesCamo;
 		public List<Made> Makes = [];
+
+		/// <summary>
+		/// What is shown and heard where it touches a bloon and where it is spent.
+		/// </summary>
+		public List<Shown> Effects = [];
+		public List<Heard> Sounds = [];
+
+		/// <summary>
+		/// Lightning lands at once and then jumps on, this many times, to a bloon this near the last. It is
+		/// drawn as one of <see cref="Bolts"/>, each as long as <see cref="BoltLengths"/> says, for
+		/// <see cref="BoltFor"/> seconds.
+		/// </summary>
+		public int Jumps;
+		public float JumpRange, BoltFor;
+		public string[] Bolts = [];
+		public float[] BoltLengths = [];
+
+		/// <summary>
+		/// The models of one that looks different as it wears out, from spent to whole: a pile of spikes.
+		/// </summary>
+		public string[] Worn = [];
 
 		/// <summary>
 		/// Whether it is thrown to lie where it lands until bloons come to it, as spikes do.
@@ -92,14 +118,32 @@ internal sealed class GameModel
 		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0;
 	}
 
-	public sealed record Weapon( float Interval, Emission Emission, Projectile Projectile );
+	/// <summary>
+	/// Something the game shows for a while and then takes away. <see cref="Asset"/> names its prefab.
+	/// </summary>
+	public readonly record struct Effect( string Asset, float Lifespan, float Scale );
+
+	public sealed record Shown( When When, Effect Effect );
+
+	/// <summary>
+	/// A sound, as the takes of it there are to pick from.
+	/// </summary>
+	public sealed record Heard( When When, string[] Takes );
+
+	/// <summary>
+	/// A weapon lets its projectiles go every <see cref="Interval"/> seconds, with an effect and a sound
+	/// of its own if it has them.
+	/// </summary>
+	public sealed record Weapon( float Interval, Emission Emission, Projectile Projectile, Effect? Fired, string[] Sounds );
 	public sealed record Attack( float Range, Weapon[] Weapons, bool SeesCamo );
 
 	/// <summary>
 	/// A tower as it is at one step of its upgrades. <see cref="Display"/> names its model, and
-	/// <see cref="Aircraft"/> that of what it flies, if it flies anything.
+	/// <see cref="Aircraft"/> that of what it flies, if it flies anything. A tower that stands on something
+	/// and turns apart from it has a <see cref="Body"/>, the model that turns to aim; <see cref="Parts"/>
+	/// are the other models it is shown with.
 	/// </summary>
-	public sealed record Tower( string Id, string Display, string Aircraft, Attack[] Attacks );
+	public sealed record Tower( string Id, string Display, string Body, string[] Parts, string Aircraft, Attack[] Attacks );
 
 	/// <summary>
 	/// A tower that can be upgraded: a monkey, or a hero, which has levels instead of paths.
@@ -221,6 +265,9 @@ internal sealed class GameModel
 		readonly Dictionary<int, int[][]> arrayContents = [];
 		string[][] strings;
 		int firstString;
+		readonly Dictionary<int, (int At, int Length)> numbers = [];
+		string[][] models;
+		int firstModels;
 
 		readonly List<Section> sections = [];
 		bool walked;
@@ -297,6 +344,39 @@ internal sealed class GameModel
 
 			// The behaviours of towers and projectiles, then the weapons of attacks, then filters and two more.
 			for ( int i = 0; i < 5; i++ ) Lengths( ref at, ref id );
+
+			// Arrays of points, then of objects and of numbers by turns, then six more of objects.
+			Numbers( ref at, ref id, 3 );
+			Lengths( ref at, ref id );
+			Numbers( ref at, ref id );
+			Lengths( ref at, ref id );
+			Numbers( ref at, ref id );
+			for ( int i = 0; i < 6; i++ ) Lengths( ref at, ref id );
+
+			// Arrays of models, each named by its GUID.
+			count = I32( at );
+			at += 4;
+			if ( count < 0 || count > Total ) throw new InvalidDataException( "The model arrays aren't where they were expected." );
+			firstModels = id;
+			models = new string[count][];
+			for ( int i = 0; i < count; i++ )
+			{
+				int length = I32( at );
+				at += 4;
+				if ( length < 0 || length > 4096 ) throw new InvalidDataException( "The model arrays aren't where they were expected." );
+				models[i] = new string[length];
+				for ( int j = 0; j < length; j++ ) models[i][j] = Text( ref at, false );
+			}
+		}
+
+		string[] Models( int id ) => id >= firstModels && id < firstModels + models.Length ? models[id - firstModels] : [];
+
+		float[] Floats( int id )
+		{
+			if ( !numbers.TryGetValue( id, out var array ) ) return [];
+			var floats = new float[array.Length];
+			for ( int i = 0; i < floats.Length; i++ ) floats[i] = F32( array.At + i * 4 );
+			return floats;
 		}
 
 		void Lengths( ref int at, ref int id )
@@ -310,7 +390,7 @@ internal sealed class GameModel
 			id += count;
 		}
 
-		void Numbers( ref int at, ref int id )
+		void Numbers( ref int at, ref int id, int each = 1 )
 		{
 			int count = I32( at );
 			if ( count < 0 || count > Total ) throw new InvalidDataException( "The arrays aren't where they were expected." );
@@ -319,7 +399,8 @@ internal sealed class GameModel
 			{
 				int length = I32( at );
 				if ( length < 0 || length > data.Length / 4 ) throw new InvalidDataException( "The arrays aren't where they were expected." );
-				at += 4 + length * 4;
+				numbers[id + i] = (at + 4, length * each);
+				at += 4 + length * each * 4;
 			}
 			id += count;
 		}
@@ -403,11 +484,32 @@ internal sealed class GameModel
 				from += found;
 				if ( ReadSection( from ) is { } section )
 				{
-					if ( section.Names is not null || !sure || section.First + section.Count == Total ) return from;
-					if ( FindNext( section.Body, section.First + section.Count, false ) >= 0 ) return from;
+					if ( section.Names is not null || !sure ) return from;
+					if ( section.First + section.Count == Total || FindNext( section.Body, section.First + section.Count, false ) >= 0 )
+					{
+						return NamedSoonAfter( from + 1, number ) is { } named ? named : from;
+					}
 				}
 				from++;
 			}
+		}
+
+		// The fields of the section before can look like the start of one without names. This far past
+		// such a start, one whose objects have names is looked for, and is the real one if it is there.
+		const int Mistakable = 1 << 20;
+
+		int? NamedSoonAfter( int from, ReadOnlySpan<byte> number )
+		{
+			int end = Math.Min( data.Length, from + Mistakable );
+			while ( from < end )
+			{
+				int found = data.AsSpan( from, end - from ).IndexOf( number );
+				if ( found < 0 ) return null;
+				from += found;
+				if ( ReadSection( from ) is { Names: not null } ) return from;
+				from++;
+			}
+			return null;
 		}
 
 		/// <summary>
@@ -478,7 +580,16 @@ internal sealed class GameModel
 			("TrackTargetModel", "TravelCurvyModel", -6),
 			("FollowPathModel", "FreezeModel", -1),
 			("RotateModel", "ScaleDamageWithTimeModel", -2),
-			("FireWhenAlternateWeaponIsReadyModel", "EjectEffectModel", 7)
+			("FireWhenAlternateWeaponIsReadyModel", "EjectEffectModel", 7),
+			("AdoraEmissionModel", "EmissionOverTimeModel", -5),
+			("AdoraTrackTargetModel", "AgeModel", -1),
+			("SilasTrackTargetModel", "ScaleDamageWithTimeModel", 7),
+			("TravelAlongPathModel", "TravelCurvyModel", -1),
+			("LightningModel", "KeepInBoundsModel", 5),
+			("CreateLightningEffectModel", "CreateProjectileOnExhaustFractionModel", -3),
+			("SetSpriteFromPierceModel", "ScaleDamageWithTimeModel", 4),
+			("PsiEffectModel", "ScaleDamageWithTimeModel", -17),
+			("SilasApplyRimeModel", "ScaleDamageWithTimeModel", 6)
 		];
 
 		Dictionary<string, Section> byClass;
@@ -539,6 +650,57 @@ internal sealed class GameModel
 			return section.Body + inherited * section.Count + own * (id - section.First);
 		}
 
+		delegate T ReadOne<T>( ref int at );
+		readonly Dictionary<int, object> uneven = [];
+
+		/// <summary>
+		/// What was read of an object in a section whose objects don't all take the same room, because they
+		/// hold text. They are read one after another, once.
+		/// </summary>
+		T Uneven<T>( Section section, int id, int inherited, ReadOne<T> read )
+		{
+			if ( !uneven.TryGetValue( section.First, out var known ) )
+			{
+				var all = new Dictionary<int, T>();
+				int at = section.Body + inherited * section.Count;
+				for ( int i = 0; i < section.Count; i++ ) all[section.First + i] = read( ref at );
+				if ( at != section.End ) throw new InvalidDataException( $"{section.Known ?? section.Class} isn't laid out as expected." );
+				uneven[section.First] = known = all;
+			}
+			return ((Dictionary<int, T>)known)[id];
+		}
+
+		// What follows an effect's prefab: its scale and lifespan, then where and how it is placed.
+		const int EffectSize = 18;
+
+		Effect? EffectOf( int id )
+		{
+			if ( id <= 0 || Holding( id ) is not { Known: "EffectModel" } section ) return null;
+			var effect = Uneven( section, id, 0, ( ref int at ) =>
+			{
+				string asset = Text( ref at, false );
+				var read = new Effect( asset, F32( at + 4 ), F32( at ) );
+				at += EffectSize;
+				return read;
+			} );
+			return effect.Asset.Length > 0 ? effect : null;
+		}
+
+		/// <summary>
+		/// The sounds a behaviour names, of which one is played: some of its places for them are empty.
+		/// </summary>
+		string[] SoundsAt( int at, int count )
+		{
+			var takes = new List<string>();
+			for ( int i = 0; i < count; i++ )
+			{
+				int id = I32( at + i * 4 );
+				if ( id <= 0 || Holding( id ) is not { Known: "SoundModel" } section ) continue;
+				if ( Uneven( section, id, 0, ( ref int next ) => Text( ref next, false ) ) is { Length: > 0 } sound ) takes.Add( sound );
+			}
+			return [.. takes];
+		}
+
 		/// <summary>
 		/// Reads every tower that can be upgraded, as it is at each step, and the name of each upgrade.
 		/// </summary>
@@ -578,13 +740,17 @@ internal sealed class GameModel
 				try
 				{
 					var attacks = new List<Attack>();
-					string aircraft = null;
+					var parts = new List<string>();
+					string aircraft = null, body = null;
 					foreach ( int behaviour in Objects( fields[i].Behaviours ) )
 					{
 						if ( ReadAttack( behaviour ) is { } attack ) attacks.Add( attack );
-						if ( Holding( behaviour ) is { Known: "AirUnitModel" } flown ) aircraft = Aircraft( flown, behaviour );
+						var held = Holding( behaviour );
+						if ( held?.Known == "AirUnitModel" ) aircraft = Aircraft( held, behaviour );
+						if ( held?.Known == "DisplayModel" && Shown( held, behaviour ) is { Length: > 0 } part && part != fields[i].Display && !parts.Contains( part ) ) parts.Add( part );
+						body ??= Aims( behaviour );
 					}
-					game.Towers[name] = new( name, fields[i].Display, aircraft, [.. attacks] );
+					game.Towers[name] = new( name, fields[i].Display, body, [.. parts], aircraft, [.. attacks] );
 				}
 				catch ( Exception e ) when ( e is InvalidDataException or IndexOutOfRangeException or ArgumentException )
 				{
@@ -637,6 +803,20 @@ internal sealed class GameModel
 		// An attack's own fields, and those an aircraft's attack adds to them.
 		const int AttackSize = 42, AirAttackSize = 4;
 
+		/// <summary>
+		/// The model an attack turns to aim, if it has one of its own apart from its tower's.
+		/// </summary>
+		string Aims( int id )
+		{
+			var section = Holding( id );
+			if ( section?.Known is not ("AttackModel" or "AttackAirUnitModel") ) return null;
+			foreach ( int behaviour in Objects( I32( section.Body + AttackSize * (id - section.First) + 4 ) ) )
+			{
+				if ( Holding( behaviour ) is { Known: "DisplayModel" } display && Shown( display, behaviour ) is { Length: > 0 } shown ) return shown;
+			}
+			return null;
+		}
+
 		Attack ReadAttack( int id )
 		{
 			var section = Holding( id );
@@ -662,7 +842,29 @@ internal sealed class GameModel
 				if ( !(rate > 0) || ReadProjectile( projectile, 0 ) is not { } thrown || !thrown.Useful ) continue;
 				var let = ReadEmission( emission, out bool instant );
 				if ( instant ) thrown.Instant = true;
-				weapons.Add( new( rate, let, thrown ) );
+				Effect? fired = null;
+				string[] sounds = [];
+				foreach ( int behaviour in Objects( behaviours ) )
+				{
+					var held = Holding( behaviour );
+					try
+					{
+						if ( held?.Known == "EjectEffectModel" ) fired ??= EffectOf( I32( Fields( held, behaviour, 0, 16 ) ) );
+						// Five sounds, five more for another kind of projectile, and which kinds those are.
+						else if ( held?.Known == "CreateSoundOnProjectileCreatedModel" && sounds.Length == 0 ) sounds = SoundsAt( Uneven( held, behaviour, 0, ( ref int next ) =>
+						{
+							int start = next;
+							next += 40;
+							for ( int i = 0; i < 3; i++ ) Text( ref next, true );
+							return start;
+						} ), 5 );
+					}
+					catch ( InvalidDataException e )
+					{
+						complaints.Add( e.Message );
+					}
+				}
+				weapons.Add( new( rate, let, thrown, fired, sounds ) );
 			}
 			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo );
 		}
@@ -752,6 +954,9 @@ internal sealed class GameModel
 		// Every projectile behaviour starts with which pass of collisions it takes part in.
 		const int Pass = 4;
 
+		// What Psi's hold on a bloon is written in, after the passes and the overlays' names.
+		const int PsiSize = 52;
+
 		void ReadBehaviour( Projectile projectile, Section section, int id, int depth )
 		{
 			int at;
@@ -777,7 +982,102 @@ internal sealed class GameModel
 					break;
 				case "ArriveAtTargetModel":
 					projectile.Lobbed = true;
-					projectile.LobTime = F32( Fields( section, id, Pass, 30 ) );
+					at = Fields( section, id, Pass, 30 );
+					projectile.LobTime = F32( at );
+					projectile.LobSpeed = F32( at + 10 );
+					break;
+				case "DisplayModel":
+					// What it looks like, where the projectile itself doesn't say.
+					if ( string.IsNullOrEmpty( projectile.Display ) && Shown( section, id ) is { Length: > 0 } shown ) projectile.Display = shown;
+					break;
+				case "TravelStraitSlowdownModel":
+					Sized( section, Pass + 8 + 21 );
+					at = section.Body + Pass * section.Count + 8 * (id - section.First);
+					projectile.Speed = F32( at );
+					projectile.Lifespan = F32( at + 4 );
+					break;
+				case "TravelCurvyModel":
+					Sized( section, Pass + 8 + 8 );
+					at = section.Body + Pass * section.Count + 8 * (id - section.First);
+					projectile.Speed = F32( at );
+					projectile.Lifespan = F32( at + 4 );
+					projectile.Homing = true;
+					break;
+				case "TravelAlongPathModel":
+					// How fast and how long the path it follows is flown.
+					at = Fields( section, id, Pass, 18 );
+					projectile.Speed = F32( at + 6 );
+					projectile.Lifespan = F32( at + 10 );
+					break;
+				case "AdoraTrackTargetModel":
+					at = Fields( section, id, Pass, 29 );
+					projectile.Homing = true;
+					projectile.Speed = F32( at + 8 );
+					projectile.Lifespan = F32( at + 25 );
+					break;
+				case "SilasTrackTargetModel":
+					at = Fields( section, id, Pass, 33 );
+					projectile.Homing = true;
+					projectile.Speed = F32( at + 8 );
+					projectile.Lifespan = F32( at + 16 );
+					break;
+				case "LightningModel":
+					at = Fields( section, id, Pass, 17 );
+					projectile.Instant = true;
+					projectile.Jumps = I32( at );
+					projectile.JumpRange = F32( at + 8 );
+					break;
+				case "CreateLightningEffectModel":
+					at = Fields( section, id, Pass, 12 );
+					projectile.BoltFor = F32( at );
+					projectile.Bolts = Models( I32( at + 4 ) );
+					projectile.BoltLengths = Floats( I32( at + 8 ) );
+					break;
+				case "SetSpriteFromPierceModel":
+					// The models, then how they are gone through.
+					projectile.Worn = Models( Uneven( section, id, Pass, ( ref int next ) =>
+					{
+						int models = I32( next );
+						next += 4;
+						Text( ref next, true );
+						return models;
+					} ) );
+					break;
+				case "CreateEffectOnContactModel":
+					Shows( projectile, When.Contact, EffectOf( I32( Fields( section, id, Pass, 4 ) ) ) );
+					break;
+				case "CreateEffectOnExhaustFractionModel":
+					Shows( projectile, When.Spent, EffectOf( I32( Fields( section, id, Pass, 21 ) + 17 ) ) );
+					break;
+				case "CreateEffectOnExhaustedModel":
+					// Its effect, or else a prefab and a lifespan of its own.
+					Shows( projectile, When.Spent, Uneven( section, id, Pass, ( ref int next ) =>
+					{
+						var effect = EffectOf( I32( next ) );
+						next += 4;
+						string asset = Text( ref next, false );
+						effect ??= asset.Length > 0 ? new Effect( asset, F32( next ), 1 ) : null;
+						next += 9;
+						return effect;
+					} ) );
+					break;
+				case "CreateEffectOnExpireModel":
+					Shows( projectile, When.Spent, Uneven( section, id, Pass, ( ref int next ) =>
+					{
+						string asset = Text( ref next, false );
+						var effect = EffectOf( I32( next + 9 ) ) ?? (asset.Length > 0 ? new Effect( asset, F32( next ), 1 ) : null);
+						next += 14;
+						return effect;
+					} ) );
+					break;
+				case "CreateSoundOnProjectileCollisionModel":
+					Sounds( projectile, When.Contact, SoundsAt( Fields( section, id, Pass, 20 ), 5 ) );
+					break;
+				case "CreateSoundOnProjectileExhaustModel":
+					Sounds( projectile, When.Spent, SoundsAt( Fields( section, id, Pass, 20 ), 5 ) );
+					break;
+				case "CreateSoundOnProjectileExpireModel":
+					Sounds( projectile, When.Spent, SoundsAt( Fields( section, id, Pass, 24 ), 5 ) );
 					break;
 				case "TrackTargetModel":
 					Fields( section, id, Pass, 18 );
@@ -804,6 +1104,47 @@ internal sealed class GameModel
 				case "CreateProjectileOnExhaustPierceModel":
 					if ( MadeOnPierce( section, id ) is { } made ) Makes( projectile, When.Contact, made, depth );
 					break;
+				case "PsiEffectModel":
+				{
+					// After the passes come the names of what is laid over the bloon, then what it does to it:
+					// its damage and how often, and far on, the longest it keeps at one bloon.
+					int own = section.Body + Pass * section.Count;
+					for ( int i = 0; i < section.Count; i++ ) Text( ref own, true );
+					if ( section.End - own != PsiSize * section.Count ) throw new InvalidDataException( "PsiEffectModel isn't laid out as expected." );
+					own += PsiSize * (id - section.First);
+					projectile.WearDamage = I32( own );
+					projectile.WearEvery = F32( own + 4 );
+					projectile.WearFor = F32( own + 44 );
+					break;
+				}
+				case "SilasApplyRimeModel":
+				{
+					// Rime slows a bloon, and does the damage the projectile itself doesn't.
+					var (rimeSlows, rimeDamage, rimeLasts) = Uneven( section, id, Pass, ( ref int next ) =>
+					{
+						float speed = F32( next );
+						next += 20;
+						Text( ref next, true );
+						Text( ref next, true );
+						next += 17;
+						Text( ref next, true );
+						int damages = I32( next + 5 );
+						float lifespan = F32( next + 16 );
+						next += 20;
+						Text( ref next, true );
+						next += 8;
+						return (speed, damages, lifespan);
+					} );
+					if ( rimeDamage >= 0 && Holding( rimeDamage ) is { Known: "DamageModel" } hurts )
+					{
+						int at2 = Fields( hurts, rimeDamage, Pass, 21 );
+						projectile.Damages = true;
+						projectile.Damage = F32( at2 );
+						projectile.CantPop = I32( at2 + 11 );
+					}
+					if ( !projectile.Freezes && rimeLasts > 0 ) (projectile.SlowTo, projectile.SlowFor) = (rimeSlows, rimeLasts);
+					break;
+				}
 				case "FreezeModel":
 					if ( Holds( section, id ) is var (frozenFor, _, blimps) )
 					{
@@ -823,11 +1164,51 @@ internal sealed class GameModel
 			}
 		}
 
+		static void Shows( Projectile projectile, When when, Effect? effect )
+		{
+			if ( effect is { } shown ) projectile.Effects.Add( new( when, shown ) );
+		}
+
+		static void Sounds( Projectile projectile, When when, string[] takes )
+		{
+			if ( takes.Length > 0 ) projectile.Sounds.Add( new( when, takes ) );
+		}
+
+		void Sized( Section section, int each )
+		{
+			if ( section.End - section.Body != (long)each * section.Count ) throw new InvalidDataException( $"{section.Known ?? section.Class} isn't laid out as expected." );
+		}
+
 		void Makes( Projectile projectile, When when, int at, int depth )
 		{
 			if ( ReadProjectile( I32( at ), depth + 1 ) is not { Useful: true } made ) return;
 			projectile.Makes.Add( new( when, ReadEmission( I32( at + 4 ), out _ ), made ) );
 		}
+
+		Dictionary<int, string> shownAs;
+
+		/// <summary>
+		/// The model a display behaviour names. These hold the model's name, so they aren't all the same size.
+		/// </summary>
+		string Shown( Section section, int id )
+		{
+			if ( shownAs is null )
+			{
+				var all = new Dictionary<int, string>();
+				int at = section.Body;
+				for ( int i = 0; i < section.Count; i++ )
+				{
+					all[section.First + i] = Text( ref at, false );
+					at += DisplaySize;
+				}
+				if ( at != section.End ) throw new InvalidDataException( "DisplayModel isn't laid out as expected." );
+				shownAs = all;
+			}
+			return shownAs.GetValueOrDefault( id );
+		}
+
+		// What follows a display's model: its layer, offset, scale, and how and when it is revealed.
+		const int DisplaySize = 33;
 
 		Dictionary<int, int> madeOnPierce;
 
@@ -924,6 +1305,10 @@ internal sealed class GameModel
 					case "ParallelEmissionModel":
 						at = Fields( section, id, Start, 17 );
 						return new( Emit.Parallel, I32( at + 8 ), F32( at ) );
+					case "AdoraEmissionModel":
+						// So many, each this far round from the next.
+						at = Fields( section, id, Start, 8 );
+						return new( Emit.Arc, I32( at ), F32( at + 4 ) * Math.Max( I32( at ) - 1, 0 ) );
 					case "EmissionWithOffsetsModel":
 						at = Fields( section, id, Start, 14 );
 						return new( Emit.Parallel, I32( at + 4 ), 0 );

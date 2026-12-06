@@ -67,6 +67,7 @@ public abstract partial class UnityGameMount
 		public Model Write( string name, UnityHierarchy hierarchy, bool[] included = null, bool animate = true, bool solid = false, bool prop = false )
 		{
 			var parts = FindParts( hierarchy, included, out bool animated );
+			DropHidden( hierarchy, parts );
 			if ( parts.Count == 0 ) return null;
 
 			var builder = Model.Builder.WithName( name );
@@ -81,6 +82,27 @@ public abstract partial class UnityGameMount
 				builder.AddTraceMesh( solidVertices, solidIndices );
 			}
 			return builder.Create();
+		}
+
+		/// <summary>
+		/// Leaves out what one of the game's scripts keeps hidden and shows only for a moment.
+		/// </summary>
+		void DropHidden( UnityHierarchy hierarchy, List<Part> parts )
+		{
+			if ( Host.ShownBriefly is not { Length: > 0 } fields ) return;
+			var hidden = new HashSet<UnityAsset>();
+			foreach ( var node in hierarchy.Nodes )
+			{
+				foreach ( var component in node.Components )
+				{
+					if ( component.ClassId != ClassId.MonoBehaviour || component.Read() is not { } script ) continue;
+					foreach ( string field in fields )
+					{
+						if ( script.Struct( field ) is { } pointer && !pointer.AsPointer().IsNull ) hidden.Add( component.Resolve( pointer.AsPointer() ) );
+					}
+				}
+			}
+			if ( hidden.Count > 0 ) parts.RemoveAll( part => hidden.Contains( part.Renderer ) || hidden.Contains( part.Node.GameObject ) );
 		}
 
 		// A hull is made around this many of a prop's vertices at most, and is never thinner than this.

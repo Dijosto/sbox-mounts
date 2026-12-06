@@ -101,21 +101,56 @@ public abstract partial class UnityGameMount
 					}
 					if ( clips.Count == 0 ) continue;
 
-					// Clips know the objects below the one playing them by a checksum of their path.
-					var paths = new Dictionary<int, string> { [node.Index] = "" };
-					var targets = new Dictionary<uint, int> { [UnityAnimation.PathHash( "" )] = node.Index };
-					for ( int i = node.Index + 1; i < nodes.Count && paths.TryGetValue( nodes[i].Parent, out var parent ); i++ )
-					{
-						var path = paths[i] = parent.Length == 0 ? nodes[i].Name : $"{parent}/{nodes[i].Name}";
-						targets.TryAdd( UnityAnimation.PathHash( path ), i );
-					}
-
+					var read = new List<UnityAnimation>();
 					foreach ( var clip in clips )
 					{
-						if ( added.Add( clip ) ) AddAnimation( builder, hierarchy, bones, targets, UnityAnimation.Read( clip ) );
+						if ( added.Add( clip ) ) read.Add( UnityAnimation.Read( clip ) );
 					}
+					if ( read.Count == 0 ) continue;
+
+					// A script can play its clips on an object below it: the first whose paths the clips know.
+					var targets = Targets( nodes, node.Index );
+					for ( int below = node.Index + 1; below < nodes.Count && !Moves( read[0], targets ); below++ )
+					{
+						if ( !IsBelow( nodes, below, node.Index ) ) break;
+						targets = Targets( nodes, below );
+					}
+					foreach ( var clip in read ) AddAnimation( builder, hierarchy, bones, targets, clip );
 				}
 			}
+		}
+
+		/// <summary>
+		/// The objects below one, by the checksum of their path from it, which is how clips know them.
+		/// </summary>
+		static Dictionary<uint, int> Targets( List<UnityHierarchy.Node> nodes, int root )
+		{
+			var paths = new Dictionary<int, string> { [root] = "" };
+			var targets = new Dictionary<uint, int> { [UnityAnimation.PathHash( "" )] = root };
+			for ( int i = root + 1; i < nodes.Count && paths.TryGetValue( nodes[i].Parent, out var parent ); i++ )
+			{
+				var path = paths[i] = parent.Length == 0 ? nodes[i].Name : $"{parent}/{nodes[i].Name}";
+				targets.TryAdd( UnityAnimation.PathHash( path ), i );
+			}
+			return targets;
+		}
+
+		static bool Moves( UnityAnimation clip, Dictionary<uint, int> targets )
+		{
+			foreach ( var track in clip.Tracks )
+			{
+				if ( targets.ContainsKey( track.Path ) ) return true;
+			}
+			return clip.Tracks.Length == 0;
+		}
+
+		static bool IsBelow( List<UnityHierarchy.Node> nodes, int node, int root )
+		{
+			for ( int at = nodes[node].Parent; at >= 0; at = nodes[at].Parent )
+			{
+				if ( at == root ) return true;
+			}
+			return false;
 		}
 
 		void AddAnimation( ModelBuilder builder, UnityHierarchy hierarchy, Dictionary<int, int> bones, Dictionary<uint, int> targets, UnityAnimation clip )

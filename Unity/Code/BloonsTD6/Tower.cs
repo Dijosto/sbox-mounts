@@ -7,13 +7,11 @@ using System.Linq;
 namespace Unity.BloonsTD6;
 
 /// <summary>
-/// A monkey, or a hero. It stands where it is put and attacks the bloon furthest along that comes within
-/// its range, the way the game's model says it does. Pressing it buys its next upgrade: look at its head for
-/// the top path, its middle for the middle one, its feet for the bottom one. Nothing hurts it, as nothing
-/// does in the game.
+/// One of the game's towers. It stands where it is put and attacks the bloon furthest along that comes
+/// within its range, the way the game's model says it does at the step of its upgrades it is at. Nothing
+/// hurts it, as nothing does in the game.
 /// </summary>
-[Title( "Monkey" ), Category( "Bloons TD 6" ), Icon( "pets" )]
-public sealed class Monkey : BaseNpc, Component.IPressable
+public abstract class Tower : BaseNpc
 {
 	public const string MonkeyFaction = "btd6_monkey";
 
@@ -33,18 +31,23 @@ public sealed class Monkey : BaseNpc, Component.IPressable
 	/// </summary>
 	[Property, Sync( SyncFlags.FromHost )] public string Variant { get; set; }
 
+	/// <summary>
+	/// The tower this is in the game's model: the one it was placed as, until it is upgraded.
+	/// </summary>
+	protected string TowerId => string.IsNullOrEmpty( Variant ) ? Definition?.Id : Variant;
+
 	internal MonkeyKind Definition => definition ??= MonkeyKind.Find( Kind );
 	MonkeyKind definition;
 
-	string Id => string.IsNullOrEmpty( Variant ) ? Definition?.Id : Variant;
-	internal GameModel.Tower Stats => Id is { } id ? BloonsTD6Mount.Game.Towers.GetValueOrDefault( id ) : null;
+	internal GameModel.Tower Stats => TowerId is { } id ? BloonsTD6Mount.Game.Towers.GetValueOrDefault( id ) : null;
 
 	// When each weapon of the tower this is can next be used.
 	readonly List<TimeUntil> ready = [];
 	string armed, shown;
 	string idle, attack;
 	bool attacking;
-	GameObject aircraft;
+	GameObject aircraft, still;
+	readonly List<GameObject> parts = [];
 	TimeSince animated;
 
 	protected override void OnStart()
@@ -66,30 +69,56 @@ public sealed class Monkey : BaseNpc, Component.IPressable
 	{
 		shown = tower.Id;
 		if ( !Renderer.IsValid() ) return;
-		if ( BloonsTD6Mount.ModelOf( tower.Display ) is { } path && Model.Load( path ) is { IsError: false } model ) Renderer.Model = model;
-		aircraft?.Destroy();
-		aircraft = null;
-		if ( BloonsTD6Mount.ModelOf( tower.Aircraft ) is { } flown && Model.Load( flown ) is { IsError: false } craft )
-		{
-			aircraft = new GameObject( GameObject, true, "Aircraft" ) { LocalPosition = Vector3.Up * (Flies * BloonsTD6Mount.Scale) };
-			aircraft.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
-			var body = aircraft.AddComponent<SkinnedModelRenderer>();
-			body.Model = craft;
-			body.UseAnimGraph = false;
-			if ( craft.AnimationCount > 0 )
-			{
-				body.Sequence.Name = craft.GetAnimationName( 0 );
-				body.Sequence.Looping = true;
-			}
-		}
+		// A tower that turns apart from what it stands on is the part that turns: the rest stays as it was put.
+		if ( BloonsTD6Mount.ModelOf( tower.Body ?? tower.Display ) is { } path && Model.Load( path ) is { IsError: false } model ) Renderer.Model = model;
+		foreach ( var part in parts ) part.Destroy();
+		parts.Clear();
+		still = null;
+		if ( tower.Body is not null ) still = Wear( tower.Display, 0 );
+		foreach ( var part in tower.Parts ) Wear( part, 0 );
+		aircraft = Wear( tower.Aircraft, Flies * BloonsTD6Mount.Scale );
 		if ( Renderer.Model is not { } worn ) return;
 
 		var names = Enumerable.Range( 0, worn.AnimationCount ).Select( worn.GetAnimationName ).ToArray();
-		bool Has( string name, string part ) => name.Contains( part, StringComparison.OrdinalIgnoreCase );
 		attack = names.FirstOrDefault( n => Has( n, "Attack" ) && !Has( n, "Idle" ) );
-		idle = names.FirstOrDefault( n => Has( n, "Idle" ) && !Has( n, "Attack" ) ) ?? names.FirstOrDefault( n => Has( n, "Idle" ) );
+		idle = Resting( worn );
 		Renderer.UseAnimGraph = false;
 		Rest();
+	}
+
+	/// <summary>
+	/// Shows another of the game's models with the tower: one that moves by itself, or an effect that plays
+	/// for as long as the tower stands.
+	/// </summary>
+	GameObject Wear( string guid, float height )
+	{
+		GameObject part = null;
+		if ( BloonsTD6Mount.ModelOf( guid ) is { } path && Model.Load( path ) is { IsError: false } model )
+		{
+			part = new GameObject( GameObject, true, "Part" );
+			part.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+			var body = part.AddComponent<SkinnedModelRenderer>();
+			body.Model = model;
+			body.UseAnimGraph = false;
+			if ( model.AnimationCount > 0 )
+			{
+				body.Sequence.Name = Resting( model ) ?? model.GetAnimationName( 0 );
+				body.Sequence.Looping = true;
+			}
+		}
+		else part = GameEffect.Make( guid, GameObject );
+		if ( part is null ) return null;
+		part.LocalPosition = Vector3.Up * height;
+		parts.Add( part );
+		return part;
+	}
+
+	static bool Has( string name, string part ) => name.Contains( part, StringComparison.OrdinalIgnoreCase );
+
+	static string Resting( Model model )
+	{
+		var names = Enumerable.Range( 0, model.AnimationCount ).Select( model.GetAnimationName ).ToArray();
+		return names.FirstOrDefault( n => Has( n, "Idle" ) && !Has( n, "Attack" ) ) ?? names.FirstOrDefault( n => Has( n, "Idle" ) );
 	}
 
 	void Rest()
@@ -105,6 +134,7 @@ public sealed class Monkey : BaseNpc, Component.IPressable
 		base.OnUpdate();
 		if ( Stats is { } tower && tower.Id != shown ) Show( tower );
 		if ( attacking && Renderer.IsValid() && Renderer.Sequence.IsFinished ) Rest();
+		if ( still.IsValid() ) still.WorldRotation = Rotation.Identity;
 	}
 
 	protected override void Think()
@@ -176,6 +206,9 @@ public sealed class Monkey : BaseNpc, Component.IPressable
 			Attacked();
 		}
 
+		if ( weapon.Fired is { } fired ) Projectile.Shown( fired.Asset, from, Rotation.LookAt( aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ) ), fired.Lifespan, fired.Scale );
+		if ( weapon.Sounds.Length > 0 ) Projectile.Heard( weapon.Sounds[Game.Random.Next( weapon.Sounds.Length )], from );
+
 		var side = Vector3.Cross( Vector3.Up, aim ).Normal;
 		for ( int i = 0; i < emission.Count; i++ )
 		{
@@ -205,52 +238,6 @@ public sealed class Monkey : BaseNpc, Component.IPressable
 			return track.PointAt( distance, out _ );
 		}
 		return null;
-	}
-
-	/// <summary>
-	/// The path a press is meant for: the one the presser looks at, or the first that has an upgrade left.
-	/// </summary>
-	(int Path, string To)? Wanted( IPressable.Event e )
-	{
-		if ( Definition is not { } kind || Id is not { } id ) return null;
-		int looked = 0;
-		if ( kind.Paths > 1 && e.Ray is { } ray && Renderer.IsValid() && Renderer.Model is { } model )
-		{
-			// How far up the monkey the ray passes it.
-			var flat = ray.Forward.WithZ( 0 );
-			float along = flat.LengthSquared > 0 ? Vector3.Dot( (WorldPosition - ray.Position).WithZ( 0 ), flat ) / flat.LengthSquared : 0;
-			float height = model.Bounds.Size.z * WorldScale.z;
-			float up = height > 0 ? (ray.Position.z + ray.Forward.z * along - WorldPosition.z) / height : 0.5f;
-			looked = Math.Clamp( (int)((1 - up) * kind.Paths), 0, kind.Paths - 1 );
-		}
-		for ( int i = 0; i < kind.Paths; i++ )
-		{
-			int path = (looked + i) % kind.Paths;
-			if ( kind.Upgraded( id, path ) is { } to ) return (path, to);
-		}
-		return null;
-	}
-
-	bool IPressable.Press( IPressable.Event e )
-	{
-		if ( Wanted( e ) is not var (path, _) ) return false;
-		Upgrade( path );
-		return true;
-	}
-
-	bool IPressable.CanPress( IPressable.Event e ) => Wanted( e ) is not null;
-
-	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e ) => Wanted( e ) is var (path, to)
-		? new IPressable.Tooltip( Definition.UpgradeName( to, path ), "upgrade", Definition.Hero ? DisplayName : $"{DisplayName}: {PathNames[path]} path" )
-		: null;
-
-	static readonly string[] PathNames = ["top", "middle", "bottom"];
-
-	[Rpc.Host]
-	void Upgrade( int path )
-	{
-		if ( Definition is not { } kind || Id is not { } id || path < 0 || path >= kind.Paths ) return;
-		if ( kind.Upgraded( id, path ) is { } to ) Variant = to;
 	}
 
 	protected override void OnDamaging( IDamageable.DamageEvent e ) => e.Cancelled = true;

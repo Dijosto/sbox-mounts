@@ -46,6 +46,17 @@ public sealed class BloonsTD6Mount : UnityGameMount
 	}
 
 	static readonly Dictionary<string, string> displays = new( StringComparer.OrdinalIgnoreCase );
+	static readonly Dictionary<string, string> assets = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>
+	/// The mount, while the game is mounted.
+	/// </summary>
+	internal static BloonsTD6Mount Mounted { get; private set; }
+
+	/// <summary>
+	/// The asset the game's data names by a GUID, as the path the game's bundles list it by.
+	/// </summary>
+	internal static string AssetOf( string guid ) => guid is not null && assets.TryGetValue( guid, out var path ) ? path : null;
 
 	/// <summary>
 	/// The model the game's data names by an asset's GUID, as a path to load it by. Null if the mount has
@@ -59,6 +70,7 @@ public sealed class BloonsTD6Mount : UnityGameMount
 	void ReadDisplays()
 	{
 		displays.Clear();
+		assets.Clear();
 		// The catalog is kept beside the folders of bundles for each platform and quality.
 		string catalog = $"{BundleFolder[..BundleFolder.LastIndexOf( '/', BundleFolder.LastIndexOf( '/' ) - 1 )]}/catalog.bin";
 		if ( ReadGameFile( catalog ) is not { } data )
@@ -68,13 +80,16 @@ public sealed class BloonsTD6Mount : UnityGameMount
 		}
 		foreach ( var (guid, path) in AddressablesCatalog.ReadGuids( data ) )
 		{
-			if ( IsModel( path ) ) displays[guid] = $"{path}.vmdl";
-			else if ( path.StartsWith( Generated ) && IsModel( path[Generated.Length..] ) ) displays[guid] = $"{path[Generated.Length..]}.vmdl";
+			string listed = path.StartsWith( Generated ) ? path[Generated.Length..] : path;
+			assets[guid] = listed;
+			if ( IsModel( listed ) ) displays[guid] = $"{listed}.vmdl";
 		}
 	}
 
 	protected override void Shutdown()
 	{
+		Mounted = null;
+		assets.Clear();
 		displays.Clear();
 		MonkeyKind.All.Clear();
 		BloonArt.Clear();
@@ -82,8 +97,12 @@ public sealed class BloonsTD6Mount : UnityGameMount
 		base.Shutdown();
 	}
 
+	// A monkey's eyelids are a mesh over its eyes, which a script shows when it blinks.
+	private protected override string[] ShownBriefly => ["eyeMeshRenderer"];
+
 	private protected override void MountEntities( MountContext context )
 	{
+		Mounted = this;
 		var problems = new List<string>();
 		Game = GameModel.Read( model.IsValid ? model.ReadText() : null, rounds.IsValid ? rounds.Read() : null, problems );
 		foreach ( var problem in problems ) Log.Warning( $"Bloons TD 6: the game's model isn't as this mount expects ({problem}). What depends on it is left out." );
@@ -91,7 +110,7 @@ public sealed class BloonsTD6Mount : UnityGameMount
 		MonkeyKind.List( Game );
 
 		foreach ( var kind in BloonKind.All ) Add( context, "npcs", kind.Name, new BloonPrefab( kind ), "npc" );
-		foreach ( var kind in MonkeyKind.All ) Add( context, "npcs", kind.Name, new MonkeyPrefab( kind, displays[Game.Towers[kind.Id].Display] ), "npc" );
+		foreach ( var kind in MonkeyKind.All ) Add( context, "npcs", kind.Name, new MonkeyPrefab( kind, displays[Game.Towers[kind.Id].Body ?? Game.Towers[kind.Id].Display] ), "npc" );
 		foreach ( var item in ItemPrefab.All ) Add( context, "items", item.Name, new ItemPrefab( item ), "item" );
 	}
 

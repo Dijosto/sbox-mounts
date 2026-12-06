@@ -21,14 +21,24 @@ internal static class Sounds
 	static float frame;
 	static int started;
 
-	public static void Play( string[] takes, Vector3 position )
+	public static void Play( string[] takes, Vector3 position ) => PlayFile( $"Assets/Sounds/{takes[Game.Random.Next( takes.Length )]}.wav", position );
+
+	/// <summary>
+	/// Plays the sound the game's data names by a GUID.
+	/// </summary>
+	public static void PlayAsset( string guid, Vector3 position )
+	{
+		if ( BloonsTD6Mount.AssetOf( guid ) is { } path ) PlayFile( path, position );
+	}
+
+	static void PlayFile( string path, Vector3 position )
 	{
 		if ( Application.IsHeadless ) return;
 		float now = Time.Now;
 		if ( now != frame ) (frame, started) = (now, 0);
 		if ( ++started > MostAtOnce ) return;
 
-		var file = SoundFile.Load( $"mount://{BloonsTD6Mount.MountIdent}/Assets/Sounds/{takes[Game.Random.Next( takes.Length )]}.wav.vsnd" );
+		var file = SoundFile.Load( $"mount://{BloonsTD6Mount.MountIdent}/{path}.vsnd" );
 		if ( file is null ) return;
 		var handle = Sound.PlayFile( file );
 		if ( handle is not null ) handle.Position = position;
