@@ -243,6 +243,29 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			mine.Shown = Companion.Stand( mine.Stats.Id, model, WorldPosition + WorldRotation.Forward * (Leash * BloonsTD6Mount.Scale), WorldRotation );
 	}
 
+	// The kind of beast that is a fish, how often a map is looked over for water, and how near water a fish is in it.
+	const int Fish = 0;
+	const float LooksForWater = 2, InWater = 8;
+	static TimeUntil looked;
+	static bool anyWater;
+
+	/// <summary>
+	/// Whether a beast is a fish out of water: the game has it placed in water, so where a map has any, it
+	/// does nothing until it is put in some. A map with none lets it be anywhere.
+	/// </summary>
+	bool Dry( Helper beast )
+	{
+		if ( beast.Stats.Pet is not { Path: Fish } || !beast.Free || !beast.Shown.IsValid() ) return false;
+		if ( looked )
+		{
+			looked = LooksForWater;
+			anyWater = Scene.FindAllWithTag( "water" ).Any();
+		}
+		if ( !anyWater ) return false;
+		var at = beast.Shown.WorldPosition;
+		return !Scene.Trace.Sphere( InWater, at, at + Vector3.Up ).HitTriggersOnly().WithTag( "water" ).Run().Hit;
+	}
+
 	// A beast is shown bigger the stronger others have made it.
 	static void Size( Helper beast )
 	{
@@ -658,7 +681,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		if ( own ) Wield( tower.Attacks, tower.Flies, ready, from, -1 );
 		for ( int i = 0; i < helpers.Count; i++ )
 		{
-			if ( (helpers[i].Free && !helpers[i].Shown.IsValid()) || helpers[i].LentTo is not null ) continue;
+			if ( (helpers[i].Free && !helpers[i].Shown.IsValid()) || helpers[i].LentTo is not null || Dry( helpers[i] ) ) continue;
 			Wield( Strong( helpers[i] ).Attacks, helpers[i].Stats.Flies, helpers[i].Ready, Where( i ) + Vector3.Up * helpers[i].Throws, i );
 		}
 	}
