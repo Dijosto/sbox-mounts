@@ -13,6 +13,7 @@ public class MeleeWeapon : Weapon
 	[Property] public SwingAlert PrimaryAlert { get; set; }
 	[Property] public SwingAlert SecondaryAlert { get; set; }
 	internal bool CanBeBlocked => PrimaryAlert != default || SecondaryAlert != default;
+	[Property] public bool IsBaton { get; set; }
 	[Property] public string PawnFiringMode { get; set; }
 	[Property] public float TraceDeviation { get; set; }
 	[Property] public float PlayerRange { get; set; }

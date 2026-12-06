@@ -28,7 +28,7 @@ public sealed partial class MountedPawn
 		var info = hit.DamageInfo;
 		if ( Complains && hit.AcceptedDamage > 0 ) Vocalize( HurtSounds );
 		if ( Immune || (Burning.IsValid() && info.Tags.Has( "burn" ) && (TakesHitsWithoutDamage || info.Weapon != Burning.GameObject)) || ShieldHit( info ) || BlocksSwing( info )
-			|| (ShockImmune && info.Tags.Has( "shock" )) || (AnthraxScale <= 0 && info.Tags.Has( "anthrax" )) )
+			|| (ShockThreshold == 0 && info.Tags.Has( "shock" )) || (AnthraxScale <= 0 && info.Tags.Has( "anthrax" )) )
 		{
 			hit.Cancelled = true;
 			return;

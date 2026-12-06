@@ -223,7 +223,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.Reactivity = data.Reactivity;
 			}
 			if ( data.PersonController && data.Walk is not null && !data.Immune ) root.AddComponent<BystanderContact>();
-			if ( data.CanBeBlinded )
+			if ( data.CanPlayPersonStuns )
 			{
 				float Duration( string name ) => LocomotionGraph.FindClipPath( Host, path, name, data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is { } clip ? Clip.Load( clip )?.Duration ?? 0 : 0;
 				npc.Flashbang = new MountedPawn.FlashResponse( data.PainThreshold, data.Fitness, Duration( "pl_blindreaction_in" ),
@@ -507,7 +507,13 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.BodyFirePrefab = GameObject.GetPrefab( $"mount://{Host.Ident}/{BodyFirePrefab.AssetPath}" );
 			npc.AnthraxScale = data.CowBoss ? 0 : data.AnthraxScale;
 			npc.PainInterval = data.PainInterval;
-			npc.ShockImmune = data.ShockScale == 0;
+			npc.ShockThreshold = data.ShockScale;
+			if ( data.CanPlayPersonStuns && data.ShockScale > 0 && LocomotionGraph.FindShockClipPath( Host, path, data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is { } shockClip )
+			{
+				npc.ShockCycle = (Clip.Load( shockClip )?.Duration ?? 0) / LocomotionGraph.PersonShockRate;
+				npc.KeepsBaton = data.KeepsBaton;
+				npc.ShockLines = data.ShockLines;
+			}
 			npc.Armor = data.Armor;
 			npc.MaxHealth = data.Health;
 			npc.RifleHeadHeight = (1 + data.HeadRatio) * height * 0.5f;

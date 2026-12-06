@@ -5,7 +5,7 @@ using System.Collections.Generic;
 namespace UnrealEngine2.Postal2.Npcs;
 
 internal sealed class LocomotionGraph( string model, float walkSpeed, float trotSpeed, float trotRate, float runSpeed, string idleName,
-	string walkName, string alternateWalk, string turnName, string runName, float walkRate, float runRate, float scaredRunRate, string[] scaredRuns, string coreAnimation, bool humanHits, string[] animalHits, float pounceRate, bool armed, bool trained, string extraAnimation, string[] linkedAnimations, string[] gestures, bool canCall, bool canRest, bool canTalk, bool canBeBlinded, bool canGraze ) : ResourceLoader<GameMount>
+	string walkName, string alternateWalk, string turnName, string runName, float walkRate, float runRate, float scaredRunRate, string[] scaredRuns, string coreAnimation, bool humanHits, string[] animalHits, float pounceRate, bool armed, bool trained, string extraAnimation, string[] linkedAnimations, string[] gestures, bool canCall, bool canRest, bool canTalk, bool personStuns, bool canGraze ) : ResourceLoader<GameMount>
 {
 	protected override object Load()
 	{
@@ -40,9 +40,10 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		var barkTrigger = dogBite ? builder.BoolParameter( "bark" ) : default;
 		var pickupTrigger = dogBite ? builder.BoolParameter( "fetch_pickup" ) : default;
 		var catnip = canRest ? builder.BoolParameter( "catnip_sleep" ) : default;
-		var flashStunned = canBeBlinded ? builder.BoolParameter( "flash_stunned" ) : default;
+		var flashStunned = personStuns ? builder.BoolParameter( "flash_stunned" ) : default;
 		var phonePhase = canCall ? builder.FloatParameter( "cell_phase", 0, 4 ) : default;
-		var shockClip = canRest ? FindClip( "fall" ) : dogBite ? FindClip( "attack" ) : null;
+		var shockClip = canRest ? FindClip( "fall" ) : dogBite ? FindClip( "attack" ) : personStuns &&
+			FindShockClipPath( Host, path, coreAnimation, extraAnimation, linkedAnimations ) is { } shockPath ? Clip.Load( shockPath ) : null;
 		var shocked = shockClip is not null ? builder.BoolParameter( "shocked" ) : default;
 		var markClip = canRest ? FindClip( "piss" ) : null;
 		var markRate = markClip is null ? default : builder.FloatParameter( "mark_rate", 0, 1 );
@@ -179,7 +180,7 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 			var weaponMotion = builder.Layers( gait ).AddLayer( upper, new() { BoneMask = builder.BoneMask( "MALE01 spine1" ) } );
 			movement = builder.Blend( motion, weaponMotion, holdWeight );
 		}
-		if ( gestures.Length > 0 || canTalk || canBeBlinded )
+		if ( gestures.Length > 0 || canTalk || personStuns )
 		{
 			var states = builder.StateMachine();
 			if ( kneeling is not null )
@@ -286,7 +287,7 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 					ThreeStagePose( "lay", catnip, "cheech" );
 				}
 			}
-			if ( canBeBlinded ) ThreeStagePose( "pl_blindreaction", flashStunned, "pl_blindreaction_loop" );
+			if ( personStuns ) ThreeStagePose( "pl_blindreaction", flashStunned, "pl_blindreaction_loop" );
 			movement = states.Build();
 		}
 		if ( canGlance )
@@ -336,7 +337,7 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 			if ( shockClip is null ) return builder.Create( output, Path );
 			var shock = builder.StateMachine();
 			var normal = shock.AddState( output );
-			var shake = shock.AddState( builder.Clip( shockClip, new() { Speed = 10, Looping = true, SampleRootMotion = false } ) );
+			var shake = shock.AddState( builder.Clip( shockClip, new() { Speed = personStuns ? PersonShockRate : 10, Looping = true, SampleRootMotion = false } ) );
 			var blend = new GraphBuilder.TransitionSettings { Duration = 0.15f };
 			shock.AddTransition( normal, shake, shocked, blend );
 			shock.AddTransition( shake, normal, builder.Not( shocked ), blend );
@@ -360,6 +361,11 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		var path = FindClipPath( mount, model, "pl_s_rodney", core, extra, linked ) ?? FindClipPath( mount, model, "s_rodney", core, extra, linked );
 		return path is null ? null : Clip.Load( path );
 	}
+
+	internal const float PersonShockRate = 1.5f;
+
+	internal static string FindShockClipPath( GameMount mount, string model, string core, string extra, string[] linked ) =>
+		FindClipPath( mount, model, "pl_s_shock", core, extra, linked ) ?? FindClipPath( mount, model, "s_shock", core, extra, linked );
 
 	internal static string FindClipPath( GameMount mount, string model, string name, string core, string extra, string[] linked )
 	{

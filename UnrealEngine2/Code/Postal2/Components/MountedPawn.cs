@@ -61,25 +61,25 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 	[Property] public GameObject BodyFirePrefab { get; set; }
 	internal BodyFire Burning { get; private set; }
 	[Property] public float FireScale { get; set; } = 1;
-	[Property] public bool ShockImmune { get; set; }
 	[Property] public string[] HurtSounds { get; set; }
 
 	protected override void OnDamaged( IDamageable.DamageEvent hit )
 	{
 		if ( hit.AcceptedDamage <= 0 && !(TakesHitsWithoutDamage && hit.DamageInfo.Damage > 0) ) return;
 		Armor = System.MathF.Max( 0, Armor - ArmorAbsorption( hit.DamageInfo ) );
-		if ( Health <= 0 || SafeDistance > 0 ) GetComponent<CarriedAccessories>()?.Drop();
 		if ( Health <= 0 )
 		{
+			GetComponent<CarriedAccessories>()?.Drop();
 			DropCaughtProjectile();
 			if ( DeathSounds is { Length: > 0 } ) PlaySoundAt( Game.Random.FromArray( DeathSounds ), EyePosition );
 			return;
 		}
-		if ( hit.AcceptedDamage > 0 && (Cat.IsValid() || BiteDamage > 0) && hit.DamageInfo.Tags.Has( "shock" ) && Cat is not { Whirling: true } )
+		if ( hit.AcceptedDamage > 0 && (Cat.IsValid() || BiteDamage > 0 || ShockCycle > 0) && hit.DamageInfo.Tags.Has( "shock" ) && Cat is not { Whirling: true } )
 		{
-			if ( Animation.IsGrounded && !PanickingOnFire && IsLiveTarget( hit.Instigator ) ) ShockAnimal( hit.Instigator );
+			if ( Animation.IsGrounded && !PanickingOnFire && IsLiveTarget( hit.Instigator ) ) ReceiveShock( hit.Instigator );
 			return;
 		}
+		if ( SafeDistance > 0 ) GetComponent<CarriedAccessories>()?.Drop();
 		if ( hit.DamageInfo.Tags.Has( "burn" ) && !Burning.IsValid() && BodyFirePrefab.IsValid()
 			&& hit.DamageInfo.Weapon.IsValid() && !GetComponentInChildren<FireDamage>().IsValid() )
 		{
