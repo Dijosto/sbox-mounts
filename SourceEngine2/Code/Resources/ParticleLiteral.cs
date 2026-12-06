@@ -6,6 +6,17 @@ namespace SourceEngine2;
 
 internal static class ParticleLiteral
 {
+	public static bool Color24( object value, out Color color )
+	{
+		color = Color.White;
+		if ( value is null ) return true;
+		// Some compiled colors pad RGB with an unused fourth lane.
+		if ( value is not Array { Length: 3 or 4 } lanes ) return false;
+		color = new Color( Convert.ToSingle( lanes.GetValue( 0 ) ) / 255, Convert.ToSingle( lanes.GetValue( 1 ) ) / 255,
+			Convert.ToSingle( lanes.GetValue( 2 ) ) / 255 );
+		return true;
+	}
+
 	public static bool Scalar( object value, out float number )
 	{
 		number = 0;

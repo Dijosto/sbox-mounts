@@ -131,6 +131,7 @@ internal static class ParticlePrefab
 		if ( Operators( root, "m_Constraints" ).Length != 0 || Operators( root, "m_PreEmissionOperators" ).Length != 0 ) return null;
 
 		ParticleFloat alpha = 1;
+		ParticleGradient? randomColor = null;
 		ParticleFloat diameter = 2 * Number( root, "m_flConstantRadius", 1 );
 		ParticleFloat lifetime = Number( root, "m_flConstantLifespan", 1 );
 		ParticleFloat? roll = null;
@@ -162,6 +163,14 @@ internal static class ParticlePrefab
 					break;
 				case "C_INIT_RandomAlpha":
 					alpha = new( Number( entry, "m_nAlphaMin", 0 ) / 255, Number( entry, "m_nAlphaMax", 255 ) / 255 );
+					break;
+				case "C_INIT_RandomColor" when randomColor is null:
+					if ( entry.Keys.Any( k => k is not ("_class" or "m_ColorMin" or "m_ColorMax" or "m_flTintPerc" or "m_nFieldOutput") )
+						|| Number( entry, "m_flTintPerc", 0 ) > 0 || Number( entry, "m_nFieldOutput", 6 ) != 6
+						|| !ParticleLiteral.Color24( entry.GetValueOrDefault( "m_ColorMin" ), out var low )
+						|| !ParticleLiteral.Color24( entry.GetValueOrDefault( "m_ColorMax" ), out var high ) ) return null;
+					randomColor = low == high ? low : new ParticleGradient { Type = ParticleGradient.ValueType.Range,
+						Evaluation = ParticleGradient.EvaluationType.Particle, ConstantA = low, ConstantB = high };
 					break;
 				case "C_INIT_RandomSequence" when sequence is null && entry.Keys.All( key => key is "_class" or "m_nSequenceMin" or "m_nSequenceMax" or "m_WeightedList" ):
 					int first = Convert.ToInt32( entry.GetValueOrDefault( "m_nSequenceMin" ) );
@@ -281,6 +290,11 @@ internal static class ParticlePrefab
 			var color = root.GetValueOrDefault( "m_ConstantColor" ) as Array;
 			if ( color is { Length: 4 } )
 				effect.Tint = new Color( Convert.ToSingle( color.GetValue( 0 ) ) / 255, Convert.ToSingle( color.GetValue( 1 ) ) / 255, Convert.ToSingle( color.GetValue( 2 ) ) / 255, Convert.ToSingle( color.GetValue( 3 ) ) / 255 );
+			if ( randomColor.HasValue )
+			{
+				effect.Gradient = randomColor.Value;
+				effect.Tint = Color.White.WithAlpha( effect.Tint.a );
+			}
 			effect.Alpha = alpha;
 			effect.Brightness = brightness;
 			effect.InitialScale = diameter;
