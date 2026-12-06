@@ -13,7 +13,8 @@ public struct ComplexUvs
 }
 
 [VertexLayout( VertexLayout.Standard ), Stream( Stream.SecondaryUv ), StreamWhen( Stream.Color, PaintVertexColors ),
-	ShaderFlag( "NeedsLightProbe" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" ), DepthBias( 250, 0.5 )]
+	ShaderFlag( "NeedsLightProbe" ), ShaderFlagOf( "IgnoreFaceNormalsForLighting", "IgnoreFaceNormalsForLighting" ),
+	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" ), DepthBias( 250, 0.5 )]
 public struct ComplexSurface : ISurface
 {
 	typealias Varyings = ComplexUvs;
@@ -48,6 +49,7 @@ public struct ComplexSurface : ISurface
 	[Feature, Blend( BlendMode.Additive )] bool AdditiveBlend;
 	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature] bool DontFlipBackfaceNormals;
+	[Feature] bool IgnoreFaceNormalsForLighting;
 	[Feature] bool DoNotCastShadows;
 	[Feature, DepthBias, ParameterKey( "DepthBias" )] bool UseDepthBias;
 
