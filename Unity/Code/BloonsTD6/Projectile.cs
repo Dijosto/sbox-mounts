@@ -228,7 +228,7 @@ public sealed class Projectile : Component
 		// Ice holds only what it can pop.
 		bool holds = model.SlowFor > 0 && (!blimp || model.SlowsBlimps) && (!model.Freezes || (bloon.Stats.Immune & model.CantPop) == 0);
 		if ( holds ) bloon.Slow( model.SlowTo, model.SlowFor, model.Freezes );
-		if ( model.Damages ) bloon.Hurt( model.Damage, model.CantPop, thrower, born );
+		if ( model.Damages ) bloon.Hurt( model.DamageTo( bloon.Stats ), model.CantPop, thrower, born );
 		if ( model.WearDamage > 0 ) bloon.Wear( model.WearDamage, model.WearEvery, model.WearFor, model.CantPop, thrower );
 		Make( thrower, model, GameModel.When.Contact, at, heading, depth );
 	}

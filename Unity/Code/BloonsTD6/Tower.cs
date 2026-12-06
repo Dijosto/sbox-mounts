@@ -691,6 +691,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	// camo bloons.
 	float reaches = 1, further, slower = 1, through, harder;
 	bool leads;
+	readonly List<GameModel.Bonus> bonuses = [];
 
 	// What has been thrown to this tower to help it, and until when.
 	readonly List<(GameModel.Buff Does, TimeUntil Ends)> given = [];
@@ -736,6 +737,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		}
 		(reaches, further, slower, through, sees, harder, leads) = (1, 0, 1, 0, false, 0, false);
 		given.RemoveAll( g => g.Ends );
+		bonuses.Clear();
 		string family = GameModel.FamilyOf( tower.Id ), set = GameModel.SetOf + tower.Set;
 		var had = new HashSet<string>();
 		foreach ( var other in Scene.GetAllComponents<Tower>() )
@@ -756,6 +758,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				through += buff.Pierce;
 				sees |= buff.SeesCamo;
 				harder += buff.Damage;
+				bonuses.AddRange( buff.Bonuses );
 			}
 		}
 		foreach ( var (buff, _) in given )
@@ -765,6 +768,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			slower *= buff.RateTimes;
 			through += buff.Pierce;
 			harder += buff.Damage;
+				bonuses.AddRange( buff.Bonuses );
 			leads |= buff.PopsLead;
 		}
 	}
@@ -981,7 +985,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				float apart = (emission.Spread > 0 ? emission.Spread / Math.Max( emission.Count - 1, 1 ) : Abreast) * BloonsTD6Mount.Scale;
 				start += side * (apart * (i - (emission.Count - 1) / 2f));
 			}
-			Projectile.Launch( GameObject, harder > 0 || leads ? thrown.Stronger( harder, 0, leads ) : thrown, start, Projectile.Heading( emission, i, aim ), target, goal, range, 0, helper >= 0 && helpers[helper].Stats.Flies is not null, through );
+			Projectile.Launch( GameObject, harder > 0 || leads || bonuses.Count > 0 ? thrown.Stronger( harder, 0, leads, bonuses ) : thrown, start, Projectile.Heading( emission, i, aim ), target, goal, range, 0, helper >= 0 && helpers[helper].Stats.Flies is not null, through );
 		}
 	}
 

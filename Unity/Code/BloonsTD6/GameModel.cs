@@ -58,6 +58,22 @@ internal sealed class GameModel
 		/// </summary>
 		public bool Damages;
 		public float Damage;
+		public Bonus[] Bonuses = [];
+
+		/// <summary>
+		/// The damage it does to a bloon of a kind.
+		/// </summary>
+		public float DamageTo( Bloon bloon )
+		{
+			float damage = Damage, times = 1;
+			foreach ( var bonus in Bonuses )
+			{
+				if ( bloon is null || !bonus.Meets( bloon ) ) continue;
+				damage += bonus.Add;
+				times *= bonus.Times;
+			}
+			return damage * times;
+		}
 		public int CantPop;
 
 		/// <summary>
@@ -143,9 +159,9 @@ internal sealed class GameModel
 		/// <summary>
 		/// The same, doing more damage and going through more bloons.
 		/// </summary>
-		public Projectile Stronger( float damage, float pierce, bool popsLead = false )
+		public Projectile Stronger( float damage, float pierce, bool popsLead = false, IReadOnlyList<Bonus> bonuses = null )
 		{
-			return this with { Damage = Damage + damage, Pierce = Pierce + pierce, CantPop = popsLead ? CantPop & ~Lead : CantPop };
+			return this with { Damage = Damage + damage, Pierce = Pierce + pierce, CantPop = popsLead ? CantPop & ~Lead : CantPop, Bonuses = bonuses is { Count: > 0 } ? [.. Bonuses, .. bonuses] : Bonuses };
 		}
 
 		/// <summary>
@@ -215,7 +231,22 @@ internal sealed class GameModel
 	/// ones. <see cref="Only"/> names the kinds of tower it is for, if not all, and of several with one
 	/// <see cref="Id"/> a tower has one.
 	/// </summary>
-	public sealed record Buff( string Id, float Radius, bool Own, string[] Only, float RangeTimes, float RangeAdd, float RateTimes, float Pierce, bool SeesCamo, float Damage = 0, bool PopsLead = false );
+	public sealed record Buff( string Id, float Radius, bool Own, string[] Only, float RangeTimes, float RangeAdd, float RateTimes, float Pierce, bool SeesCamo, float Damage = 0, bool PopsLead = false )
+	{
+		/// <summary>
+		/// More damage it gives against some kinds of bloon.
+		/// </summary>
+		public Bonus[] Bonuses { get; init; } = [];
+	}
+
+	/// <summary>
+	/// More damage to bloons of some kinds: those with any of <see cref="Tags"/>, or with <see cref="All"/> of
+	/// them. So much is added, then the whole is so many times as much.
+	/// </summary>
+	public readonly record struct Bonus( string[] Tags, bool All, float Times, float Add )
+	{
+		public bool Meets( Bloon bloon ) => All ? Tags.All( bloon.Has ) : Tags.Any( bloon.Has );
+	}
 
 	/// <summary>
 	/// Upgrades a tower makes cheaper for the towers in its reach, or everywhere: by a share of their price,
@@ -1239,6 +1270,29 @@ internal sealed class GameModel
 			}
 		}
 
+		/// <summary>
+		/// More damage to some kinds of bloon: the kinds as text and as a list, how many times as much, how
+		/// much more, whether a bloon must be all the kinds, and two flags.
+		/// </summary>
+		Bonus? ReadBonus( Section section, int id )
+		{
+			try
+			{
+				return Uneven( section, id, Pass, ( ref int next ) =>
+				{
+					string tags = Text( ref next, true );
+					var bonus = new Bonus( tags?.Split( ',', StringSplitOptions.RemoveEmptyEntries ) ?? [], data[next + 12] != 0, F32( next + 4 ), F32( next + 8 ) );
+					next += 15;
+					return bonus.Tags.Length > 0 ? bonus : (Bonus?)null;
+				} );
+			}
+			catch ( InvalidDataException e )
+			{
+				complaints.Add( e.Message );
+				return null;
+			}
+		}
+
 		readonly Dictionary<int, Discount> discountsOf = [];
 
 		/// <summary>
@@ -1477,6 +1531,25 @@ internal sealed class GameModel
 						case "TurboModel":
 							at = Fields( held, behaviour, 0, 22 );
 							helps.Add( (new( held.Known, 0, true, [Itself], 0, 0, F32( at ), 0, false, I32( at + 13 ) ), F32( at + 9 )) );
+							break;
+						// For how many sixtieths of a second what it throws is changed, the change's name, how much
+						// more damage, a flag and an order, what is added to what it throws, a projectile, a
+						// picture and an effect.
+						case "MutateProjectileOnAbilityModel":
+							var changed = Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								float seconds = I32( next ) / 60f;
+								next += 4;
+								string change = Text( ref next, true );
+								int more = I32( next );
+								int adds = I32( next + 9 );
+								next += 17;
+								Text( ref next, false );
+								next += 4;
+								var bonus = adds > 0 && Holding( adds ) is { Known: "DamageModifierForTagModel" } tagged ? ReadBonus( tagged, adds ) : null;
+								return (new Buff( change ?? held.Known, 0, true, [Itself], 0, 0, 1, 0, false, more ) { Bonuses = bonus is { } one ? [one] : [] }, seconds);
+							} );
+							if ( changed.Item1.Damage > 0 || changed.Item1.Bonuses.Length > 0 ) helps.Add( changed );
 							break;
 						case "CreateEffectOnAbilityModel":
 							effect ??= EffectOf( I32( Fields( held, behaviour, 0, 9 ) ) );
@@ -1875,6 +1948,9 @@ internal sealed class GameModel
 					projectile.Damages = true;
 					projectile.Damage = F32( at );
 					projectile.CantPop = I32( at + 11 );
+					break;
+				case "DamageModifierForTagModel":
+					if ( ReadBonus( section, id ) is { } bonus ) projectile.Bonuses = [.. projectile.Bonuses, bonus];
 					break;
 				case "CreateTowerModel":
 					if ( Builds( I32( Fields( section, id, Pass, BuildSize ) ) ) is { } one ) projectile.Builds = [one];
