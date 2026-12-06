@@ -14,7 +14,17 @@ internal static class ParticlePrefab
 
 		var renderers = Operators( root, "m_Renderers" );
 		if ( renderers is not [Dictionary<string, object> renderer] || renderer.GetValueOrDefault( "_class" ) as string != "C_OP_RenderSprites"
-			|| renderer.GetValueOrDefault( "m_hTexture" ) is not string texture ) return null;
+			|| renderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true
+			|| SpriteTexture( renderer ) is not { } texture ) return null;
+
+		bool additive = renderer.GetValueOrDefault( "m_bAdditive" ) is true;
+		switch ( renderer.GetValueOrDefault( "m_nOutputBlendMode" ) )
+		{
+			case "PARTICLE_OUTPUT_BLEND_MODE_ADD": additive = true; break;
+			case "PARTICLE_OUTPUT_BLEND_MODE_ALPHA": additive = false; break;
+			case null: break;
+			default: return null;
+		}
 
 		var emitters = Operators( root, "m_Emitters" );
 		if ( emitters is not [Dictionary<string, object> emitter] ) return null;
@@ -84,9 +94,21 @@ internal static class ParticlePrefab
 			box.Rate = instantaneous ? 0 : emission;
 			var draw = go.AddComponent<ParticleSpriteRenderer>();
 			draw.Sprite = sprite;
-			draw.Additive = renderer.GetValueOrDefault( "m_bAdditive" ) is true;
+			draw.Additive = additive;
 		}
 		return builder.Create();
+	}
+
+	static string SpriteTexture( Dictionary<string, object> renderer )
+	{
+		if ( !renderer.TryGetValue( "m_vecTexturesInput", out var layers ) )
+			return renderer.GetValueOrDefault( "m_hTexture" ) as string;
+
+		if ( layers is not object[] { Length: 1 } inputs || inputs[0] is not Dictionary<string, object> layer
+			|| layer.Keys.Any( key => key is not ("m_hTexture" or "m_nTextureBlendMode") )
+			|| layer.GetValueOrDefault( "m_nTextureBlendMode" ) is not (null or "SPRITECARD_TEXTURE_BLEND_REPLACE") ) return null;
+
+		return layer.GetValueOrDefault( "m_hTexture" ) as string;
 	}
 
 	static object[] Operators( Dictionary<string, object> root, string field ) => root.GetValueOrDefault( field ) as object[] ?? [];
