@@ -46,7 +46,8 @@ public sealed partial class MountedPawn
 		foreach ( var obj in Scene.FindInPhysics( new Sphere( EyePosition, ReportLooksRadius ) ) )
 		{
 			if ( obj.GetComponent<MountedPawn>() is not { WitnessSafeDistance: > 0, Health: > 0 } witness
-				|| witness.Zombie || witness.opponent.IsValid() || witness.ActiveSchedule?.Priority >= SchedulePriorities.Survival || !witness.CanWitness( GameObject ) ) continue;
+				|| witness.Zombie || witness.opponent.IsValid() || witness.ActiveSchedule is PoliceWarningSchedule or PrepareArrestSchedule
+				|| witness.ActiveSchedule?.Priority >= SchedulePriorities.Survival || !witness.CanWitness( GameObject ) ) continue;
 			if ( witness.HasUsableWeapon )
 			{
 				witness.GetComponent<CarriedAccessories>()?.Drop();
