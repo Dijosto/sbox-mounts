@@ -237,7 +237,7 @@ internal sealed partial class PawnCatalog
 			if ( data.SinglePlayerAnimation is { } singlePlayer ) data = data with { LinkedAnimations = [.. data.LinkedAnimations ?? [], singlePlayer] };
 			var paradiseLost = data.CharacterType == 4 ? data.MiniParadiseLostAnimation : data.Fat ? data.FatParadiseLostAnimation : data.ParadiseLostAnimation;
 			if ( paradiseLost is not null ) data = data with { LinkedAnimations = [.. data.LinkedAnimations ?? [], paradiseLost] };
-			string[] gestures = data.TellsOffPetitioners ? ["s_angry", "s_midfinger"] : data.Feline ? ["hiss", "sniff"] : data.VomitSequence is { } vomit ? [vomit] : [];
+			string[] gestures = data.TellsOffPetitioners ? ["s_angry", "s_midfinger"] : data.Feline ? ["hiss", "sniff", "cover"] : data.VomitSequence is { } vomit ? [vomit] : [];
 			if ( data.BystanderResponse && !data.NoExtendedAnims && !data.TellsOffPetitioners )
 				gestures = [.. gestures, "s_angry", "s_midfinger"];
 			if ( data.PersonController && !data.NoExtendedAnims ) gestures = [.. gestures, "s_applause", "s_pant", "body_kick", .. LaughGestures];

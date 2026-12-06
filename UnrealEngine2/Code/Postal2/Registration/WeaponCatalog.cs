@@ -40,7 +40,8 @@ internal sealed partial class WeaponCatalog
 		public bool DefaultsLoaded;
 		public bool? Edible, AllowMovement, BumpStartsFight;
 		public int? NotifyTime;
-		public string DesireMarker, FetchAnimalClass;
+		public string DesireMarker, FetchAnimalClass, NipLid, NipDish;
+		public float YawSpinRate;
 		public string NoHitMarker, ExplosionMarker, ProjectileAlert;
 		public float? BlastNotifyDelay;
 		public float? AskRadius, AiRating;
@@ -320,6 +321,16 @@ internal sealed partial class WeaponCatalog
 		var registeredAmmo = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 		if ( classes.ContainsKey( "PLInventory/PLHandsWeapon" ) ) weapons.Add( "PLInventory/PLHandsWeapon" );
 		var assets = new WeaponAssets( this, files );
+		if ( classes.TryGetValue( "Inventory/CatnipPickup", out var tin ) && tin.NipDish is not null && tin.NipLid is not null )
+		{
+			const string lid = "Inventory/BouncyProjectile";
+			var pickup = new CatnipPrefab( Inherited( tin.Inventory, e => e.Title ), tin.Model, tin.NipDish, tin.NipLid,
+				Inherited( tin.DesireMarker, e => e.ProjectileRadius ).Value * Units.InchesPerUnit, Inherited( tin.DesireMarker, e => e.NotifyTime ).Value,
+				(Inherited( lid, e => e.ProjectileSpeed ) ?? 0) * Units.InchesPerUnit, (Inherited( lid, e => e.TossZ ) ?? 0) * Units.InchesPerUnit,
+				classes[lid].YawSpinRate, assets.RegisterSpriteEffect( context, "FX/CatnipPuff", true ) );
+			pickup.Tags.Add( "item" );
+			context.Add( ResourceType.PrefabFile, "entities/items/catnip.prefab", pickup );
+		}
 		const string torso = "Postal2Game/FireTorsoEmitter";
 		context.Add( ResourceType.PrefabFile, Npcs.BodyFirePrefab.AssetPath, new Npcs.BodyFirePrefab(
 			assets.RegisterSpriteEffect( context, torso, true ), Inherited( torso, e => e.LifeSpan ).Value,

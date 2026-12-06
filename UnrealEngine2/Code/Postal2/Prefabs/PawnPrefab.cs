@@ -127,6 +127,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				visual.CreateBoneObjects = true;
 			}
 			var npc = root.AddComponent<MountedPawn>();
+			npc.TrotSpeed = data.Speed * data.TrottingPct;
 			npc.CatScareSpeed = data.Feline ? 0 : System.MathF.Max( data.Speed, data.GroundSpeedMax );
 			if ( data.Feline )
 			{
@@ -139,6 +140,8 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.StandDuration = Clip.Load( $"{path}/{data.Idle}.anim" )?.Duration ?? 0;
 				npc.Cat.SniffDuration = Clip.Load( $"{path}/sniff.anim" )?.Duration ?? 0;
 				npc.Cat.Purr = data.Purr;
+				npc.Cat.CoverTime = Clip.Load( $"{path}/cover.anim" )?.Duration ?? 0;
+				npc.Cat.CatnipRestTime = Clip.Load( $"{path}/cheech.anim" )?.Duration ?? 0;
 				npc.Cat.Meows = data.Meows;
 				npc.Cat.SitDownTime = Clip.Load( $"{path}/sit_in.anim" )?.Duration ?? 0;
 				npc.Cat.SitTime = Clip.Load( $"{path}/sit_on.anim" )?.Duration ?? 0;
@@ -385,7 +388,6 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.AlwaysLoyal = data.SuperChamp;
 				npc.HurtIdleDuration = Host.HasSequence( path, "limp" ) ? Clip.Load( $"{path}/limp.anim" )?.Duration ?? 0
 					: data.Whimper is null ? 0 : Host.ReadSoundDuration( data.Whimper );
-				npc.TrotSpeed = data.Speed * data.TrottingPct;
 				npc.AnimalClass = pawnClass;
 				npc.Mouth = visual.GetBoneObject( data.MouthBone );
 				npc.FoodCrumbs = GameObject.GetPrefab( $"mount://{Host.Ident}/effects/FX/FoodCrumbs.prefab" );

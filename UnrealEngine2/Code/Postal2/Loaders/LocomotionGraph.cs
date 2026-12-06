@@ -39,6 +39,7 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		var jumpTrigger = dogBite ? builder.BoolParameter( "fetch_jump" ) : default;
 		var barkTrigger = dogBite ? builder.BoolParameter( "bark" ) : default;
 		var pickupTrigger = dogBite ? builder.BoolParameter( "fetch_pickup" ) : default;
+		var catnip = canRest ? builder.BoolParameter( "catnip_sleep" ) : default;
 		var flashStunned = canBeBlinded ? builder.BoolParameter( "flash_stunned" ) : default;
 		var phonePhase = canCall ? builder.FloatParameter( "cell_phase", 0, 4 ) : default;
 		var gestureTriggers = System.Array.ConvertAll( gestures, name => (name, trigger: builder.BoolParameter( name )) );
@@ -229,9 +230,9 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 					states.AddTransition( state, normal, states.Completed( state ), blend );
 				}
 			}
-			GraphBuilder.StateMachineBuilder.State? ThreeStagePose( string prefix, GraphBuilder.Node active, string loopSuffix, GraphBuilder.StateMachineBuilder.State? lieDown = null )
+			GraphBuilder.StateMachineBuilder.State? ThreeStagePose( string prefix, GraphBuilder.Node active, string loopName, GraphBuilder.StateMachineBuilder.State? lieDown = null )
 			{
-				if ( FindClip( $"{prefix}_in" ) is not { } down || FindClip( $"{prefix}_{loopSuffix}" ) is not { } lying || FindClip( $"{prefix}_out" ) is not { } up ) return null;
+				if ( FindClip( $"{prefix}_in" ) is not { } down || FindClip( loopName ) is not { } lying || FindClip( $"{prefix}_out" ) is not { } up ) return null;
 				var enter = states.AddState( builder.Clip( down, new() { Looping = false, SampleRootMotion = false } ) );
 				var loop = states.AddState( builder.Clip( lying, new() { Looping = true, SampleRootMotion = false } ) );
 				var exit = states.AddState( builder.Clip( up, new() { Looping = false, SampleRootMotion = false } ) );
@@ -251,10 +252,14 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 			}
 			if ( canRest || dogBite )
 			{
-				var lieDown = ThreeStagePose( "lay", resting, "on" );
-				if ( canRest ) ThreeStagePose( "sit", sitting, "on", lieDown );
+				var lieDown = ThreeStagePose( "lay", resting, "lay_on" );
+				if ( canRest )
+				{
+					ThreeStagePose( "sit", sitting, "sit_on", lieDown );
+					ThreeStagePose( "lay", catnip, "cheech" );
+				}
 			}
-			if ( canBeBlinded ) ThreeStagePose( "pl_blindreaction", flashStunned, "loop" );
+			if ( canBeBlinded ) ThreeStagePose( "pl_blindreaction", flashStunned, "pl_blindreaction_loop" );
 			movement = states.Build();
 		}
 		if ( canGlance )

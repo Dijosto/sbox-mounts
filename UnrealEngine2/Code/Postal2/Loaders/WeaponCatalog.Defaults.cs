@@ -14,6 +14,7 @@ internal sealed partial class WeaponCatalog
 		{
 			if ( pair.Value.Export.Size == 0 ) return false;
 			if ( pair.Value.Parent == "Postal2Game/xCatSilencer" ) return true;
+			if ( pair.Key == "Inventory/BouncyProjectile" ) return true;
 			if ( pair.Key == "BaseFX/MeatExplosion" ) return true;
 			if ( pair.Key is "PLInventory/DualWieldInv" or "PLInventory/DualWieldPickup" ) return true;
 			if ( pair.Key.Equals( "Inventory/CatInv", StringComparison.OrdinalIgnoreCase ) || pair.Key == "Inventory/CatPickup" ) return true;
@@ -55,6 +56,12 @@ internal sealed partial class WeaponCatalog
 			switch ( tag.Name )
 			{
 				case "ItemName": entry.Title = reader.ReadName(); break;
+				case "RotationRate" when tag.Type == 10 && tag.End - stream.Position == 12:
+					reader.ReadInt32();
+					entry.YawSpinRate = reader.ReadInt32() * (MathF.Tau / 65536);
+					break;
+				case "NipLidMesh": entry.NipLid = Reference(); break;
+				case "NipBottomMesh": entry.NipDish = Reference(); break;
 				case "DesireMarkerClass": entry.DesireMarker = Reference(); break;
 				case "projalertclass": entry.ProjectileAlert = Reference(); break;
 				case "NoHitMarkerMade": entry.NoHitMarker = Reference(); break;
