@@ -154,7 +154,8 @@ public struct LightmappedGeneric : ISurface
 		o.Albedo = color.rgb * ColorTint * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount );
 		o.Normal = i.NormalFromHemiOctahedron( normalRoughness.rg );
 		if ( Layers && FancyBlending > 1 ) o.Normal = normalize( o.Normal + bevelContribution );
-		o.Roughness = normalRoughness.b;
+		// The lightmapped surface keeps a finite specular lobe on perfectly smooth texels.
+		o.Roughness = max( normalRoughness.b, 0.0525 );
 		o.Metalness = Metalness;
 		o.Fog = FogEnabled;
 		o.Specular = SpecularDirect || SpecularIndirect;
