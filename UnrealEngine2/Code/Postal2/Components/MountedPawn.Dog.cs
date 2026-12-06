@@ -107,11 +107,11 @@ public sealed partial class MountedPawn
 			mouth = dog.Mouth;
 			dog.fetchTarget = null;
 			dog.fetchPartner = null;
-			if ( ShouldCancel() ) return;
+			if ( ShouldCancel() || partner.GetComponent<PlayerController>() is not { } player ) return;
 			AddTask( new MoveToTask( target.GameObject, dog.GetComponent<NavMeshAgent>().Radius ) { Speed = dog.Movement.RunSpeed } );
 			AddTask( new CollectTask( this ) );
 			if ( target is FoodPickup ) AddTask( new WaitTask( 0.3f ) );
-			else AddTask( new ReturnPickupTask( partner, dog.GetComponent<NavMeshAgent>().Radius + partner.GetComponent<PlayerController>().BodyRadius ) { Speed = dog.TrotSpeed } );
+			else AddTask( new ReturnPickupTask( partner, dog.GetComponent<NavMeshAgent>().Radius + player.BodyRadius ) { Speed = dog.TrotSpeed } );
 		}
 
 		protected override void OnEnd()
