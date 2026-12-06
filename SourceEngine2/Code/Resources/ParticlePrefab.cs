@@ -13,6 +13,13 @@ internal static class ParticlePrefab
 		if ( root?.GetValueOrDefault( "_class" ) as string != "CParticleSystemDefinition" ) return null;
 
 		var renderers = Operators( root, "m_Renderers" );
+		var children = Operators( root, "m_Children" );
+		if ( renderers.Length == 0 && children.Length > 0 && Operators( root, "m_Emitters" ).Length == 0
+			&& Operators( root, "m_Initializers" ).Length == 0 && Operators( root, "m_Operators" ).Length == 0
+			&& Operators( root, "m_PreEmissionOperators" ).Length == 0 && Operators( root, "m_ForceGenerators" ).Length == 0
+			&& Operators( root, "m_Constraints" ).Length == 0 )
+			return Build( ident, path, children, null );
+
 		if ( renderers is not [Dictionary<string, object> renderer] || renderer.GetValueOrDefault( "_class" ) as string != "C_OP_RenderSprites"
 			|| renderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true
 			|| SpriteTexture( renderer ) is not { } texture ) return null;
@@ -46,7 +53,7 @@ internal static class ParticlePrefab
 			if ( op is not Dictionary<string, object> entry || entry.GetValueOrDefault( "_class" ) as string != "C_OP_Decay" ) return null;
 			decay = true;
 		}
-		if ( Operators( root, "m_Children" ).Length != 0 || Operators( root, "m_ForceGenerators" ).Length != 0
+		if ( Operators( root, "m_ForceGenerators" ).Length != 0
 			|| Operators( root, "m_Constraints" ).Length != 0 || Operators( root, "m_PreEmissionOperators" ).Length != 0 ) return null;
 
 		ParticleFloat alpha = 1;
@@ -86,10 +93,8 @@ internal static class ParticlePrefab
 
 		var sprite = GameResource.Load<Sprite>( $"mount://{ident}/{texture}/static.sprite" );
 		if ( sprite is null ) return null;
-		var builder = new PrefabBuilder().WithName( path );
-		using ( builder.Scope() )
+		return Build( ident, path, children, go =>
 		{
-			var go = new GameObject( true, path[(path.LastIndexOf( '/' ) + 1)..] );
 			var effect = go.AddComponent<ParticleEffect>();
 			effect.MaxParticles = (int)Number( root, "m_nMaxParticles", 1000 );
 			effect.Lifetime = decay ? lifetime : float.MaxValue;
@@ -114,6 +119,44 @@ internal static class ParticlePrefab
 			var draw = go.AddComponent<ParticleSpriteRenderer>();
 			draw.Sprite = sprite;
 			draw.Additive = additive;
+		} );
+	}
+
+	[ThreadStatic] static HashSet<string> loadingParents;
+
+	static PrefabFile Build( string ident, string path, object[] children, Action<GameObject> configure )
+	{
+		PrefabFile[] prefabs = [];
+		if ( children.Length > 0 )
+		{
+			loadingParents ??= new( StringComparer.OrdinalIgnoreCase );
+			if ( !loadingParents.Add( path ) ) return null;
+			try
+			{
+				prefabs = new PrefabFile[children.Length];
+				for ( int i = 0; i < children.Length; i++ )
+				{
+					if ( children[i] is not Dictionary<string, object> { Count: 1 } child
+						|| child.GetValueOrDefault( "m_ChildRef" ) is not string reference ) return null;
+					var childPath = $"mount://{ident}/{reference}.prefab";
+					if ( loadingParents.Contains( childPath ) || PrefabFile.Load( childPath ) is not { } prefab ) return null;
+					prefabs[i] = prefab;
+				}
+			}
+			finally
+			{
+				loadingParents.Remove( path );
+			}
+		}
+
+		var builder = new PrefabBuilder().WithName( path );
+		using ( builder.Scope() )
+		{
+			var root = new GameObject( false, path[(path.LastIndexOf( '/' ) + 1)..] );
+			configure?.Invoke( root );
+			foreach ( var prefab in prefabs )
+				GameObject.Clone( prefab, Transform.Zero, root );
+			root.Enabled = true;
 		}
 		return builder.Create();
 	}
