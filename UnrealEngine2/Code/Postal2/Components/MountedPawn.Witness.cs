@@ -627,6 +627,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		public Vector3 Position { get; set; }
 		public GameObject Interest { get; set; }
 		public VoiceLine Response { get; set; }
+		protected override bool ShouldCancel() => Interest is not null && !Interest.IsValid();
 		public override int Priority => SchedulePriorities.Alert;
 		protected override void OnStart()
 		{
@@ -635,9 +636,14 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				Npc.Animation.SetLookTarget( Position );
 				AddTask( new WaitTask( Game.Random.Float() ) );
 				AddTask( new SurprisedLineTask( Interest, Response ) );
+				// WatchPlayer waits 5–13 counts, then exits on the check after the count is exceeded.
+				AddTask( new WaitTask( Game.Random.Float( 1, 2 ) * (Game.Random.Int( 5, 13 ) + 2) ) );
 			}
-			else AddTask( new LookAtTask( Position ) );
-			AddTask( new WaitTask( 1f ) );
+			else
+			{
+				AddTask( new LookAtTask( Position ) );
+				AddTask( new WaitTask( 1f ) );
+			}
 		}
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
 	}
