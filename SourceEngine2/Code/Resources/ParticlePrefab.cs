@@ -65,20 +65,26 @@ internal static class ParticlePrefab
 		ParticleFloat? radiusScale = null;
 		Curve? alphaScale = null;
 		Vector2 alphaLimits = default;
-		Dictionary<string, object> fade = null;
+		Dictionary<string, object> fadeIn = null, fadeOut = null;
+		bool fadeInLast = false;
 		foreach ( var op in Operators( root, "m_Operators" ) )
 		{
 			if ( op is not Dictionary<string, object> entry ) return null;
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
 				case "C_OP_Decay": decay = true; break;
-				case "C_OP_SetFloat" when alphaScale is null && fade is null:
+				case "C_OP_SetFloat" when alphaScale is null && fadeIn is null && fadeOut is null:
 					if ( !ParticleAlphaCurve.TryRead( entry, out var curve, out alphaLimits ) ) return null;
 					alphaScale = curve;
 					break;
-				case "C_OP_FadeOut" when fade is null && alphaScale is null:
+				case "C_OP_FadeIn" when fadeIn is null && alphaScale is null:
+					if ( entry.Keys.Any( key => key is not ("_class" or "m_flFadeInTimeMin" or "m_flFadeInTimeMax" or "m_bProportional") ) ) return null;
+					fadeIn = entry;
+					fadeInLast = fadeOut is not null;
+					break;
+				case "C_OP_FadeOut" when fadeOut is null && alphaScale is null:
 					if ( entry.Keys.Any( key => key is not ("_class" or "m_flFadeOutTimeMin" or "m_flFadeOutTimeMax" or "m_bEaseInAndOut" or "m_bProportional") ) ) return null;
-					fade = entry;
+					fadeOut = entry;
 					break;
 				case "C_OP_BasicMovement" when !move:
 					if ( entry.Keys.Any( key => key is not ("_class" or "m_Gravity" or "m_fDrag") ) ) return null;
@@ -198,19 +204,28 @@ internal static class ParticlePrefab
 			}
 			if ( spin ) effect.AngularVelocity = new ParticleVector3 { Z = rollSpeed };
 			effect.ApplyColor = effect.ApplyShape = true;
-			effect.ApplyAlpha = fade is null && alphaScale is null;
+			effect.ApplyAlpha = fadeIn is null && fadeOut is null && alphaScale is null;
 			if ( alphaScale is { } scale )
 			{
 				var controller = go.AddComponent<ParticleAlphaCurve>();
 				controller.Scale = scale;
 				controller.Limits = alphaLimits;
 			}
-			if ( fade is not null )
+			if ( fadeIn is not null || fadeOut is not null )
 			{
-				var controller = go.AddComponent<ParticleFadeOut>();
-				controller.Duration = new( Number( fade, "m_flFadeOutTimeMin", 0.25f ), Number( fade, "m_flFadeOutTimeMax", 0.25f ) );
-				controller.Ease = fade.GetValueOrDefault( "m_bEaseInAndOut" ) is not false;
-				controller.Proportional = fade.GetValueOrDefault( "m_bProportional" ) is not false;
+				var controller = go.AddComponent<ParticleFade>();
+				controller.FadeInLast = fadeInLast;
+				if ( fadeIn is not null )
+				{
+					controller.FadeIn = new( Number( fadeIn, "m_flFadeInTimeMin", 0.25f ), Number( fadeIn, "m_flFadeInTimeMax", 0.25f ) );
+					controller.ProportionalIn = fadeIn.GetValueOrDefault( "m_bProportional" ) is not false;
+				}
+				if ( fadeOut is not null )
+				{
+					controller.FadeOut = new( Number( fadeOut, "m_flFadeOutTimeMin", 0.25f ), Number( fadeOut, "m_flFadeOutTimeMax", 0.25f ) );
+					controller.EaseOut = fadeOut.GetValueOrDefault( "m_bEaseInAndOut" ) is not false;
+					controller.ProportionalOut = fadeOut.GetValueOrDefault( "m_bProportional" ) is not false;
+				}
 			}
 			var color = root.GetValueOrDefault( "m_ConstantColor" ) as Array;
 			if ( color is { Length: 4 } )
