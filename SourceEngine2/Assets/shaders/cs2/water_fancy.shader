@@ -98,9 +98,11 @@ public struct FancyWater : ISurface
 			angle += 3.5 / (n + 1);
 		}
 
-		float foamAmount = lerp( FoamMin, FoamMax, paint.g );
-		float2 foamUv = i.Position.xy / max( FoamScale, 0.001 ) + phase * FoamWobble * 0.05;
-		float foam = saturate( i.Sample( Foam, foamUv ).a + foamAmount - 1 );
+		float foamAmount = saturate( lerp( FoamMin, FoamMax, paint.g ) );
+		float2 foamUv = i.Position.xy / max( FoamScale, 0.001 ) + phase * ( FoamWobble * 0.05 * (1 - foamAmount) );
+		// Foam density comes from the blue channel at two overlapping scales.
+		float density = max( i.Sample( Foam, foamUv ).b, i.Sample( Foam, foamUv.yx * 0.731 ).b );
+		float foam = 0.25 * foamAmount * density + 0.75 * saturate( foamAmount + density - 1 );
 		float debrisAmount = lerp( DebrisMin, DebrisMax, paint.b );
 		float2 debrisUv = i.Position.xy / max( DebrisScale, 0.001 ) + phase * DebrisWobble * 0.1;
 		float4 debris = i.Sample( Debris, debrisUv );
