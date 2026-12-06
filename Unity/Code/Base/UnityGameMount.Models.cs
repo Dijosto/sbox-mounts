@@ -17,6 +17,7 @@ public abstract partial class UnityGameMount
 		[VertexLayout.Position] public Vector3 Position;
 		[VertexLayout.Normal] public Vector3 Normal;
 		[VertexLayout.TexCoord] public Vector2 Uv;
+		[VertexLayout.Color] public Color32 Color;
 	}
 
 	struct SkinVertex
@@ -24,6 +25,7 @@ public abstract partial class UnityGameMount
 		[VertexLayout.Position] public Vector3 Position;
 		[VertexLayout.Normal] public Vector3 Normal;
 		[VertexLayout.TexCoord] public Vector2 Uv;
+		[VertexLayout.Color] public Color32 Color;
 		[VertexLayout.BlendIndices] public Color32 Bones;
 		[VertexLayout.BlendWeight] public Color32 Weights;
 	}
@@ -68,6 +70,10 @@ public abstract partial class UnityGameMount
 		{
 			var parts = FindParts( hierarchy, included, out bool animated );
 			DropHidden( hierarchy, parts );
+
+			// A prefab the game keeps switched off until it wants it draws nothing as it is. It is shown as it
+			// would be switched on.
+			if ( parts.Count == 0 && included is null ) parts = FindParts( hierarchy, null, out animated, switchedOff: true );
 			if ( parts.Count == 0 ) return null;
 
 			var builder = Model.Builder.WithName( name );
@@ -239,14 +245,14 @@ public abstract partial class UnityGameMount
 
 		public static bool DrawsSomething( UnityHierarchy hierarchy, bool[] included ) => FindParts( hierarchy, included, out _ ).Count > 0;
 
-		static List<Part> FindParts( UnityHierarchy hierarchy, bool[] included, out bool animated )
+		static List<Part> FindParts( UnityHierarchy hierarchy, bool[] included, out bool animated, bool switchedOff = false )
 		{
 			var parts = new List<Part>();
 			var hidden = new bool[hierarchy.Nodes.Count];
 			animated = false;
 			foreach ( var node in hierarchy.Nodes )
 			{
-				hidden[node.Index] = !node.Active || (node.Parent >= 0 && hidden[node.Parent]);
+				hidden[node.Index] = !switchedOff && (!node.Active || (node.Parent >= 0 && hidden[node.Parent]));
 				if ( hidden[node.Index] || (included is not null && !included[node.Index]) ) continue;
 
 				UnityAsset filter = default, renderer = default;
@@ -425,16 +431,19 @@ public abstract partial class UnityGameMount
 
 				var pointer = materials.Length == 0 ? default : ((UnityStruct)materials[Math.Min( s - firstSubMesh, materials.Length - 1 )]).AsPointer();
 				if ( sprite is null && Host.IsOverlay( part.Renderer.Resolve( pointer ) ) ) continue;
-				var material = sprite is null
-					? Host.LoadMaterial( part.Renderer.Resolve( pointer ) )
-					: Host.LoadSpriteMaterial( sprite.Texture, part.Renderer.Resolve( pointer ), renderer.Rgba( "m_Color" ) );
+				// A mesh with colours of its own, under a material with no picture, is drawn in them.
+				bool painted = sprite is null && source.Colors is not null && Host.IsUnpictured( part.Renderer.Resolve( pointer ) );
+				var material = sprite is not null ? Host.LoadSpriteMaterial( sprite.Texture, part.Renderer.Resolve( pointer ), renderer.Rgba( "m_Color" ) )
+					: painted ? Host.LoadPaintedMaterial( part.Renderer.Resolve( pointer ) )
+					: Host.LoadMaterial( part.Renderer.Resolve( pointer ) );
+				Color32 Paint( int vertex ) => painted ? (Color32)new Color( source.Colors[vertex].x, source.Colors[vertex].y, source.Colors[vertex].z, 1 ) : Color32.White;
 				var mesh = new Mesh( material ) { Bounds = bounds };
 
 				if ( bones is null )
 				{
 					var vertices = new Vertex[used.Count];
 					for ( int i = 0; i < vertices.Length; i++ )
-						vertices[i] = new() { Position = positions[used[i]], Normal = normals[used[i]], Uv = TexCoord( source, used[i] ) };
+						vertices[i] = new() { Position = positions[used[i]], Normal = normals[used[i]], Uv = TexCoord( source, used[i] ), Color = Paint( used[i] ) };
 					mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
 				}
 				else
@@ -443,7 +452,7 @@ public abstract partial class UnityGameMount
 					for ( int i = 0; i < vertices.Length; i++ )
 					{
 						int vertex = used[i];
-						vertices[i] = new() { Position = positions[vertex], Normal = normals[vertex], Uv = TexCoord( source, vertex ) };
+						vertices[i] = new() { Position = positions[vertex], Normal = normals[vertex], Uv = TexCoord( source, vertex ), Color = Paint( vertex ) };
 						if ( skin is null )
 						{
 							vertices[i].Bones = new( (byte)rigidBone, 0, 0, 0 );

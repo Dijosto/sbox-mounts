@@ -59,7 +59,29 @@ public abstract partial class UnityGameMount
 		}
 	}
 
-	Material CreateMaterial( UnityAsset asset, string name )
+	readonly Dictionary<UnityAsset, Material> paintedMaterials = [];
+
+	/// <summary>
+	/// Whether a material has no picture to colour its surface with: a mesh with colours of its own is drawn in those.
+	/// </summary>
+	internal bool IsUnpictured( UnityAsset asset )
+	{
+		return asset.ClassId == ClassId.Material && FindColorTexture( asset.Read().Struct( "m_SavedProperties" ) ) is null;
+	}
+
+	/// <summary>
+	/// A material for a mesh drawn in its own colours, which stand where one of the material's colours otherwise would.
+	/// </summary>
+	internal Material LoadPaintedMaterial( UnityAsset asset )
+	{
+		lock ( paintedMaterials )
+		{
+			if ( paintedMaterials.TryGetValue( asset, out var loaded ) ) return loaded;
+			return paintedMaterials[asset] = CreateMaterial( asset, $"unity/{asset.Key}/painted", painted: true );
+		}
+	}
+
+	Material CreateMaterial( UnityAsset asset, string name, bool painted = false )
 	{
 		var data = asset.Read();
 		var properties = data.Struct( "m_SavedProperties" );
@@ -102,7 +124,7 @@ public abstract partial class UnityGameMount
 				flat = color.WithAlpha( 1 );
 		}
 		// Water, fire and the like are drawn by shaders that make their picture up: such a surface gets one of its colours.
-		if ( colorTexture is null && flat is { } stand && tint.r >= 1 && tint.g >= 1 && tint.b >= 1 ) tint = stand.WithAlpha( tint.a );
+		if ( colorTexture is null && !painted && flat is { } stand && tint.r >= 1 && tint.g >= 1 && tint.b >= 1 ) tint = stand.WithAlpha( tint.a );
 		material.Set( "g_vColorTint", new Vector3( tint.r, tint.g, tint.b ) );
 		material.Set( "g_flTintOpacity", tint.a );
 

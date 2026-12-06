@@ -128,14 +128,19 @@ public abstract partial class UnityGameMount : BaseGameMount
 	/// </summary>
 	static (bool Drawn, bool Particles) Loads( UnityFile file, object[] preload, int first, int count )
 	{
-		bool drawn = false, particles = false;
-		for ( int i = Math.Max( first, 0 ); i < first + count && i < preload.Length && !(drawn && particles); i++ )
+		// Something that draws a mesh or a sprite draws nothing without one: many of the game's prefabs are given
+		// theirs as it runs.
+		bool meshed = false, mesh = false, sprited = false, sprite = false, particles = false;
+		for ( int i = Math.Max( first, 0 ); i < first + count && i < preload.Length; i++ )
 		{
 			int classId = file.Resolve( ((UnityStruct)preload[i]).AsPointer() ).ClassId;
-			drawn |= classId is ClassId.MeshFilter or ClassId.SkinnedMeshRenderer or ClassId.SpriteRenderer;
+			meshed |= classId is ClassId.MeshFilter or ClassId.SkinnedMeshRenderer;
+			mesh |= classId == ClassId.Mesh;
+			sprited |= classId == ClassId.SpriteRenderer;
+			sprite |= classId is ClassId.Sprite or ClassId.Texture2D;
 			particles |= classId == ClassId.ParticleSystem;
 		}
-		return (drawn, particles);
+		return ((meshed && mesh) || (sprited && sprite), particles);
 	}
 
 	/// <summary>

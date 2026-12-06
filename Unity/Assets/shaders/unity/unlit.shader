@@ -19,6 +19,8 @@ StaticCombo( S_TRANSLUCENT, F_TRANSLUCENT, Sys( ALL ) );
 struct VS_INPUT
 {
 	#include "sbox/standard_vertex_input.slangh"
+	// A mesh's own colours: white where it has none, or its material has a picture.
+	float4 vColor : COLOR0 < Semantic( Color ); >;
 };
 
 struct PS_INPUT
@@ -32,6 +34,7 @@ struct PS_INPUT
 [shader( "vertex" )] PS_INPUT MainVs( VS_INPUT i )
 {
 	PS_INPUT o = VS_SharedStandardProcessing( i );
+	o.vVertexColor.rgb *= SrgbGammaToLinear( i.vColor.rgb );
 	return VS_CommonProcessing_Post( o );
 }
 
