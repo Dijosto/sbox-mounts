@@ -48,6 +48,14 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 
 	protected override void ConfigureMaterial( Sandbox.Material material )
 	{
+		if ( material.ShaderName == "shaders/cs2/foliage.shader" )
+		{
+			BindAverage( "Color", "AverageColor" );
+			if ( material.GetVector4( "g_bApplyColorCorrectionToTransmissiveColor" ).x != 0 )
+				BindAverage( "TransmissiveColor", "AverageTransmissiveColor" );
+			return;
+		}
+
 		bool blended = material.ShaderName == "shaders/cs2/environment_blend.shader";
 		if ( !blended && material.ShaderName != "shaders/cs2/environment.shader" ) return;
 

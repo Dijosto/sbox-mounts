@@ -1,5 +1,6 @@
 import sbox.surface.v1;
 #include "cubemap_fog.slangh"
+#include "environment_color.slangh"
 
 // The per-light hook uses the sampled color only for direct backlighting.
 static float3 directBacklightColor;
@@ -30,6 +31,13 @@ public struct Foliage : ISurface
 	[Feature] bool DisableTransmissiveShadows;
 	[Color] float3 ColorTint = 1;
 	float ModelTintAmount = 1;
+	float3 TextureColorCorrectionTint = 1;
+	float TextureColorContrast = 1;
+	float TextureColorBrightness = 1;
+	float TextureColorSaturation = 1;
+	float3 AverageColor;
+	float3 AverageTransmissiveColor;
+	bool ApplyColorCorrectionToTransmissiveColor;
 	float TextureRoughnessBrightness = 1;
 	float TextureRoughnessContrast = 1;
 	float AlphaTestReference = 0.5;
@@ -49,13 +57,20 @@ public struct Foliage : ISurface
 		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, false ) : shaded;
 	}
 
+	float3 CorrectColor( float3 color, float3 average )
+	{
+		float3 corrected;
+		return CorrectTextureColor( color, TextureColorCorrectionTint, average, TextureColorContrast,
+			TextureColorBrightness, TextureColorSaturation, corrected );
+	}
+
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
 		float4 color = i.Sample( Color, i.Uv );
 		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount );
 		float tintMask = UseTintMask ? i.Sample( TintMask, i.Uv ).r : 1.0;
-		o.Albedo = color.rgb * lerp( 1.0, tint, tintMask );
+		o.Albedo = max( 0, CorrectColor( color.rgb * lerp( 1.0, tint, tintMask ), AverageColor ) );
 
 		float3 packed = i.Sample( Normal, i.Uv ).rgb;
 		o.Normal = i.NormalFromHemiOctahedron( packed.rg );
@@ -77,7 +92,16 @@ public struct Foliage : ISurface
 		}
 
 		if ( Backlight )
-			directBacklightColor = UseAlbedoForTransmissive ? o.Albedo : i.Sample( TransmissiveColor, i.Uv ).rgb * tint;
+		{
+			directBacklightColor = o.Albedo;
+			if ( !UseAlbedoForTransmissive )
+			{
+				float3 transmission = i.Sample( TransmissiveColor, i.Uv ).rgb;
+				if ( ApplyColorCorrectionToTransmissiveColor )
+					transmission = CorrectColor( transmission, AverageTransmissiveColor );
+				directBacklightColor = transmission * tint;
+			}
+		}
 	}
 
 	public float3 Light( SurfaceOutput o, SurfaceInput<Varyings> i, LightSample light )
