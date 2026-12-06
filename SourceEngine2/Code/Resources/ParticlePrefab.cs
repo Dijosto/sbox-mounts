@@ -91,6 +91,8 @@ internal static class ParticlePrefab
 		ParticleFloat diameter = 2 * Number( root, "m_flConstantRadius", 1 );
 		ParticleFloat lifetime = Number( root, "m_flConstantLifespan", 1 );
 		ParticleFloat? roll = null;
+		ParticleFloat? yaw = null;
+		(int Min, int Max)? sequence = null;
 		ParticleFloat rollSpeed = 0;
 		ParticleSphere sphere = null;
 		foreach ( var op in Operators( root, "m_Initializers" ) )
@@ -114,6 +116,21 @@ internal static class ParticlePrefab
 					break;
 				case "C_INIT_RandomAlpha":
 					alpha = new( Number( entry, "m_nAlphaMin", 0 ) / 255, Number( entry, "m_nAlphaMax", 255 ) / 255 );
+					break;
+				case "C_INIT_RandomSequence" when sequence is null && entry.Keys.All( key => key is "_class" or "m_nSequenceMin" or "m_nSequenceMax" ):
+					int first = Convert.ToInt32( entry.GetValueOrDefault( "m_nSequenceMin" ) );
+					int last = Convert.ToInt32( entry.GetValueOrDefault( "m_nSequenceMax" ) );
+					if ( first < 0 || last < first || last > 255 ) return null;
+					sequence = (first, last);
+					break;
+				case "C_INIT_RandomYawFlip" when yaw is null && entry.Keys.All( key => key is "_class" or "m_flPercent" ):
+					float chance = Number( entry, "m_flPercent", 0.5f );
+					yaw = chance <= 0 ? 0f : chance >= 1 ? 180f : new ParticleFloat
+					{
+						Type = ParticleFloat.ValueType.Curve,
+						Evaluation = ParticleFloat.EvaluationType.Seed,
+						CurveA = new Curve( new Curve.Frame( 0, 180 ) { Mode = Curve.HandleMode.Stepped }, new Curve.Frame( chance, 0 ) )
+					};
 					break;
 				case "C_INIT_RandomRadius" when entry.Keys.All( key => key is "_class" or "m_flRadiusMin" or "m_flRadiusMax" ):
 					diameter = new( 2 * Number( entry, "m_flRadiusMin", 1 ), 2 * Number( entry, "m_flRadiusMax", 1 ) );
@@ -142,8 +159,15 @@ internal static class ParticlePrefab
 			var effect = go.AddComponent<ParticleEffect>();
 			effect.MaxParticles = (int)Number( root, "m_nMaxParticles", 1000 );
 			effect.Lifetime = decay ? lifetime : float.MaxValue;
-			effect.ApplyRotation = roll.HasValue || spin;
+			effect.ApplyRotation = yaw.HasValue || roll.HasValue || spin;
+			effect.InitialYaw = yaw.GetValueOrDefault();
 			effect.InitialRoll = roll.GetValueOrDefault();
+			if ( sequence is { } range )
+			{
+				var initializer = go.AddComponent<ParticleSequence>();
+				initializer.Min = range.Min;
+				initializer.Max = range.Max;
+			}
 			if ( spin ) effect.AngularVelocity = new ParticleVector3 { Z = rollSpeed };
 			effect.ApplyColor = effect.ApplyShape = true;
 			effect.ApplyAlpha = fade is null;
