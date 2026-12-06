@@ -5,7 +5,7 @@ using System.Collections.Generic;
 namespace UnrealEngine2.Postal2.Npcs;
 
 internal sealed class LocomotionGraph( string model, float walkSpeed, float trotSpeed, float trotRate, float runSpeed, string idleName,
-	string walkName, string alternateWalk, string turnName, string runName, float walkRate, float runRate, float scaredRunRate, string[] scaredRuns, string coreAnimation, bool humanHits, string[] animalHits, float pounceRate, bool armed, bool trained, string extraAnimation, string[] linkedAnimations, string[] gestures, bool canCall, bool canRest, bool canTalk ) : ResourceLoader<GameMount>
+	string walkName, string alternateWalk, string turnName, string runName, float walkRate, float runRate, float scaredRunRate, string[] scaredRuns, string coreAnimation, bool humanHits, string[] animalHits, float pounceRate, bool armed, bool trained, string extraAnimation, string[] linkedAnimations, string[] gestures, bool canCall, bool canRest, bool canTalk, bool canBeBlinded ) : ResourceLoader<GameMount>
 {
 	protected override object Load()
 	{
@@ -39,6 +39,7 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		var jumpTrigger = dogBite ? builder.BoolParameter( "fetch_jump" ) : default;
 		var barkTrigger = dogBite ? builder.BoolParameter( "bark" ) : default;
 		var pickupTrigger = dogBite ? builder.BoolParameter( "fetch_pickup" ) : default;
+		var flashStunned = canBeBlinded ? builder.BoolParameter( "flash_stunned" ) : default;
 		var phonePhase = canCall ? builder.FloatParameter( "cell_phase", 0, 4 ) : default;
 		var gestureTriggers = System.Array.ConvertAll( gestures, name => (name, trigger: builder.BoolParameter( name )) );
 		var kissClip = canTalk ? FindClip( "kiss2" ) : null;
@@ -161,7 +162,7 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 			var weaponMotion = builder.Layers( gait ).AddLayer( upper, new() { BoneMask = builder.BoneMask( "MALE01 spine1" ) } );
 			movement = builder.Blend( motion, weaponMotion, holdWeight );
 		}
-		if ( gestures.Length > 0 || canTalk )
+		if ( gestures.Length > 0 || canTalk || canBeBlinded )
 		{
 			var states = builder.StateMachine();
 			if ( kneeling is not null )
@@ -228,9 +229,9 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 					states.AddTransition( state, normal, states.Completed( state ), blend );
 				}
 			}
-			GraphBuilder.StateMachineBuilder.State? RestPose( string prefix, GraphBuilder.Node active, GraphBuilder.StateMachineBuilder.State? lieDown = null )
+			GraphBuilder.StateMachineBuilder.State? ThreeStagePose( string prefix, GraphBuilder.Node active, string loopSuffix, GraphBuilder.StateMachineBuilder.State? lieDown = null )
 			{
-				if ( FindClip( $"{prefix}_in" ) is not { } down || FindClip( $"{prefix}_on" ) is not { } lying || FindClip( $"{prefix}_out" ) is not { } up ) return null;
+				if ( FindClip( $"{prefix}_in" ) is not { } down || FindClip( $"{prefix}_{loopSuffix}" ) is not { } lying || FindClip( $"{prefix}_out" ) is not { } up ) return null;
 				var enter = states.AddState( builder.Clip( down, new() { Looping = false, SampleRootMotion = false } ) );
 				var loop = states.AddState( builder.Clip( lying, new() { Looping = true, SampleRootMotion = false } ) );
 				var exit = states.AddState( builder.Clip( up, new() { Looping = false, SampleRootMotion = false } ) );
@@ -250,9 +251,10 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 			}
 			if ( canRest || dogBite )
 			{
-				var lieDown = RestPose( "lay", resting );
-				if ( canRest ) RestPose( "sit", sitting, lieDown );
+				var lieDown = ThreeStagePose( "lay", resting, "on" );
+				if ( canRest ) ThreeStagePose( "sit", sitting, "on", lieDown );
 			}
+			if ( canBeBlinded ) ThreeStagePose( "pl_blindreaction", flashStunned, "loop" );
 			movement = states.Build();
 		}
 		if ( canGlance )

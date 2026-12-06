@@ -91,7 +91,12 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 				}
 			}
 		}
-		if ( !PanickingOnFire ) NoticeAttacker( hit );
+		if ( flashReaction is { Panic: false } && hit.AcceptedDamage > 0 && IsLiveTarget( hit.Instigator ) && hit.Instigator != GameObject )
+		{
+			EndCurrentSchedule();
+			flashReaction = null;
+		}
+		if ( flashReaction is null && !PanickingOnFire ) NoticeAttacker( hit );
 		bool ownerHit = LimpsWhenOwnerHits && Hero.IsValid() && hit.Instigator == Hero;
 		if ( ownerHit || nextPain <= 0 )
 		{

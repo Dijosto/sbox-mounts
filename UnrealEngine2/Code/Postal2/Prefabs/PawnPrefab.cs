@@ -185,6 +185,12 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.Reactivity = data.Reactivity;
 			}
 			if ( data.PersonController && data.Walk is not null && !data.Immune ) root.AddComponent<BystanderContact>();
+			if ( data.CanBeBlinded )
+			{
+				float Duration( string name ) => LocomotionGraph.FindClipPath( Host, path, name, data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is { } clip ? Clip.Load( clip )?.Duration ?? 0 : 0;
+				npc.Flashbang = new MountedPawn.FlashResponse( data.PainThreshold, data.Fitness, Duration( "pl_blindreaction_in" ),
+					Duration( "pl_blindreaction_loop" ), Duration( "pl_blindreaction_out" ), data.NoExtendedAnims ? 0 : Duration( "s_pant" ), data.OutOfBreath );
+			}
 			npc.WitnessRange = hearsDanger && (witness || data.BiteDamage > 0) ? witnessRange : 0;
 			if ( hearsDanger && (data.Feline || data.BiteDamage > 0 || (witness && !data.DogFriend)) )
 			{

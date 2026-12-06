@@ -125,6 +125,7 @@ public sealed partial class MountedPawn
 	protected override BaseSchedule SelectSchedule()
 	{
 		if ( PanickingOnFire ) return GetSchedule<RunOnFireSchedule>();
+		if ( flashReaction is not null ) return flashReaction;
 		if ( caughtPickup.IsValid() ) return GetSchedule<CatchProjectileSchedule>();
 		if ( blockingUntil > 0 ) return GetSchedule<BlockMeleeSchedule>();
 		if ( SelectStartleReaction() is { } reaction ) return reaction;
