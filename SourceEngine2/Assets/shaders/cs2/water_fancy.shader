@@ -17,9 +17,12 @@ public struct FancyWater : ISurface
 	[Srgb] Texture2D Debris;
 	Texture2D DebrisNormal;
 	[Engine( EngineResource.FrameBufferCopy )] Texture2D Background;
+	[Attribute( "CS2WaterEffects" )] Texture2D WaterEffects;
+	[Attribute( "CS2WaterEffectsActive" )] bool WaterEffectsActive;
 	[Sampler( Filter.Bilinear, Address.Clamp )] SamplerState ClampSampler;
 	[Feature] bool Refraction;
 	[Feature] bool Caustics;
+	[Feature] bool InteractionEffects;
 	[Sampler( Filter.Trilinear, Address.Wrap )] SamplerState WaveSampler;
 	float CausticDepthFallOffDistance = 100;
 	float CausticDistortion = 0.4;
@@ -54,6 +57,8 @@ public struct FancyWater : ISurface
 	float FoamMax = 1;
 	float FoamScale = 1;
 	float FoamWobble = 1;
+	float WaterEffectFoamStrength = 1;
+	float WaterEffectDisturbanceStrength = 1;
 	float3 FoamColor = 1;
 	float DebrisMin;
 	float DebrisMax = 1;
@@ -99,6 +104,12 @@ public struct FancyWater : ISurface
 		}
 
 		float foamAmount = saturate( lerp( FoamMin, FoamMax, paint.g ) );
+		if ( InteractionEffects && WaterEffectsActive && i.FrontFace )
+		{
+			float2 effects = saturate( WaterEffects.SampleLevel( ClampSampler, i.ScreenUv, 0 ).gb * 2 - 1 );
+			float disturbance = saturate( (effects.x + effects.y) * WaterEffectDisturbanceStrength * 0.5 );
+			foamAmount = saturate( foamAmount * (1 - disturbance) + effects.x * WaterEffectFoamStrength );
+		}
 		float2 foamUv = i.Position.xy / max( FoamScale, 0.001 ) + phase * ( FoamWobble * 0.05 * (1 - foamAmount) );
 		// Foam density comes from the blue channel at two overlapping scales.
 		float density = max( i.Sample( Foam, foamUv ).b, i.Sample( Foam, foamUv.yx * 0.731 ).b );
