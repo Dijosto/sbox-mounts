@@ -52,7 +52,7 @@ public sealed partial class MountedPawn
 			var pawn = (MountedPawn)Npc;
 			if ( !Body.IsValid() ) return;
 			if ( !pawn.Police && pawn.HasViolentWeapon ) pawn.GetComponent<BaseNpcInventory>()?.Switch( null, allowHolster: true );
-			AddTask( new LookAtTask( Body.GetBounds().Center ) );
+			AddTask( new LookAtTask( Body ) );
 			AddTask( new ObserveBodyTask( this, 4 * (1 - pawn.Reactivity.Clamp( 0, 1 )) ) );
 		}
 
@@ -74,7 +74,7 @@ public sealed partial class MountedPawn
 			}
 			if ( armedBystander )
 			{
-				AddTask( new LookAtTask( center ) );
+				AddTask( new LookAtTask( Body ) );
 				AddTask( new ConsiderBodyKickTask( Body, pawn.Curiosity ) );
 				return;
 			}
