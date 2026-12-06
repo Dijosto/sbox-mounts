@@ -26,6 +26,7 @@ public sealed partial class MountedPawn
 	[Property] public bool CannotTrain { get; set; }
 	[Property] public GameObject Hero { get; set; }
 	GameObject quarry, pounceTarget;
+	bool pouncing;
 
 	[Property] public float TrotSpeed { get; set; }
 	[Property] public GameObject Mouth { get; set; }
@@ -432,7 +433,6 @@ public sealed partial class MountedPawn
 	{
 		TimeUntil nextBite;
 		float pounceRange;
-		bool pouncing;
 		float radius;
 		Vector3 destination;
 		bool chasing;
@@ -445,10 +445,11 @@ public sealed partial class MountedPawn
 		{
 			var dog = (MountedPawn)Npc;
 			if ( nextBite > 0 ) return TaskResult.Running;
-			if ( pouncing )
+			if ( dog.pouncing )
 			{
 				dog.pounceTarget = null;
-				pouncing = false;
+				dog.pouncing = false;
+				if ( dog.caughtPickup.IsValid() ) return TaskResult.Success;
 				chasing = false;
 			}
 			if ( dog.TryBite( target ) )
@@ -464,7 +465,7 @@ public sealed partial class MountedPawn
 				.IgnoreGameObjectHierarchy( dog.GameObject ).IgnoreGameObjectHierarchy( target ).WithoutTags( "trigger" ).Run().Hit )
 			{
 				dog.pounceTarget = target;
-				pouncing = true;
+				dog.pouncing = true;
 				dog.PlayGesture( "pounce" );
 				if ( dog.PounceSounds is { Length: > 0 } )
 					dog.PlayVoice( Game.Random.FromArray( dog.PounceSounds ), false, interrupt: true );
@@ -487,7 +488,9 @@ public sealed partial class MountedPawn
 		}
 		protected override void OnEnd()
 		{
-			((MountedPawn)Npc).pounceTarget = null;
+			var dog = (MountedPawn)Npc;
+			dog.pouncing = false;
+			dog.pounceTarget = null;
 			Npc.Movement.Stop();
 		}
 	}

@@ -15,9 +15,9 @@ public sealed partial class MountedPawn
 		if ( CatchChance <= 0 || Health <= 0 || !Mouth.IsValid() || !pickup.IsValid() || !projectile.IsValid()
 			|| caughtPickup.IsValid() || ActiveSchedule is FetchSchedule { Carrying: true } || Game.Random.Float() >= CatchChance ) return false;
 
-		bool pouncing = pounceTarget.IsValid();
 		if ( ActiveSchedule is DogAttackSchedule attack ) quarry = attack.Target;
-		EndCurrentSchedule();
+		if ( !pouncing ) EndCurrentSchedule();
+		GetSchedule<CatchProjectileSchedule>().Delay = (pouncing ? 0 : CatchDuration) + Game.Random.Float();
 		caughtPickup = pickup;
 		caughtModel = new GameObject( Mouth, true, "Caught projectile" );
 		const float angle = 16000 * (360f / 65536);
@@ -53,12 +53,9 @@ public sealed partial class MountedPawn
 
 	sealed class CatchProjectileSchedule : BaseSchedule
 	{
+		public float Delay;
 		public override int Priority => SchedulePriorities.Survival;
-		protected override void OnStart()
-		{
-			var dog = (MountedPawn)Npc;
-			AddTask( new WaitTask( dog.CatchDuration + Game.Random.Float() ) );
-		}
+		protected override void OnStart() => AddTask( new WaitTask( Delay ) );
 		protected override void OnEnd() => ((MountedPawn)Npc).DropCaughtProjectile();
 	}
 }
