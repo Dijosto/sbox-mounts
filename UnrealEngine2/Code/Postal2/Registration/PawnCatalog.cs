@@ -54,6 +54,7 @@ internal sealed partial class PawnCatalog
 		public float FemWalkPct, GhettoWalkPct, GhettoFemWalkPct;
 		public bool IgnoresIgnition, RunsFromFire, ShakesOffFire, TakesHitsWithoutDamage, SuperChamp;
 		public bool CanIgnite => !Immune && !CowBoss && !IgnoresIgnition && FireScale > 0;
+		public bool CanGuard => PersonController && !Animal && Walk is not null && BlockMeleeFreq > 0 && BlockMeleeTime > 0;
 		public bool CanPatFire => CanIgnite && PersonController && !Animal && Walk is not null && FireScale < 1;
 		public string VomitSequence => (BystanderResponse || PoliceResponse) && !Immune ? (Feminine ? "sf_vomitt2" : "s_vomit") : null;
 		public string[] NauseaSounds, VomitSounds;
@@ -70,7 +71,7 @@ internal sealed partial class PawnCatalog
 		public MountedPawn.InsultDialogue InsultReplies;
 		public float Talkative, Confidence, TalkBeforeFighting;
 		public byte ViolenceTolerance;
-		public float DonutLove, Conscience, Courage, Rebel, Curiosity, Patience, Anger, Temper, Reactivity;
+		public float BlockMeleeFreq, BlockMeleeTime, DonutLove, Conscience, Courage, Rebel, Curiosity, Patience, Anger, Temper, Reactivity;
 		public MountedPawn.VoiceLine[] Carnage;
 		public MountedPawn.VoiceLine[] Hmm, AfterEating, Disgusted;
 		public string[] KickDead;
@@ -83,7 +84,7 @@ internal sealed partial class PawnCatalog
 		public int CloseWeaponIndex, FarWeaponIndex;
 		public float WeaponChangeDistance;
 		public bool Trained, Authority, FriendOfAuthority, Animal, PoliceResponse;
-		public string ExtraAnimation;
+		public string ExtraAnimation, SinglePlayerAnimation;
 		public string[] LinkedAnimations;
 		public string[] HurtSounds = [], Barks = [], Growls = [], BitingSounds = [];
 		public string[] Skins, BodyChoices, HeadChoices, BodyPackages, HeadPackages;
@@ -220,11 +221,13 @@ internal sealed partial class PawnCatalog
 			}
 			if ( data.CollisionClass is not null && entries.ContainsKey( data.CollisionClass ) )
 				data = data with { CollisionModel = Resolve( data.CollisionClass ).StaticModel };
+			if ( data.SinglePlayerAnimation is { } singlePlayer ) data = data with { LinkedAnimations = [.. data.LinkedAnimations ?? [], singlePlayer] };
 			string[] gestures = data.TellsOffPetitioners ? ["s_angry", "s_midfinger"] : data.Feline ? ["hiss", "sniff"] : data.VomitSequence is { } vomit ? [vomit] : [];
 			if ( data.BystanderResponse && !data.NoExtendedAnims && !data.TellsOffPetitioners )
 				gestures = [.. gestures, "s_angry", "s_midfinger", .. LaughGestures];
 			if ( data.BiteDamage > 0 ) gestures = [.. gestures, "limp"];
 			if ( data.BystanderResponse && !data.NoExtendedAnims ) gestures = [.. gestures, "body_kick", "c_beg1", "c_beg2"];
+			if ( data.CanGuard ) gestures = [.. gestures, "s_block"];
 			if ( data.CanPatFire ) gestures = [.. gestures, "s_flames"];
 			bool humanEscape = data.PersonController && data.Idle == "s_base1" && !data.Animal;
 			var run = humanEscape && data.Run == "s_run1a" ? (data.Feminine ? "sf_run2" : "s_run2") : data.Run;
@@ -388,6 +391,8 @@ internal sealed partial class PawnCatalog
 					case "Temper": data.Temper = reader.ReadSingle(); break;
 					case "Patience": data.Patience = reader.ReadSingle(); break;
 					case "DonutLove": data.DonutLove = reader.ReadSingle(); break;
+					case "BlockMeleeFreq": data.BlockMeleeFreq = reader.ReadSingle(); break;
+					case "BlockMeleeTime": data.BlockMeleeTime = reader.ReadSingle(); break;
 					case "Conscience": data.Conscience = reader.ReadSingle(); break;
 					case "Cajones": data.Courage = reader.ReadSingle(); break;
 					case "PainThreshold": data.PainThreshold = reader.ReadSingle(); break;
@@ -408,6 +413,7 @@ internal sealed partial class PawnCatalog
 					case "bForbidRagdoll": data.ForbidRagdoll = tag.BoolValue; break;
 					case "Mesh": data.Model = ReadModel(); break;
 					case "ExtraAnims": data.LinkedAnimations = reader.ReadArray( 1, ReadObject ); break;
+					case "AW_SPMeshAnim": data.SinglePlayerAnimation = ReadObject(); break;
 					case "ExtraCoopAnims": data.ExtraAnimation = ReadObject(); break;
 					case "bAuthorityFigure": data.Authority = tag.BoolValue; break;
 					case "bFriendWithAuthority": data.FriendOfAuthority = tag.BoolValue; break;

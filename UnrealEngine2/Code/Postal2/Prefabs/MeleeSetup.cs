@@ -9,6 +9,7 @@ internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float 
  : WeaponSetup
 {
 	public (string Smoke, string Dirt, string Sparks, bool SoundAtContact, bool StaticOnly, bool StaticDirt)? WallImpact { get; init; }
+	public float SwingAlertRadius { get; init; }
 	public string PawnFiringMode { get; init; }
 	public float TraceAccuracy { get; init; }
 	public Vector3 ThrowOffset { get; init; }
@@ -113,6 +114,7 @@ internal sealed record MeleeSetup( string Mesh, AttackAnimations Attacks, float 
 		weapon.SpeedVariation = Attacks.ShootSpeedVariation / Attacks.ShootSpeed;
 		// The direct trace spans the diameter of the original melee search sphere.
 		weapon.PlayerRange = PlayerReach * 2 * Units.InchesPerUnit;
+		weapon.SwingAlertRadius = SwingAlertRadius * Units.InchesPerUnit;
 		weapon.PawnFiringMode = PawnFiringMode;
 		weapon.NpcRange = NpcReach * 2 * Units.InchesPerUnit;
 		weapon.Npc = weapon.Npc with { MaxRange = weapon.NpcRange };

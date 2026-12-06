@@ -67,6 +67,7 @@ internal sealed partial class WeaponCatalog
 				case "bBumpStartsFight": entry.BumpStartsFight = tag.BoolValue; break;
 				case "bMeleeWeapon": entry.MeleeWeapon = tag.BoolValue; break;
 				case "bWeaponIsGross": entry.Gross = tag.BoolValue; break;
+				case "firingstyle" when tag.Type == 1: entry.FiringStyle = reader.ReadByte(); break;
 				case "ViolenceRank": entry.ViolenceRank = reader.ReadByte(); break;
 				case "AIRating": entry.AiRating = reader.ReadSingle(); break;
 				case "InventoryGroup": entry.Group = reader.ReadByte(); break;
@@ -477,6 +478,7 @@ internal sealed partial class WeaponCatalog
 				case "MaxDamageAmount" when tag.Type == 4: entry.ChargedDamage = reader.ReadSingle(); break;
 				case "PercentToShrinkTarget": entry.ShrinkScale = reader.ReadSingle(); break;
 				case "TimeToShrinkTarget": entry.ShrinkDuration = reader.ReadSingle(); break;
+				case "AlertRadius" when tag.Type == 4: entry.AlertRadius = reader.ReadSingle(); break;
 				case "PlayerMeleeDist": entry.PlayerReach = reader.ReadSingle(); break;
 				case "NPCMeleeDist": entry.NpcReach = reader.ReadSingle(); break;
 				case "WeaponSpeedLoad": entry.DrawSpeed = reader.ReadSingle(); break;

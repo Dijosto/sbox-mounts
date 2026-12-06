@@ -12,6 +12,7 @@ public abstract class Weapon : BaseCombatWeapon, Component.ICollisionListener
 	internal const float FireTweenDuration = 0.05f;
 	public record struct SightThreat( byte Rank, float RecognitionDistance, bool Gross = false, bool Melee = false, float? TraceDistance = null );
 	[Property] public SightThreat Threat { get; set; }
+	[Property] public bool CanBlockMelee { get; set; }
 	[Property] public bool BumpStartsFight { get; set; }
 	public bool Violent => Threat.Rank > 0;
 	internal virtual bool IsFiring => false;

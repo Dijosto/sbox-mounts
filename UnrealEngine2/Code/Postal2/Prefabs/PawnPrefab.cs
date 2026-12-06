@@ -209,6 +209,12 @@ internal sealed class PawnPrefab( string title, PawnCatalog.Defaults data, strin
 				npc.InsultReplies = data.InsultReplies;
 				npc.TalkBeforeFighting = data.TalkBeforeFighting;
 			}
+			if ( data.CanGuard && LocomotionGraph.FindClipPath( Host, path, "s_block", data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is { } blockPath && Clip.Load( blockPath ) is { } block )
+			{
+				npc.BlockChance = data.BlockMeleeFreq;
+				npc.BlockTime = data.BlockMeleeTime;
+				npc.BlockClipDuration = block.Duration;
+			}
 			if ( witness && data.BystanderResponse )
 			{
 				if ( !data.NoExtendedAnims && !data.TellsOffPetitioners )

@@ -21,6 +21,7 @@ internal sealed class InventoryPrefab( string title, string mesh, string[] skins
 	public int? MultiplayerPickupAmmo { get; init; }
 	public bool MagazineOnlyPickup { get; init; }
 	public Weapon.SightThreat Threat { get; init; }
+	public bool CanBlockMelee { get; init; }
 	public bool BumpStartsFight { get; init; }
 	public int Slot { get; init; }
 	public bool CanDrop { get; init; } = true;
@@ -41,6 +42,7 @@ internal sealed class InventoryPrefab( string title, string mesh, string[] skins
 			if ( weapon is CatWeapon catWeapon ) Silencer?.Apply( catWeapon, Host.Ident );
 			if ( weapon is Firearm firearm ) firearm.GunshotRange = Host.GunshotRange;
 			weapon.Threat = Threat;
+			weapon.CanBlockMelee = CanBlockMelee;
 			weapon.BumpStartsFight = BumpStartsFight;
 			weapon.MultiplayerPickupAmmo = MultiplayerPickupAmmo;
 			weapon.MagazineOnlyPickup = MagazineOnlyPickup;

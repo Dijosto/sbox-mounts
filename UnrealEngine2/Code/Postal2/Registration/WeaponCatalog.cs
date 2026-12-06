@@ -11,6 +11,9 @@ internal sealed partial class WeaponCatalog
 {
 	internal Npcs.VomitStream.Settings VomitStream { get; private set; }
 
+	// Both and Double are the two firing styles that can catch a melee swing.
+	bool CanBlockMelee( string key ) => Inherited( key, e => e.FiringStyle ) is 4 or 5;
+
 	Weapon.SightThreat WeaponThreat( string key ) => new( Inherited( key, e => e.ViolenceRank ) ?? 0,
 		(Inherited( key, e => e.RecognitionDist ) ?? 0) * Units.InchesPerUnit, Inherited( key, e => e.Gross ) ?? false, Inherited( key, e => e.MeleeWeapon ) ?? false,
 		Inherited( key, e => e.TraceDistance ) * Units.InchesPerUnit );
@@ -35,7 +38,7 @@ internal sealed partial class WeaponCatalog
 		public string NoHitMarker, ExplosionMarker;
 		public float? BlastNotifyDelay;
 		public float? AskRadius, AiRating;
-		public byte? ViolenceRank;
+		public byte? ViolenceRank, FiringStyle;
 		public bool? Gross, MeleeWeapon;
 		public float? RecognitionDist;
 		public Vector2? PhotoEndDelay;
@@ -143,7 +146,7 @@ internal sealed partial class WeaponCatalog
 		public byte? DrawType;
 		public float? IdleSpeed, DrawSpeed, AltIdleSpeed;
 		public float? PrimarySpeedMP, AlternateSpeedMP;
-		public float? PrimarySpeed, SpeedVariation, AlternateSpeed, PlayerReach, NpcReach;
+		public float? PrimarySpeed, SpeedVariation, AlternateSpeed, PlayerReach, NpcReach, AlertRadius;
 		public string ImpactSound, BodySound, StabSound, BackstabSound, SignHitBody;
 		public Dictionary<string, Base.WeaponViewPrefab.NotifyCue> NotifySounds;
 		public float? FirePitchStart, FirePitchRand;
@@ -385,6 +388,7 @@ internal sealed partial class WeaponCatalog
 			{
 				npcFirearms[key] = firearm.Id;
 				var data = firearm.Data;
+				data.CanBlockMelee = CanBlockMelee( key );
 				data.Threat = WeaponThreat( key );
 				data.BumpStartsFight = Inherited( key, e => e.BumpStartsFight ) ?? false;
 				data.UsesDualFireClip = key == "Inventory/ShotGunWeapon";
@@ -531,6 +535,7 @@ internal sealed partial class WeaponCatalog
 					key == "AWPStuff/BaseballBatWeapon" ? Inherited( ammo, e => e.ImpactSound ) : Inherited( ammo, e => e.StabSound ) )
 					{
 						Fists = punches,
+						SwingAlertRadius = key == "AWPStuff/BaseballBatWeapon" ? Inherited( key, e => e.AlertRadius ) ?? 0 : 0,
 						PawnFiringMode = Inherited( Inherited( key, e => e.Attachment ), e => e.FiringMode ),
 						ThrowOffset = Inherited( key, e => e.FireOffset ) ?? Vector3.Zero,
 						TraceAccuracy = sledge ? 0 : Inherited( key, e => e.TraceAccuracy ) ?? 0,
@@ -974,6 +979,7 @@ internal sealed partial class WeaponCatalog
 				CanDropMultiplayer = Inherited( key, e => e.CanDropMultiplayer ) ?? true,
 				Setup = setup,
 				Threat = WeaponThreat( key ),
+				CanBlockMelee = CanBlockMelee( key ),
 				BumpStartsFight = Inherited( key, e => e.BumpStartsFight ) ?? false,
 				MultiplayerPickupAmmo = Inherited( visuals, e => e.MultiplayerAmmoGiveCount ),
 				MagazineOnlyPickup = Inherited( visuals, e => e.ReloadablePickup ) == true,

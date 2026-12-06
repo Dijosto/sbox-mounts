@@ -9,6 +9,7 @@ public class MeleeWeapon : Weapon
 	public record struct SwingAnimation( string Trigger, float Duration, float Contact, float Variation );
 	[Property] public SwingAnimation[] PrimarySwings { get; set; }
 	[Property] public SwingAnimation[] SecondarySwings { get; set; }
+	[Property] public float SwingAlertRadius { get; set; }
 	[Property] public string PawnFiringMode { get; set; }
 	[Property] public float TraceDeviation { get; set; }
 	[Property] public float PlayerRange { get; set; }
@@ -68,6 +69,7 @@ public class MeleeWeapon : Weapon
 	protected void PlaySwing( string trigger, float extra, bool secondary, float duration )
 	{
 		swingEnd = duration;
+		if ( Networking.IsHost && SwingAlertRadius > 0 && IsHeld ) AlertNearbyPawns();
 		PostWeaponEvent( WeaponEvents.Attack );
 		if ( Application.IsDedicatedServer ) return;
 		if ( WeaponModel?.Renderer is { } renderer )
@@ -78,6 +80,27 @@ public class MeleeWeapon : Weapon
 		var sound = secondary ? AlternateSwingSound ?? AttackSound : AttackSound;
 		if ( sound is not null && GameObject.PlaySound( sound ) is { } handle && handle.IsValid() && Network.IsOwner )
 			handle.SpacialBlend = 0;
+	}
+
+	void AlertNearbyPawns()
+	{
+		var center = HolderCenter;
+		var forward = Attacker.WorldRotation.Forward;
+		var reach = NpcRange;
+		if ( Holder is PlayerController player )
+		{
+			forward = Rotation.FromYaw( player.EyeAngles.yaw ).Forward;
+			reach = PlayerRange;
+		}
+		else if ( Attacker.GetComponent<NavMeshAgent>() is { } agent )
+		{
+			center += Vector3.Up * (agent.Height * 0.5f);
+		}
+		center += forward * (reach * 0.5f);
+		var seen = new HashSet<Npcs.MountedPawn>();
+		foreach ( var obj in Scene.FindInPhysics( new Sphere( center, SwingAlertRadius ) ) )
+			if ( obj.GetComponentInParent<Npcs.MountedPawn>() is { } npc && seen.Add( npc ) )
+				npc.NoticeSwing( Attacker, center );
 	}
 
 	protected override void OnUpdate()
