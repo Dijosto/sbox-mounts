@@ -809,7 +809,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				&& Game.Random.Float() <= pawn.Reactivity + (pawn.Reactivity + 1) * 0.5f )
 			{
 				float range = pawn.SafeDistance * 1.1f;
-				pawn.observation = Game.Random.Float() > pawn.CurrentPatience ? pawn.EscapeNoise( shooter.WorldPosition, range )
+				pawn.observation = Game.Random.Float() > pawn.CurrentPatience ? pawn.EscapeFrom( shooter, range )
 					: pawn.GiveSpace( shooter, forward, horizontal, range );
 				if ( pawn.observation is not null ) return TaskResult.Success;
 			}

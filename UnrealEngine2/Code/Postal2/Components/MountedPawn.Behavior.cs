@@ -125,18 +125,14 @@ public sealed partial class MountedPawn
 		if ( Cat.IsValid() && ActiveSchedule is not RestNearPersonSchedule && !danger.IsValid() && Senses.VisibleThreats.Count > 0 )
 		{
 			var runner = Senses.VisibleThreats[0];
-			var escape = GetSchedule<EscapeSchedule>();
-			escape.Attacker = runner;
-			escape.Distance = Senses.SightRange;
-			return escape;
+			return EscapeFrom( runner, Senses.SightRange );
 		}
 		if ( danger.IsValid() )
 		{
-			var escape = GetSchedule<EscapeSchedule>();
-			escape.Attacker = danger;
-			escape.Distance = BiteDamage > 0 ? (WorldPosition - danger.WorldPosition).WithZ( 0 ).Length + Game.Random.Float( 300, 600 ) * Units.InchesPerUnit : SafeDistance;
-			if ( Police ) escape.Distance = WitnessSafeDistance;
-			if ( Cat.IsValid() ) escape.Distance = WorldPosition.Distance( danger.WorldPosition ) + Senses.SightRange;
+			float distance = BiteDamage > 0 ? (WorldPosition - danger.WorldPosition).WithZ( 0 ).Length + Game.Random.Float( 300, 600 ) * Units.InchesPerUnit : SafeDistance;
+			if ( Police ) distance = WitnessSafeDistance;
+			if ( Cat.IsValid() ) distance = WorldPosition.Distance( danger.WorldPosition ) + Senses.SightRange;
+			var escape = EscapeFrom( danger, distance );
 			danger = null;
 			return escape;
 		}
@@ -215,6 +211,15 @@ public sealed partial class MountedPawn
 	internal bool CanCatchCat => !(ActiveSchedule?.Priority >= SchedulePriorities.Survival)
 		|| ActiveSchedule is EscapeSchedule { Hissing: true };
 
+	EscapeSchedule EscapeFrom( GameObject attacker, float distance )
+	{
+		var escape = GetSchedule<EscapeSchedule>();
+		escape.Attacker = attacker;
+		escape.NoisePosition = null;
+		escape.Distance = distance;
+		return escape;
+	}
+
 	sealed class HissTask( EscapeSchedule escape, float duration ) : WaitTask( duration )
 	{
 		protected override void OnStart()
@@ -250,6 +255,7 @@ public sealed partial class MountedPawn
 
 		protected override void OnStart()
 		{
+			if ( ShouldCancel() ) return;
 			if ( Npc is MountedPawn { SafeDistance: > 0, Animal: false } bystander ) bystander.TossWeapon();
 			if ( Npc is MountedPawn { Cat: not null } cat )
 			{
