@@ -7,7 +7,7 @@ namespace UnrealEngine2.Postal2.Npcs;
 
 public sealed partial class MountedPawn
 {
-	public record struct ReportLines( VoiceLine[] Snicker, VoiceLine[] Killer, VoiceLine[] Shooter );
+	public record struct ReportLines( VoiceLine[] Snicker, VoiceLine[] Killer, VoiceLine[] Shooter, VoiceLine[] Identify );
 	[Property] public ReportLines Report { get; set; }
 
 	void SeekPolice( GameObject attacker )
@@ -23,7 +23,7 @@ public sealed partial class MountedPawn
 		const float searchRadius = 2048 * Units.InchesPerUnit;
 		foreach ( var obj in Scene.FindInPhysics( new Sphere( WorldPosition, searchRadius ) ) )
 		{
-			if ( obj.GetComponentInParent<MountedPawn>() is not { Police: true, PlayerIsFriend: false, Health: > 0 } officer || officer == this ) continue;
+			if ( obj.GetComponentInParent<MountedPawn>() is not { Police: true, PlayerIsFriend: false, Health: > 0 } officer || officer == this || officer.GameObject == attacker ) continue;
 			var report = GetSchedule<ReportDangerSchedule>();
 			report.Officer = officer;
 			report.Attacker = attacker;
@@ -74,6 +74,13 @@ public sealed partial class MountedPawn
 		public override int Priority => SchedulePriorities.Survival;
 		protected override bool ShouldCancel() => !Officer.IsValid() || Officer.Health <= 0;
 
+		protected override void OnCancelled()
+		{
+			var witness = (MountedPawn)Npc;
+			if ( IsLiveTarget( Attacker ) && witness.HasLineOfSight( Attacker ) )
+				witness.SearchForPolice( Attacker, Attacker.WorldPosition, witness.SafeDistance );
+		}
+
 		protected override void OnStart()
 		{
 			if ( ShouldCancel() ) return;
@@ -112,7 +119,42 @@ public sealed partial class MountedPawn
 					officer.EndCurrentSchedule();
 				}
 				report.AddTask( new WaitTask( line.Duration + 1.5f ) );
-				report.AddTask( new MoveToTask( report.Position, pawn.SafeDistance ) { Speed = pawn.Movement.RunSpeed } );
+				report.AddTask( new ReturnToSceneTask( report, pawn.SafeDistance ) { Speed = pawn.Movement.RunSpeed } );
+			}
+		}
+
+		sealed class ReturnToSceneTask( ReportDangerSchedule report, float distance ) : MoveToTask( report.Position, distance )
+		{
+			protected override void OnEnd()
+			{
+				base.OnEnd();
+				if ( Status != TaskResult.Success ) return;
+				var witness = (MountedPawn)Npc;
+				if ( !IsLiveTarget( report.Attacker ) || !witness.HasLineOfSight( report.Attacker ) )
+				{
+					witness.observation = witness.Watch( report.Position );
+					return;
+				}
+
+				Npc.Animation.SetLookTarget( report.Attacker );
+				witness.PlayGesture( "s_angry" );
+				var line = witness.Report.Identify is { Length: > 0 } lines ? Game.Random.FromArray( lines ) : default;
+				report.AddTask( new IdentifyTask( report, line ) );
+			}
+		}
+
+		sealed class IdentifyTask( ReportDangerSchedule report, VoiceLine line ) : VoiceLineTask( line )
+		{
+			protected override void OnEnd()
+			{
+				if ( Status != TaskResult.Success || !IsLiveTarget( report.Attacker ) || !report.Officer.IsValid() || report.Officer.Health <= 0 ) return;
+				var officer = report.Officer;
+				if ( officer.Commands.Thanks is { Length: > 0 } lines )
+					officer.PlayVoice( Game.Random.FromArray( lines ).Path, false, interrupt: true );
+				var witness = (MountedPawn)Npc;
+				witness.observation = witness.Watch( report.Attacker.WorldPosition );
+				officer.opponent = report.Attacker;
+				officer.EndCurrentSchedule();
 			}
 		}
 	}
