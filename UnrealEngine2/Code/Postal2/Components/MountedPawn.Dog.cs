@@ -36,6 +36,7 @@ public sealed partial class MountedPawn
 	[Property] public GameObject FoodCrumbs { get; set; }
 	BaseInventoryItem fetchTarget;
 	GameObject fetchPartner;
+	GameObject prospectiveHero;
 	(GameObject Partner, bool ReturnedItem) readyForThrow;
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
@@ -87,6 +88,7 @@ public sealed partial class MountedPawn
 		quarry = attacker;
 		fetchTarget = item;
 		fetchPartner = thrower;
+		if ( !Hero.IsValid() && (!prospectiveHero.IsValid() || thrower.GetComponent<PlayerController>().IsValid()) ) prospectiveHero = thrower;
 		Vocalize( Barks );
 	}
 
@@ -344,7 +346,7 @@ public sealed partial class MountedPawn
 
 	internal void DogBumped( GameObject person, float height )
 	{
-		if ( Health <= 0 || !IsLiveTarget( person ) || GetComponent<Collider>() is not { } hull || height < hull.GetWorldBounds().Size.z ) return;
+		if ( Health <= 0 || person == prospectiveHero || !IsLiveTarget( person ) || GetComponent<Collider>() is not { } hull || height < hull.GetWorldBounds().Size.z ) return;
 		if ( ActiveSchedule is WanderSchedule or CompanionSchedule or IdleDogSchedule && person != Hero
 			&& person.GetComponent<MountedPawn>() is { } bystander && bystander.IsUnarmedUnderAttack() )
 		{

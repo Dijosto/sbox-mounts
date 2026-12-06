@@ -18,6 +18,7 @@ public sealed partial class MountedPawn
 	void RewardCompanion( GameObject partner, int amount )
 	{
 		if ( CannotTrain ) return;
+		prospectiveHero = null;
 		if ( Hero != partner )
 		{
 			Hero = partner;
