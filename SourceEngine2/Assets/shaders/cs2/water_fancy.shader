@@ -7,7 +7,7 @@ public struct BlendPaint
 }
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Translucent, NoDepthWrite,
-	ShaderFlag( "translucent" ), ShaderFlag( "DoNotCastShadows" ), ShaderFlagOf( "bWantsFBCopyTexture", "Refraction || ReflectionType == 2" )]
+	ShaderFlag( "translucent" ), ShaderFlag( "DoNotCastShadows" ), ShaderFlag( "bWantsFBCopyTexture" )]
 public struct FancyWater : ISurface
 {
 	typealias Varyings = BlendPaint;
@@ -90,6 +90,7 @@ public struct FancyWater : ISurface
 	float WaterDecayStrength = 1;
 	float3 WaterDecayColor = 1;
 	float WaterMaxDepth = 100;
+	float EdgeHardness = 10;
 	float RefractionLimit = 0.2;
 	float UnderwaterDarkening = 0.6;
 
@@ -120,7 +121,7 @@ public struct FancyWater : ISurface
 		return 2 * BlueNoise.Load( int3( uint2( pixel ) & mask, 0 ) ).rg - 1;
 	}
 
-	float2 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float2 ripple, float2 noise, out float2 refractionUv, out float3 refracted, out float distanceEffect )
+	float3 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float2 ripple, float2 noise, out float2 refractionUv, out float3 refracted, out float distanceEffect )
 	{
 		refractionUv = i.ScreenUv;
 		refracted = 0;
@@ -193,7 +194,7 @@ public struct FancyWater : ISurface
 			o.Emission = refracted * decay * (1 - fog) * (1 - foam) * (1 - debrisMask);
 		}
 		o.Opacity = 1;
-		return float2( foam, debrisMask );
+		return float3( foam, debrisMask, debris.a );
 	}
 
 	float3 CausticLight( SurfaceInput<Varyings> i, float3 receiver, float3 background )
@@ -320,10 +321,10 @@ public struct FancyWater : ISurface
 		float2 uv;
 		float3 refracted;
 		float distanceEffect;
-		float2 cover = EvaluateWater( i, o, RippleNormal( i, lighting ), noise, uv, refracted, distanceEffect );
+		float3 cover = EvaluateWater( i, o, RippleNormal( i, lighting ), noise, uv, refracted, distanceEffect );
+		float3 receiver = Refraction ? lighting.ScenePosition( i.ViewportOffset + min( uv * i.ViewportSize, i.ViewportSize - 1 ) ) : i.ScenePosition;
 		if ( Refraction && Caustics )
 		{
-			float3 receiver = lighting.ScenePosition( i.ViewportOffset + min( uv * i.ViewportSize, i.ViewportSize - 1 ) );
 			o.Emission *= 1 + CausticLight( i, receiver, refracted );
 		}
 		o = lighting.ApplyDecals( o );
@@ -371,6 +372,16 @@ public struct FancyWater : ISurface
 			color = light.Color( o );
 		}
 		if ( lighting.FogEnabled() ) color = lighting.VolumetricFog( lighting.Fog( color ) );
+		if ( !i.Skybox )
+		{
+			float3 bank = Background.SampleLevel( ClampSampler, i.ScreenUv * i.FrameBufferUvScale, 0 ).rgb;
+			float bias = -0.03 * clamp( dot( bank, float3( 0.2125, 0.7154, 0.0721 ) ), 0, 0.4 );
+			float sceneDepth = max( 0, dot( i.ScenePosition - i.Position, i.CameraDirection ) ) * 0.01 + bias;
+			float waterDepth = max( 0, dot( receiver - i.Position, i.CameraDirection ) ) * 0.01 + bias;
+			float coverage = saturate( EdgeHardness * min( WaterMaxDepth, waterDepth ) + cover.x + 2 * cover.z - 1.5 );
+			float darkening = saturate( sceneDepth * i.View.z * 60 ) / (1 + distance( i.Camera, i.Position ) * 0.002);
+			color = lerp( bank * lerp( 1, 0.6, darkening ), color, coverage );
+		}
 		return float4( color, o.Opacity );
 	}
 }
