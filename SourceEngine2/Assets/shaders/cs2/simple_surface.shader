@@ -4,6 +4,7 @@ import sbox.surface.v1;
 
 public struct SimplePaint
 {
+	public float2 Primary;
 	public float4 Tint : COLOR0;
 }
 
@@ -30,6 +31,8 @@ public struct SimpleSurface : ISurface
 
 	public void Vertex( inout WorldVertexInput v, inout SimplePaint paint )
 	{
+		paint.Primary = RotateTextureUv( v.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation )
+			+ TexCoordCenter + TexCoordOffset + TexCoordScrollSpeed * v.Time;
 		if ( !PaintVertexColors || !any( paint.Tint ) ) paint.Tint = 1;
 	}
 
@@ -40,8 +43,7 @@ public struct SimpleSurface : ISurface
 
 	public void Evaluate( SurfaceInput<SimplePaint> i, inout SurfaceOutput o )
 	{
-		float2 uv = RotateTextureUv( i.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation )
-			+ TexCoordCenter + TexCoordOffset + TexCoordScrollSpeed * i.Time;
+		float2 uv = i.Varyings.Primary;
 		float4 color = i.Sample( Color, uv );
 		float3 packed = i.Sample( Normal, uv ).rgb;
 		o.Albedo = color.rgb * SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount ) * i.Varyings.Tint.rgb;
