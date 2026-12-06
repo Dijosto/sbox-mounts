@@ -23,6 +23,15 @@ public struct Foliage : ISurface
 	Texture2D TintMask;
 	MaterialTexture3D NoiseMap;
 	[Feature, Range( 0, 2 )] int VertexAnimation;
+	bool UseEnvWind;
+	float3 Noise1Scale;
+	float3 Noise2Scale;
+	float3 Noise1Speed;
+	float3 Noise2Speed;
+	float Noise1Strength;
+	float Noise2Strength;
+	float Noise1MaskFalloff = 1;
+	float Noise2MaskFalloff = 1;
 	float SwayAmount = 0.25;
 	float SwayFalloff = 1;
 	float SwayNoiseScale = 1;
@@ -70,24 +79,37 @@ public struct Foliage : ISurface
 
 	public void Vertex( inout WorldVertexInput v, inout Varyings values )
 	{
-		if ( VertexAnimation != 1 || NoiseMap.Slot <= 1 || g_vWindStrengthFreqMulHighStrength.x == 0 ) return;
+		if ( VertexAnimation == 0 || NoiseMap.Slot <= 1 ) return;
+		if ( ( VertexAnimation == 1 || UseEnvWind ) && g_vWindStrengthFreqMulHighStrength.x == 0 ) return;
 		float3 weights = clamp( values.Color.rgb, 0.001, 1 );
-		float phase = 2 * weights.g - 1;
 		FoliageWind wind;
 		wind.Noise = NoiseMap;
-		wind.SwayScale = float3( 0.00075, 0.00075, 0.00005 ) * SwayNoiseScale;
-		wind.FlutterScale = float3( 0.0025, 0.0025, 0.0005 ) * FlutterNoiseScale;
-		wind.SwayOffset = phase * float3( 100, 0, 50 ) * wind.SwayScale + float3( -0.3, 0, -0.03 ) * SwaySpeed * v.Time;
-		wind.FlutterOffset = phase * float3( 10, 5, 5 ) * wind.FlutterScale + float3( -0.35, 0, 0.1 ) * FlutterSpeed * v.Time;
-		wind.SwayWeight = 150 * SwayAmount * pow( weights.r, SwayFalloff ) * g_vWindStrengthFreqMulHighStrength.x;
-		wind.FlutterWeight = 25 * FlutterAmount * pow( weights.b, FlutterFalloff ) * g_vWindStrengthFreqMulHighStrength.x;
+		if ( VertexAnimation == 2 )
+		{
+			wind.Scale1 = Noise1Scale * 0.001;
+			wind.Scale2 = Noise2Scale * 0.001;
+			wind.Offset1 = Noise1Speed * v.Time;
+			wind.Offset2 = Noise2Speed * v.Time;
+			wind.Weight1 = Noise1Strength * pow( weights.r, Noise1MaskFalloff );
+			wind.Weight2 = Noise2Strength * pow( weights.b, Noise2MaskFalloff );
+		}
+		else
+		{
+			float phase = 2 * weights.g - 1;
+			wind.Scale1 = float3( 0.00075, 0.00075, 0.00005 ) * SwayNoiseScale;
+			wind.Scale2 = float3( 0.0025, 0.0025, 0.0005 ) * FlutterNoiseScale;
+			wind.Offset1 = phase * float3( 100, 0, 50 ) * wind.Scale1 + float3( -0.3, 0, -0.03 ) * SwaySpeed * v.Time;
+			wind.Offset2 = phase * float3( 10, 5, 5 ) * wind.Scale2 + float3( -0.35, 0, 0.1 ) * FlutterSpeed * v.Time;
+			wind.Weight1 = 150 * SwayAmount * pow( weights.r, SwayFalloff ) * g_vWindStrengthFreqMulHighStrength.x;
+			wind.Weight2 = 25 * FlutterAmount * pow( weights.b, FlutterFalloff ) * g_vWindStrengthFreqMulHighStrength.x;
+		}
 
-		float3 position = wind.Displace( v.Position );
+		float3 position = wind.Displace( v.Position, VertexAnimation, UseEnvWind );
 		float3 tangent = normalize( v.TangentU );
 		float3 bitangent = cross( normalize( v.Normal ), tangent );
 		float handedness = sign( dot( bitangent, v.TangentV ) );
-		float3 bentU = wind.Displace( v.Position + tangent ) - position;
-		float3 bentV = wind.Displace( v.Position + bitangent ) - position;
+		float3 bentU = wind.Displace( v.Position + tangent, VertexAnimation, UseEnvWind ) - position;
+		float3 bentV = wind.Displace( v.Position + bitangent, VertexAnimation, UseEnvWind ) - position;
 		v.Position = position;
 		v.Normal = normalize( cross( bentU, bentV ) );
 		v.TangentU = normalize( bentU );

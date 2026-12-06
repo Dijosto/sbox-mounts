@@ -12,20 +12,33 @@ public struct MaterialTexture3D
 struct FoliageWind
 {
 	MaterialTexture3D Noise;
-	float3 SwayScale, FlutterScale;
-	float3 SwayOffset, FlutterOffset;
-	float SwayWeight, FlutterWeight;
+	float3 Scale1, Scale2;
+	float3 Offset1, Offset2;
+	float Weight1, Weight2;
 
-	float3 Displace( float3 position )
+	float3 NoiseLayer( float3 uvw, float weight, bool useEnvWind )
 	{
-		float3 uvw = position * SwayScale + SwayOffset;
+		if ( weight == 0 ) return 0;
+		float3 noise = Noise.SampleNoise( uvw ) * 2 - 1;
+		if ( useEnvWind )
+			weight *= lerp( 0.33, 1.0, dot( noise, g_vWindDirection.xyz ) ) * g_vWindStrengthFreqMulHighStrength.x;
+		return noise * weight;
+	}
+
+	float3 Displace( float3 position, int animation, bool useEnvWind )
+	{
+		float3 uvw = position * Scale1 + Offset1;
+		if ( animation == 2 )
+			return position + NoiseLayer( uvw, Weight1, useEnvWind )
+				+ NoiseLayer( position * Scale2 + Offset2, Weight2, useEnvWind );
+
 		float gust = Noise.SampleNoise( uvw * float3( 0.4, 0.4, 0.125 ) ).b;
 		gust = saturate( gust * gust * 1.5 );
 		float2 sample = Noise.SampleNoise( uvw ).rg - 0.5;
 		float3 swayNoise = float3( sample, sample.y * 0.5 );
-		float3 sway = ( swayNoise * gust + g_vWindDirection.xyz ) * ( SwayWeight * gust );
-		float3 flutterNoise = Noise.SampleNoise( position * FlutterScale + FlutterOffset ) * 2 - 1;
-		float3 flutter = flutterNoise * ( g_vWindDirection.xyz + swayNoise ) * FlutterWeight;
+		float3 sway = ( swayNoise * gust + g_vWindDirection.xyz ) * ( Weight1 * gust );
+		float3 flutterNoise = Noise.SampleNoise( position * Scale2 + Offset2 ) * 2 - 1;
+		float3 flutter = flutterNoise * ( g_vWindDirection.xyz + swayNoise ) * Weight2;
 		return position + sway + flutter - float3( 0, 0, 0.314 * ( length( sway.xy ) + length( flutter.xy ) ) );
 	}
 };
