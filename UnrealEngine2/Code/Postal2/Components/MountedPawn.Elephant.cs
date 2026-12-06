@@ -83,13 +83,17 @@ public sealed partial class MountedPawn
 		observation = charge;
 	}
 
-	sealed class ChargeSchedule : BaseSchedule
+	sealed class ChargeSchedule : AnimalRunSchedule
 	{
 		public GameObject Target { get; set; }
 		public override int Priority => SchedulePriorities.Survival;
 		public override bool Interruptible => false;
 		protected override bool ShouldCancel() => !IsLiveTarget( Target );
-		protected override void OnStart() => AddTask( new MoveToTask( Target, 70 * Units.InchesPerUnit ) { Speed = Npc.Movement.RunSpeed } );
+		protected override void OnStart()
+		{
+			base.OnStart();
+			AddTask( new MoveToTask( Target, 70 * Units.InchesPerUnit ) { Speed = Npc.Movement.RunSpeed } );
+		}
 	}
 
 	sealed class RearUpSchedule : BaseSchedule

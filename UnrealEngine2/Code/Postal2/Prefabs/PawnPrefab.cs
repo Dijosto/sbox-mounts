@@ -371,6 +371,8 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 					charge.FrontOnly = data.FrontChargeOnly;
 				}
 			}
+			if ( (data.RunsScaredWhenHit || data.RearsWhenHit) && data.ChargingSound is not null )
+				npc.RunningSound = new( $"{data.ChargingSound}/loop.vsnd", data.ChargingVolume / 255f, data.ChargingRadius * Units.InchesPerUnit );
 			if ( data.RunsScaredWhenHit ) npc.CowCalmDownChance = data.CalmDownChance;
 			npc.Authority = data.Authority;
 			npc.ResistsCharge = data.Persistent || data.AuthorityClass;

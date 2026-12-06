@@ -104,7 +104,8 @@ internal sealed partial class PawnCatalog
 		public string[] LinkedAnimations;
 		public bool RunsScaredWhenHit, RearsWhenHit, NoRearUp, FrontChargeOnly, Persistent, AuthorityClass;
 		public float Mass;
-		public string Trumpet;
+		public string Trumpet, ChargingSound;
+		public float ChargingVolume, ChargingRadius;
 		public float CalmDownChance;
 		public string[] HurtSounds = [], Barks = [], Growls = [], BitingSounds = [];
 		public string[] Skins, BodyChoices, HeadChoices, BodyPackages, HeadPackages;
@@ -530,6 +531,9 @@ internal sealed partial class PawnCatalog
 					case "PainSounds" or "CowHurtMoo" when tag.Type == 9: data.HurtSounds = reader.ReadArray( 1, ReadSound ); break;
 					case "Mass": data.Mass = reader.ReadSingle(); break;
 					case "bPersistent": data.Persistent = tag.BoolValue; break;
+					case "ChargingSound" when tag.Type == 5: data.ChargingSound = ReadSound(); break;
+					case "ChargingVolume" when tag.Type == 4: data.ChargingVolume = reader.ReadSingle(); break;
+					case "ChargingRadius" when tag.Type == 4: data.ChargingRadius = reader.ReadSingle(); break;
 					case "bElephantNoRearUp": data.NoRearUp = tag.BoolValue; break;
 					case "trumpet" or "Trumpet" when tag.Type == 5: data.Trumpet = ReadSound(); break;
 					case "Scared" when key == "People/CatPawn": data.HurtSounds = [ReadSound()]; break;

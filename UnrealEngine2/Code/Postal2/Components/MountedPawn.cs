@@ -49,6 +49,7 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 	protected override void OnDestroy()
 	{
 		clapping?.Stop();
+		runningSound?.Stop();
 		if ( inventory.IsValid() ) inventory.ActiveItemChanged -= UpdateWeaponPose;
 		base.OnDestroy();
 	}

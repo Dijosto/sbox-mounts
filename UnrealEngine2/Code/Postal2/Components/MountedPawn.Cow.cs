@@ -9,7 +9,7 @@ public sealed partial class MountedPawn
 	[Property] public float CowCalmDownChance { get; set; } = -1;
 	int scaredCowRuns;
 
-	sealed class ScaredCowSchedule : BaseSchedule
+	sealed class ScaredCowSchedule : AnimalRunSchedule
 	{
 		public override int Priority => SchedulePriorities.Survival;
 		public override bool Interruptible => false;
@@ -23,6 +23,7 @@ public sealed partial class MountedPawn
 				return;
 			}
 
+			base.OnStart();
 			// The first dash always leads to another. Later destinations give the cow a chance to settle.
 			if ( cow.scaredCowRuns > 1 || Game.Random.Float() < cow.CowCalmDownChance ) cow.scaredCowRuns--;
 			if ( Game.Random.Float() < 0.5f ) cow.Vocalize( cow.HurtSounds );
