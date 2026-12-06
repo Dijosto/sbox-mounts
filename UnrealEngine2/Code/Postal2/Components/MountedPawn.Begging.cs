@@ -11,6 +11,7 @@ public sealed partial class MountedPawn
 	[Property] public VoiceLine[] Pleas { get; set; }
 	[Property] public VoiceLine[] Crying { get; set; }
 	[Property] public VoiceLine[] FrightenedApologies { get; set; }
+	[Property] public VoiceLine[] TrashTalk { get; set; }
 
 	[Sync( SyncFlags.FromHost ), Change( nameof( OnBeggingChanged ) )] bool Begging { get; set; }
 	void OnBeggingChanged( bool before, bool after ) => Renderer?.Animation.Parameters.TrySet( "begging", after );
@@ -31,7 +32,9 @@ public sealed partial class MountedPawn
 			if ( hasBegged && pawn.FrightenedApologies is { Length: > 0 } lines )
 				AddTask( new VoiceLineTask( Game.Random.FromArray( lines ) ) );
 			hasBegged = true;
-			AddTask( new PleadTask( Attacker ) );
+			bool talksBack = pawn.TrashTalk is { Length: > 0 } && Attacker.GetComponent<MountedPawn>() is not { Animal: true }
+				&& Game.Random.Float() > pawn.Courage && Game.Random.Float() < pawn.Rebel;
+			AddTask( new PleadTask( Attacker, talksBack ) );
 		}
 
 		protected override void OnEnd()
@@ -43,21 +46,34 @@ public sealed partial class MountedPawn
 		}
 	}
 
-	sealed class PleadTask( GameObject attacker ) : BaseTask
+	sealed class PleadTask( GameObject attacker, bool talksBack ) : BaseTask
 	{
 		TimeUntil nextLine;
 		int pleas;
+		bool hasSpoken;
 
 		protected override TaskResult OnUpdate()
 		{
 			if ( nextLine > 0 ) return TaskResult.Running;
 			var pawn = (MountedPawn)Npc;
-			if ( pleas > Game.Random.Float( 0, 10 ) && !IsThreatened( pawn ) )
+			if ( hasSpoken && !IsThreatened( pawn ) )
 			{
-				pawn.danger = attacker;
-				return TaskResult.Success;
+				if ( talksBack && Game.Random.Float() < pawn.Rebel )
+				{
+					var defy = pawn.GetSchedule<DefyAttackerSchedule>();
+					defy.Attacker = attacker;
+					defy.LastPosition = attacker.WorldPosition;
+					pawn.observation = defy;
+					return TaskResult.Success;
+				}
+				if ( pleas > Game.Random.Float( 0, 10 ) )
+				{
+					pawn.danger = attacker;
+					return TaskResult.Success;
+				}
 			}
 
+			hasSpoken = true;
 			bool plead = Game.Random.Float() <= 0.7f;
 			if ( plead )
 			{
@@ -77,8 +93,81 @@ public sealed partial class MountedPawn
 			if ( weapon is not BaseCombatWeapon || weapon is Weapons.Weapon { Violent: false } ) return false;
 			var offset = pawn.WorldPosition - attacker.WorldPosition;
 			if ( weapon is Weapons.Weapon { Threat.TraceDistance: { } reach } && offset.LengthSquared > 4 * reach * reach ) return false;
-			var forward = attacker.GetComponent<PlayerController>()?.EyeTransform.Rotation.Forward ?? attacker.WorldRotation.Forward;
-			return forward.Dot( offset.Normal ) >= 0 && pawn.HasLineOfSight( attacker );
+			return pawn.IsWatchedBy( attacker );
 		}
 	}
+
+	bool IsWatchedBy( GameObject attacker )
+	{
+		var forward = attacker.GetComponent<PlayerController>()?.EyeTransform.Rotation.Forward ?? attacker.WorldRotation.Forward;
+		return forward.Dot( WorldPosition - attacker.WorldPosition ) >= 0 && HasLineOfSight( attacker );
+	}
+
+	sealed class DefyAttackerSchedule : BaseSchedule
+	{
+		public GameObject Attacker;
+		public Vector3 LastPosition;
+		public override int Priority => SchedulePriorities.Survival;
+
+		protected override void OnStart()
+		{
+			if ( !IsLiveTarget( Attacker ) )
+			{
+				var pawn = (MountedPawn)Npc;
+				pawn.observation = pawn.EscapeNoise( LastPosition );
+				return;
+			}
+			Npc.Animation.SetLookTarget( Attacker );
+			AddTask( new TauntTask( this ) );
+		}
+
+		protected override void OnEnd()
+		{
+			((MountedPawn)Npc).PlayGesture( "gesture_end" );
+			Npc.Animation.ClearLookTarget();
+		}
+	}
+
+	sealed class TauntTask( DefyAttackerSchedule schedule ) : BaseTask
+	{
+		TimeUntil check;
+		int checks;
+
+		protected override void OnStart()
+		{
+			Speak( (MountedPawn)Npc );
+			check = 0.3f;
+		}
+
+		protected override TaskResult OnUpdate()
+		{
+			if ( check > 0 ) return TaskResult.Running;
+			check = 0.3f;
+			var pawn = (MountedPawn)Npc;
+			var attacker = schedule.Attacker;
+			if ( !IsLiveTarget( attacker ) )
+			{
+				pawn.observation = pawn.EscapeNoise( schedule.LastPosition );
+				return TaskResult.Success;
+			}
+			schedule.LastPosition = attacker.WorldPosition;
+			if ( pawn.IsWatchedBy( attacker ) )
+			{
+				var beg = pawn.GetSchedule<BegSchedule>();
+				beg.Attacker = attacker;
+				pawn.observation = beg;
+				return TaskResult.Success;
+			}
+			if ( ++checks == 8 )
+			{
+				checks = 0;
+				pawn.PlayGesture( Game.Random.Int( 0, 1 ) == 0 ? "s_angry" : "s_midfinger" );
+				Speak( pawn );
+			}
+			return TaskResult.Running;
+		}
+
+		static void Speak( MountedPawn pawn ) => pawn.PlayVoice( Game.Random.FromArray( pawn.TrashTalk ).Path, false, interrupt: true );
+	}
+
 }

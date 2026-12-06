@@ -356,6 +356,7 @@ internal sealed class PawnPrefab( string title, PawnCatalog.Defaults data, strin
 					npc.Pleas = data.Pleas;
 					npc.Crying = data.Crying;
 					npc.FrightenedApologies = data.FrightenedApologies;
+					npc.TrashTalk = data.TrashTalk;
 				}
 				npc.FleeBelowHealth = data.Health * (1 - data.PainThreshold);
 				npc.ReportLooksRadius = data.ReportLooksRadius * Units.InchesPerUnit;
