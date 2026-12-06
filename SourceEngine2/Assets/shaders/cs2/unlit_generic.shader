@@ -17,6 +17,9 @@ public struct UnlitGeneric : ISurface
 	[Feature] bool VertexColor;
 	[Srgb, Opacity, ParameterKey( "Color" )] Texture2D BaseColor;
 	[Srgb] Texture2D Color2;
+	[Sampler( Filter.Anisotropic, Address.Clamp, 8 )] SamplerState ClampSampler;
+	int TextureAddressModeU;
+	int TextureAddressModeV;
 	[Color] float3 ColorTint = 1;
 	float ModelTintAmount = 1;
 	float FadeExponent = 1;
@@ -40,13 +43,21 @@ public struct UnlitGeneric : ISurface
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
+		if ( TextureAddressModeU == 2 && TextureAddressModeV == 2 )
+			EvaluateUnlit( i, o, ClampSampler );
+		else
+			EvaluateUnlit( i, o, g_MaterialFiltering );
+	}
+
+	void EvaluateUnlit( SurfaceInput<Varyings> i, inout SurfaceOutput o, SamplerState filtering )
+	{
 		float s, c;
 		sincos( radians( TexCoordRotation ), s, c );
 		float2 uv = i.Uv * TexCoordScale - TexCoordCenter;
 		uv = float2( c * uv.x - s * uv.y, s * uv.x + c * uv.y ) + TexCoordCenter + TexCoordOffset + TexCoordScrollSpeed * i.Time;
-		float4 color = i.Sample( BaseColor, uv );
+		float4 color = i.Sample( BaseColor, uv, filtering );
 		if ( TwoTexture )
-			color *= i.Sample( Color2, SecondaryTextureUv( i.Uv, Tex2CoordScale, Tex2CoordCenter, Tex2CoordOffset, Tex2CoordRotation ) );
+			color *= i.Sample( Color2, SecondaryTextureUv( i.Uv, Tex2CoordScale, Tex2CoordCenter, Tex2CoordOffset, Tex2CoordRotation ), filtering );
 
 		float4 paint = VertexColor ? i.Varyings.Color : 1.0;
 		float3 tint = lerp( 1.0, i.VertexTint.rgb, ModelTintAmount ) * SrgbGammaToLinear( ColorTint );
