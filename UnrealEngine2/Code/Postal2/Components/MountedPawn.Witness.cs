@@ -595,8 +595,10 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		if ( noise.Kind == Weapons.Kick.MissStimulus )
 			return !Animal && noise.Source.IsValid() && CanWitness( noise.Source ) ? Watch( noise.Position, noise.Source ) : null;
 		if ( noise.Kind == StimulusKinds.Gunshot && !Police && SafeDistance > 0 && noise.Source.IsValid()
-			&& noise.Source.GetComponent<PlayerController>().IsValid() && HasLineOfSight( noise.Source ) )
+			&& noise.Source.GetComponent<PlayerController>().IsValid() )
 		{
+			if ( !HasLineOfSight( noise.Source ) )
+				return PlayerIsFriend ? Investigate( noise.Position, Movement.RunSpeed ) : Watch( noise.Position );
 			if ( WillReturnFire( noise.Source ) )
 			{
 				opponent = noise.Source;
