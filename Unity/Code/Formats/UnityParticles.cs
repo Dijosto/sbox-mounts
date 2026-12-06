@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Unity.Formats;
 
@@ -233,6 +234,71 @@ internal sealed class UnityParticles
 	public DragModule Drag;
 	public SheetModule Sheet;
 	public Renderer Drawn;
+	public OrbitModule Orbit;
+	public NoiseModule Noise;
+	public TrailModule Trails;
+	public SubEmitter[] SubEmitters = [];
+
+	/// <summary>
+	/// The part of the velocity module that turns particles about the system's middle and pushes them from it.
+	/// </summary>
+	public sealed class OrbitModule
+	{
+		/// <summary>
+		/// How fast a particle goes round each axis, in radians a second, and away from the middle.
+		/// </summary>
+		public UnityMinMaxCurve X, Y, Z, Radial;
+		public Vector3 Offset;
+	}
+
+	public sealed class NoiseModule
+	{
+		/// <summary>
+		/// How far the noise moves a particle a second along each axis: one number for all three unless they are separate.
+		/// </summary>
+		public UnityMinMaxCurve X, Y, Z;
+		public bool SeparateAxes;
+
+		/// <summary>
+		/// How finely the noise varies across space, how fast it moves through it, and whether a finer noise is as strong.
+		/// </summary>
+		public float Frequency;
+		public UnityMinMaxCurve ScrollSpeed;
+		public bool Damping;
+	}
+
+	public sealed class TrailModule
+	{
+		/// <summary>
+		/// Whether one ribbon joins the particles, instead of each leaving a trail behind it.
+		/// </summary>
+		public bool Ribbon;
+
+		/// <summary>
+		/// The share of particles that leave a trail, and how long a point of it lasts as a share of its particle's life.
+		/// </summary>
+		public float Ratio;
+		public UnityMinMaxCurve Lifetime;
+		public float MinVertexDistance;
+		public bool WorldSpace, DieWithParticles, SizeAffectsWidth, SizeAffectsLifetime, InheritParticleColor;
+		public UnityMinMaxCurve Width;
+		public UnityMinMaxGradient ColorOverLifetime, ColorOverTrail;
+		public UnityAsset Material;
+	}
+
+	/// <summary>
+	/// When a sub-emitter's system makes its particles: as one of this system's is born, hits something or dies.
+	/// </summary>
+	public enum SubEmitterTypes
+	{
+		Birth = 0,
+		Collision = 1,
+		Death = 2,
+		Trigger = 3,
+		Manual = 4
+	}
+
+	public readonly record struct SubEmitter( UnityAsset System, SubEmitterTypes Type, float Probability );
 
 	public sealed class EmissionModule
 	{
@@ -431,7 +497,44 @@ internal sealed class UnityParticles
 			};
 		}
 
-		if ( Enabled( data, "VelocityModule" ) is { } velocity ) particles.Velocity = ReadVector( velocity, "x", "y", "z" );
+		if ( Enabled( data, "VelocityModule" ) is { } velocity )
+		{
+			particles.Velocity = ReadVector( velocity, "x", "y", "z" );
+			var orbit = new OrbitModule
+			{
+				X = UnityMinMaxCurve.Read( velocity.Struct( "orbitalX" ) ),
+				Y = UnityMinMaxCurve.Read( velocity.Struct( "orbitalY" ) ),
+				Z = UnityMinMaxCurve.Read( velocity.Struct( "orbitalZ" ) ),
+				Radial = UnityMinMaxCurve.Read( velocity.Struct( "radial" ) ),
+				Offset = new( velocity.Struct( "orbitalOffsetX" )?.Float( "scalar" ) ?? 0, velocity.Struct( "orbitalOffsetY" )?.Float( "scalar" ) ?? 0, velocity.Struct( "orbitalOffsetZ" )?.Float( "scalar" ) ?? 0 )
+			};
+			if ( !orbit.X.IsZero || !orbit.Y.IsZero || !orbit.Z.IsZero || !orbit.Radial.IsZero ) particles.Orbit = orbit;
+		}
+
+		if ( Enabled( data, "NoiseModule" ) is { } noise )
+		{
+			particles.Noise = new()
+			{
+				X = UnityMinMaxCurve.Read( noise.Struct( "strength" ) ),
+				Y = UnityMinMaxCurve.Read( noise.Struct( "strengthY" ) ),
+				Z = UnityMinMaxCurve.Read( noise.Struct( "strengthZ" ) ),
+				SeparateAxes = noise.Bool( "separateAxes" ),
+				Frequency = noise.Float( "frequency" ),
+				ScrollSpeed = UnityMinMaxCurve.Read( noise.Struct( "scrollSpeed" ) ),
+				Damping = noise.Bool( "damping" )
+			};
+		}
+
+		if ( Enabled( data, "SubModule" ) is { } sub )
+		{
+			var listed = new List<SubEmitter>();
+			foreach ( UnityStruct entry in sub.Array( "subEmitters" ) )
+			{
+				var emitter = system.Resolve( entry.Pointer( "emitter" ) );
+				if ( emitter.ClassId == ClassId.ParticleSystem ) listed.Add( new( emitter, (SubEmitterTypes)entry.Int( "type" ), entry.Float( "emitProbability" ) ) );
+			}
+			particles.SubEmitters = [.. listed];
+		}
 		if ( Enabled( data, "ForceModule" ) is { } force ) particles.Force = ReadVector( force, "x", "y", "z" );
 		if ( Enabled( data, "RotationModule" ) is { } rotation ) particles.Rotation = ReadVector( rotation, "x", "y", "curve" );
 		if ( Enabled( data, "SizeModule" ) is { } size ) particles.Size = ReadVector( size, "curve", "y", "z" );
@@ -476,8 +579,33 @@ internal sealed class UnityParticles
 				VelocityScale = drawn.Float( "m_VelocityScale" )
 			};
 		}
+
+		// A renderer's second material is the one its system's trails are drawn with.
+		if ( Enabled( data, "TrailModule" ) is { } trails && renderer.IsValid && renderer.Read() is { } trailed && trailed.Bool( "m_Enabled" ) )
+		{
+			var materials = trailed.Array( "m_Materials" );
+			particles.Trails = new()
+			{
+				Ribbon = trails.Int( "mode" ) == RibbonTrails,
+				Ratio = trails.Float( "ratio" ),
+				Lifetime = UnityMinMaxCurve.Read( trails.Struct( "lifetime" ) ),
+				MinVertexDistance = trails.Float( "minVertexDistance" ),
+				WorldSpace = trails.Bool( "worldSpace" ),
+				DieWithParticles = trails.Bool( "dieWithParticles" ),
+				SizeAffectsWidth = trails.Bool( "sizeAffectsWidth" ),
+				SizeAffectsLifetime = trails.Bool( "sizeAffectsLifetime" ),
+				InheritParticleColor = trails.Bool( "inheritParticleColor" ),
+				Width = UnityMinMaxCurve.Read( trails.Struct( "widthOverTrail" ) ),
+				ColorOverLifetime = UnityMinMaxGradient.Read( trails.Struct( "colorOverLifetime" ) ),
+				ColorOverTrail = UnityMinMaxGradient.Read( trails.Struct( "colorOverTrail" ) ),
+				Material = materials.Length > 1 ? renderer.Resolve( ((UnityStruct)materials[1]).AsPointer() ) : default
+			};
+		}
 		return particles;
 	}
+
+	// The value Unity gives a trail module that joins its particles with a ribbon.
+	const int RibbonTrails = 1;
 
 	// The values Unity gives a texture sheet that plays one row, picks its row at random, and is made of sprites.
 	const int SingleRowAnimation = 1, RandomRowMode = 1, SpriteSheetMode = 1;

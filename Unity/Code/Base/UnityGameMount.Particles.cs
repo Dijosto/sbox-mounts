@@ -19,7 +19,7 @@ public abstract partial class UnityGameMount
 	/// The particle systems of a prefab that are switched on and draw something, each with the object it is on,
 	/// and how long the ones that don't loop take to play out.
 	/// </summary>
-	sealed record Effect( List<(UnityHierarchy.Node Node, UnityParticles Particles)> Systems, float Length );
+	sealed record Effect( List<(UnityHierarchy.Node Node, UnityParticles Particles)> Systems, List<(int Parent, int Child, UnityParticles.SubEmitter Sub)> Fed, float Length );
 
 	/// <summary>
 	/// Makes one of the game's effects: the model of what its prefab draws, if it draws anything, and an object
@@ -67,8 +67,17 @@ public abstract partial class UnityGameMount
 			}
 		}
 
+		// A system another feeds makes no particles of its own: it is given them where the other's are.
 		var writer = new EffectWriter( this );
-		foreach ( var (node, particles) in ReadEffect( prefab.Root ).Systems ) writer.Write( root, node, particles );
+		var read = ReadEffect( prefab.Root );
+		var made = new ParticleEffect[read.Systems.Count];
+		for ( int i = 0; i < made.Length; i++ )
+		{
+			bool fed = false;
+			foreach ( var feed in read.Fed ) fed |= feed.Child == i;
+			made[i] = writer.Write( root, read.Systems[i].Node, read.Systems[i].Particles, fed );
+		}
+		foreach ( var (feeder, child, sub) in read.Fed ) EffectWriter.Feed( made[feeder], made[child], read.Systems[child].Particles, sub );
 		return root;
 	}
 
@@ -90,6 +99,7 @@ public abstract partial class UnityGameMount
 			hierarchy.Place();
 		}
 		var systems = new List<(UnityHierarchy.Node, UnityParticles)>();
+		var assets = new List<UnityAsset>();
 		var hidden = new bool[hierarchy.Nodes.Count];
 		float length = 0;
 		foreach ( var node in hierarchy.Nodes )
@@ -105,17 +115,31 @@ public abstract partial class UnityGameMount
 			}
 			if ( !system.IsValid ) continue;
 
-			// A system with no material draws only its trails, and one drawing a mesh of the game's draws something
-			// the engine's sprites can't: neither is made. The square Unity builds in is drawn as a sprite.
+			// A system is made if it draws sprites or leaves trails. One drawing a mesh of the game's draws
+			// something the engine's sprites can't. The square Unity builds in is drawn as a sprite.
 			var particles = UnityParticles.Read( system, renderer );
-			if ( !particles.Emits || particles.Drawn is not { Mode: not UnityParticles.RenderModes.None } drawn ) continue;
-			if ( drawn.Material.ClassId != ClassId.Material || (drawn.Mode == UnityParticles.RenderModes.Mesh && drawn.Mesh.IsValid) ) continue;
+			if ( !particles.Emits || !(EffectWriter.DrawsSprites( particles ) || EffectWriter.LeavesTrails( particles )) ) continue;
 
 			systems.Add( (node, particles) );
+			assets.Add( system );
 			if ( !particles.Looping ) length = MathF.Max( length, particles.Length );
 		}
 
-		lock ( effects ) return effects[root] = new( systems, length );
+		// A system is fed by the first that names it as a sub-emitter, and never by itself.
+		var fed = new List<(int, int, UnityParticles.SubEmitter)>();
+		for ( int parent = 0; parent < systems.Count; parent++ )
+		{
+			foreach ( var sub in systems[parent].Item2.SubEmitters )
+			{
+				int child = assets.IndexOf( sub.System );
+				if ( child < 0 || child == parent || sub.Type is not (UnityParticles.SubEmitterTypes.Birth or UnityParticles.SubEmitterTypes.Death) ) continue;
+				bool taken = false;
+				foreach ( var (_, other, _) in fed ) taken |= other == child;
+				if ( !taken ) fed.Add( (parent, child, sub) );
+			}
+		}
+
+		lock ( effects ) return effects[root] = new( systems, fed, length );
 	}
 
 	/// <summary>
@@ -241,7 +265,12 @@ public abstract partial class UnityGameMount
 		/// </summary>
 		readonly record struct Look( UnityAsset Texture, Color Tint, bool Additive );
 
-		public void Write( GameObject root, UnityHierarchy.Node node, UnityParticles particles )
+		public static bool DrawsSprites( UnityParticles particles ) => particles.Drawn is { Mode: not UnityParticles.RenderModes.None } drawn
+			&& drawn.Material.ClassId == ClassId.Material && !(drawn.Mode == UnityParticles.RenderModes.Mesh && drawn.Mesh.IsValid);
+
+		public static bool LeavesTrails( UnityParticles particles ) => particles.Trails is { } trails && trails.Material.ClassId == ClassId.Material;
+
+		public ParticleEffect Write( GameObject root, UnityHierarchy.Node node, UnityParticles particles, bool fed )
 		{
 			var rotation = ToEngine( node.WorldRotation );
 			var host = new GameObject( root, true, node.Name )
@@ -269,9 +298,10 @@ public abstract partial class UnityGameMount
 			effect.LocalSpace = particles.Space == UnityParticles.Spaces.Local ? 1 : 0;
 			if ( particles.Looping && particles.Prewarm ) effect.PreWarm = particles.Duration;
 
-			var look = ReadLook( particles.Drawn.Material );
+			bool sprites = DrawsSprites( particles );
+			var look = sprites ? ReadLook( particles.Drawn.Material ) : new Look( default, Color.White, false );
 			Texture picture = null;
-			if ( particles.Sheet is { OfSprites: false } sheet && sheet.TilesX * sheet.TilesY > 1 )
+			if ( sprites && particles.Sheet is { OfSprites: false } sheet && sheet.TilesX * sheet.TilesY > 1 )
 			{
 				picture = Host.LoadSheet( look.Texture, sheet.TilesX, sheet.TilesY, sheet.SingleRow );
 				if ( picture is not null ) WriteSheet( effect, sheet );
@@ -285,8 +315,106 @@ public abstract partial class UnityGameMount
 			WriteRotation( effect, particles, born );
 			WriteColor( effect, particles, look.Tint );
 			WriteMotion( effect, particles, rotation, length );
-			WriteRenderer( host, particles, look, picture, length );
-			WriteEmitters( host, effect, particles, rotation, shapeScale, born, length );
+			if ( sprites ) WriteRenderer( host, particles, look, picture, length );
+			WriteTrails( host, particles, length );
+			WriteDrift( host, particles, length );
+
+			// Particles made where another system's are set off any way, at the speed the system starts them.
+			if ( fed ) effect.StartVelocity = Float( particles.StartSpeed, length );
+			else WriteEmitters( host, effect, particles, rotation, shapeScale, born, length );
+			return effect;
+		}
+
+		/// <summary>
+		/// Has one system make its particles where another's are: as many at once as its first burst, and as
+		/// many a second as its rate, for each of the other's.
+		/// </summary>
+		public static void Feed( ParticleEffect parent, ParticleEffect child, UnityParticles fed, UnityParticles.SubEmitter sub )
+		{
+			var emitter = parent.GameObject.AddComponent<UnityParticleSubEmitter>();
+			emitter.Target = child;
+			emitter.AtDeath = sub.Type == UnityParticles.SubEmitterTypes.Death;
+			emitter.Chance = sub.Probability;
+			emitter.Rate = fed.Emission.RateOverTime.Mid( 0 );
+			if ( fed.Emission.Bursts.Length > 0 ) emitter.Burst = new RangedFloat( fed.Emission.Bursts[0].Count.Min( 0 ), fed.Emission.Bursts[0].Count.Max( 0 ) );
+		}
+
+		// A trail has no more points than this, none closer together than this in inches.
+		const int MostPoints = 64;
+		const float ClosestPoints = 0.5f;
+
+		/// <summary>
+		/// Leaves a trail behind each particle: as long in time as Unity's share of the particle's life, as wide
+		/// and the colours it gives along the trail, drawn with the renderer's second material.
+		/// </summary>
+		void WriteTrails( GameObject host, UnityParticles particles, float length )
+		{
+			if ( !LeavesTrails( particles ) ) return;
+			var trails = particles.Trails;
+			var look = ReadLook( trails.Material );
+			var renderer = host.AddComponent<ParticleTrailRenderer>();
+			renderer.MaxPoints = MostPoints;
+			renderer.PointDistance = MathF.Max( trails.MinVertexDistance * length, ClosestPoints );
+			renderer.LifeTime = MathF.Max( trails.Lifetime.Mid( 0 ) * particles.StartLifetime.Highest, ShortestStretch );
+#pragma warning disable CS0618 // The trail's own material takes the texture: a material made for it would have to come from the engine's line shader.
+			renderer.Texturing = TrailTextureConfig.Default with { Texture = Host.LoadTexture( look.Texture ) ?? Texture.White, WorldSpace = false, Scale = 1 };
+#pragma warning restore CS0618
+
+			// The trail's colour is its material's tint, times the colour along it, times the colour over its
+			// particle's life, which is one colour for the whole trail: its middle is kept.
+			var over = trails.ColorOverLifetime;
+			var tint = look.Tint * (over.Mode is UnityMinMaxGradient.Modes.Color or UnityMinMaxGradient.Modes.TwoColors ? over.MaxColor : over.MaxGradient.Evaluate( Middle ));
+			var along = trails.ColorOverTrail;
+			var gradient = new Gradient();
+			if ( along.Mode is UnityMinMaxGradient.Modes.Color or UnityMinMaxGradient.Modes.TwoColors )
+			{
+				gradient.AddColor( 0, (along.MaxColor * tint).WithAlpha( 1 ) );
+				gradient.AddAlpha( 0, along.MaxColor.a * tint.a );
+			}
+			else
+			{
+				foreach ( var (time, color) in along.MaxGradient.Colors ) gradient.AddColor( time, (color * tint).WithAlpha( 1 ) );
+				foreach ( var (time, alpha) in along.MaxGradient.Alphas ) gradient.AddAlpha( time, alpha * tint.a );
+			}
+			renderer.Color = gradient;
+
+			// Unity's width is a length, or a share of the particle's size when the size sets it.
+			float scale = trails.SizeAffectsWidth ? 1 : length;
+			renderer.Width = trails.Width.IsCurve ? ToCurve( trails.Width.MaxCurve, trails.Width.Scalar * scale, 0 ) : trails.Width.Mid( 0 ) * scale;
+			renderer.ScaleFromParticle = trails.SizeAffectsWidth;
+			renderer.TintFromParticle = trails.InheritParticleColor;
+			renderer.Opaque = false;
+			renderer.BlendMode = look.Additive ? BlendMode.Lighten : BlendMode.Normal;
+		}
+
+		// A noise this fine or finer, by how often it varies across one of Unity's units, is as fine as noise is taken to be.
+		const float FinestNoise = 0.01f;
+
+		/// <summary>
+		/// Sends a system's particles round its middle and out from it, and sets them adrift on noise. Unity turns
+		/// the other way round an axis, and its axes are the engine's in another order.
+		/// </summary>
+		void WriteDrift( GameObject host, UnityParticles particles, float length )
+		{
+			if ( particles.Orbit is null && particles.Noise is null ) return;
+			var drift = host.AddComponent<UnityParticleDrift>();
+			if ( particles.Orbit is { } orbit )
+			{
+				drift.OrbitLow = new Vector3( -orbit.Z.Min( HalfLife ), orbit.X.Min( HalfLife ), -orbit.Y.Min( HalfLife ) ) * Degrees;
+				drift.OrbitHigh = new Vector3( -orbit.Z.Max( HalfLife ), orbit.X.Max( HalfLife ), -orbit.Y.Max( HalfLife ) ) * Degrees;
+				drift.Centre = ToEngineDirection( orbit.Offset ) * length;
+				drift.Radial = Float( orbit.Radial, length );
+			}
+			if ( particles.Noise is { } noise )
+			{
+				// Unity's noise, damped, is as much weaker as it is finer.
+				float fine = MathF.Max( noise.Frequency, FinestNoise );
+				float scale = length / (noise.Damping ? fine : 1);
+				var strength = new System.Numerics.Vector3( noise.X.Mid( HalfLife ), (noise.SeparateAxes ? noise.Y : noise.X).Mid( HalfLife ), (noise.SeparateAxes ? noise.Z : noise.X).Mid( HalfLife ) );
+				drift.Noise = new Vector3( MathF.Abs( strength.Z ), MathF.Abs( strength.X ), MathF.Abs( strength.Y ) ) * scale;
+				drift.NoiseFrequency = fine / length;
+				drift.NoiseScroll = noise.ScrollSpeed.Mid( 0 );
+			}
 		}
 
 		static float Mean( Vector3 scale ) => (scale.x + scale.y + scale.z) / 3;
