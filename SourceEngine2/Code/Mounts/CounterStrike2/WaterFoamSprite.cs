@@ -19,8 +19,15 @@ public sealed class WaterFoamSprite : Component
 	[Property] public bool TestDepth { get; set; }
 	[Property] public float Overbright { get; set; } = 1;
 
-	GpuBuffer<Vertex> buffer;
-	Vertex[] vertices;
+	struct SpriteVertex( Vector3 position, Vector4 uv, Color32 tint )
+	{
+		[VertexLayout.Position] public Vector3 Position = position;
+		[VertexLayout.Color] public Color32 Color = tint;
+		[VertexLayout.TexCoord] public Vector4 TexCoord = uv;
+	}
+
+	GpuBuffer<SpriteVertex> buffer;
+	SpriteVertex[] vertices;
 	Texture texture, alphaTexture;
 	int count;
 
@@ -86,7 +93,7 @@ public sealed class WaterFoamSprite : Component
 		if ( buffer is null || vertices.Length < count )
 		{
 			buffer?.Dispose();
-			vertices = new Vertex[Math.Max( count, (vertices?.Length ?? 0) * 2 )];
+			vertices = new SpriteVertex[Math.Max( count, (vertices?.Length ?? 0) * 2 )];
 			buffer = new( vertices.Length, GpuBuffer.UsageFlags.Vertex );
 		}
 		texture ??= Texture.Load( SpriteTexture, false );
@@ -111,7 +118,7 @@ public sealed class WaterFoamSprite : Component
 		buffer.SetData( vertices.AsSpan( 0, count ) );
 	}
 
-	Vertex CardVertex( Vector3 position, Vector3 offset, float u, float v, Color32 tint ) => ScreenAligned
+	SpriteVertex CardVertex( Vector3 position, Vector3 offset, float u, float v, Color32 tint ) => ScreenAligned
 		? new( position, new Vector4( u, v, offset.x, -offset.y ), tint )
 		: new( position + offset, new Vector4( u, v, 0, 0 ), tint );
 
