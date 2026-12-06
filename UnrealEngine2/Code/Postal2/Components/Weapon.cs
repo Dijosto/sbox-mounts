@@ -17,6 +17,7 @@ public abstract class Weapon : BaseCombatWeapon, Component.ICollisionListener
 	public bool Violent => Threat.Rank > 0;
 	internal virtual bool IsFiring => false;
 	[Property] public bool CanDrop { get; set; } = true;
+	[Property] public string FetchAnimalClass { get; set; }
 	[Property] public bool CanDropMultiplayer { get; set; } = true;
 	[Property] public Vector3 ViewOffset { get; set; }
 	[Property] public string SelectSoundPath { get; set; }

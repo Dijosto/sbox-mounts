@@ -40,7 +40,7 @@ internal sealed partial class WeaponCatalog
 		public bool DefaultsLoaded;
 		public bool? Edible, AllowMovement, BumpStartsFight;
 		public int? NotifyTime;
-		public string DesireMarker;
+		public string DesireMarker, FetchAnimalClass;
 		public string NoHitMarker, ExplosionMarker, ProjectileAlert;
 		public float? BlastNotifyDelay;
 		public float? AskRadius, AiRating;
@@ -433,6 +433,7 @@ internal sealed partial class WeaponCatalog
 					assets.RegisterSprite( context, flash.Texture, flash.SpritePath );
 				string pickup = Inherited( key, e => e.Pickup );
 				data.PickupModel = $"models/{Inherited( pickup, e => e.Model )}.vmdl";
+				data.FetchAnimalClass = Inherited( pickup, e => e.FetchAnimalClass );
 				data.PickupSkins = Inherited( pickup, e => e.Skins );
 				// A fresh reloadable pickup supplies its shells in the magazine.
 				data.MagazineOnlyPickup = Inherited( pickup, e => e.ReloadablePickup ) == true;
@@ -989,6 +990,7 @@ internal sealed partial class WeaponCatalog
 				EquipSounds = kick ? default : EquipSounds( key ),
 				CanDrop = Inherited( key, e => e.CanDrop ) ?? true,
 				CanDropMultiplayer = Inherited( key, e => e.CanDropMultiplayer ) ?? true,
+				FetchAnimalClass = Inherited( Inherited( key, e => e.Pickup ), e => e.FetchAnimalClass ),
 				Setup = setup,
 				Threat = WeaponThreat( key ),
 				CanBlockMelee = CanBlockMelee( key ),

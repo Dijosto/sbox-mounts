@@ -30,6 +30,7 @@ public sealed partial class MountedPawn
 	bool pouncing;
 
 	[Property] public float TrotSpeed { get; set; }
+	[Property] public string AnimalClass { get; set; }
 	[Property] public GameObject Mouth { get; set; }
 	[Property] public GameObject FoodCrumbs { get; set; }
 	BaseInventoryItem fetchTarget;
@@ -56,6 +57,7 @@ public sealed partial class MountedPawn
 		foreach ( var dog in item.Scene.GetAllComponents<MountedPawn>() )
 		{
 			if ( !dog.Mouth.IsValid() || dog.Health <= 0 ) continue;
+			if ( item is Weapons.Weapon weapon && !string.Equals( dog.AnimalClass, weapon.FetchAnimalClass, System.StringComparison.OrdinalIgnoreCase ) ) continue;
 			var distance = dog.WorldPosition.DistanceSquared( item.WorldPosition );
 			if ( distance >= rangeSquared ) continue;
 			if ( food is not null ) dog.ConsiderPickup( item, thrower );

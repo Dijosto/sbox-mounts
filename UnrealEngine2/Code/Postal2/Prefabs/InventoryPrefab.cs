@@ -24,6 +24,7 @@ internal sealed class InventoryPrefab( string title, string mesh, string[] skins
 	public bool CanBlockMelee { get; init; }
 	public bool BumpStartsFight { get; init; }
 	public int Slot { get; init; }
+	public string FetchAnimalClass { get; init; }
 	public bool CanDrop { get; init; } = true;
 	public bool CanDropMultiplayer { get; init; } = true;
 	public CatSilencer Silencer { get; init; }
@@ -46,6 +47,7 @@ internal sealed class InventoryPrefab( string title, string mesh, string[] skins
 			weapon.BumpStartsFight = BumpStartsFight;
 			weapon.MultiplayerPickupAmmo = MultiplayerPickupAmmo;
 			weapon.MagazineOnlyPickup = MagazineOnlyPickup;
+			weapon.FetchAnimalClass = FetchAnimalClass;
 			weapon.CanDrop = CanDrop;
 			weapon.CanDropMultiplayer = CanDropMultiplayer;
 			weapon.DisplayName = title;

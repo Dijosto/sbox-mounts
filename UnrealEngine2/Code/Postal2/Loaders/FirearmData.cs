@@ -12,6 +12,7 @@ internal sealed class FirearmData
 	public EquipSounds EquipSounds;
 	public string[] Skins, PickupSkins;
 	public string Ammo;
+	public string FetchAnimalClass;
 	public bool CanDrop = true, CanDropMultiplayer = true;
 	public bool DualWield;
 	public bool UsesDualFireClip;

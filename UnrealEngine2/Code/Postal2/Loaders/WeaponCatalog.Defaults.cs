@@ -517,6 +517,7 @@ internal sealed partial class WeaponCatalog
 				case "FPAttachmentClass": entry.ViewAttachment = Reference(); break;
 				case "FPAttachmentBone":
 				case "RadioBoltonBone": entry.ViewAttachmentBone = reader.ReadObjectName(); break;
+				case "AnimalClassString": entry.FetchAnimalClass = reader.ReadName(); break;
 				case "PickupClass": entry.Pickup = Reference(); break;
 			}
 			stream.Position = tag.End;

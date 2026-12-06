@@ -88,6 +88,7 @@ internal sealed class FirearmPrefab( string id, FirearmData data, string hold, i
 			}
 			else weapon = root.AddComponent<Firearm>();
 			weapon.CanDrop = data.CanDrop;
+			weapon.FetchAnimalClass = data.FetchAnimalClass;
 			weapon.CanDropMultiplayer = data.CanDropMultiplayer;
 			weapon.PickupRenderer = renderer;
 			data.EquipSounds.Apply( weapon, Host.Ident );

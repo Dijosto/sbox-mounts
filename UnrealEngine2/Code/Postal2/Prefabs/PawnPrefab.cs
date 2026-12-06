@@ -7,7 +7,7 @@ using Sandbox.Npcs.Layers;
 
 namespace UnrealEngine2.Postal2.Npcs;
 
-internal sealed class PawnPrefab( string title, PawnCatalog.Defaults data, string graph, string deathGraph,
+internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.Defaults data, string graph, string deathGraph,
 	string[] headSkins, Transform headTransform, bool staticHead, string closeGun, string farGun, float witnessRange, VomitStream.Settings vomit ) : ResourceLoader<GameMount>
 {
 	internal readonly record struct Attachment( string Bone, Transform Transform, float DamageScale );
@@ -340,6 +340,7 @@ internal sealed class PawnPrefab( string title, PawnCatalog.Defaults data, strin
 				npc.HurtIdleDuration = Host.HasSequence( path, "limp" ) ? Clip.Load( $"{path}/limp.anim" )?.Duration ?? 0
 					: data.Whimper is null ? 0 : Host.ReadSoundDuration( data.Whimper );
 				npc.TrotSpeed = data.Speed * data.TrottingPct;
+				npc.AnimalClass = pawnClass;
 				npc.Mouth = visual.GetBoneObject( data.MouthBone );
 				npc.FoodCrumbs = GameObject.GetPrefab( $"mount://{Host.Ident}/effects/FX/FoodCrumbs.prefab" );
 				npc.BiteDamage = data.BiteDamage;
