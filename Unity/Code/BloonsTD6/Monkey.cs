@@ -34,6 +34,22 @@ public sealed class Monkey : Tower
 	}
 
 	/// <summary>
+	/// Whether this is the paragon of its kind, which only some kinds have: what the game makes of three of
+	/// a kind, one far down each path.
+	/// </summary>
+	[Property, ClientEditable, Group( "Upgrades" )]
+	public bool Paragon
+	{
+		get => Definition is { } kind && TowerId == kind.Id + GameModel.ParagonOf;
+		set
+		{
+			if ( !Networking.IsHost || Definition is not { } kind || value == Paragon ) return;
+			if ( !value ) Variant = null;
+			else if ( BloonsTD6Mount.Game.Towers.ContainsKey( kind.Id + GameModel.ParagonOf ) ) Variant = kind.Id + GameModel.ParagonOf;
+		}
+	}
+
+	/// <summary>
 	/// What the game calls the upgrades this has, a path to a line.
 	/// </summary>
 	[Property, ClientEditable, ReadOnly, Group( "Upgrades" ), Title( "Has" )]

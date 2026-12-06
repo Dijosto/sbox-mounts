@@ -240,8 +240,14 @@ internal sealed class GameModel
 	/// </summary>
 	public const string SetOf = "set:";
 
+	/// <summary>
+	/// What follows a monkey's name in that of its paragon: DartMonkey-Paragon.
+	/// </summary>
+	public const string ParagonOf = "-Paragon";
+
 	public static string FamilyOf( string name )
 	{
+		if ( name.EndsWith( ParagonOf ) ) return name[..^ParagonOf.Length];
 		int dash = name.Length - 4;
 		if ( dash > 0 && name[dash] == '-' && char.IsDigit( name[dash + 1] ) && char.IsDigit( name[dash + 2] ) && char.IsDigit( name[dash + 3] ) ) return name[..dash];
 		int space = name.LastIndexOf( ' ' );
