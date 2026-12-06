@@ -49,7 +49,7 @@ internal sealed partial class PawnCatalog
 		public string[] Meows;
 		public float Stomach, Beg;
 		public MountedPawn.VoiceLine[] Pleas, Crying, FrightenedApologies, TrashTalk;
-		public bool Feminine, Ghetto;
+		public bool Feminine, Ghetto, Fat;
 		public int AnimGroup;
 		public float FemWalkPct, GhettoWalkPct, GhettoFemWalkPct;
 		public bool IgnoresIgnition, RunsFromFire, ShakesOffFire, TakesHitsWithoutDamage, SuperChamp;
@@ -70,10 +70,10 @@ internal sealed partial class PawnCatalog
 		public MountedPawn.GreetingDialogue Greeting, SmallTalk;
 		public MountedPawn.HotGreetingDialogue HotGreeting;
 		public MountedPawn.InsultDialogue InsultReplies;
-		public float Talkative, Confidence, TalkBeforeFighting;
+		public float IdleSneezeChance, Talkative, Confidence, TalkBeforeFighting;
 		public byte ViolenceTolerance;
 		public float BlockMeleeFreq, BlockMeleeTime, DonutLove, Conscience, Courage, Rebel, Curiosity, Patience, Anger, Temper, Reactivity;
-		public MountedPawn.VoiceLine[] Carnage;
+		public MountedPawn.VoiceLine[] Carnage, Sneezes;
 		public MountedPawn.VoiceLine[] Hmm, AfterEating, Disgusted;
 		public string[] KickDead;
 		public string[] Screams, FireScreams, CallCat, HateCat, AttackAnimal;
@@ -85,7 +85,7 @@ internal sealed partial class PawnCatalog
 		public int CloseWeaponIndex, FarWeaponIndex;
 		public float WeaponChangeDistance;
 		public bool RetaliatesWhenSplashed, Trained, Authority, FriendOfAuthority, Animal, PoliceResponse;
-		public string ExtraAnimation, SinglePlayerAnimation;
+		public string ExtraAnimation, SinglePlayerAnimation, ParadiseLostAnimation, FatParadiseLostAnimation, MiniParadiseLostAnimation;
 		public string[] LinkedAnimations;
 		public string[] HurtSounds = [], Barks = [], Growls = [], BitingSounds = [];
 		public string[] Skins, BodyChoices, HeadChoices, BodyPackages, HeadPackages;
@@ -204,7 +204,7 @@ internal sealed partial class PawnCatalog
 				var dialog = data.Cop ? (female ? "BasePeople/DialogFemaleCop" : "BasePeople/DialogMaleCop")
 					: data.Dialog ?? $"BasePeople/{voice}{variant}";
 				var lines = Voice( dialog, files, mount, voices );
-				data = data with { HurtSounds = lines[0].Paths, Screams = lines[1].Paths, FireScreams = lines[23].Paths, Surprised = lines[2].Lines, WatchingCrazy = lines[41].Lines, Pleas = lines[skinGroup is 'B' or 'M' or 'A' or 'H' ? 44 : 42].Lines, Crying = lines[43].Lines, FrightenedApologies = lines[45].Lines, TrashTalk = lines[46].Lines, Report = new( lines[47].Lines, lines[48].Lines, lines[49].Lines, lines[51].Lines ), PhotoReaction = lines[3].Lines,
+				data = data with { Sneezes = lines[54].Lines, HurtSounds = lines[0].Paths, Screams = lines[1].Paths, FireScreams = lines[23].Paths, Surprised = lines[2].Lines, WatchingCrazy = lines[41].Lines, Pleas = lines[skinGroup is 'B' or 'M' or 'A' or 'H' ? 44 : 42].Lines, Crying = lines[43].Lines, FrightenedApologies = lines[45].Lines, TrashTalk = lines[46].Lines, Report = new( lines[47].Lines, lines[48].Lines, lines[49].Lines, lines[51].Lines ), PhotoReaction = lines[3].Lines,
 					PetitionReplies = new( Agreement: lines[4].Lines, Apology: lines[5].Lines, Refusal: lines[6].Lines, Bothered: lines[7].Lines ), WetReaction = lines[8].Lines, NauseaSounds = lines[9].Paths, VomitSounds = lines[10].Paths,
 					InsultReplies = new( lines[20].Lines, lines[21].Lines, lines[22].Paths ), AttackAnimal = lines[19].Paths, CallCat = lines[15].Paths, HateCat = lines[16].Paths, TellOffLines = lines[14].Lines, Greeting = new( Questions: lines[11].Lines, Replies: lines[12].Lines, FollowUps: lines[13].Lines ),
 					Female = female, HotGreeting = new( lines[35].Lines, lines[36].Lines, lines[37].Lines ), SmallTalk = new( Questions: lines[17].Lines, Replies: lines[14].Lines, FollowUps: lines[18].Lines ),
@@ -223,11 +223,14 @@ internal sealed partial class PawnCatalog
 			if ( data.CollisionClass is not null && entries.ContainsKey( data.CollisionClass ) )
 				data = data with { CollisionModel = Resolve( data.CollisionClass ).StaticModel };
 			if ( data.SinglePlayerAnimation is { } singlePlayer ) data = data with { LinkedAnimations = [.. data.LinkedAnimations ?? [], singlePlayer] };
+			var paradiseLost = data.CharacterType == 4 ? data.MiniParadiseLostAnimation : data.Fat ? data.FatParadiseLostAnimation : data.ParadiseLostAnimation;
+			if ( paradiseLost is not null ) data = data with { LinkedAnimations = [.. data.LinkedAnimations ?? [], paradiseLost] };
 			string[] gestures = data.TellsOffPetitioners ? ["s_angry", "s_midfinger"] : data.Feline ? ["hiss", "sniff"] : data.VomitSequence is { } vomit ? [vomit] : [];
 			if ( data.BystanderResponse && !data.NoExtendedAnims && !data.TellsOffPetitioners )
 				gestures = [.. gestures, "s_angry", "s_midfinger", .. LaughGestures];
 			if ( data.BiteDamage > 0 ) gestures = [.. gestures, "limp"];
 			if ( data.BystanderResponse && !data.NoExtendedAnims ) gestures = [.. gestures, "body_kick", "c_beg1", "c_beg2"];
+			if ( data.BystanderResponse && !data.NoExtendedAnims && data.IdleSneezeChance > 0 ) gestures = [.. gestures, "pl_s_sneeze", "pl_walk_sneeze"];
 			if ( data.CanGuard ) gestures = [.. gestures, "s_block"];
 			if ( data.CanPatFire ) gestures = [.. gestures, "s_flames"];
 			bool humanEscape = data.PersonController && data.Idle == "s_base1" && !data.Animal;
@@ -384,6 +387,7 @@ internal sealed partial class PawnCatalog
 					case "bGunCrazy": data.GunCrazy = tag.BoolValue; break;
 					case "Rebel": data.Rebel = reader.ReadSingle(); break;
 					case "TalkBeforeFighting": data.TalkBeforeFighting = reader.ReadSingle(); break;
+					case "IdleSneezePct": data.IdleSneezeChance = reader.ReadSingle(); break;
 					case "Talkative": data.Talkative = reader.ReadSingle(); break;
 					case "Curiosity": data.Curiosity = reader.ReadSingle(); break;
 					case "Confidence": data.Confidence = reader.ReadSingle(); break;
@@ -412,6 +416,10 @@ internal sealed partial class PawnCatalog
 					case "PounceDamage" when tag.Type == 2: data.BiteDamage = reader.ReadInt32(); break;
 					case "WhimperSound": data.Whimper = ReadSound(); break;
 					case "MeanBark": data.MeanBark = ReadSound(); break;
+					case "bIsFat": data.Fat = tag.BoolValue; break;
+					case "PLAnims": data.ParadiseLostAnimation = ReadObject(); break;
+					case "PLAnims_Fat": data.FatParadiseLostAnimation = ReadObject(); break;
+					case "PLAnims_Mini": data.MiniParadiseLostAnimation = ReadObject(); break;
 					case "CharacterType": data.CharacterType = reader.ReadByte(); break;
 					case "bForbidRagdoll": data.ForbidRagdoll = tag.BoolValue; break;
 					case "Mesh": data.Model = ReadModel(); break;

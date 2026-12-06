@@ -8,6 +8,8 @@ namespace UnrealEngine2.Postal2.Npcs;
 public sealed partial class MountedPawn
 {
 	[Property] public bool AnswersQuestions { get; set; }
+	[Property] public float IdleSneezeChance { get; set; }
+	[Property] public VoiceLine[] Sneezes { get; set; }
 	[Property] public CatchableCat Cat { get; set; }
 	[Property] public float CatScareSpeed { get; set; }
 	[Property] public string[] CallCat { get; set; }
@@ -202,6 +204,19 @@ public sealed partial class MountedPawn
 	{
 		protected override void OnStart()
 		{
+			var pawn = (MountedPawn)Npc;
+			if ( pawn.IdleSneezeChance > 0 && Game.Random.Float() < pawn.IdleSneezeChance )
+			{
+				bool walking = Game.Random.Float() < 0.5f;
+				pawn.PlayGesture( walking ? "pl_walk_sneeze" : "pl_s_sneeze" );
+				var line = pawn.Sneezes is { Length: > 0 } lines ? Game.Random.FromArray( lines ) : default;
+				if ( line.Path is not null ) pawn.PlayVoice( line.Path, false );
+				if ( !walking )
+				{
+					AddTask( new WaitTask( line.Duration + Game.Random.Float() ) );
+					return;
+				}
+			}
 			base.OnStart();
 			if ( !Npc.Renderer.Animation.Parameters.TryGetFloat( "glance_direction", out _ ) ) return;
 			int roll = Game.Random.Int( 0, 9 );
