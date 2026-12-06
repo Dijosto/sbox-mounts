@@ -46,17 +46,18 @@ partial class PawnCatalog
 			Defaults Match( string skin, string model )
 			{
 				if ( skin is null || model is null ) return null;
+				var name = Path.GetFileNameWithoutExtension( skin );
+				var mesh = MeshName( name );
+				var fat = mesh?.StartsWith( "Fat", StringComparison.OrdinalIgnoreCase ) ?? pawn.Fat;
 				if ( pawn.HeadSkin is not null )
 				{
 					if ( Path.GetFileName( skin ).StartsWith( "XX__", StringComparison.OrdinalIgnoreCase ) ) return null;
 					var fixedHead = pawn.Head ?? FindMesh( pawn.HeadPackages, pawn.HeadSkin );
-					return fixedHead is null ? null : pawn with { Model = model, Skins = [skin], Head = fixedHead };
+					return fixedHead is null ? null : pawn with { Model = model, Skins = [skin], Head = fixedHead, Fat = fat };
 				}
-				var name = Path.GetFileNameWithoutExtension( skin );
-				var mesh = MeshName( name );
 				// A fixed uniform can specify its head choices directly, without a Chameleon body code.
 				if ( mesh is null && pawn.BodyChoices is { Length: > 0 } ) return null;
-				var bodyType = mesh?.StartsWith( "Fat", StringComparison.OrdinalIgnoreCase ) == true ? 'F' : 'A';
+				var bodyType = fat ? 'F' : 'A';
 				var prefix = mesh is null ? "" : $"{name[..2]}{bodyType}__";
 				foreach ( var choice in pawn.HeadChoices )
 				{
@@ -64,7 +65,7 @@ partial class PawnCatalog
 					var headSkin = FindSkin( choice );
 					if ( headSkin is null || !Path.GetFileName( headSkin ).StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) ) continue;
 					if ( FindMesh( pawn.HeadPackages, headSkin ) is { } head )
-						return pawn with { Model = model, Skins = [skin], Head = head, HeadSkin = headSkin };
+						return pawn with { Model = model, Skins = [skin], Head = head, HeadSkin = headSkin, Fat = fat };
 				}
 				return null;
 			}
