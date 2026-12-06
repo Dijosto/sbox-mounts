@@ -159,7 +159,7 @@ public struct Foliage : ISurface
 			position = pivot + RotateTreeVector( q, position - pivot );
 			normal = RotateTreeVector( q, normal );
 		}
-		if ( FrondTipStrength != 0 )
+		if ( FrondTipStrength != 0 && values.AnimationParams.x > 0 )
 		{
 			float3 uvw = v.Position * NoiseUvScale * ( 0.001 * FrondTipSpatialIncoherence )
 				+ NoiseUvSpeed * ( v.Time * ( 4 + branchPhase * 0.25 ) * 0.05 * FrondTipAnimSpeed );
