@@ -692,12 +692,17 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			}
 			return WatchPerson( noise.Source, alerted: true );
 		}
+		if ( noise.Kind is StimulusKinds.Gunshot or Weapons.Explosion.Noise && !Police && !Animal && SafeDistance > 0
+			&& PlayerIsFriend && noise.Source.IsValid() && noise.Source.GetComponent<PlayerController>().IsValid() )
+		{
+			var player = noise.Source;
+			return HasLineOfSight( player ) ? Watch( player.WorldPosition, player ) : Investigate( player.WorldPosition, Movement.RunSpeed );
+		}
 		if ( noise.Kind == Weapons.Explosion.Noise )
 		{
 			if ( Police ) return InvestigateBlast( noise );
 			if ( Animal || SafeDistance <= 0 ) return null;
-			bool friendly = noise.Source.IsValid() && (SameGang( noise.Source.GetComponent<MountedPawn>() )
-				|| (PlayerIsFriend && noise.Source.GetComponent<PlayerController>().IsValid()));
+			bool friendly = noise.Source.IsValid() && SameGang( noise.Source.GetComponent<MountedPawn>() );
 			float distance = (WorldPosition - noise.Position).WithZ( 0 ).Length;
 			float safe = HasViolentWeapon ? System.MathF.Max( 150 * Units.InchesPerUnit, SafeDistance * 0.5f ) : SafeDistance;
 			if ( !friendly && noise.Source.IsValid() && distance < safe && (!HasViolentWeapon || Courage <= Game.Random.Float()) )
@@ -717,14 +722,13 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			bool responds = sameGang || Defends( attacked ) || ((player || (GunCrazy && shooter.IsValid())) && HasLineOfSight( source ));
 			if ( responds )
 			{
-				if ( (!player || !PlayerIsFriend) && target.IsValid() && target != GameObject && WillReturnFire( target, sameGang ) )
+				if ( target.IsValid() && target != GameObject && WillReturnFire( target, sameGang ) )
 				{
 					opponent = target;
 					return SelectGunfight();
 				}
 				if ( player ) return Watch( noise.Position, source );
 			}
-			if ( player && PlayerIsFriend ) return Investigate( noise.Position, Movement.RunSpeed );
 			if ( shooter.IsValid() && !sameGang ) return Watch( noise.Position, source );
 		}
 		if ( noise.Kind == PoliceOrder && (Animal || (!Police && HasViolentWeapon && Courage > Game.Random.Float())) ) return null;
