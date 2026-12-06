@@ -170,8 +170,7 @@ public sealed partial class MountedPawn
 		}
 		if ( IsLiveTarget( watchTarget ) ) return WatchPerson( watchTarget );
 		if ( readyForThrow.Partner.IsValid() ) return GetSchedule<ReadyForThrowSchedule>();
-		if ( conversation.IsValid() && conversation.Speaker.IsValid() && conversation.Speaker.IsActive )
-			return GetSchedule<ConversationSchedule>();
+		if ( ListeningToRequest ) return GetSchedule<ConversationSchedule>();
 		if ( passerby.IsValid() ) return GetSchedule<GreetingSchedule>();
 		if ( Hero.IsValid() && wantsAttention ) return GetSchedule<AskForAttentionSchedule>();
 		if ( Hero.IsValid() && affection > 0 ) return GetSchedule<CompanionSchedule>();

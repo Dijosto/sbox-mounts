@@ -15,6 +15,7 @@ public sealed partial class MountedPawn
 	[Property] public VoiceLine[] TellOffLines { get; set; }
 	[Property] public PetitionDialogue PetitionReplies { get; set; }
 	PetitionListener conversation;
+	bool ListeningToRequest => conversation.IsValid() && conversation.Speaker.IsValid() && conversation.Speaker.IsActive;
 
 	internal bool HearDonationRequest( GameObject speaker )
 	{
