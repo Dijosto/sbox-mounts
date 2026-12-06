@@ -141,8 +141,9 @@ public sealed partial class MountedPawn
 			{
 				base.OnEnd();
 				if ( Status != TaskResult.Success || !hero.IsValid() ) return;
-				var spot = Npc.WorldPosition + Vector3.Random.Normal.WithZ( 0 ) * (250 * Units.InchesPerUnit);
-				if ( Npc.Movement.ProjectPoint( spot ) is not { } destination ) return;
+				const float range = 250 * Units.InchesPerUnit;
+				var spot = Npc.WorldPosition + Vector3.Random.Normal.WithZ( 0 ) * range;
+				if ( ((MountedPawn)Npc).DogWalkPoint( spot, range ) is not { } destination ) return;
 				follow.dispersing = true;
 				follow.AddTask( new MoveToTask( destination, 70 * Units.InchesPerUnit ) { Speed = Npc.Movement.WalkSpeed } );
 			}

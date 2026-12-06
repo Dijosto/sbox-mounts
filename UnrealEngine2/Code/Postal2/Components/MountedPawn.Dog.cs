@@ -173,6 +173,32 @@ public sealed partial class MountedPawn
 		}
 	}
 
+	Vector3? DogWalkPoint( Vector3 goal, float range )
+	{
+		var agent = GetComponent<NavMeshAgent>();
+		var height = Vector3.Up * (agent.Height * 0.5f);
+		var start = WorldPosition + height;
+		Vector3 Check( Vector3 from, Vector3 to, out Vector3 normal )
+		{
+			var hit = Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).Run();
+			normal = hit.Normal.WithZ( 0 ).Normal;
+			if ( hit.StartedSolid ) return from;
+			return hit.Hit ? hit.EndPosition + normal * (1.3f * agent.Radius) : to;
+		}
+
+		var end = Check( start, goal + height, out var wall );
+		float remaining = range - start.Distance( end );
+		if ( wall.LengthSquared > 0 && remaining > 70 * Units.InchesPerUnit + agent.Radius )
+		{
+			var side = new Vector3( wall.y, -wall.x, 0 ) * remaining;
+			var right = Check( end, end + side, out _ );
+			var left = Check( end, end - side, out _ );
+			float difference = right.DistanceSquared( end ) - left.DistanceSquared( end );
+			end = difference > 0 || (difference == 0 && Game.Random.Int( 0, 1 ) == 0) ? right : left;
+		}
+		return Scene.NavMesh.GetClosestPoint( end - height, agent.Radius );
+	}
+
 	sealed class ReadyForThrowSchedule : BaseSchedule
 	{
 		GameObject partner;
@@ -185,9 +211,10 @@ public sealed partial class MountedPawn
 			partner = dog.readyForThrow.Partner;
 			if ( dog.readyForThrow.ReturnedItem )
 			{
-				var ahead = partner.WorldPosition + partner.WorldRotation.Forward * (400 * Units.InchesPerUnit);
-				if ( dog.Movement.ProjectPoint( ahead ) is { } point )
-					AddTask( new MoveToTask( point ) { Speed = dog.TrotSpeed } );
+				const float range = 400 * Units.InchesPerUnit;
+				var ahead = partner.WorldPosition + partner.WorldRotation.Forward * range;
+				if ( dog.DogWalkPoint( ahead, range ) is { } point )
+					AddTask( new MoveToTask( point, 70 * Units.InchesPerUnit ) { Speed = dog.TrotSpeed } );
 			}
 			dog.readyForThrow = default;
 			AddTask( new LookAtTask( partner ) );
