@@ -82,12 +82,17 @@ internal static class ParticlePrefab
 		string amountField = instantaneous ? "m_nParticlesToEmit" : "m_flEmitRate";
 		if ( instantaneous && emitter.Keys.Any( key => key != "_class" && key != amountField ) ) return null;
 		var amount = emitter.GetValueOrDefault( amountField );
-		if ( amount is Dictionary<string, object> input )
+		Vector4? tiers = null;
+		float emission;
+		if ( amount is Dictionary<string, object> input && input.GetValueOrDefault( "m_nType" ) is "PF_TYPE_PARTICLE_DETAIL_LEVEL" )
 		{
-			if ( input.GetValueOrDefault( "m_nType" ) as string != "PF_TYPE_LITERAL" ) return null;
-			amount = input.GetValueOrDefault( "m_flLiteralValue" );
+			if ( input.GetValueOrDefault( "m_nMapType" ) is not (null or "PF_MAP_TYPE_DIRECT") ) return null;
+			var values = new Vector4( Number( input, "m_flLOD0", 0 ), Number( input, "m_flLOD1", 0 ),
+				Number( input, "m_flLOD2", 0 ), Number( input, "m_flLOD3", 0 ) );
+			emission = values.x;
+			if ( values != new Vector4( emission, emission, emission, emission ) ) tiers = values;
 		}
-		float emission = Convert.ToSingle( amount ?? 100 );
+		else if ( !ParticleLiteral.Scalar( amount ?? 100, out emission ) ) return null;
 
 		bool decay = false;
 		bool spin = false;
@@ -346,11 +351,18 @@ internal static class ParticlePrefab
 			}
 			else if ( drag > 0 ) go.AddComponent<ParticleDrag>().Drag = Math.Min( drag, 1 );
 			if ( radiusScale.HasValue ) effect.Scale = radiusScale.Value;
+			float initial = Number( root, "m_nInitialParticles", 0 );
+			if ( tiers is { } levels )
+			{
+				var detail = go.AddComponent<ParticleEmissionDetail>();
+				detail.IsBurst = instantaneous;
+				detail.Amounts = instantaneous ? levels + new Vector4( initial, initial, initial, initial ) : levels;
+			}
 			var source = sphere?.Create( go, move ) ?? go.AddComponent<ParticleBoxEmitter>();
 			if ( source is ParticleBoxEmitter box ) box.Size = Vector3.Zero;
 			source.Loop = false;
 			source.Duration = instantaneous ? 0 : float.MaxValue;
-			source.Burst = Number( root, "m_nInitialParticles", 0 ) + (instantaneous ? emission : 0);
+			source.Burst = initial + (instantaneous ? emission : 0);
 			source.Rate = instantaneous ? 0 : emission;
 			waterSprite?.Invoke( go );
 			if ( refraction is { } strength )
