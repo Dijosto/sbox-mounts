@@ -19,6 +19,7 @@ public struct FancyWater : ISurface
 	TextureCube LowEndCubeMap;
 	[Attribute( "CS2LowQualityWater" )] bool LowQualityWater;
 	[Engine( EngineResource.FrameBufferCopy )] Texture2D Background;
+	[Attribute( "BlueNoise" )] Texture2D BlueNoise;
 	[Attribute( "CS2WaterEffects" )] Texture2D WaterEffects;
 	[Attribute( "CS2WaterEffectsActive" )] bool WaterEffectsActive;
 	[Sampler( Filter.Bilinear, Address.Clamp )] SamplerState ClampSampler;
@@ -53,6 +54,7 @@ public struct FancyWater : ISurface
 	float WavesSharpness = 0.5;
 	float WavesPhaseOffset = 0.5;
 	float WavesNormalStrength = 1;
+	float WavesNormalJitter = 0.1;
 	float ReflectionDistanceEffect = 0.5;
 	float SkyBoxScale = 16;
 	float WavesHeightOffset = 1;
@@ -107,7 +109,15 @@ public struct FancyWater : ISurface
 		return normalize( float3( slope, 1 ) ).xy * (4 * abs( height ) * WaterEffectsRippleStrength);
 	}
 
-	float2 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float2 ripple, out float2 refractionUv, out float3 refracted, out float distanceEffect )
+	float2 WaveNoise( float2 pixel )
+	{
+		uint width, height;
+		BlueNoise.GetDimensions( width, height );
+		uint2 mask = uint2( width, height ) - 1;
+		return 2 * BlueNoise.Load( int3( uint2( pixel ) & mask, 0 ) ).rg - 1;
+	}
+
+	float2 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float2 ripple, float2 noise, out float2 refractionUv, out float3 refracted, out float distanceEffect )
 	{
 		refractionUv = i.ScreenUv;
 		refracted = 0;
@@ -162,6 +172,7 @@ public struct FancyWater : ISurface
 		float2 waveNormal = normal * (2 * amplitude * WavesNormalStrength * (1 + distanceEffect) * shallowBoost);
 		float2 surfaceNormal = lerp( waveNormal, debrisNormal * DebrisNormalStrength, debrisMask );
 		surfaceNormal += ripple * (2 * (1 - saturate( debrisMask + foam )));
+		surfaceNormal *= 1 + noise * WavesNormalJitter;
 		o.Normal = normalize( float3( surfaceNormal, sqrt( 1 - saturate( dot( surfaceNormal, surfaceNormal ) ) ) ) );
 		o.Roughness = saturate( 1 - Glossiness );
 		o.SpecularScale = Reflectance / 0.04;
@@ -237,12 +248,11 @@ public struct FancyWater : ISurface
 
 	// Trace from the waves against opaque scene depth. A miss leaves the scene probe visible.
 	float4 TraceWaterReflection<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting,
-		float3 normal, float facing, float distanceEffect )
+		float3 normal, float facing, float distanceEffect, float noise )
 	{
 		float pitchFade = saturate( (i.CameraDirection.z + 0.75) * 4 );
 		int steps = int( min( SSRMaxForwardSteps, 200 ) * pitchFade );
-		float noise = frac( 52.9829189 * frac( dot( floor( i.ScreenPosition.xy ), float2( 0.06711056, 0.00583715 ) ) ) );
-		float jitter = (2 * noise - 1) * SSRSampleJitter;
+		float jitter = noise * SSRSampleJitter;
 		float stride = (SSRStepSize + jitter) * lerp( 20, 1, facing ) / (1 + 2 * distanceEffect);
 		if ( steps <= 0 || stride <= 0 ) return 0;
 		float3 direction = reflect( -i.View, normal );
@@ -289,7 +299,7 @@ public struct FancyWater : ISurface
 		float2 uv;
 		float3 refracted;
 		float distanceEffect;
-		EvaluateWater( i, o, 0, uv, refracted, distanceEffect );
+		EvaluateWater( i, o, 0, WaveNoise( i.ScreenPosition.xy ), uv, refracted, distanceEffect );
 	}
 
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
@@ -298,7 +308,8 @@ public struct FancyWater : ISurface
 		float2 uv;
 		float3 refracted;
 		float distanceEffect;
-		float2 cover = EvaluateWater( i, o, RippleNormal( i, lighting ), uv, refracted, distanceEffect );
+		float2 noise = WaveNoise( i.ScreenPosition.xy );
+		float2 cover = EvaluateWater( i, o, RippleNormal( i, lighting ), noise, uv, refracted, distanceEffect );
 		if ( Refraction && Caustics )
 		{
 			float3 receiver = lighting.ScenePosition( i.ViewportOffset + min( uv * i.ViewportSize, i.ViewportSize - 1 ) );
@@ -331,7 +342,7 @@ public struct FancyWater : ISurface
 			float facing = saturate( dot( i.View, float3( slope, sqrt( 1 - saturate( dot( slope, slope ) ) ) ) ) );
 			if ( ReflectionType == 2 )
 			{
-				float4 screen = TraceWaterReflection( i, lighting, reflectionNormal, facing, distanceEffect );
+				float4 screen = TraceWaterReflection( i, lighting, reflectionNormal, facing, distanceEffect, noise.x );
 				if ( SSRBoost != 0 )
 				{
 					float luminance = dot( screen.rgb, float3( 0.2125, 0.7154, 0.0721 ) );
