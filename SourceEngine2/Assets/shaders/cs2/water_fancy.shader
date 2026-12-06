@@ -266,7 +266,14 @@ public struct FancyWater : ISurface
 				float2 hit = lerp( uv, previousUv, blend );
 				float fraction = (n - blend) / steps;
 				float weight = (1 - pow( fraction, 4 )) * saturate( hit.y * 8 ) * saturate( pitchFade * 2 );
-				return float4( Background.SampleLevel( ClampSampler, hit * i.FrameBufferUvScale, 0 ).rgb, weight );
+				// The reflection footprint widens with distance along the ray.
+				float2 uv0 = hit * i.FrameBufferUvScale - fraction / 256.0;
+				float2 uv1 = hit * i.FrameBufferUvScale + 1.0 / 512.0;
+				float3 color = 4 * Background.SampleLevel( ClampSampler, uv0, 0 ).rgb
+					+ 2 * Background.SampleLevel( ClampSampler, float2( uv1.x, uv0.y ), 0 ).rgb
+					+ 2 * Background.SampleLevel( ClampSampler, float2( uv0.x, uv1.y ), 0 ).rgb
+					+ Background.SampleLevel( ClampSampler, uv1, 0 ).rgb;
+				return float4( color / 9, weight );
 			}
 			previousUv = uv;
 			previousDelta = delta;
