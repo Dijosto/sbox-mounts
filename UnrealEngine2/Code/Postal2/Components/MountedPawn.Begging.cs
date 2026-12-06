@@ -16,6 +16,8 @@ public sealed partial class MountedPawn
 	[Sync( SyncFlags.FromHost ), Change( nameof( OnBeggingChanged ) )] bool Begging { get; set; }
 	void OnBeggingChanged( bool before, bool after ) => Renderer?.Animation.Parameters.TrySet( "begging", after );
 
+	enum BegReaction { None, Police, TalkBack, FindGun }
+
 	sealed class BegSchedule : BaseSchedule
 	{
 		public GameObject Attacker;
@@ -32,10 +34,13 @@ public sealed partial class MountedPawn
 			if ( hasBegged && pawn.FrightenedApologies is { Length: > 0 } lines )
 				AddTask( new VoiceLineTask( Game.Random.FromArray( lines ) ) );
 			hasBegged = true;
-			bool seeksPolice = Game.Random.Float() < pawn.Courage;
-			bool talksBack = !seeksPolice && pawn.TrashTalk is { Length: > 0 } && Attacker.GetComponent<MountedPawn>() is not { Animal: true }
-				&& Game.Random.Float() < pawn.Rebel;
-			AddTask( new PleadTask( Attacker, seeksPolice, talksBack ) );
+			var reaction = BegReaction.None;
+			if ( Game.Random.Float() < pawn.Courage ) reaction = BegReaction.Police;
+			else if ( Attacker.GetComponent<MountedPawn>() is not { Animal: true } && Game.Random.Float() < pawn.Rebel )
+				reaction = BegReaction.TalkBack;
+			else if ( Game.Random.Float() < pawn.Rebel && Game.Random.Float() < pawn.Courage )
+				reaction = BegReaction.FindGun;
+			AddTask( new PleadTask( Attacker, reaction ) );
 		}
 
 		protected override void OnEnd()
@@ -47,7 +52,7 @@ public sealed partial class MountedPawn
 		}
 	}
 
-	sealed class PleadTask( GameObject attacker, bool seeksPolice, bool talksBack ) : BaseTask
+	sealed class PleadTask( GameObject attacker, BegReaction reaction ) : BaseTask
 	{
 		TimeUntil nextLine;
 		int pleas;
@@ -59,12 +64,14 @@ public sealed partial class MountedPawn
 			var pawn = (MountedPawn)Npc;
 			if ( hasSpoken && !IsThreatened( pawn ) )
 			{
-				if ( seeksPolice && pawn.Health > pawn.MaxHealth * 0.4f && Game.Random.Float() < pawn.Courage )
+				if ( reaction == BegReaction.Police && pawn.Health > pawn.MaxHealth * 0.4f && Game.Random.Float() < pawn.Courage )
 				{
 					pawn.SeekPolice( attacker );
 					return TaskResult.Success;
 				}
-				if ( talksBack && Game.Random.Float() < pawn.Rebel )
+				if ( reaction == BegReaction.FindGun && pawn.Health > pawn.MaxHealth * 0.4f && pawn.TryGoForGun( attacker ) )
+					return TaskResult.Success;
+				if ( reaction == BegReaction.TalkBack && pawn.TrashTalk is { Length: > 0 } && Game.Random.Float() < pawn.Rebel )
 				{
 					var defy = pawn.GetSchedule<DefyAttackerSchedule>();
 					defy.Attacker = attacker;
