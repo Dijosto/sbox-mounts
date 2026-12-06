@@ -8,6 +8,8 @@ float2 MapWetness < Attribute( "CS2MapWetness" ); Default2( 1, 0 ); >;
 
 float3 MapRain < Attribute( "CS2MapRain" ); Default3( 1, 1, 0 ); >;
 
+static float snowCoverage;
+
 public struct BlendPaint
 {
 	public float4 Weights : TEXCOORD4;
@@ -24,6 +26,9 @@ public struct EnvironmentBlend : ISurface
 	typealias Varyings = BlendPaint;
 
 	[Feature] bool ParallaxOcclusion;
+	bool SnowLayer1;
+	bool SnowLayer2;
+	bool SnowLayer3;
 	float ParallaxStrength1 = 1;
 	float ParallaxStrength2 = 1;
 	float ParallaxStrength3 = 1;
@@ -594,6 +599,21 @@ public struct EnvironmentBlend : ISurface
 
 	bool FogEnabled = true;
 
+	// The snow lobe replaces a fraction of the sun's Lambert response. The engine supplies its shadow and attenuation.
+	public float3 Light( SurfaceOutput o, SurfaceInput<Varyings> i, LightSample light )
+	{
+		if ( !light.Sun || snowCoverage <= 0 ) return 0;
+		float cosine = dot( o.Normal, light.Direction );
+		if ( cosine <= -0.25 ) return 0;
+		float diffuse = saturate( cosine );
+		float wrap = 0.8 * saturate( (cosine + 0.25) * 0.8 );
+		float3 scattered = min( wrap, diffuse ) + float3( 0.6, 1, 4 ) * max( wrap - diffuse, 0 );
+		float phase = 0.64 * pow( 1.36 + 1.2 * dot( i.View, light.Direction ), -1.5 );
+		float response = 1.3268 + diffuse * (2.138 + diffuse * (1.6777 - 0.3617 * diffuse));
+		float3 delta = scattered * lerp( 1.0, phase * response, 0.3 ) - diffuse;
+		return delta * o.Albedo * (1 - o.Metalness) * light.Color * (snowCoverage * light.Visibility * light.Attenuation);
+	}
+
 	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<Varyings> i )
 	{
 		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, false ) : shaded;
@@ -669,6 +689,7 @@ public struct EnvironmentBlend : ISurface
 			if ( NewBlending ) amount = lerp( amount.x, amount.y, w );
 			ApplyBorder( color1, color2, baseSurface.roughness, secondSurface.roughness, amount, BorderTint2, BorderMode2, UseBorderRoughness2, BorderRoughness2 );
 		}
+		snowCoverage = lerp( float( SnowLayer1 ), float( SnowLayer2 ), w > 0.05 ? w : 0 );
 		float4 color = BlendLayerColor( color1, color2, w, ColorOverlay2, ColorReplace2 );
 		float2 vertexColor = lerp( VertexColorLayer( VertexColorMode1, mask1 ),
 			VertexColorLayer( VertexColorMode2, w > 0.05 ? mask2 : h2.g ), w );
@@ -755,6 +776,7 @@ public struct EnvironmentBlend : ISurface
 					ApplyBorder( color, color3, channels.y, thirdSurface.roughness, amount, BorderTint3, BorderMode3, UseBorderRoughness3, BorderRoughness3 );
 				}
 			}
+			snowCoverage = lerp( snowCoverage, float( SnowLayer3 ), w3 > 0.05 ? w3 : 0 );
 			wetHeight = lerp( wetHeight, WetHeight( h3.r, HeightMapZeroPoint3, HeightMapScale3 ), w3 > 0.05 ? w3 : 0 );
 			wetDarkening = lerp( wetDarkening, WetnessDarkeningStrength3, w3 * ColorReplace3 );
 			color = BlendLayerColor( color, color3, w3, ColorOverlay3, ColorReplace3 );
