@@ -71,6 +71,7 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 			if ( !active.IsValid() ) return null;
 		}
 		var engage = GetSchedule<CombatEngageSchedule>();
+		if ( ActiveSchedule != engage ) ReportDrawnWeapon();
 		engage.Target = opponent;
 		engage.Weapon = active;
 		engage.EngageSpeed = Movement.RunSpeed;

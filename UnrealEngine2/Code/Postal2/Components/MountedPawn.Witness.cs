@@ -68,13 +68,20 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		var carrier = weapon.Holder;
 		var source = carrier.GameObject;
 		var other = carrier as MountedPawn;
-		if ( other is not null && (other == this || Police || other.Authority || SameGang( other )) ) return;
+		if ( other is not null && (other == this || Police) ) return;
 		var threat = weapon.Threat;
 		if ( Health <= 0 || Stationary || Animal || (!Police && (Authority || SafeDistance <= 0)) || (other is null && PlayerIsFriend)
 			|| observation is not null ) return;
 		bool concerning = Police ? threat.Rank > ViolenceTolerance || weapon is Weapons.GasCan or Weapons.CowHeadWeapon
 			: ConcernedAboutWeapon( weapon );
-		if ( !concerning && (Police || !threat.Gross) ) return;
+		if ( SameGang( other ) )
+		{
+			if ( concerning && ActiveSchedule is WanderSchedule && !IsLiveTarget( opponent )
+				&& other.opponent != GameObject && WillReturnFire( other.opponent, helpingGangmate: true ) && CanWitness( source ) )
+				Confront( other.opponent );
+			return;
+		}
+		if ( other is { Authority: true } || (!concerning && (Police || !threat.Gross)) ) return;
 		if ( ActiveSchedule is not WanderSchedule && !(Police && ActiveSchedule is InvestigateSchedule)
 			&& !(ActiveSchedule is WatchThreatSchedule && other is null && !Police && threat.Rank > ViolenceTolerance) ) return;
 		var rangeSquared = threat.RecognitionDistance * threat.RecognitionDistance;
