@@ -7,6 +7,7 @@ namespace UnrealEngine2.Postal2.Npcs;
 
 public sealed partial class MountedPawn
 {
+	[Property] public bool HuntsSpeaker { get; set; }
 	[Property] public bool RefusesDonations { get; set; }
 	[Property] public float Rebel { get; set; }
 	[Property] public bool PlayerIsEnemy { get; set; }
@@ -20,6 +21,11 @@ public sealed partial class MountedPawn
 	internal bool HearDonationRequest( GameObject speaker )
 	{
 		if ( Health <= 0 || ActiveSchedule is GreetingSchedule ) return false;
+		if ( HuntsSpeaker )
+		{
+			HuntIfIdle( speaker );
+			return false;
+		}
 		if ( Cat.IsValid() )
 		{
 			if ( ActiveSchedule is RestNearPersonSchedule { Seated: true } )

@@ -259,6 +259,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.Hmm = data.Hmm;
 				npc.AfterEating = data.AfterEating;
 			}
+			npc.HuntsSpeaker = data.UsesZombieController && !data.TellsOffPetitioners;
 			if ( data.TellsOffPetitioners && hearsDanger ) npc.TellOffLines = data.TellOffLines;
 			npc.AnswersQuestions = (data.PersonController && !data.IgnoresTalker && (data.PoliceResponse || hearsDanger)) || npc.TellOffLines is { Length: > 0 };
 			if ( witness && npc.AnswersQuestions )

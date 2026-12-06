@@ -70,7 +70,9 @@ public sealed partial class MountedPawn
 				.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "npc", "player" ).Run().Hit;
 			if ( Obstructed( center ) || Obstructed( origin ) ) continue;
 			heard = true;
-			obj.GetComponent<MountedPawn>()?.HearGetDown( this, line.Duration );
+			var listener = obj.GetComponent<MountedPawn>();
+			if ( listener is { HuntsSpeaker: true } ) listener.HuntIfIdle( GameObject );
+			else listener?.HearGetDown( this, line.Duration );
 		}
 		if ( !heard ) return null;
 		var warning = GetSchedule<WarnPeopleSchedule>();
