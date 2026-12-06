@@ -65,10 +65,12 @@ public sealed partial class MountedPawn : Component.IAnimationEvent
 		if ( ActiveSchedule is InvestigateDonutSchedule { Food: null } && rejectedFood.IsValid() && rejectedFood.CanBeKicked && !rejectedFood.Inventory.IsValid() )
 		{
 			var food = rejectedFood.GameObject;
-			var foodReach = 100 * Units.InchesPerUnit;
-			if ( WorldPosition.DistanceSquared( food.WorldPosition ) <= foodReach * foodReach && HasLineOfSight( food )
-				&& food.GetComponent<Rigidbody>() is { } body )
-				body.Velocity = WorldRotation.Forward.WithZ( 0.8f ) * (50000 * Units.InchesPerUnit / body.MassOverride );
+			const float radius = 100 * Units.InchesPerUnit;
+			var forward = WorldRotation.Forward.WithZ( 0 );
+			var contact = WorldPosition + forward * (0.8f * radius);
+			if ( food.GetBounds().ClosestPoint( contact ).DistanceSquared( contact ) <= radius * radius
+				&& HasLineOfSight( food ) && food.GetComponent<Rigidbody>() is { } body )
+				body.Velocity = forward.WithZ( 0.8f ) * (50000 * Units.InchesPerUnit / body.MassOverride );
 			return;
 		}
 		if ( ActiveSchedule is not KickBodySchedule kick || !kick.Body.IsValid() ) return;
