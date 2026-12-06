@@ -69,6 +69,7 @@ public struct VertexLitGeneric : ISurface
 	float NormalMapScaleFactor = 1;
 	float AmbientOcclusionScale;
 	float AlphaTestReference = 0.5;
+	float AntiAliasedEdgeStrength = 1;
 	float FadeExponent = 1;
 	float OpacityScale = 1;
 	float SelfIllumAlbedoFactor = 1;
@@ -125,6 +126,8 @@ public struct VertexLitGeneric : ISurface
 		float fade = pow( i.VertexTint.a, max( FadeExponent, 0.0001 ) );
 		o.Opacity = Translucent ? fade * color.a * OpacityScale : ( AlphaTest ? color.a : 1.0 );
 		o.AlphaTestReference = AlphaTestReference;
+		o.AntiAliasedEdgeStrength = AntiAliasedEdgeStrength;
+		o.OpacityUvScale = TexCoordScale;
 
 		if ( SelfIllum )
 		{
