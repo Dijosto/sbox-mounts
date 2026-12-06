@@ -64,6 +64,12 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// The tower an ability has turned this one into, among those the game's model has made: none if -1.
 	/// </summary>
 	[Sync( SyncFlags.FromHost )] int Morphed { get; set; } = -1;
+
+	/// <summary>
+	/// What an ability has the tower look like for a while, if it does.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] string Guise { get; set; }
+	TimeUntil unguised;
 	TimeUntil itself;
 	bool forGood;
 
@@ -353,10 +359,10 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// </summary>
 	void Show( GameModel.Tower tower )
 	{
-		shown = tower.Id;
+		shown = tower.Id + Guise;
 		if ( !Renderer.IsValid() ) return;
 		// A tower that turns apart from what it stands on is the part that turns: the rest stays as it was put.
-		if ( BloonsTD6Mount.ModelOf( BloonsTD6Mount.BodyOf( tower ) ) is { } path && Model.Load( path ) is { IsError: false } model ) Renderer.Model = model;
+		if ( BloonsTD6Mount.ModelOf( Guise ?? BloonsTD6Mount.BodyOf( tower ) ) is { } path && Model.Load( path ) is { IsError: false } model ) Renderer.Model = model;
 		foreach ( var part in parts ) part.Destroy();
 		parts.Clear();
 		foreach ( var child in GameObject.Children.ToArray() )
@@ -364,7 +370,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			if ( child.Name == Pictured && !child.Flags.Contains( GameObjectFlags.NotSaved ) ) child.Destroy();
 		}
 		still = null;
-		if ( BloonsTD6Mount.BodyOf( tower ) != tower.Display ) still = Wear( tower.Display, 0 );
+		if ( Guise is null && BloonsTD6Mount.BodyOf( tower ) != tower.Display ) still = Wear( tower.Display, 0 );
 		foreach ( var part in tower.Parts ) Wear( part, 0 );
 		aircraft = Wear( tower.Aircraft, Flies * BloonsTD6Mount.Scale );
 		Keep( tower );
@@ -622,7 +628,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		if ( Stats is { } tower && tower.Id != shown ) Show( tower );
+		if ( Stats is { } tower && tower.Id + Guise != shown ) Show( tower );
 		// Let go, it is still in the air until it has fallen and come to rest.
 		if ( Networking.IsHost ) Lifted = PhysicsCarrier.IsValid() || GetComponent<Rigidbody>() is { MotionEnabled: true, Velocity.Length: > Companion.Airborne };
 		if ( Lifted != lifted && Renderer.IsValid() )
@@ -704,6 +710,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	protected override void Think()
 	{
 		if ( Morphed >= 0 && !forGood && itself ) Morphed = -1;
+		if ( Guise is not null && unguised ) Guise = null;
 		if ( Stats is not { } tower ) return;
 		if ( armed != tower.Id )
 		{
@@ -983,6 +990,29 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			BloonSpawner.Lend( Scene, cash, ability.Owed, ability.Repaid );
 		}
 		if ( ability.Lives > 0 ) BloonSpawner.Spare( Scene, ability.Lives );
+		if ( ability.Guise is not null && ability.GuiseFor > 0 && BloonsTD6Mount.ModelOf( ability.Guise ) is not null )
+		{
+			Guise = ability.Guise;
+			unguised = ability.GuiseFor;
+		}
+		if ( ability.SlowsFor > 0 )
+		{
+			foreach ( var bloon in Scene.GetAll<Bloon>() )
+			{
+				if ( bloon.Stats is null || (ability.SlowsTag is { Length: > 0 } tag && !bloon.Stats.Has( tag )) ) continue;
+				if ( ability.SlowWithin >= 0 && bloon.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) > (ability.SlowWithin > 0 ? ability.SlowWithin : tower.Range) * BloonsTD6Mount.Scale ) continue;
+				bloon.Zone( ability.SlowsTo, ability.SlowsFor );
+			}
+		}
+		if ( ability.Readies )
+		{
+			string kind = GameModel.FamilyOf( tower.Id );
+			foreach ( var other in Scene.GetAll<Tower>() )
+			{
+				if ( other == this || other.Own is not { } theirs || GameModel.FamilyOf( theirs.Id ) != kind ) continue;
+				for ( int i = 0; i < other.cooled.Count; i++ ) other.cooled[i] = 0;
+			}
+		}
 		foreach ( var (does, time) in ability.Helps )
 		{
 			lent.RemoveAll( l => l.Does == does );

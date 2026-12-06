@@ -337,7 +337,27 @@ internal sealed class GameModel
 		public float MostCash { get; init; }
 		public float Lives { get; init; }
 
-		public bool Useful => Attacks.Length > 0 || Once.Length > 0 || Makes.Length > 0 || Hurts > 0 || Helps.Length > 0 || Becomes is not null || Gives.Length > 0 || Cash > 0 || Lives > 0;
+		/// <summary>
+		/// What the tower looks like while it lasts, and for how long, if it looks like something else.
+		/// </summary>
+		public string Guise { get; init; }
+		public float GuiseFor { get; init; }
+
+		/// <summary>
+		/// How fast it has the bloons with a tag go and for how long, if it slows them: all of them, or
+		/// those within <see cref="SlowWithin"/>.
+		/// </summary>
+		public float SlowsTo { get; init; }
+		public float SlowsFor { get; init; }
+		public float SlowWithin { get; init; }
+		public string SlowsTag { get; init; }
+
+		/// <summary>
+		/// Whether the other towers of its kind can use their abilities again at once.
+		/// </summary>
+		public bool Readies { get; init; }
+
+		public bool Useful => Attacks.Length > 0 || Once.Length > 0 || Makes.Length > 0 || Hurts > 0 || Helps.Length > 0 || Becomes is not null || Gives.Length > 0 || Cash > 0 || Lives > 0 || Guise is not null || SlowsFor > 0 || Readies;
 	}
 
 	/// <summary>
@@ -854,6 +874,9 @@ internal sealed class GameModel
 		static readonly (string Class, string Near, int Apart)[] Unnamed =
 		[
 			("AttackFilterModel", "AttackModel", 3),
+			("ChangeDamageTypeModel", "CreateEffectOnAbilityEndModel", -4),
+			("BloodSacrificeModel", "ArcaneMetamorphosisModel", 4),
+			("ArtilleryCommandModel", "ArcaneMetamorphosisModel", 1),
 			("ProjectileBlockerCollisionReboundModel", "ProjectileFilterModel", -3),
 			("ImfLoanModel", "ImmunityModel", -1),
 			("CashPerTowerInRangeModel", "CreateEffectOnAbilityEndModel", -5),
@@ -1609,6 +1632,9 @@ internal sealed class GameModel
 				float cash = 0, owed = 0, repaid = 0, mostCash = 0, lives = 0;
 				float[] cashPer = [];
 				string[] cashFor = [];
+				string guise = null, slowsTag = null;
+				float guiseFor = 0, slowsTo = 0, slowsFor = 0, slowWithin = 0;
+				bool readies = false;
 				foreach ( int behaviour in Objects( behaviours ) )
 				{
 					var held = Holding( behaviour );
@@ -1828,6 +1854,58 @@ internal sealed class GameModel
 						case "BonusLivesOnAbilityModel":
 							lives = F32( Fields( held, behaviour, 0, 4 ) );
 							break;
+						// For how many sixtieths of a second what it throws pops every kind of bloon, or all but some.
+						case "ChangeDamageTypeModel":
+							at = Fields( held, behaviour, 0, 9 );
+							if ( I32( at + 5 ) == 0 ) helps.Add( (new( held.Known, 0, true, [Itself], 0, 0, 1, 0, false, 0, true ), I32( at ) / 60f) );
+							break;
+						// What it looks like meanwhile, a flag, an effect, a flag, an animation and how long.
+						case "SwitchDisplayModel":
+							(guise, guiseFor) = Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								string looks = Text( ref next, false );
+								next += 14;
+								return (looks, F32( next - 4 ));
+							} );
+							break;
+						// What sacrificing a tower earns, a picture, an effect, two sounds, how much faster and
+						// further the hero then is and for how long, a picture, two names, and what more it adds.
+						case "BloodSacrificeModel":
+							helps.Add( Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								next += 4;
+								Text( ref next, false );
+								next += 4;
+								Text( ref next, false );
+								Text( ref next, false );
+								float faster = F32( next ), reaches = F32( next + 4 ), seconds = F32( next + 8 );
+								next += 16;
+								Text( ref next, false );
+								Text( ref next, true );
+								Text( ref next, true );
+								next += 12;
+								return (new Buff( held.Known, 0, true, [Itself], reaches, 0, 1 - faster, 0, false ), seconds);
+							} ) );
+							break;
+						// How far it reaches and how long it lasts, its name, a flag, which bloons, how fast they
+						// then go, three numbers, the tag of the bloons it slows, as text and a list, and a flag.
+						case "ActivateSlowZoneOnAbilityModel":
+							(slowWithin, slowsFor, slowsTo, slowsTag) = Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								float radius = F32( next ), seconds = F32( next + 4 );
+								next += 8;
+								Text( ref next, true );
+								float speed = F32( next + 5 );
+								next += 18;
+								string tag = Text( ref next, true );
+								next += 5;
+								return (radius >= EveryTower ? -1 : radius, seconds, speed, tag);
+							} );
+							break;
+						case "ArtilleryCommandModel":
+							Fields( held, behaviour, 0, 9 );
+							readies = true;
+							break;
 						case "CreateEffectOnAbilityModel":
 							effect ??= EffectOf( I32( Fields( held, behaviour, 0, 9 ) ) );
 							break;
@@ -1836,7 +1914,7 @@ internal sealed class GameModel
 							break;
 					}
 				}
-				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { Helps = [.. helps], Becomes = becomes, Gives = [.. gives], Cash = cash, Owed = owed, Repaid = repaid, CashFor = cashFor, CashPer = cashPer, MostCash = mostCash, Lives = lives };
+				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { Helps = [.. helps], Becomes = becomes, Gives = [.. gives], Cash = cash, Owed = owed, Repaid = repaid, CashFor = cashFor, CashPer = cashPer, MostCash = mostCash, Lives = lives, Guise = guise, GuiseFor = guiseFor, SlowsTo = slowsTo, SlowsFor = slowsFor, SlowWithin = slowWithin, SlowsTag = slowsTag, Readies = readies };
 			}
 			catch ( InvalidDataException e )
 			{
