@@ -119,7 +119,7 @@ public struct LightmappedGeneric : ISurface
 				weight = LayerWeight( paint, mask, FancyBlending == 1 ? modulation.r : BlendSoftness );
 				if ( FancyBlending > 1 )
 				{
-					float edge = LayerWeight( saturate( paint + LayerBorderOffset ), mask, LayerBorderSoftness );
+					float edge = LayerWeight( saturate( paint - LayerBorderOffset ), mask, LayerBorderSoftness );
 					color.rgb *= lerp( 1.0, LayerBorderTint, ( 1.0 - abs( 2.0 * edge - 1.0 ) ) * LayerBorderStrength );
 					float profile = LayerWeight( paint, mask, BlendSoftness * BevelBlendWidth );
 					float3 displaced = i.PositionFromOrigin + i.Normal * ( profile * BevelBlendStrength );
