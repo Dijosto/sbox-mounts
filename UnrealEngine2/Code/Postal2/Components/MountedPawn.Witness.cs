@@ -289,6 +289,15 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		}
 	}
 
+	void OrderedToStop( GameObject officer )
+	{
+		if ( SafeDistance <= 0 || Health <= 0 ) return;
+		var attacker = opponent ?? (ActiveSchedule as EscapeSchedule)?.Attacker;
+		if ( IsLiveTarget( attacker ) && attacker.GetComponent<BaseNpc>() is not { Health: <= 0 } ) return;
+		if ( HasUsableFirearm ) Confront( officer );
+		else FleeFromThreat( officer );
+	}
+
 	void AnnounceOrder()
 	{
 		if ( OrderRange > 0 ) EmitStimulus( PoliceOrder, OrderRange );
@@ -488,6 +497,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				var lines = moving ? pawn.Commands.Freeze : pawn.Commands.DropWeapon;
 				if ( lines is not { Length: > 0 } ) return TaskResult.Success;
 				warning.issuedOrder = true;
+				suspect.GetComponent<MountedPawn>()?.OrderedToStop( pawn.GameObject );
 				pawn.AnnounceOrder();
 				var line = Game.Random.FromArray( lines );
 				pawn.PlayVoice( line.Path, false, interrupt: true );
