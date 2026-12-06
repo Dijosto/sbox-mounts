@@ -47,6 +47,7 @@ public sealed class DervishCat : Component, Component.ICollisionListener, Compon
 		{
 			Spinning = Attached = true;
 			target = pawn;
+			if ( pawn is Npcs.MountedPawn person ) person.CatAttached( GameObject );
 			Body.Velocity = Vector3.Zero;
 			Body.MotionEnabled = false;
 			lastDamage = lastHealthLoss = 0;

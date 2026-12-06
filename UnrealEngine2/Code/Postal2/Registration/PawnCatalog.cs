@@ -55,7 +55,7 @@ internal sealed partial class PawnCatalog
 		public bool IgnoresIgnition, RunsFromFire, ShakesOffFire, TakesHitsWithoutDamage, SuperChamp;
 		public bool CanIgnite => !Immune && !CowBoss && !IgnoresIgnition && FireScale > 0;
 		public DervishEffects DervishEffects;
-		public bool WeekendCat;
+		public bool WeekendCat, BystanderPawn;
 		public float DervishChance, DervishChaserChance, DervishTime, DervishSpeed, DervishDamage, DervishScale, DervishLimit, TakesDervishDamage = 1;
 		public string DervishModel, DervishEnd;
 		public bool CanBeBlinded => PersonController && !Animal && Walk is not null && !Immune;
@@ -302,6 +302,7 @@ internal sealed partial class PawnCatalog
 				case "Postal2Holidays/EasterBunny": case "PLPawns/SlimBitch":
 					data.HitPoses = []; break; // These pawns override the inherited hit animation with an empty handler.
 				case "AWPawns/AWHeadDogPawn": data.Immune = true; break;
+				case "BasePeople/Bystanders": data.BystanderPawn = true; break;
 				case "BasePeople/Police": data.Cop = true; break;
 				case "PLPawns/LawmenBase": data.Cop = false; data.Dialog = "PLPawns/DialogMaleLawmen"; break;
 				case "People/DogPawn": data.KarmaRig = "P2Dog"; data.HitPoses = ["stand"]; data.IdleChance = 0.5f; data.TrotRate = 4; data.ScaredRunRate = 2.5f; data.PounceRate = 2; break;

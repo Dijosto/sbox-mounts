@@ -428,6 +428,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 					npc.FrightenedApologies = data.FrightenedApologies;
 					npc.TrashTalk = data.TrashTalk;
 				}
+				npc.FleesAttachedCat = data.BystanderPawn;
 				npc.Report = data.Report;
 				if ( data.ScaredOfPantsDown && !data.IgnoresSenses ) npc.PantsDownRemarks = data.PantsDownRemarks;
 				npc.FleeBelowHealth = data.Health * (1 - data.PainThreshold);

@@ -10,6 +10,15 @@ public sealed partial class MountedPawn
 {
 	[Property] public float TakesDervishDamage { get; set; } = 1;
 
+	[Property] public bool FleesAttachedCat { get; set; }
+
+	internal void CatAttached( GameObject cat )
+	{
+		if ( !FleesAttachedCat || Stationary || opponent == cat || danger == cat || ActiveSchedule is EscapeSchedule escape && escape.Attacker == cat ) return;
+		opponent = null;
+		FleeFromThreat( cat );
+	}
+
 	bool HandleDervishHit( GameObject attacker, float damage )
 	{
 		if ( damage <= 0 || Cat?.Dervish is not { } settings ) return false;
@@ -109,8 +118,11 @@ public sealed partial class MountedPawn
 				pawn.Cat.SpinPhase = CatchableCat.DervishPhase.Attacking;
 				nextHit = 0.4f;
 				giveUp = settings.AttachTimeout;
-				if ( other is MountedPawn { TakesDervishDamage: < 1 } person )
-					stopHealth = person.Health - person.MaxHealth * person.TakesDervishDamage;
+				if ( other is MountedPawn person )
+				{
+					if ( person.TakesDervishDamage < 1 ) stopHealth = person.Health - person.MaxHealth * person.TakesDervishDamage;
+					person.CatAttached( pawn.GameObject );
+				}
 			}
 			if ( other.IsValid() && stopHealth is { } stop && other.Health < stop ) return TaskResult.Success;
 			if ( settings.AttachTimeout > 0 && giveUp <= 0 ) return TaskResult.Success;
