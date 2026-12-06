@@ -102,6 +102,8 @@ internal sealed partial class PawnCatalog
 		public bool RetaliatesWhenSplashed, Trained, Authority, FriendOfAuthority, Animal, PoliceResponse;
 		public string ExtraAnimation, SinglePlayerAnimation, ParadiseLostAnimation, FatParadiseLostAnimation, MiniParadiseLostAnimation;
 		public string[] LinkedAnimations;
+		public bool RunsScaredWhenHit;
+		public float CalmDownChance;
 		public string[] HurtSounds = [], Barks = [], Growls = [], BitingSounds = [];
 		public string[] Skins, BodyChoices, HeadChoices, BodyPackages, HeadPackages;
 		public float Acceleration, Speed, WalkingPct, TrottingPct, Health, Radius, Height, Scale = 1, WalkRate = 1, TrotRate, RunRate = 2.5f, ScaredRunRate;
@@ -233,7 +235,7 @@ internal sealed partial class PawnCatalog
 				var controller = Resolve( data.Controller );
 				if ( data.PounceRate > 0 && !data.Immune )
 					data = data with { BiteDamage = controller.BiteDamage, MouthBone = controller.MouthBone, CatchChance = controller.CatchesProjectiles ? data.CatchChance : 0 };
-				data = data with { ClappingSound = controller.ClappingSound, FartSounds = controller.FartSounds, RetaliatesWhenSplashed = controller.RetaliatesWhenSplashed, IgnoresTalker = controller.IgnoresTalker, RecognizesTaintedFood = controller.RecognizesTaintedFood, IgnoresIgnition = controller.IgnoresIgnition, WeekendDogController = controller.WeekendDogController, TellsOffPetitioners = controller.TellsOffPetitioners, RefusesDonations = controller.RefusesDonations, PersonController = controller.PersonController, BystanderResponse = controller.BystanderResponse, PoliceResponse = controller.PoliceResponse, CollisionBoltons = controller.CollisionBoltons ?? data.CollisionBoltons, CollisionClass = controller.CollisionClass ?? data.CollisionClass,
+				data = data with { RunsScaredWhenHit = controller.RunsScaredWhenHit, ClappingSound = controller.ClappingSound, FartSounds = controller.FartSounds, RetaliatesWhenSplashed = controller.RetaliatesWhenSplashed, IgnoresTalker = controller.IgnoresTalker, RecognizesTaintedFood = controller.RecognizesTaintedFood, IgnoresIgnition = controller.IgnoresIgnition, WeekendDogController = controller.WeekendDogController, TellsOffPetitioners = controller.TellsOffPetitioners, RefusesDonations = controller.RefusesDonations, PersonController = controller.PersonController, BystanderResponse = controller.BystanderResponse, PoliceResponse = controller.PoliceResponse, CollisionBoltons = controller.CollisionBoltons ?? data.CollisionBoltons, CollisionClass = controller.CollisionClass ?? data.CollisionClass,
 					GunCrazy = data.GunCrazy || controller.GunCrazy, DrawWeaponWhenIdle = controller.DrawWeaponWhenIdle, HolsterFrequency = controller.BystanderResponse && !controller.DrawWeaponWhenIdle ? controller.HolsterFrequency : 0, SwitchWeaponFrequency = controller.SwitchWeaponFrequency, RunsFromFire = controller.RunsFromFire, ShakesOffFire = controller.ShakesOffFire, SuperChamp = controller.SuperChamp, HurtSounds = controller.HurtSounds.Length > 0 ? controller.HurtSounds : data.HurtSounds, IdleSounds = controller.IdleSounds ?? data.IdleSounds,
 					DervishEffects = weapons.CatEffects, DervishDamage = controller.DervishDamage, DervishLimit = controller.DervishLimit, FriendlyCatCalls = controller.FriendlyCatCalls, CatPickupSound = controller.CatPickupSound, IdleInterval = controller.IdleInterval == default ? data.IdleInterval : controller.IdleInterval,
 					PainInterval = controller.PainInterval == default ? data.PainInterval : controller.PainInterval, DeathSounds = controller.DeathSounds ?? data.DeathSounds };
@@ -284,6 +286,8 @@ internal sealed partial class PawnCatalog
 			switch ( key )
 			{
 				case "Postal2Game/PersonController": data.PersonController = true; break;
+				case "AWPawns/AWCowController": data.RunsScaredWhenHit = true; break;
+				case "AWPawns/MadCowController": data.RunsScaredWhenHit = false; break;
 				case "AWPawns/AWCowHeadGaryController": data.IgnoresIgnition = true; break;
 				case "Postal2Holidays/HotBitch": data.FireScale = 0; break;
 				case "AWPStuff/SuperChamp": data.TakesHitsWithoutDamage = true; break;
@@ -605,6 +609,7 @@ internal sealed partial class PawnCatalog
 					case "DervishEndSound": data.DervishEnd = ReadSound(); break;
 					case "TrottingPct": data.TrottingPct = reader.ReadSingle(); break;
 					case "WalkingPct": data.WalkingPct = reader.ReadSingle(); break;
+					case "CalmDownFreq": data.CalmDownChance = reader.ReadSingle(); break;
 					case "HealthMax": data.Health = reader.ReadSingle(); break;
 					case "CrouchRadius": data.CrouchRadius = reader.ReadSingle() * Units.InchesPerUnit; break;
 					case "CrouchHeight": data.CrouchHeight = reader.ReadSingle() * 2 * Units.InchesPerUnit; break;

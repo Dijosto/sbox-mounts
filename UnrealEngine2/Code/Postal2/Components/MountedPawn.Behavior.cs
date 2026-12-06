@@ -60,12 +60,21 @@ public sealed partial class MountedPawn
 
 	void NoticeAttacker( IDamageable.DamageEvent hit )
 	{
-		if ( (SafeDistance <= 0 && BiteDamage <= 0 && FarFirearm is null && !Cat.IsValid()) || Stationary ) return;
+		if ( (SafeDistance <= 0 && BiteDamage <= 0 && FarFirearm is null && !Cat.IsValid() && CowCalmDownChance < 0) || Stationary ) return;
 		var attacker = hit.Instigator;
 		if ( !attacker.IsValid() || attacker == GameObject ) return;
 		var player = attacker.GetComponent<PlayerController>();
 		var pawn = attacker.GetComponent<BaseNpc>();
 		if ( !player.IsValid() && !pawn.IsValid() ) return;
+		if ( CowCalmDownChance >= 0 )
+		{
+			if ( hit.AcceptedDamage > 0 && ActiveSchedule is not ScaredCowSchedule )
+			{
+				scaredCowRuns = 2;
+				EndCurrentSchedule();
+			}
+			return;
+		}
 		if ( HandleDervishHit( attacker, hit.AcceptedDamage ) ) return;
 		if ( BiteDamage > 0 )
 		{
@@ -129,6 +138,7 @@ public sealed partial class MountedPawn
 		if ( flashReaction is not null ) return flashReaction;
 		if ( caughtPickup.IsValid() ) return GetSchedule<CatchProjectileSchedule>();
 		if ( blockingUntil > 0 ) return GetSchedule<BlockMeleeSchedule>();
+		if ( scaredCowRuns > 0 ) return GetSchedule<ScaredCowSchedule>();
 		if ( SelectStartleReaction() is { } reaction ) return reaction;
 		if ( SelectGunfight() is { } gunfight ) return gunfight;
 		if ( Cat.IsValid() && ActiveSchedule is not RestNearPersonSchedule && !danger.IsValid() && Senses.VisibleThreats.Count > 0 )

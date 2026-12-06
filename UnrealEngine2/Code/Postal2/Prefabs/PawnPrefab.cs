@@ -359,6 +359,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			}
 			npc.PetitionReplies = data.PetitionReplies;
 			npc.Animal = data.Animal;
+			if ( data.RunsScaredWhenHit ) npc.CowCalmDownChance = data.CalmDownChance;
 			npc.Authority = data.Authority;
 			npc.FriendOfAuthority = data.FriendOfAuthority;
 			if ( data.CollisionModel is not null && data.CollisionBoltons is not null )
