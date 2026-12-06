@@ -9,6 +9,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed partial class WeaponCatalog
 {
+	internal DervishEffects CatEffects { get; private set; }
 	internal Npcs.VomitStream.Settings VomitStream { get; private set; }
 
 	// Both and Double are the two firing styles that can catch a melee swing.
@@ -321,6 +322,16 @@ internal sealed partial class WeaponCatalog
 		var registeredAmmo = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 		if ( classes.ContainsKey( "PLInventory/PLHandsWeapon" ) ) weapons.Add( "PLInventory/PLHandsWeapon" );
 		var assets = new WeaponAssets( this, files );
+		DervishEffects SpinEffects( MountContext mountContext, string pawn ) => new(
+			assets.RegisterSpriteEffect( mountContext, Inherited( pawn, e => e.DustClass ), true ), assets.RegisterSpriteEffect( mountContext, Inherited( pawn, e => e.BloodMistClass ), true ),
+			assets.RegisterWeaponSound( mountContext, Inherited( pawn, e => e.DervishMoveSound ), true ), assets.RegisterWeaponSound( mountContext, Inherited( pawn, e => e.DervishAttackSound ), true ),
+			Inherited( pawn, e => e.DervishSoundRadius ).Value * Units.InchesPerUnit );
+		const string spinGraph = "animations/projectiles/dervish.ag";
+		if ( classes.ContainsKey( "People/CatPawn" ) && Inherited( "People/CatPawn", e => e.DervishMesh ) is { } spinMesh )
+		{
+			context.Add( ResourceType.AnimationGraph, spinGraph, new Base.LoopingClipGraph( $"models/{spinMesh}.vmdl", "spin" ) );
+			CatEffects = SpinEffects( context, "People/CatPawn" );
+		}
 		if ( classes.TryGetValue( "Inventory/CatnipPickup", out var tin ) && tin.NipDish is not null && tin.NipLid is not null )
 		{
 			const string lid = "Inventory/BouncyProjectile";
@@ -842,16 +853,12 @@ internal sealed partial class WeaponCatalog
 					const string pawn = "AWPStuff/CatRocketPawn";
 					const string nado = "entities/projectiles/AWPStuff/CatRocketPawn.prefab";
 					string spinModel = $"models/{Inherited( pawn, e => e.DervishMesh )}.vmdl";
-					const string spinGraph = "animations/projectiles/dervish.ag";
-					context.Add( ResourceType.AnimationGraph, spinGraph, new Base.LoopingClipGraph( spinModel, "spin" ) );
 					context.Add( ResourceType.PrefabFile, nado, new CatNadoPrefab( catMesh, flightGraph, spinModel, spinGraph,
 						Inherited( pawn, e => e.CatSkins ), Inherited( pawn, e => e.ProjectileRadius ).Value, Inherited( pawn, e => e.ProjectileHeight ).Value,
 						Inherited( key, e => e.ProjectileSpeed ).Value, Inherited( pawn, e => e.DervishTimeMax ).Value,
 						Inherited( pawn, e => e.DervishAccel ).Value, Inherited( pawn, e => e.DervishGroundSpeed ).Value, Inherited( "AWPStuff/CatRocketController", e => e.DervishEndRadius ).Value,
 						Inherited( "AWPStuff/CatRocketController", e => e.DervishDamage ).Value, Inherited( "AWPStuff/CatRocketController", e => e.DervishAttachTime ).Value,
-						assets.RegisterSpriteEffect( context, Inherited( pawn, e => e.DustClass ), true ), assets.RegisterSpriteEffect( context, Inherited( pawn, e => e.BloodMistClass ), true ),
-						assets.RegisterWeaponSound( context, Inherited( pawn, e => e.DervishMoveSound ), true ), assets.RegisterWeaponSound( context, Inherited( pawn, e => e.DervishAttackSound ), true ),
-						Inherited( pawn, e => e.DervishSoundRadius ).Value, catExplosion, assets.RegisterWeaponSound( context, Inherited( pawn, e => e.BlastAirSound ) ),
+						SpinEffects( context, pawn ), catExplosion, assets.RegisterWeaponSound( context, Inherited( pawn, e => e.BlastAirSound ) ),
 						assets.RegisterWeaponSound( context, Inherited( pawn, e => e.DervishEndSound ) ) ) );
 					float variation = Inherited( key, e => e.SpeedVariation ).GetValueOrDefault();
 					setup = new CatLauncherSetup( mesh, drawSpeed, fire, variation, Inherited( key, e => e.ModeSwitchSound ), catPath, nado,

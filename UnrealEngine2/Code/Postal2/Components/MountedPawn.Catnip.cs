@@ -78,6 +78,7 @@ public sealed partial class MountedPawn
 				if ( !visit.Tin.IsValid() || !visit.Tin.TryOpen() ) return;
 				((MountedPawn)Npc).PlayGesture( "cover" );
 				visit.opened = true;
+				((MountedPawn)Npc).Cat.HasUsedCatnip = true;
 			}
 		}
 

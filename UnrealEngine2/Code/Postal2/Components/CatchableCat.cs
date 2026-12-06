@@ -1,10 +1,35 @@
 using Sandbox;
 using Sandbox.Npcs;
+using Sandbox.Animation;
 
 namespace UnrealEngine2.Postal2.Npcs;
 
 public sealed class CatchableCat : Component, Component.ICollisionListener
 {
+	public record struct DervishSettings( bool AlwaysEligible, float HurtChance, float Duration, float Speed, float Damage, float DamageScale,
+		float AttachTimeout, string EndSound, Model NormalModel, Graph NormalGraph, Model SpinModel, Graph SpinGraph );
+
+	[Property] public DervishSettings? Dervish { get; set; }
+	internal bool HasUsedCatnip { get; set; }
+	public enum DervishPhase : byte { Idle, Chasing, Attacking }
+	[Sync( SyncFlags.FromHost ), Change( nameof( OnDervishPhaseChanged ) )] internal DervishPhase SpinPhase { get; set; }
+	internal bool Whirling => SpinPhase != DervishPhase.Idle;
+
+	void OnDervishPhaseChanged( DervishPhase before, DervishPhase after )
+	{
+		var renderer = GetComponent<MountedPawn>()?.Renderer;
+		if ( !renderer.IsValid() || Dervish is not { } settings ) return;
+		if ( before == DervishPhase.Idle || after == DervishPhase.Idle )
+		{
+			renderer.Model = after == DervishPhase.Idle ? settings.NormalModel : settings.SpinModel;
+			renderer.Animation.Graph = after == DervishPhase.Idle ? settings.NormalGraph : settings.SpinGraph;
+		}
+		DervishDust.Enabled = after == DervishPhase.Chasing;
+		DervishMist.Enabled = after == DervishPhase.Attacking;
+	}
+
+	[Property] public GameObject DervishDust { get; set; }
+	[Property] public GameObject DervishMist { get; set; }
 	[Property] public GameObject Pickup { get; set; }
 	[Property] public bool FriendlyCalls { get; set; }
 	[Property] public string PickupSound { get; set; }

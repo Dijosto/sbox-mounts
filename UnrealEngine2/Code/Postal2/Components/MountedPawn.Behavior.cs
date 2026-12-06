@@ -66,6 +66,7 @@ public sealed partial class MountedPawn
 		var player = attacker.GetComponent<PlayerController>();
 		var pawn = attacker.GetComponent<BaseNpc>();
 		if ( !player.IsValid() && !pawn.IsValid() ) return;
+		if ( HandleDervishHit( attacker, hit.AcceptedDamage ) ) return;
 		if ( BiteDamage > 0 )
 		{
 			Retaliate( attacker );

@@ -128,6 +128,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			}
 			var npc = root.AddComponent<MountedPawn>();
 			npc.TrotSpeed = data.Speed * data.TrottingPct;
+			npc.TakesDervishDamage = data.TakesDervishDamage;
 			npc.CatScareSpeed = data.Feline ? 0 : System.MathF.Max( data.Speed, data.GroundSpeedMax );
 			if ( data.Feline )
 			{
@@ -140,6 +141,14 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.StandDuration = Clip.Load( $"{path}/{data.Idle}.anim" )?.Duration ?? 0;
 				npc.Cat.SniffDuration = Clip.Load( $"{path}/sniff.anim" )?.Duration ?? 0;
 				npc.Cat.Purr = data.Purr;
+				if ( data.DervishDamage > 0 && data.DervishModel is not null )
+				{
+					root.AddComponent<FlyingLayer>( false );
+					(npc.Cat.DervishDust, npc.Cat.DervishMist) = data.DervishEffects.Build( root, Host.Ident );
+					npc.Cat.Dervish = new( data.AlwaysDervishes, data.DervishChance, data.DervishTime, data.DervishSpeed, data.DervishDamage, data.DervishScale,
+						data.DervishLimit, data.DervishEnd, visual.Model, visual.Animation.Graph, Model.Load( $"mount://{Host.Ident}/{data.DervishModel}" ),
+						Graph.Load( $"mount://{Host.Ident}/animations/projectiles/dervish.ag" ) );
+				}
 				npc.Cat.CoverTime = Clip.Load( $"{path}/cover.anim" )?.Duration ?? 0;
 				npc.Cat.CatnipRestTime = Clip.Load( $"{path}/cheech.anim" )?.Duration ?? 0;
 				npc.Cat.Meows = data.Meows;

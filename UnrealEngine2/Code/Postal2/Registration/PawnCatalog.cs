@@ -54,6 +54,10 @@ internal sealed partial class PawnCatalog
 		public float FemWalkPct, GhettoWalkPct, GhettoFemWalkPct;
 		public bool IgnoresIgnition, RunsFromFire, ShakesOffFire, TakesHitsWithoutDamage, SuperChamp;
 		public bool CanIgnite => !Immune && !CowBoss && !IgnoresIgnition && FireScale > 0;
+		public DervishEffects DervishEffects;
+		public bool AlwaysDervishes;
+		public float DervishChance, DervishTime, DervishSpeed, DervishDamage, DervishScale, DervishLimit, TakesDervishDamage = 1;
+		public string DervishModel, DervishEnd;
 		public bool CanBeBlinded => PersonController && !Animal && Walk is not null && !Immune;
 		public bool CanGuard => PersonController && !Animal && Walk is not null && BlockMeleeFreq > 0 && BlockMeleeTime > 0;
 		public bool CanPatFire => CanIgnite && PersonController && !Animal && Walk is not null && FireScale < 1;
@@ -229,7 +233,7 @@ internal sealed partial class PawnCatalog
 					data = data with { BiteDamage = controller.BiteDamage, MouthBone = controller.MouthBone, CatchChance = controller.CatchesProjectiles ? data.CatchChance : 0 };
 				data = data with { ClappingSound = controller.ClappingSound, FartSounds = controller.FartSounds, RetaliatesWhenSplashed = controller.RetaliatesWhenSplashed, IgnoresTalker = controller.IgnoresTalker, RecognizesTaintedFood = controller.RecognizesTaintedFood, IgnoresIgnition = controller.IgnoresIgnition, SparesDogFriends = controller.SparesDogFriends, TellsOffPetitioners = controller.TellsOffPetitioners, RefusesDonations = controller.RefusesDonations, PersonController = controller.PersonController, BystanderResponse = controller.BystanderResponse, PoliceResponse = controller.PoliceResponse, CollisionBoltons = controller.CollisionBoltons ?? data.CollisionBoltons, CollisionClass = controller.CollisionClass ?? data.CollisionClass,
 					GunCrazy = data.GunCrazy || controller.GunCrazy, DrawWeaponWhenIdle = controller.DrawWeaponWhenIdle, HolsterFrequency = controller.BystanderResponse && !controller.DrawWeaponWhenIdle ? controller.HolsterFrequency : 0, SwitchWeaponFrequency = controller.SwitchWeaponFrequency, RunsFromFire = controller.RunsFromFire, ShakesOffFire = controller.ShakesOffFire, SuperChamp = controller.SuperChamp, HurtSounds = controller.HurtSounds.Length > 0 ? controller.HurtSounds : data.HurtSounds, IdleSounds = controller.IdleSounds ?? data.IdleSounds,
-					FriendlyCatCalls = controller.FriendlyCatCalls, CatPickupSound = controller.CatPickupSound, IdleInterval = controller.IdleInterval == default ? data.IdleInterval : controller.IdleInterval,
+					DervishEffects = weapons.CatEffects, DervishDamage = controller.DervishDamage, DervishLimit = controller.DervishLimit, FriendlyCatCalls = controller.FriendlyCatCalls, CatPickupSound = controller.CatPickupSound, IdleInterval = controller.IdleInterval == default ? data.IdleInterval : controller.IdleInterval,
 					PainInterval = controller.PainInterval == default ? data.PainInterval : controller.PainInterval, DeathSounds = controller.DeathSounds ?? data.DeathSounds };
 			}
 			if ( data.CollisionClass is not null && entries.ContainsKey( data.CollisionClass ) )
@@ -301,7 +305,7 @@ internal sealed partial class PawnCatalog
 				case "BasePeople/Police": data.Cop = true; break;
 				case "PLPawns/LawmenBase": data.Cop = false; data.Dialog = "PLPawns/DialogMaleLawmen"; break;
 				case "People/DogPawn": data.KarmaRig = "P2Dog"; data.HitPoses = ["stand"]; data.IdleChance = 0.5f; data.TrotRate = 4; data.ScaredRunRate = 2.5f; data.PounceRate = 2; break;
-				case "People/AWCatPawn": data.Sniff = null; break; // PlayInvestigate only plays the animation.
+				case "People/AWCatPawn": data.AlwaysDervishes = true; data.Sniff = null; break; // PlayInvestigate only plays the animation.
 				case "People/CatPawn": data.Feline = true; data.KarmaRig = "P2Cat"; data.IdleChance = 1; data.Death = "death"; data.TrotRate = 4; break;
 				case "PLPawns/MutantDogPawn": data.WalkRate = 0.7f; data.TrotRate = 1.4f; data.RunRate = 1.5f; data.ScaredRunRate = 1.75f; data.PounceRate = 1.5f; break;
 				case "PLPawns/LabMonkey": data.Death = "death1"; break;
@@ -584,6 +588,15 @@ internal sealed partial class PawnCatalog
 					case "GroundSpeedMax": data.GroundSpeedMax = reader.ReadSingle() * Units.InchesPerUnit; break;
 					case "WalkAnimRate": data.WalkRate = reader.ReadSingle(); break;
 					case "RunAnimRate": data.RunRate = reader.ReadSingle(); break;
+					case "DervishAfterHurtFreq": data.DervishChance = reader.ReadSingle(); break;
+					case "DervishTimeMax": data.DervishTime = reader.ReadSingle(); break;
+					case "DervishGroundSpeed": data.DervishSpeed = reader.ReadSingle() * Units.InchesPerUnit; break;
+					case "DervishTakeDamage": data.DervishScale = reader.ReadSingle(); break;
+					case "DervishDamageAmt": data.DervishDamage = reader.ReadSingle(); break;
+					case "TotalAttachTime": data.DervishLimit = reader.ReadSingle(); break;
+					case "TakesDervishDamage": data.TakesDervishDamage = reader.ReadSingle(); break;
+					case "DervishMesh": data.DervishModel = ReadModel(); break;
+					case "DervishEndSound": data.DervishEnd = ReadSound(); break;
 					case "TrottingPct": data.TrottingPct = reader.ReadSingle(); break;
 					case "WalkingPct": data.WalkingPct = reader.ReadSingle(); break;
 					case "HealthMax": data.Health = reader.ReadSingle(); break;

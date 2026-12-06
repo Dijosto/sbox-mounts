@@ -162,6 +162,7 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 
 	protected override GameObject CreateRagdoll()
 	{
+		if ( Cat is { Whirling: true } ) Cat.SpinPhase = CatchableCat.DervishPhase.Idle;
 		if ( DeathGraph is null || !Renderer.IsValid() || Graph.Load( DeathGraph ) is not { } graph ) return null;
 		var body = Renderer.GameObject.Clone( Renderer.WorldTransform, startEnabled: false, name: $"{DisplayName} corpse" );
 		body.Tags.Add( "removable", "corpse" );
