@@ -1,5 +1,6 @@
 using Sandbox;
 using Sandbox.Npcs;
+using Sandbox.Npcs.Layers;
 using Sandbox.Npcs.Schedules;
 using Sandbox.Npcs.Tasks;
 
@@ -319,6 +320,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			TimeUntil nextOrder;
 			bool? askedToFreeze;
 			bool noticedGas;
+			bool approaching;
 			Stimulus? initialNoise;
 			Vector3 lastSeen;
 			protected override void OnStart()
@@ -330,6 +332,8 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			protected override TaskResult OnUpdate()
 			{
 				var pawn = (MountedPawn)Npc;
+				if ( approaching && pawn.Movement.Status != MovementLayer.MovementStatus.Moving )
+					StopApproach();
 				var shot = pawn.Senses.Disturbance;
 				bool leaderEngaged = warning.leader.IsValid() && warning.leader != pawn && warning.leader.opponent == player.GameObject;
 				if ( shot is { Kind: StimulusKinds.Gunshot } && shot != initialNoise
@@ -395,8 +399,23 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				if ( lines is not { Length: > 0 } ) return TaskResult.Success;
 				var line = Game.Random.FromArray( lines );
 				pawn.PlayVoice( line.Path, false, interrupt: true );
+				var stopDistance = (400 + 700 * (1 - pawn.Anger)) * Units.InchesPerUnit;
+				var approachDistance = stopDistance + player.BodyRadius;
+				if ( pawn.WorldPosition.DistanceSquared( lastSeen ) >= approachDistance * approachDistance )
+				{
+					pawn.Movement.MoveTo( lastSeen, stopDistance, pawn.Movement.RunSpeed, player.GameObject );
+					approaching = true;
+				}
 				nextOrder = line.Duration + pawn.Patience * (moving ? 2 : 4) + 0.1f;
 				return TaskResult.Running;
+			}
+
+			protected override void OnEnd() => StopApproach();
+
+			void StopApproach()
+			{
+				if ( approaching ) Npc.Movement.Stop();
+				approaching = false;
 			}
 		}
 	}
