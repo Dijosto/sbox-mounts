@@ -3,10 +3,19 @@ import sbox.surface.v1;
 
 static float clearGlassFraction;
 
-[VertexLayout( VertexLayout.Common ), Translucent, NoDepthWrite, ShaderFlag( "translucent" ),
+public struct GlassPaint
+{
+	public float4 Color : COLOR0;
+}
+
+[VertexLayout( VertexLayout.Common ), StreamWhen( Stream.Color, PaintVertexColors ), Translucent, NoDepthWrite, ShaderFlag( "translucent" ),
 	Blend( BlendMode.Premultiplied ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct GlassPanel : ISurface
 {
+	typealias Varyings = GlassPaint;
+
+	[Feature] bool PaintVertexColors;
+	[Feature] bool VertexBreakAnimation;
 	[Srgb] Texture2D GlassDust;
 	[Srgb] Texture2D GlassTintColor;
 	Texture2D Normal;
@@ -21,7 +30,12 @@ public struct GlassPanel : ISurface
 
 	bool FogEnabled = true;
 
-	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput i )
+	public void Vertex( inout WorldVertexInput v, inout GlassPaint paint )
+	{
+		if ( !VertexBreakAnimation && ( !PaintVertexColors || !any( paint.Color ) ) ) paint.Color = 1;
+	}
+
+	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<GlassPaint> i )
 	{
 		if ( !FogEnabled || !UsesMapCubemapFog() ) return shaded;
 
@@ -32,7 +46,7 @@ public struct GlassPanel : ISurface
 		return shaded;
 	}
 
-	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
+	public void Evaluate( SurfaceInput<GlassPaint> i, inout SurfaceOutput o )
 	{
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
 		float2 uv = i.Uv * TexCoordScale + TexCoordOffset;
@@ -44,10 +58,13 @@ public struct GlassPanel : ISurface
 		o.Normal = i.NormalFromHemiOctahedron( packed.rg );
 		if ( DontFlipBackfaceNormals && !i.FrontFace )
 			o.Normal = reflect( o.Normal, i.Normal );
-		o.Roughness = packed.b;
-		float dustCoverage = saturate( lerp( TranslucencyRemap.x, TranslucencyRemap.y, saturate( dust.a * i.VertexTint.a ) ) );
+		float4 vertexTint = VertexBreakAnimation ? 1.0 : i.VertexTint * i.Varyings.Color;
+		o.Roughness = packed.b * vertexTint.a;
+		float dustCoverage = saturate( lerp( TranslucencyRemap.x, TranslucencyRemap.y, saturate( dust.a * vertexTint.a ) ) );
+		// Shatter panes use painted red as a minimum dust coverage.
+		if ( VertexBreakAnimation && PaintVertexColors ) dustCoverage = max( dustCoverage, i.Varyings.Color.r );
 		clearGlassFraction = 1 - dustCoverage;
-		float3 paneTint = tint.rgb * lerp( 1, i.VertexTint.rgb, ModelTintAmount );
+		float3 paneTint = tint.rgb * lerp( 1, vertexTint.rgb, ModelTintAmount );
 		float facing = saturate( dot( i.View, i.Normal ) );
 		float fresnel = 0.04 + 0.96 * pow( 1 - facing, 5 );
 		float pathLength = rsqrt( 1 - (4.0 / 9.0) * (1 - facing * facing) );
