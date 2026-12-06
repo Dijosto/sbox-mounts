@@ -101,12 +101,12 @@ public sealed partial class MountedPawn
 
 			int rounds = Game.Random.Int( 1, 3 );
 			for ( int i = 0; i < rounds; i++ )
-				AddExchange( pawn, pawn.SmallTalk, partner.SmallTalk, Game.Random.Float() );
+				AddExchange( pawn, pawn.SmallTalk, partner.SmallTalk, Game.Random.Float(), partner );
 		}
 
-		void AddExchange( MountedPawn pawn, GreetingDialogue opener, GreetingDialogue listener, float pause = 0 )
+		void AddExchange( MountedPawn pawn, GreetingDialogue opener, GreetingDialogue listener, float pause = 0, MountedPawn distractedListener = null )
 		{
-			AddTask( new GreetingLineTask( pawn, Game.Random.FromArray( opener.Questions ) ) );
+			AddTask( new GreetingLineTask( pawn, Game.Random.FromArray( opener.Questions ), distractedListener: distractedListener ) );
 			AddTask( new GreetingLineTask( partner, Game.Random.FromArray( listener.Replies ) ) );
 			AddTask( new GreetingLineTask( pawn, Game.Random.FromArray( opener.FollowUps ), pause ) );
 		}
@@ -145,11 +145,23 @@ public sealed partial class MountedPawn
 		parameters.TryTrigger( "talk" );
 	}
 
-	sealed class GreetingLineTask( MountedPawn speaker, VoiceLine line, float pause = 0 ) : WaitTask( line.Duration + Game.Random.Float() + pause )
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void PlayGlance( int direction, float rate, float weight )
+	{
+		var parameters = Renderer.Animation.Parameters;
+		if ( !parameters.TrySet( "glance_direction", (float)direction ) ) return;
+		parameters.TrySet( "glance_rate", rate );
+		parameters.TrySet( "glance_weight", weight );
+		parameters.TryTrigger( "glance" );
+	}
+
+	sealed class GreetingLineTask( MountedPawn speaker, VoiceLine line, float pause = 0, MountedPawn distractedListener = null ) : WaitTask( line.Duration + Game.Random.Float() + pause )
 	{
 		protected override void OnStart()
 		{
 			base.OnStart();
+			if ( distractedListener.IsValid() && Game.Random.Float() < 0.3f )
+				distractedListener.PlayGlance( Game.Random.Int( 0, 2 ), Game.Random.Float( 2f / 3, 1 ), Game.Random.Float( 0.3f, 0.8f ) );
 			float rate = line.Duration <= 1 ? 2 - line.Duration : System.MathF.Max( 0.5f, 1 - line.Duration / 20 );
 			speaker.lastPasserby = speaker.passerby;
 			speaker.passerby.lastPasserby = speaker;

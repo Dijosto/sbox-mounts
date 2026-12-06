@@ -53,6 +53,14 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		var crouching = crouch is null ? default : builder.BoolParameter( "crouching" );
 		var kneeling = canTalk ? FindClip( "c_base_beg" ) : null;
 		var begging = kneeling is null ? default : builder.BoolParameter( "begging" );
+		var right = canTalk ? FindClip( "s_look_right" ) : null;
+		var left = canTalk ? FindClip( "s_look_left" ) : null;
+		var down = canTalk ? FindClip( "s_look_down" ) : null;
+		bool canGlance = right is not null && left is not null && down is not null;
+		var glanceTrigger = canGlance ? builder.BoolParameter( "glance" ) : default;
+		var glanceDirection = canGlance ? builder.FloatParameter( "glance_direction", 0, 2 ) : default;
+		var glanceRate = canGlance ? builder.FloatParameter( "glance_rate", 2f / 3, 1 ) : default;
+		var glanceWeight = canGlance ? builder.FloatParameter( "glance_weight", 0, 1 ) : default;
 		var rest = builder.Clip( idle, new() { SampleRootMotion = false } );
 		if ( walkName is null ) return builder.Create( rest, Path );
 		var walk = FindClip( walkName ) ?? (idleName == "s_base1" ? FindClip( "s_walk1" ) : null);
@@ -226,6 +234,19 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 				if ( canRest ) RestPose( "sit", sitting, lieDown );
 			}
 			movement = states.Build();
+		}
+		if ( canGlance )
+		{
+			var glance = builder.StateMachine();
+			var off = glance.AddOffState();
+			var poses = builder.BlendSpace( glanceDirection, looping: false );
+			GraphBuilder.Node HeadTurn( Clip clip ) => builder.Clip( clip, new() { SampleRootMotion = false, Looping = false } );
+			poses.Add( 0, HeadTurn( right ) ).Add( 1, HeadTurn( left ) ).Add( 2, HeadTurn( down ) );
+			var active = glance.AddState( builder.SpeedScale( poses, glanceRate ) );
+			glance.AddTransition( off, active, glanceTrigger, new GraphBuilder.TransitionSettings { Duration = 0.2f } );
+			glance.AddTransition( active, off, builder.Or( glance.Completed( active ), talkEnd ), new GraphBuilder.TransitionSettings { Duration = 0.2f } );
+			movement = builder.Layers( movement ).AddLayer( glance, new() { BoneMask = builder.BoneMask( "MALE01 head" ),
+				Weight = glanceWeight, IgnoreEvents = true } );
 		}
 		if ( !hasHits ) return builder.Create( movement, Path );
 

@@ -23,13 +23,13 @@ public sealed class GameMount : Base.GameMount
 
 	private protected override void AddBoneMasks( Sandbox.Animation.SkeletonBuilder builder, Model model )
 	{
-		foreach ( var spine in new[] { "MALE01 spine1", "MALE01 spine2" } )
+		foreach ( var root in new[] { "MALE01 spine1", "MALE01 spine2", "MALE01 head" } )
 		{
-			if ( model.Bones.GetBone( spine ) is null ) continue;
+			if ( model.Bones.GetBone( root ) is null ) continue;
 			var weights = new Dictionary<string, float>();
 			foreach ( var bone in model.Bones.AllBones )
-				weights[bone.Name] = bone.Name == spine || (bone.Parent is { } parent && weights.GetValueOrDefault( parent.Name ) > 0) ? 1 : 0;
-			builder.AddBoneMask( spine, weights, 0 );
+				weights[bone.Name] = bone.Name == root || (bone.Parent is { } parent && weights.GetValueOrDefault( parent.Name ) > 0) ? 1 : 0;
+			builder.AddBoneMask( root, weights, 0 );
 		}
 	}
 
