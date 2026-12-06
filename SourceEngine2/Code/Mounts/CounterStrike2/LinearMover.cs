@@ -18,24 +18,9 @@ public class MovementTarget : Component
 }
 
 [Hide]
-public sealed class MapSpawnOutputs : Component
+public sealed class LinearMover : MovementTarget, IMapInput
 {
-	MapLoader.EntityOutput[] outputs;
-
-	internal static bool Create( GameObject go, MapLoader.ObjectEntry data )
-	{
-		var outputs = data.GetOutputs( "OnMapSpawn" ).ToArray();
-		if ( outputs.Length == 0 ) return false;
-		go.AddComponent<MapSpawnOutputs>().outputs = outputs;
-		return true;
-	}
-
-	protected override void OnStart() => LinearMover.Fire( this, outputs );
-}
-
-[Hide]
-public sealed class LinearMover : MovementTarget
-{
+	string IMapInput.TargetName => TargetName;
 	Vector3 closed, open;
 	Vector3? destination;
 	float speed;
@@ -73,39 +58,10 @@ public sealed class LinearMover : MovementTarget
 
 		LocalPosition = end;
 		destination = null;
-		Fire( this, end == open ? fullyOpen : fullyClosed );
+		MapSpawnOutputs.Fire( this, end == open ? fullyOpen : fullyClosed );
 	}
 
-	internal static void Fire( Component sender, MapLoader.EntityOutput[] outputs )
-	{
-		for ( int i = 0; i < outputs.Length; i++ )
-		{
-			var output = outputs[i];
-			if ( output.TimesToFire == 0 ) continue;
-			if ( output.TimesToFire > 0 ) outputs[i] = output with { TimesToFire = output.TimesToFire - 1 };
-			if ( output.Delay > 0 ) sender.Invoke( output.Delay, () => Dispatch( sender, output ) );
-			else Dispatch( sender, output );
-		}
-	}
-
-	static void Dispatch( Component sender, MapLoader.EntityOutput output )
-	{
-		if ( output.TargetName == "!self" )
-		{
-			if ( sender is LinearMover mover ) mover.Accept( output );
-			return;
-		}
-
-		var map = sender.GameObject.GetComponentInParent<MapInstance>();
-		if ( !map.IsValid() ) return;
-		foreach ( var mover in map.GetComponentsInChildren<LinearMover>() )
-		{
-			if ( string.Equals( mover.TargetName, output.TargetName, StringComparison.OrdinalIgnoreCase ) )
-				mover.Accept( output );
-		}
-	}
-
-	void Accept( MapLoader.EntityOutput output )
+	void IMapInput.Accept( MapLoader.EntityOutput output )
 	{
 		switch ( output.InputName )
 		{

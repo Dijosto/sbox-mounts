@@ -35,6 +35,7 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 		entity.TypeName switch
 		{
 			"info_map_parameters" => MapWeather.Create( go, entity ),
+			"info_particle_system" => MapParticle.Create( go, entity ),
 			"light_barn" => BarnLight.TryCreate( go, entity ),
 			"func_movelinear" => LinearMover.Create( go, entity ),
 			"info_target" => MovementTarget.Create( go, entity ),
