@@ -20,10 +20,16 @@ public sealed partial class MountedPawn
 		if ( CannotTrain ) return;
 		if ( Hero != partner )
 		{
-			if ( AlwaysLoyal || !partner.GetComponent<PlayerController>().IsValid() ) affection = MaxAffection;
+			Hero = partner;
+			var player = partner.GetComponent<PlayerController>().IsValid();
+			if ( player )
+			{
+				PlayerIsFriend = true;
+				PlayerIsEnemy = false;
+			}
+			if ( AlwaysLoyal || !player ) affection = MaxAffection;
 			else affection = quarry == partner ? -30 : 0;
 		}
-		Hero = partner;
 		affection = System.Math.Min( MaxAffection, affection + amount );
 		if ( quarry == Hero && affection >= 0 ) quarry = null;
 		excited = affection > 0;
@@ -57,10 +63,16 @@ public sealed partial class MountedPawn
 
 		if ( affection == 0 && (!Hero.IsValid() || !wantsAttention) )
 		{
-			Hero = null;
-			hurtByOwner = false;
+			LeaveCompanion();
 			if ( ActiveSchedule is CompanionSchedule ) EndCurrentSchedule();
 		}
+	}
+
+	void LeaveCompanion()
+	{
+		Hero = null;
+		PlayerIsFriend = false;
+		hurtByOwner = false;
 	}
 
 	sealed class AskForAttentionSchedule : BaseSchedule
@@ -84,7 +96,7 @@ public sealed partial class MountedPawn
 		{
 			var dog = (MountedPawn)Npc;
 			dog.wantsAttention = false;
-			if ( dog.affection == 0 ) dog.Hero = null;
+			if ( dog.affection == 0 ) dog.LeaveCompanion();
 			Npc.Animation.ClearLookTarget();
 		}
 	}
