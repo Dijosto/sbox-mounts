@@ -5,9 +5,10 @@ import sbox.surface.v1;
 public struct BlendPaint
 {
 	public float4 Weights : TEXCOORD4;
+	public float4 Tint : COLOR0;
 }
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), ShaderFlag( "SupportsLightmapping" )]
+[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), StreamWhen( Stream.Color, PaintVertexColors ), ShaderFlag( "SupportsLightmapping" )]
 public struct Cs2SimpleTwoWayBlend : ISurface
 {
 	typealias Varyings = BlendPaint;
@@ -20,6 +21,7 @@ public struct Cs2SimpleTwoWayBlend : ISurface
 	Texture2D TintMask;
 	[Feature] bool EnableTintMasks;
 	[Feature] bool EnableAmbientOcclusion;
+	[Feature] bool PaintVertexColors;
 	[Color] float3 ColorTint = 1;
 	float ModelTintAmount = 1;
 	float2 TexCoordScale = 1;
@@ -27,6 +29,11 @@ public struct Cs2SimpleTwoWayBlend : ISurface
 	float2 TexCoordScale2 = 1;
 	float MetalnessA;
 	float MetalnessB;
+
+	public void Vertex( inout WorldVertexInput v, inout BlendPaint paint )
+	{
+		if ( !PaintVertexColors || !any( paint.Tint ) ) paint.Tint = 1;
+	}
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
@@ -38,7 +45,7 @@ public struct Cs2SimpleTwoWayBlend : ISurface
 
 		float4 a = i.Sample( ColorA, uv );
 		float4 b = i.Sample( ColorB, uvB );
-		float3 tint = ColorTint * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount );
+		float3 tint = ColorTint * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount ) * i.Varyings.Tint.rgb;
 		float2 tintMasks = EnableTintMasks ? i.Sample( TintMask, uv ).rg : float2( 1, 1 );
 		o.Albedo = lerp( a.rgb * lerp( 1.0, tint, tintMasks.x ), b.rgb * lerp( 1.0, tint, tintMasks.y ), weight );
 
