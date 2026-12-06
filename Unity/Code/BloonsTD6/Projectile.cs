@@ -68,10 +68,16 @@ public sealed class Projectile : Component
 	}
 
 	/// <summary>
+	/// Whether a camo bloon is hidden from a projectile: from one that doesn't see them itself, unless the
+	/// tower that threw it is helped to.
+	/// </summary>
+	static bool Hidden( Bloon bloon, GameModel.Projectile model, GameObject thrower ) => bloon.IsCamo && !model.SeesCamo && !(thrower.IsValid() && thrower.GetComponent<Tower>() is { SeesAll: true });
+
+	/// <summary>
 	/// Lets a projectile go. One that lands at once, or goes off where it is made, never takes shape: nor does
 	/// one that would lie where it is let go, when what lets it go carries it about instead.
 	/// </summary>
-	internal static void Launch( GameObject thrower, GameModel.Projectile model, Vector3 from, Vector3 heading, Bloon target, Vector3 goal, float range, int depth, bool carried = false )
+	internal static void Launch( GameObject thrower, GameModel.Projectile model, Vector3 from, Vector3 heading, Bloon target, Vector3 goal, float range, int depth, bool carried = false, float more = 0 )
 	{
 		if ( depth > Deepest ) return;
 		bool moves = model.Speed > 0 || model.Returns || model.Lobbed;
@@ -79,7 +85,7 @@ public sealed class Projectile : Component
 		{
 			var lands = target.IsValid() ? target.WorldPosition : goal;
 			Bolt( model, from, lands );
-			Strike( thrower, model, lands, heading, target, depth );
+			Strike( thrower, model, lands, heading, target, depth, more );
 			Jump( thrower, model, target, lands, heading, depth );
 			return;
 		}
@@ -101,7 +107,7 @@ public sealed class Projectile : Component
 		projectile.from = from;
 		projectile.goal = goal;
 		projectile.heading = heading.WithZ( 0 ).IsNearZeroLength ? Vector3.Forward : heading;
-		projectile.pierce = model.Pierce;
+		projectile.pierce = model.Pierce + more;
 		projectile.range = range;
 		projectile.depth = depth;
 		projectile.made = 0;
@@ -142,10 +148,10 @@ public sealed class Projectile : Component
 	/// What a projectile does where it lands: to the bloon it was aimed at, if it had one, and to those
 	/// near enough, for as many as it can hit. Then it is spent.
 	/// </summary>
-	static void Strike( GameObject thrower, GameModel.Projectile model, Vector3 at, Vector3 heading, Bloon aimedAt, int depth )
+	static void Strike( GameObject thrower, GameModel.Projectile model, Vector3 at, Vector3 heading, Bloon aimedAt, int depth, float more = 0 )
 	{
 		float radius = model.Radius * BloonsTD6Mount.Scale;
-		float pierce = model.Pierce;
+		float pierce = model.Pierce + more;
 		var caught = new List<Bloon>();
 		if ( aimedAt.IsValid() ) caught.Add( aimedAt );
 		if ( radius > 0 && Game.ActiveScene is { } scene )
@@ -158,7 +164,7 @@ public sealed class Projectile : Component
 		foreach ( var bloon in caught )
 		{
 			if ( pierce <= 0 ) break;
-			if ( !bloon.IsValid() || bloon.Stats is null || (bloon.IsCamo && !model.SeesCamo) ) continue;
+			if ( !bloon.IsValid() || bloon.Stats is null || Hidden( bloon, model, thrower ) ) continue;
 			Tell( model, GameModel.When.Contact, bloon.WorldPosition, heading );
 			Touch( thrower, model, bloon, at, heading, null, depth );
 			pierce--;
@@ -181,7 +187,7 @@ public sealed class Projectile : Component
 			float least = reach;
 			foreach ( var bloon in scene.GetAll<Bloon>() )
 			{
-				if ( hit.Contains( bloon ) || bloon.Stats is null || (bloon.IsCamo && !model.SeesCamo) ) continue;
+				if ( hit.Contains( bloon ) || bloon.Stats is null || Hidden( bloon, model, thrower ) ) continue;
 				float away = bloon.WorldPosition.Distance( at );
 				if ( away < least ) (next, least) = (bloon, away);
 			}
@@ -346,7 +352,7 @@ public sealed class Projectile : Component
 		{
 			if ( pierce <= 0 ) break;
 			if ( met.Contains( bloon ) || !Passes( before, after, bloon.WorldPosition, bloon.Radius + width ) ) continue;
-			if ( bloon.Stats is null || (bloon.IsCamo && !model.SeesCamo) ) continue;
+			if ( bloon.Stats is null || Hidden( bloon, model, thrower ) ) continue;
 			met.Add( bloon );
 			pierce--;
 			Art = Look( pierce );
@@ -370,7 +376,7 @@ public sealed class Projectile : Component
 		float least = range > 0 ? range : NoRange * BloonsTD6Mount.Scale;
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
-			if ( bloon.Stats is null || met.Contains( bloon ) || (bloon.IsCamo && !model.SeesCamo) ) continue;
+			if ( bloon.Stats is null || met.Contains( bloon ) || Hidden( bloon, model, thrower ) ) continue;
 			float away = bloon.WorldPosition.Distance( to );
 			if ( away < least ) (nearest, least) = (bloon, away);
 		}

@@ -144,6 +144,15 @@ internal sealed class GameModel
 	public sealed record Attack( float Range, Weapon[] Weapons, bool SeesCamo );
 
 	/// <summary>
+	/// What a tower does for the towers near it: those no further off than <see cref="Radius"/>, or than its
+	/// own range if that is nothing, or all of them if it is less. It reaches further by a share and by so
+	/// much, takes <see cref="RateTimes"/> as long between attacks, goes through more bloons and sees camo
+	/// ones. <see cref="Only"/> names the kinds of tower it is for, if not all, and of several with one
+	/// <see cref="Id"/> a tower has one.
+	/// </summary>
+	public sealed record Buff( string Id, float Radius, bool Own, string[] Only, float RangeTimes, float RangeAdd, float RateTimes, float Pierce, bool SeesCamo );
+
+	/// <summary>
 	/// Something a tower can do every <see cref="Cooldown"/> seconds. It attacks with <see cref="Attacks"/> for
 	/// <see cref="Lasts"/> seconds, in place of its own attacks if <see cref="Instead"/>, or once with each
 	/// if it lasts no time. <see cref="Once"/> are let go as it is used, <see cref="Makes"/> are towers it
@@ -169,6 +178,17 @@ internal sealed class GameModel
 		/// What the tower can do now and then, besides attack.
 		/// </summary>
 		public Ability[] Abilities { get; init; } = [];
+
+		/// <summary>
+		/// What the tower does for the towers near it, and how far it reaches itself, in the game's units.
+		/// </summary>
+		public Buff[] Buffs { get; init; } = [];
+		public float Range { get; init; }
+
+		/// <summary>
+		/// Which of the game's sets of towers it is in: primary, military and so on, as the game numbers them.
+		/// </summary>
+		public int Set { get; init; }
 
 		/// <summary>
 		/// How long the tower stands, in seconds, if it is one that is made to stand for a while: a sentry.
@@ -215,6 +235,11 @@ internal sealed class GameModel
 	/// <summary>
 	/// The tower a name is a step of, or null if it isn't one: DartMonkey of DartMonkey-210, Quincy of Quincy 7.
 	/// </summary>
+	/// <summary>
+	/// How a buff names a set of towers it is for, before the set's number.
+	/// </summary>
+	public const string SetOf = "set:";
+
 	public static string FamilyOf( string name )
 	{
 		int dash = name.Length - 4;
@@ -649,7 +674,9 @@ internal sealed class GameModel
 			("DroneSupportModel", "DruidVengeanceEffectModel", -2),
 			("SubTowerFilterModel", "ThrowMarkerOffsetModel", -5),
 			("CreateProjectileOnAbilityActivateModel", "CreateEffectOnAbilityModel", 1),
-			("AbilityCreateTowerModel", "AbilityDamageAllModel", -1)
+			("AbilityCreateTowerModel", "AbilityDamageAllModel", -1),
+			("FilterInBaseTowerIdModel", "ProjectileModel", 10),
+			("FilterInSetModel", "ProjectileModel", 14)
 		];
 
 		Dictionary<string, Section> byClass;
@@ -778,6 +805,35 @@ internal sealed class GameModel
 				at += 8;
 			}
 
+			// Then the rest of each: its cost and range, among numbers and the names of its pictures.
+			ranges = new float[towers.Count];
+			sets = new int[towers.Count];
+			try
+			{
+				for ( int i = 0; i < towers.Count; i++ )
+				{
+					ranges[i] = F32( at + 4 );
+					sets[i] = I32( at + 18 );
+					at += 22;
+					Text( ref at, true );
+					for ( int j = 0; j < 4; j++ ) Text( ref at, false );
+					at += 14;
+					for ( int j = 0; j < 2; j++ ) Text( ref at, false );
+					at += 24;
+					Text( ref at, true );
+					at += 5;
+					Text( ref at, true );
+					Text( ref at, false );
+					at += 9;
+					Text( ref at, true );
+					at += 20;
+				}
+			}
+			catch ( Exception e ) when ( e is InvalidDataException or IndexOutOfRangeException or ArgumentException )
+			{
+				problems.Add( "towers' ranges aren't laid out as expected" );
+			}
+
 			var index = new Dictionary<string, int>();
 			for ( int i = 0; i < towers.Count; i++ )
 			{
@@ -858,6 +914,8 @@ internal sealed class GameModel
 
 		Section towers;
 		(string Display, int Behaviours)[] fields;
+		float[] ranges;
+		int[] sets;
 		readonly Dictionary<int, Tower> built = [];
 		readonly List<Tower> builds = [];
 
@@ -870,6 +928,7 @@ internal sealed class GameModel
 			var parts = new List<string>();
 			var helpers = new List<Tower>();
 			var abilities = new List<Ability>();
+			var buffs = new List<Buff>();
 			string aircraft = null, body = null;
 			Flight flies = null, swoops = null;
 			float lasts = 0;
@@ -901,6 +960,7 @@ internal sealed class GameModel
 				if ( held?.Known == "DisplayModel" && Shown( held, behaviour ) is { Length: > 0 } part && part != fields[i].Display && !parts.Contains( part ) ) parts.Add( part );
 				body ??= Aims( behaviour );
 				if ( held?.Known == "AbilityModel" && ReadAbility( held, behaviour ) is { Useful: true } ability ) abilities.Add( ability );
+				if ( ReadBuff( held, behaviour, GameModel.FamilyOf( name ) ) is { } buff ) buffs.Add( buff );
 				if ( !placed ) continue;
 				foreach ( int kept in Kept( held, behaviour ) )
 				{
@@ -918,7 +978,98 @@ internal sealed class GameModel
 				// One that would stand off further than it reaches keeps to its tower's bloons, and goes right up to them.
 				else if ( drone.Flies is { Hovers: true, Reach: 0 } hovers && hovers.Stand >= reach ) helpers[h] = drone with { Flies = hovers with { Stand = 0, Reach = reach } };
 			}
-			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Lasts = lasts < Forever ? lasts : 0, Built = number };
+			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number };
+		}
+
+		delegate Buff ReadBuffOf( ref int at, string id, float radius, bool own, string[] only );
+		readonly Dictionary<int, Dictionary<int, Buff>> buffsOf = [];
+
+		/// <summary>
+		/// What a behaviour that helps other towers does for them. Such a section holds what all kinds of
+		/// help have of every object, then what its own kind has of each.
+		/// </summary>
+		Buff ReadBuff( Section section, int id, string family )
+		{
+			ReadBuffOf own = section?.Known switch
+			{
+				// How much further by a share and by so much, a name, a flag, a count and a flag.
+				"RangeSupportModel" => ( ref int at, string _, float radius, bool self, string[] only ) =>
+				{
+					var (times, add) = (F32( at ), F32( at + 4 ));
+					at += 8;
+					string name = Text( ref at, true );
+					at += 6;
+					return new( name, radius, self, only, times, add, 1, 0, false );
+				},
+				// How much as long between attacks, a flag, a name, and two numbers.
+				"RateSupportModel" => ( ref int at, string _, float radius, bool self, string[] only ) =>
+				{
+					float times = F32( at );
+					at += 5;
+					string name = Text( ref at, true );
+					at += 8;
+					return new( name, radius, self, only, 0, 0, times, 0, false );
+				},
+				// How many more bloons, a name and a flag.
+				"PierceSupportModel" => ( ref int at, string _, float radius, bool self, string[] only ) =>
+				{
+					float more = F32( at );
+					at += 4;
+					string name = Text( ref at, true );
+					at++;
+					return new( name, radius, self, only, 0, 0, 1, more, false );
+				},
+				// A flag and a name.
+				"VisibilitySupportModel" => ( ref int at, string _, float radius, bool self, string[] only ) =>
+				{
+					at++;
+					return new( Text( ref at, true ), radius, self, only, 0, 0, 1, 0, true );
+				},
+				_ => null
+			};
+			if ( own is null ) return null;
+			try
+			{
+				if ( !buffsOf.TryGetValue( section.First, out var all ) )
+				{
+					// Which towers, whether all of them or those within a distance of its own, whether itself,
+					// then the names it is shown by and three more numbers.
+					var shared = new (float Radius, bool Own, int Filters)[section.Count];
+					int at = section.Body;
+					for ( int i = 0; i < section.Count; i++ )
+					{
+						shared[i] = (data[at + 4] != 0 ? -1 : data[at + 5] != 0 ? F32( at + 6 ) : 0, data[at + 10] != 0, I32( at ));
+						at += 12;
+						Text( ref at, true );
+						Text( ref at, true );
+						at += 6;
+					}
+					all = [];
+					for ( int i = 0; i < section.Count; i++ ) all[section.First + i] = own( ref at, null, shared[i].Radius, shared[i].Own, shared[i].Filters > 0 ? [shared[i].Filters.ToString()] : null );
+					if ( at != section.End ) throw new InvalidDataException( $"{section.Known} isn't laid out as expected." );
+					buffsOf[section.First] = all;
+				}
+				var buff = all[id];
+				if ( buff.Only is null ) return buff with { Id = buff.Id ?? section.Known };
+
+				// One for only some towers is for those of the kinds it names. Told any other way, it is taken
+				// to be for its own kind.
+				var kinds = new List<string>();
+				bool told = true;
+				foreach ( int filter in Objects( int.Parse( buff.Only[0] ) ) )
+				{
+					if ( Holding( filter ) is { Known: "FilterInBaseTowerIdModel" } named && Strings( I32( Fields( named, filter, 0, 4 ) ) ) is { } names ) kinds.AddRange( names );
+					// Or the set of towers it is for, after a list of sets.
+					else if ( Holding( filter ) is { Known: "FilterInSetModel" } set ) kinds.Add( SetOf + I32( Fields( set, filter, 0, 8 ) + 4 ) );
+					else told = false;
+				}
+				return buff with { Id = buff.Id ?? section.Known, Only = told ? (kinds.Count > 0 ? [.. kinds] : null) : [family] };
+			}
+			catch ( InvalidDataException e )
+			{
+				complaints.Add( e.Message );
+				return null;
+			}
 		}
 
 		// What follows an ability's names, picture and behaviours, and where in it is how long it takes to be ready again.

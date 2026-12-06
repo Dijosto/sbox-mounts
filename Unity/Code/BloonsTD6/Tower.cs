@@ -450,6 +450,7 @@ public abstract class Tower : BaseNpc
 			wielded.Clear();
 		}
 
+		Help( tower );
 		var from = aircraft.IsValid() ? aircraft.WorldPosition : EyePosition;
 		bool own = true;
 		for ( int i = 0; i < tower.Abilities.Length; i++ )
@@ -479,6 +480,52 @@ public abstract class Tower : BaseNpc
 			Wield( helpers[i].Stats.Attacks, helpers[i].Stats.Flies, helpers[i].Ready, Where( i ) + Vector3.Up * helpers[i].Throws, i );
 		}
 	}
+
+	// What the towers near this one do for it: how much further it reaches, by a share and by so much, how much
+	// as long it takes between attacks, how many more bloons what it throws goes through, and whether it sees
+	// camo bloons.
+	float reaches = 1, further, slower = 1, through;
+	bool sees;
+
+	// Whether a tower near it has it see camo bloons, which is for what it throws to know.
+	internal bool SeesAll => sees;
+	TimeUntil helped;
+
+	// How often a tower looks for the towers that help it, in seconds.
+	const float Helped = 0.5f;
+
+	/// <summary>
+	/// Takes what the towers in reach of this one do for towers like it. Of several that do the same thing
+	/// it has one.
+	/// </summary>
+	void Help( GameModel.Tower tower )
+	{
+		if ( !helped ) return;
+		helped = Helped;
+		(reaches, further, slower, through, sees) = (1, 0, 1, 0, false);
+		string family = GameModel.FamilyOf( tower.Id ), set = GameModel.SetOf + tower.Set;
+		var had = new HashSet<string>();
+		foreach ( var other in Scene.GetAllComponents<Tower>() )
+		{
+			if ( other.Stats is not { Buffs.Length: > 0 } gives ) continue;
+			float apart = other.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) );
+			foreach ( var buff in gives.Buffs )
+			{
+				if ( other == this && !buff.Own ) continue;
+				if ( buff.Radius >= 0 && apart > (buff.Radius > 0 ? buff.Radius : gives.Range) * BloonsTD6Mount.Scale ) continue;
+				if ( buff.Only is { } only && !only.Contains( family ) && !only.Contains( set ) ) continue;
+				if ( !had.Add( buff.Id ) ) continue;
+				reaches += buff.RangeTimes;
+				further += buff.RangeAdd;
+				slower *= buff.RateTimes;
+				through += buff.Pierce;
+				sees |= buff.SeesCamo;
+			}
+		}
+	}
+
+	// How far an attack reaches with what other towers add to it, in the game's units.
+	float Reach( GameModel.Attack attack ) => attack.Range * reaches + further;
 
 	// How far an ability that isn't an attack looks for a bloon to be used on, from a tower that has no attack.
 	const float Anywhere = 100000;
@@ -535,7 +582,7 @@ public abstract class Tower : BaseNpc
 					sought = true;
 				}
 				if ( target is null ) break;
-				ready[mine] = weapon.Interval;
+				ready[mine] = weapon.Interval * slower;
 				Use( weapon, attack, from, target, helper );
 			}
 		}
@@ -543,13 +590,13 @@ public abstract class Tower : BaseNpc
 
 	Bloon Target( Vector3 from, GameModel.Attack attack, GameModel.Flight flies )
 	{
-		float range = attack.Range * BloonsTD6Mount.Scale;
+		float range = Reach( attack ) * BloonsTD6Mount.Scale;
 		// A plane shoots as it goes round whether or not a bloon is near it, for as long as there are bloons to shoot at.
 		bool anywhere = flies is { Hovers: false };
 		Bloon target = null, far = null;
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
-			if ( bloon.Stats is null || (bloon.IsCamo && !attack.SeesCamo) || !bloon.Track.IsValid() ) continue;
+			if ( bloon.Stats is null || (bloon.IsCamo && !attack.SeesCamo && !sees) || !bloon.Track.IsValid() ) continue;
 			if ( bloon.WorldPosition.WithZ( 0 ).Distance( from.WithZ( 0 ) ) > range + bloon.Radius )
 			{
 				if ( anywhere && (far is null || bloon.Travelled > far.Travelled) ) far = bloon;
@@ -565,7 +612,7 @@ public abstract class Tower : BaseNpc
 		var thrown = weapon.Projectile;
 		var aim = (target.WorldPosition - from).Normal;
 		var goal = target.WorldPosition;
-		float range = attack.Range * BloonsTD6Mount.Scale;
+		float range = Reach( attack ) * BloonsTD6Mount.Scale;
 
 		// What is thrown to lie in wait is thrown onto the track, anywhere the monkey reaches.
 		if ( thrown.Waits )
@@ -613,7 +660,7 @@ public abstract class Tower : BaseNpc
 				float apart = (emission.Spread > 0 ? emission.Spread / Math.Max( emission.Count - 1, 1 ) : Abreast) * BloonsTD6Mount.Scale;
 				start += side * (apart * (i - (emission.Count - 1) / 2f));
 			}
-			Projectile.Launch( GameObject, thrown, start, Projectile.Heading( emission, i, aim ), target, goal, range, 0, helper >= 0 && helpers[helper].Stats.Flies is not null );
+			Projectile.Launch( GameObject, thrown, start, Projectile.Heading( emission, i, aim ), target, goal, range, 0, helper >= 0 && helpers[helper].Stats.Flies is not null, through );
 		}
 	}
 
