@@ -186,6 +186,9 @@ public struct EnvironmentBlend : ISurface
 	float ModelTintAmount = 1;
 	bool ModelTint1 = true;
 	bool ModelTint2 = true;
+	int VertexColorMode1;
+	int VertexColorMode2;
+	int VertexColorMode3;
 	bool ModelTint3 = true;
 	[Feature, ParameterKey( "EnableLayer_3" )] bool ThirdLayer;
 	[Feature, ParameterKey( "UseNewBlending" )] bool NewBlending;
@@ -381,6 +384,12 @@ public struct EnvironmentBlend : ISurface
 		if ( weight <= 0.05 ) return base;
 		float3 multiplier = float3( layer.x, 1 + 2 * ( layer.y - base.y ), 2 * layer.z );
 		return lerp( base * lerp( 1.0, multiplier, weight * combine ), layer, weight * replace );
+	}
+
+	// Masked, unmasked and disabled layers contribute separately to the mask and enable weights.
+	static float2 VertexColorLayer( int mode, float mask )
+	{
+		return float2( mask + (mode != 0 ? 1.0 : 0.0), mode != 2 ? 1.0 : 0.0 );
 	}
 
 	float MipSoftness( MaterialTexture2D texture, float2 uv, float scaledHeight )
@@ -591,6 +600,9 @@ public struct EnvironmentBlend : ISurface
 			ApplyBorder( color1, color2, baseSurface.roughness, secondSurface.roughness, amount, BorderTint2, BorderMode2, UseBorderRoughness2, BorderRoughness2 );
 		}
 		float4 color = BlendLayerColor( color1, color2, w, ColorOverlay2, ColorReplace2 );
+		float2 vertexColor = lerp( VertexColorLayer( VertexColorMode1, mask1 ),
+			VertexColorLayer( VertexColorMode2, w > 0.05 ? mask2 : h2.g ), w );
+		float thirdVertexColor = 0;
 		float overlay = 0;
 		if ( UseSharedOverlay ) overlay = lerp( OverlayStrength( 1, mask1 ), OverlayStrength( 2, mask2 ), w );
 		float replace2 = NormalReplace2 * (NewBlending ? 1 : saturate( levels.y + zero.y - levels.x ));
@@ -677,6 +689,10 @@ public struct EnvironmentBlend : ISurface
 			wetHeight = lerp( wetHeight, WetHeight( h3.r, HeightMapZeroPoint3, HeightMapScale3 ), w3 > 0.05 ? w3 : 0 );
 			wetDarkening = lerp( wetDarkening, WetnessDarkeningStrength3, w3 * ColorReplace3 );
 			color = BlendLayerColor( color, color3, w3, ColorOverlay3, ColorReplace3 );
+			float2 upperVertexColor = VertexColorLayer( VertexColorMode3, w3 > 0.05 ? mask3 : h3.g );
+			vertexColor.x = lerp( vertexColor.x, upperVertexColor.x, w3 );
+			vertexColor.y *= 1 - w3;
+			thirdVertexColor = upperVertexColor.y * w3;
 			if ( UseSharedOverlay ) overlay = lerp( overlay, OverlayStrength( 3, mask3 ), w3 );
 			if ( Layer3Border )
 			{
@@ -698,7 +714,8 @@ public struct EnvironmentBlend : ISurface
 			float3 dark = ( pow( 1 + min( value, 0 ), OverlayDarknessContrast ) - 1 ) * OverlayDarknessContrast;
 			color.rgb *= lerp( 1.0, max( 0, 1 + light + dark ), overlay );
 		}
-		o.Albedo = color.rgb * ColorTint * i.Varyings.Tint.rgb;
+		float tintWeight = saturate( saturate( vertexColor.x ) * vertexColor.y + thirdVertexColor );
+		o.Albedo = color.rgb * lerp( 1.0, ColorTint * i.Varyings.Tint.rgb, tintWeight );
 		o.Normal = normalize( normal );
 		o.Roughness = channels.y;
 		o.Metalness = channels.z;
