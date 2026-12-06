@@ -22,14 +22,9 @@ public sealed class ElephantContact : Component, Component.ICollisionListener
 
 		var impulse = BaseNpc.GetVelocity( GameObject ).WithZ( 0 ) * Mass;
 		impulse.z = impulse.Length * Game.Random.Float( 0.5f, 0.8f );
-		float amount = npc.IsValid() && npc is not MountedPawn { ResistsCharge: true } ? npc.Health : 50;
-		var damage = new DamageInfo( amount, GameObject, GameObject ) { Origin = WorldPosition, Position = collision.Contact.Point, Impulse = impulse };
-		damage.Tags.Add( "blunt" );
 		if ( npc is not MountedPawn { Rearing: not null } )
 			elephant.FinishCharge( stomp: npc is MountedPawn { Animal: true } );
 
-		victim.GetComponentInChildren<IDamageable>().OnDamage( damage );
-		if ( victim.IsValid() && (npc is null || npc.IsValid() && npc.Health > 0) && victim.GetComponent<Rigidbody>() is { IsProxy: false } body )
-			body.ApplyImpulse( impulse );
+		elephant.ApplyAnimalImpact( victim, victim.GetComponentInChildren<IDamageable>(), WorldPosition, collision.Contact.Point, impulse );
 	}
 }

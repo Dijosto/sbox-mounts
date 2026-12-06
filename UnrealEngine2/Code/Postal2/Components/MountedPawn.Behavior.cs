@@ -89,7 +89,7 @@ public sealed partial class MountedPawn
 		}
 		if ( CowCalmDownChance >= 0 )
 		{
-			if ( hit.AcceptedDamage > 0 && ActiveSchedule is not ScaredCowSchedule )
+			if ( hit.AcceptedDamage > 0 && ActiveSchedule is not (ScaredCowSchedule or BackKickSchedule) )
 			{
 				scaredCowRuns = 2;
 				EndCurrentSchedule();

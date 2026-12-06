@@ -81,7 +81,9 @@ public sealed partial class MountedPawn : Component.IAnimationEvent
 
 	void Component.IAnimationEvent.OnAnimationEvent( AnimationEvent data )
 	{
-		if ( !Networking.IsHost || data is not Base.AnimationNotify { Name: "Notify_DoKickingDamage" } ) return;
+		if ( !Networking.IsHost || data is not Base.AnimationNotify notify ) return;
+		if ( notify.Name == "Notify_BackKick" && ActiveSchedule is BackKickSchedule ) StrikeBehind();
+		if ( notify.Name != "Notify_DoKickingDamage" ) return;
 		if ( ActiveSchedule is InvestigateDonutSchedule { Food: null } && rejectedFood.IsValid() && rejectedFood.CanBeKicked && !rejectedFood.Inventory.IsValid() )
 		{
 			var food = rejectedFood.GameObject;

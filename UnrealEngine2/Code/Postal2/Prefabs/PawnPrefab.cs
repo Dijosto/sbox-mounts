@@ -359,6 +359,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			}
 			npc.PetitionReplies = data.PetitionReplies;
 			npc.Animal = data.Animal;
+			if ( data.WeekendCow ) root.Tags.Add( "postal2_awcow" );
 			if ( data.RearsWhenHit )
 			{
 				var gesture = data.NoRearUp ? "idle" : "stand";
@@ -376,6 +377,12 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			if ( data.RunsScaredWhenHit )
 			{
 				npc.CowCalmDownChance = data.CalmDownChance;
+				if ( Clip.Load( $"{path}/backkick.anim" ) is { } kick )
+				{
+					var contact = root.AddComponent<CowContact>();
+					contact.IgnoresMilkBucket = data.IgnoresMilkBucket;
+					contact.Duration = kick.Duration;
+				}
 				if ( Clip.Load( $"{path}/feed.anim" ) is { Duration: > 0 } feed && Clip.Load( $"{path}/{data.Idle}.anim" ) is { } stand )
 					npc.Grazing = new( data.FeedChance, data.StandBeforeFeedChance, feed.Duration, stand.Duration );
 			}

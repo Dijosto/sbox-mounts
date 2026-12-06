@@ -1,4 +1,5 @@
 using Sandbox;
+using Sandbox.Npcs;
 using System.Collections.Generic;
 
 namespace UnrealEngine2.Postal2.Npcs;
@@ -10,6 +11,17 @@ public sealed partial class MountedPawn
 	[Property] public bool TakesHitsWithoutDamage { get; set; }
 	[Property] public float RifleHeadHeight { get; set; }
 	[Property] public float RifleHeadScale { get; set; }
+
+	internal void ApplyAnimalImpact( GameObject victim, IDamageable target, Vector3 origin, Vector3 point, Vector3 impulse )
+	{
+		var npc = victim.GetComponent<BaseNpc>();
+		float amount = npc.IsValid() && npc is not MountedPawn { ResistsCharge: true } ? npc.Health : 50;
+		var damage = new DamageInfo( amount, GameObject, GameObject ) { Origin = origin, Position = point, Impulse = impulse };
+		damage.Tags.Add( "blunt" );
+		target.OnDamage( damage );
+		if ( victim.IsValid() && (npc is null || npc.IsValid() && npc.Health > 0) && victim.GetComponent<Rigidbody>() is { IsProxy: false } body )
+			body.ApplyImpulse( impulse );
+	}
 
 	protected override void OnDamaging( IDamageable.DamageEvent hit )
 	{

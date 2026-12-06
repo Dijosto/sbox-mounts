@@ -65,6 +65,52 @@ public sealed partial class MountedPawn
 		}
 	}
 
+	internal void KickBehind( CowContact contact )
+	{
+		if ( Health <= 0 || ActiveSchedule is not (WanderSchedule or GrazeSchedule) || observation is not null ) return;
+		EndCurrentSchedule();
+		var kick = GetSchedule<BackKickSchedule>();
+		kick.Contact = contact;
+		observation = kick;
+	}
+
+	sealed class BackKickSchedule : BaseSchedule
+	{
+		public CowContact Contact { get; set; }
+		public override int Priority => SchedulePriorities.Survival;
+		public override bool Interruptible => false;
+
+		protected override void OnStart()
+		{
+			var cow = (MountedPawn)Npc;
+			cow.Movement.Stop();
+			cow.PlayGesture( "backkick" );
+			AddTask( new KickTask( Contact.Duration ) );
+		}
+
+		sealed class KickTask( float duration ) : WaitTask( duration )
+		{
+			protected override void OnEnd()
+			{
+				if ( Status == TaskResult.Success ) ((MountedPawn)Npc).scaredCowRuns = 1;
+			}
+		}
+	}
+
+	void StrikeBehind()
+	{
+		var back = -WorldRotation.Forward.WithZ( 0 );
+		var origin = CollisionCenter + back * (0.8f * GetComponent<NavMeshAgent>().Radius);
+		var impulse = back.WithZ( 0.5f ) * (1000 * Units.InchesPerUnit);
+		foreach ( var obj in Scene.FindInPhysics( new Sphere( origin, 180 * Units.InchesPerUnit ) ) )
+		{
+			if ( obj == GameObject || obj.GetComponent<IDamageable>() is not { } target ) continue;
+			var point = obj.GetComponent<Collider>()?.GetWorldBounds().Center ?? obj.WorldPosition;
+			if ( Scene.Trace.Ray( origin, point ).IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( obj ).IgnoreDynamic().WithoutTags( "trigger" ).Run().Hit ) continue;
+			ApplyAnimalImpact( obj, target, origin, point, impulse );
+		}
+	}
+
 	sealed class ScaredCowSchedule : AnimalRunSchedule
 	{
 		public override int Priority => SchedulePriorities.Survival;

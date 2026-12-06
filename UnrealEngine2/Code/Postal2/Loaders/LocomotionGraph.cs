@@ -5,7 +5,7 @@ using System.Collections.Generic;
 namespace UnrealEngine2.Postal2.Npcs;
 
 internal sealed class LocomotionGraph( string model, float walkSpeed, float trotSpeed, float trotRate, float runSpeed, string idleName,
-	string walkName, string alternateWalk, string turnName, string runName, float walkRate, float runRate, float scaredRunRate, string[] scaredRuns, string coreAnimation, bool humanHits, string[] animalHits, float pounceRate, bool armed, bool trained, string extraAnimation, string[] linkedAnimations, string[] gestures, bool canCall, bool canRest, bool canTalk, bool canBeBlinded ) : ResourceLoader<GameMount>
+	string walkName, string alternateWalk, string turnName, string runName, float walkRate, float runRate, float scaredRunRate, string[] scaredRuns, string coreAnimation, bool humanHits, string[] animalHits, float pounceRate, bool armed, bool trained, string extraAnimation, string[] linkedAnimations, string[] gestures, bool canCall, bool canRest, bool canTalk, bool canBeBlinded, bool canGraze ) : ResourceLoader<GameMount>
 {
 	protected override object Load()
 	{
@@ -64,7 +64,19 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		var glanceDirection = canGlance ? builder.FloatParameter( "glance_direction", 0, 2 ) : default;
 		var glanceRate = canGlance ? builder.FloatParameter( "glance_rate", 2f / 3, 2 ) : default;
 		var glanceWeight = canGlance ? builder.FloatParameter( "glance_weight", 0, 1 ) : default;
+		var feed = canGraze ? FindClip( "feed" ) : null;
+		var feeding = feed is null ? default : builder.BoolParameter( "feed" );
 		var rest = builder.Clip( idle, new() { SampleRootMotion = false } );
+		if ( feed is not null )
+		{
+			var posture = builder.StateMachine();
+			var standing = posture.AddState( rest );
+			var grazing = posture.AddState( builder.Clip( feed, new() { SampleRootMotion = false, Looping = true } ) );
+			var blend = new GraphBuilder.TransitionSettings { Duration = 0.2f };
+			posture.AddTransition( standing, grazing, feeding, blend );
+			posture.AddTransition( grazing, standing, builder.Not( feeding ), blend );
+			rest = posture.Build();
+		}
 		if ( walkName is null ) return builder.Create( rest, Path );
 		var walk = FindClip( walkName ) ?? (idleName == "s_base1" ? FindClip( "s_walk1" ) : null);
 		var run = LoadClip( runName );
@@ -201,13 +213,11 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 				bool kick = gesture == "body_kick";
 				var gestureClip = kick ? FindBodyKick( Host, path, coreAnimation, extraAnimation, linkedAnimations ) : FindClip( gesture );
 				if ( gestureClip is null ) continue;
-				bool feeding = gesture == "feed";
-				bool held = feeding || gesture == "s_block";
-				var gesturePose = states.AddState( builder.Clip( gestureClip, new() { SampleRootMotion = false, Looping = feeding, Speed = kick ? BodyKickSpeed : 1 } ) );
+				var gesturePose = states.AddState( builder.Clip( gestureClip, new() { SampleRootMotion = false, Looping = false, Speed = kick ? BodyKickSpeed : 1 } ) );
 				states.AddTransition( normal, gesturePose, trigger, new GraphBuilder.TransitionSettings { Duration = kick ? 0.15f : gesture == "s_flames" ? 0.3f : 0.2f } );
-				var end = held ? builder.Not( trigger ) : IsReply( gesture ) ? builder.Or( gestureEnd, talkEnd ) : gestureEnd;
+				var end = gesture == "s_block" ? builder.Not( trigger ) : IsReply( gesture ) ? builder.Or( gestureEnd, talkEnd ) : gestureEnd;
 				states.AddTransition( gesturePose, normal, end, new GraphBuilder.TransitionSettings { Duration = 0.1f } );
-				if ( !held ) states.AddTransition( gesturePose, normal, states.Completed( gesturePose ), new GraphBuilder.TransitionSettings { Duration = 0.1f } );
+				if ( gesture != "s_block" ) states.AddTransition( gesturePose, normal, states.Completed( gesturePose ), new GraphBuilder.TransitionSettings { Duration = 0.1f } );
 			}
 			if ( canTalk && FindClip( "s_gesture1" ) is { } first && FindClip( "s_gesture2" ) is { } second && FindClip( "s_gesture3" ) is { } third )
 			{
