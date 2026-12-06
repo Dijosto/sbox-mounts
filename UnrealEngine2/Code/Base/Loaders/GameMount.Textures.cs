@@ -41,10 +41,10 @@ public abstract partial class GameMount
 
 	sealed class BitmapTexture( string file, UnrealPackage package, UnrealPackage.Export export, bool cube = false ) : ResourceLoader<GameMount>
 	{
-		public UnrealTexture Read( bool topLevelOnly = false )
+		public UnrealTexture Read( bool topLevelOnly = false, int top = 0 )
 		{
 			using var stream = Host.files.OpenRead( file );
-			return cube ? UnrealTexture.ReadCube( stream, package, export, ReadImportedFace, Host.ReadImportedPalette ) : UnrealTexture.Read( stream, package, export, topLevelOnly, Host.ReadImportedPalette );
+			return cube ? UnrealTexture.ReadCube( stream, package, export, ReadImportedFace, Host.ReadImportedPalette ) : UnrealTexture.Read( stream, package, export, topLevelOnly, Host.ReadImportedPalette, top );
 		}
 
 		UnrealTexture ReadImportedFace( int index )
@@ -57,13 +57,14 @@ public abstract partial class GameMount
 
 		public Texture Build( string path )
 		{
-			var texture = Read();
+			// A 2D texture reads only its header here: its mips are read from the package when the engine streams them in.
+			var texture = Read( top: cube ? 0 : int.MaxValue );
 			var format = PixelFormat( texture.Format );
 			if ( cube )
 				return Texture.CreateCube( texture.Width, texture.Height, format ).WithName( path )
 					.WithMips( texture.Levels ).WithData( texture.Pixels ).WithStaticUsage().Finish();
 			return new Texture2DBuilder().WithName( path ).WithSize( texture.Width, texture.Height )
-				.WithFormat( format ).WithMips( texture.Levels ).WithData( texture.Pixels ).WithStaticUsage().Finish();
+				.WithFormat( format ).WithMips( texture.Levels ).WithGPUOnlyUsage().WithStreamedData( top => Read( top: top ).Pixels ).Finish();
 		}
 	}
 

@@ -24,6 +24,11 @@ internal sealed class BspTexture
 	/// </summary>
 	public byte[] Palette { get; set; }
 
+	/// <summary>
+	/// Palette indices of mips 1 to 3, stored after the full size ones.
+	/// </summary>
+	public byte[][] Mips { get; set; }
+
 	public bool HasPixels => Indices is not null && Palette is not null;
 
 	/// <summary>
@@ -126,9 +131,22 @@ internal static class MipTex
 		stream.Seek( paletteOffset, SeekOrigin.Begin );
 		if ( reader.ReadUInt16() != 256 )
 			return texture;
+		var palette = reader.ReadBytes( 768 );
+
+		var mips = new byte[3][];
+		for ( var mip = 1; mip < 4; ++mip )
+		{
+			var size = Math.Max( 1, width >> mip ) * Math.Max( 1, height >> mip );
+			if ( baseOffset + offsets[mip] + size > stream.Length )
+				return texture;
+
+			stream.Seek( baseOffset + offsets[mip], SeekOrigin.Begin );
+			mips[mip - 1] = reader.ReadBytes( size );
+		}
 
 		texture.Indices = indices;
-		texture.Palette = reader.ReadBytes( 768 );
+		texture.Palette = palette;
+		texture.Mips = mips;
 		return texture;
 	}
 
@@ -143,14 +161,14 @@ internal static class MipTex
 	}
 
 	/// <summary>
-	/// Expands 8bpp indices into RGBA8888, punching out index 255 for masked textures.
+	/// Expands a mip's 8bpp indices into RGBA8888, punching out index 255 for masked textures.
 	/// </summary>
-	public static byte[] ToRgba( BspTexture texture, bool masked )
+	public static byte[] ToRgba( BspTexture texture, bool masked, int mip = 0 )
 	{
-		var pixelCount = texture.Width * texture.Height;
+		var pixelCount = Math.Max( 1, texture.Width >> mip ) * Math.Max( 1, texture.Height >> mip );
 		var rgba = new byte[pixelCount * 4];
 
-		var indices = texture.Indices;
+		var indices = mip == 0 ? texture.Indices : texture.Mips[mip - 1];
 		var palette = texture.Palette;
 
 		for ( var i = 0; i < pixelCount; ++i )
@@ -169,6 +187,47 @@ internal static class MipTex
 		}
 
 		return rgba;
+	}
+
+	public static int MipCount( int width, int height ) => (int)Math.Log2( Math.Max( width, height ) ) + 1;
+
+	/// <summary>
+	/// Packs mips <paramref name="top"/> to <paramref name="count"/> - 1 of an RGBA8888 image smallest first, as
+	/// WithStreamedData takes them. The first <paramref name="stored"/> come from <paramref name="decode"/>, the rest
+	/// are box filtered down from the last of those.
+	/// </summary>
+	public static byte[] PackMips( int width, int height, int count, int top, int stored, Func<int, byte[]> decode )
+	{
+		stored = Math.Min( stored, count );
+		var mips = new byte[count][];
+		for ( var mip = Math.Min( top, stored - 1 ); mip < count; ++mip )
+		{
+			if ( mip < stored )
+			{
+				mips[mip] = decode( mip );
+				continue;
+			}
+
+			int sw = Math.Max( 1, width >> (mip - 1) ), sh = Math.Max( 1, height >> (mip - 1) );
+			int w = Math.Max( 1, sw >> 1 ), h = Math.Max( 1, sh >> 1 );
+			var src = mips[mip - 1];
+			var dst = mips[mip] = new byte[w * h * 4];
+			for ( var i = 0; i < dst.Length; ++i )
+			{
+				int x = i / 4 % w * 2, y = i / 4 / w * 2, c = i % 4;
+				int x1 = Math.Min( x + 1, sw - 1 ), y1 = Math.Min( y + 1, sh - 1 );
+				dst[i] = (byte)((src[(y * sw + x) * 4 + c] + src[(y * sw + x1) * 4 + c] + src[(y1 * sw + x) * 4 + c] + src[(y1 * sw + x1) * 4 + c] + 2) / 4);
+			}
+		}
+
+		var data = new byte[mips.Skip( top ).Sum( mip => mip.Length )];
+		var offset = 0;
+		for ( var mip = count - 1; mip >= top; --mip )
+		{
+			mips[mip].CopyTo( data, offset );
+			offset += mips[mip].Length;
+		}
+		return data;
 	}
 
 	private static string ReadName( BinaryReader reader )

@@ -18,30 +18,56 @@ public sealed class TextureLoader( string name ) : ResourceLoader<GameMount>
 
 	protected override object Load()
 	{
+		if ( Read() is not { } texture ) return Texture.Black;
+		var (width, height, formatId, _) = texture;
+
+		var fullMipCount = BitOperations.Log2( (uint)Math.Max( width, height ) ) + 1;
+		var (format, mipCount) = formatId switch
+		{
+			TextureFormat.Opaque => (ImageFormat.RGB888, fullMipCount),
+			TextureFormat.Translucent or TextureFormat.GrayscaleTranslucent => (ImageFormat.RGBA8888, fullMipCount),
+			TextureFormat.AlphaOnly => (ImageFormat.A8, fullMipCount),
+			TextureFormat.CompressedOpaque => (ImageFormat.DXT1, CompressedMipCount( width, height )),
+			TextureFormat.CompressedTranslucent => (ImageFormat.DXT5, CompressedMipCount( width, height )),
+			_ => (ImageFormat.None, 0)
+		};
+		if ( mipCount == 0 ) return Texture.Black;
+
+		// The mips are decoded from the file again each time the engine streams them in.
+		return Texture.Create( width, height, format )
+			.WithMips( mipCount )
+			.WithGPUOnlyUsage()
+			.WithStreamedData( top => Read() is { } t ? Decode( t.Width, t.Height, t.Format, t.Bytes, top ) : null )
+			.Finish();
+	}
+
+	(int Width, int Height, TextureFormat Format, byte[] Bytes)? Read()
+	{
 		var meta = CTSEMeta.Read( Host.GetBytes( name ) );
 		var obj = FindTextureObject( meta );
-		if ( obj == null ) return Texture.Black;
+		if ( obj == null ) return null;
 
 		var members = obj.Value.Struct.Base.Struct.Members;
 
 		var width = members[0].SLONG;
 		var height = members[1].SLONG;
-		if ( width <= 0 || height <= 0 ) return Texture.Black;
+		if ( width <= 0 || height <= 0 ) return null;
 
 		var formatId = (TextureFormat)members[3].SLONGEnum;
 		var bytes = members[4].BulkBytes ?? members[4].Elements.Select( b => b.UBYTE ).ToArray();
-
-		return formatId switch
-		{
-			TextureFormat.Opaque => LoadOpaque( width, height, bytes ),
-			TextureFormat.Translucent => LoadTranslucent( width, height, bytes ),
-			TextureFormat.GrayscaleTranslucent => LoadGrayscaleTranslucent( width, height, bytes ),
-			TextureFormat.AlphaOnly => LoadAlphaOnly( width, height, bytes ),
-			TextureFormat.CompressedOpaque => LoadCompressedOpaque( width, height, bytes ),
-			TextureFormat.CompressedTranslucent => LoadCompressedTranslucent( width, height, bytes ),
-			_ => Texture.Black
-		};
+		return (width, height, formatId, bytes);
 	}
+
+	static byte[] Decode( int width, int height, TextureFormat formatId, byte[] src, int top ) => formatId switch
+	{
+		TextureFormat.Opaque => DecodePixels( src, width, height, 3, [0, 1, 2], top ),
+		TextureFormat.Translucent => DecodePixels( src, width, height, 4, [0, 1, 2, 3], top ),
+		TextureFormat.GrayscaleTranslucent => DecodePixels( src, width, height, 2, [0, 0, 0, 1], top ),
+		TextureFormat.AlphaOnly => DecodePixels( src, width, height, 1, [0], top ),
+		TextureFormat.CompressedOpaque => DecodeCompressed( width, height, src, src.Length / 8 * 2, -1, top ),
+		TextureFormat.CompressedTranslucent => DecodeCompressed( width, height, src, (src.Length >> 1) >> 2, src.Length >> 1, top ),
+		_ => null
+	};
 
 	static InternalObject FindTextureObject( CTSEMeta meta )
 	{
@@ -55,7 +81,7 @@ public sealed class TextureLoader( string name ) : ResourceLoader<GameMount>
 
 	static readonly string[] TextureTypes = { "CStaticTexture", "CAnimTexture" };
 
-	private static byte[] DecodePixels( byte[] src, int width, int height, int srcChannels, ReadOnlySpan<int> channelMap )
+	private static byte[] DecodePixels( byte[] src, int width, int height, int srcChannels, ReadOnlySpan<int> channelMap, int top )
 	{
 		var mipCount = BitOperations.Log2( (uint)Math.Max( width, height ) ) + 1;
 		var pixelsPerChannel = src.Length / srcChannels;
@@ -73,11 +99,13 @@ public sealed class TextureLoader( string name ) : ResourceLoader<GameMount>
 			}
 		}
 
-		var dst = new byte[pixelsPerChannel * dstChannels];
 		int srcPixel = 0;
+		for ( int m = 0; m < top; m++ ) srcPixel += Math.Max( 1, width >> m ) * Math.Max( 1, height >> m );
+
+		var dst = new byte[(pixelsPerChannel - srcPixel) * dstChannels];
 		int dstOffset = dst.Length;
 
-		for ( int m = 0; m < mipCount; m++ )
+		for ( int m = top; m < mipCount; m++ )
 		{
 			int w = Math.Max( 1, width >> m );
 			int h = Math.Max( 1, height >> m );
@@ -96,69 +124,8 @@ public sealed class TextureLoader( string name ) : ResourceLoader<GameMount>
 		return dst;
 	}
 
-	private static Texture LoadOpaque( int width, int height, byte[] src )
-	{
-		var mipCount = BitOperations.Log2( (uint)Math.Max( width, height ) ) + 1;
-		var dst = DecodePixels( src, width, height, 3, [0, 1, 2] );
-
-		return Texture.Create( width, height, ImageFormat.RGB888 )
-			.WithMips( mipCount )
-			.WithStaticUsage()
-			.WithData( dst )
-			.Finish();
-	}
-
-	private static Texture LoadTranslucent( int width, int height, byte[] src )
-	{
-		var mipCount = BitOperations.Log2( (uint)Math.Max( width, height ) ) + 1;
-		var dst = DecodePixels( src, width, height, 4, [0, 1, 2, 3] );
-
-		return Texture.Create( width, height, ImageFormat.RGBA8888 )
-			.WithMips( mipCount )
-			.WithStaticUsage()
-			.WithData( dst )
-			.Finish();
-	}
-
-	private static Texture LoadGrayscaleTranslucent( int width, int height, byte[] src )
-	{
-		var mipCount = BitOperations.Log2( (uint)Math.Max( width, height ) ) + 1;
-		var dst = DecodePixels( src, width, height, 2, [0, 0, 0, 1] );
-
-		return Texture.Create( width, height, ImageFormat.RGBA8888 )
-			.WithMips( mipCount )
-			.WithStaticUsage()
-			.WithData( dst )
-			.Finish();
-	}
-
-	private static Texture LoadAlphaOnly( int width, int height, byte[] src )
-	{
-		var mipCount = BitOperations.Log2( (uint)Math.Max( width, height ) ) + 1;
-		var dst = DecodePixels( src, width, height, 1, [0] );
-
-		return Texture.Create( width, height, ImageFormat.A8 )
-			.WithMips( mipCount )
-			.WithStaticUsage()
-			.WithData( dst )
-			.Finish();
-	}
-
 	private static int CompressedMipCount( int width, int height )
 		=> Math.Max( 1, BitOperations.Log2( (uint)Math.Min( width, height ) ) - 1 );
-
-	private static Texture LoadCompressedOpaque( int width, int height, byte[] src )
-	{
-		var colorBytes = src.Length / 8 * 2;
-		return LoadCompressed( width, height, src, colorBytes, -1, ImageFormat.DXT1 );
-	}
-
-	private static Texture LoadCompressedTranslucent( int width, int height, byte[] src )
-	{
-		var alphaOffset = src.Length >> 1;
-		var colorBytes = alphaOffset >> 2;
-		return LoadCompressed( width, height, src, colorBytes, alphaOffset, ImageFormat.DXT5 );
-	}
 
 	// Colours are stored as two delta-encoded little-endian ushort planes.
 	private static ushort[] DecodeColors( ReadOnlySpan<byte> src, int count )
@@ -174,7 +141,7 @@ public sealed class TextureLoader( string name ) : ResourceLoader<GameMount>
 	}
 
 	// Layout: color0 plane, color1 plane, uint lookup plane, then (DXT5 only) 8-byte alpha blocks at alphaOffset.
-	private static Texture LoadCompressed( int width, int height, byte[] src, int colorBytes, int alphaOffset, ImageFormat format )
+	private static byte[] DecodeCompressed( int width, int height, byte[] src, int colorBytes, int alphaOffset, int top )
 	{
 		var mipCount = CompressedMipCount( width, height );
 		var nColors = colorBytes >> 1;
@@ -203,10 +170,10 @@ public sealed class TextureLoader( string name ) : ResourceLoader<GameMount>
 			colorIdx += blockCount;
 		}
 
-		var packed = new byte[colorIdx * blockSize];
+		var packed = new byte[(colorIdx - colorEntry[top]) * blockSize];
 		var dst = packed.AsSpan();
 
-		for ( var m = mipCount - 1; m >= 0; m-- )
+		for ( var m = mipCount - 1; m >= top; m-- )
 		{
 			var blocks = blocksPerMip[m];
 
@@ -227,10 +194,6 @@ public sealed class TextureLoader( string name ) : ResourceLoader<GameMount>
 			}
 		}
 
-		return Texture.Create( width, height, format )
-			.WithMips( mipCount )
-			.WithStaticUsage()
-			.WithData( packed )
-			.Finish();
+		return packed;
 	}
 }

@@ -59,63 +59,40 @@ partial class QuakeMap
 
 		CreateSurfaces( file, litData );
 
-		var decoded = new byte[textureCount][];
-		var masks = new byte[textureCount][];
-		var dims = new (int Width, int Height)[textureCount];
-
-		Sandbox.Utility.Parallel.For( 0, textureCount, i =>
+		for ( int i = 0; i < textureCount; ++i )
 		{
 			var scale = file.TextureData[i].Scale;
 			var t = file.Textures[i];
 			int w = (int)t.Width * scale;
 			int h = (int)t.Height * scale;
-			var pixelCount = w * h;
-			var textureData = new byte[pixelCount * 4];
-			var maskData = new byte[pixelCount * 4];
-			var textureIndices = file.TextureData[i].Data;
+			var indices = file.TextureData[i].Data;
 
-			for ( int j = 0; j < pixelCount; ++j )
-			{
-				var index = textureIndices[j];
-				if ( index == 255 )
-					continue;
+			Textures.Add( QuakeTexture.CreateStreamed( w, h, () => Decode( indices, palette, false ) ) );
+			FullbrightTextures.Add( QuakeTexture.CreateStreamed( w, h, () => Decode( indices, palette, true ) ) );
 
-				textureData[(j * 4) + 0] = palette[(index * 3) + 0];
-				textureData[(j * 4) + 1] = palette[(index * 3) + 1];
-				textureData[(j * 4) + 2] = palette[(index * 3) + 2];
-				textureData[(j * 4) + 3] = 255;
-
-				if ( index >= 224 )
-				{
-					maskData[(j * 4) + 0] = 255;
-					maskData[(j * 4) + 3] = 255;
-				}
-			}
-
-			decoded[i] = textureData;
-			masks[i] = maskData;
-			dims[i] = (w, h);
-		} );
-
-		for ( int i = 0; i < textureCount; ++i )
-		{
-			var (w, h) = dims[i];
-			int numMips = (int)Math.Log2( Math.Max( 1, Math.Min( w, h ) ) ) + 1;
-			Textures.Add( Texture.Create( w, h, ImageFormat.RGBA8888 )
-				.WithData( decoded[i] )
-				.WithMips( numMips )
-				.Finish() );
-			FullbrightTextures.Add( Texture.Create( w, h, ImageFormat.RGBA8888 )
-				.WithData( masks[i] )
-				.WithMips( numMips )
-				.Finish() );
-
-			if ( IsSkyTexture( Quake.BSP.File.GetString( file.Textures[i].Name ) ) )
-				_skyLayers[i] = CreateSkyLayers( file.TextureData[i].Data, palette, w, h );
+			if ( IsSkyTexture( Quake.BSP.File.GetString( t.Name ) ) )
+				_skyLayers[i] = CreateSkyLayers( indices, palette, w, h );
 		}
 
 		var worldModel = CreateModel( file, file.Models[0], WorldModelName );
 		return worldModel;
+
+		static byte[] Decode( byte[] indices, byte[] palette, bool fullbright )
+		{
+			var data = new byte[indices.Length * 4];
+			for ( int j = 0; j < indices.Length; ++j )
+			{
+				var index = indices[j];
+				if ( index == 255 || (fullbright && index < 224) )
+					continue;
+
+				data[(j * 4) + 0] = fullbright ? (byte)255 : palette[(index * 3) + 0];
+				data[(j * 4) + 1] = fullbright ? (byte)0 : palette[(index * 3) + 1];
+				data[(j * 4) + 2] = fullbright ? (byte)0 : palette[(index * 3) + 2];
+				data[(j * 4) + 3] = 255;
+			}
+			return data;
+		}
 	}
 
 	private Material GetMaterial( Quake.BSP.File file, int texIndex, int page )

@@ -529,38 +529,42 @@ internal sealed partial class RespawnAssets
 			}
 		}
 
-		var size = 0;
-		for ( var mip = first; mip < total; mip++ )
-			size += SlicePitch( mip );
-		var data = new byte[size];
-		var written = 0;
-		var permanentOffset = 0;
-		long streamOffset = asset.StarpakDataOffset;
-		using var stream = starpak is null ? null : _fileSystem.OpenRead( starpak );
-		for ( var mip = total - 1; mip >= first; mip-- )
+		// Reads mips from first + top down to the smallest, smallest first, as WithStreamedData takes them.
+		byte[] Read( int top )
 		{
-			var pitch = SlicePitch( mip );
-			var destination = data.AsSpan( written, pitch );
-			if ( mip >= streamed + optional )
+			var from = first + top;
+			var size = 0;
+			for ( var mip = from; mip < total; mip++ )
+				size += SlicePitch( mip );
+			var data = new byte[size];
+			var written = 0;
+			var permanentOffset = 0;
+			long streamOffset = asset.StarpakDataOffset;
+			using var stream = starpak is null || from >= streamed + optional ? null : _fileSystem.OpenRead( starpak );
+			for ( var mip = total - 1; mip >= first; mip-- )
 			{
-				texture.Mips.AsSpan( permanentOffset, pitch ).CopyTo( destination );
-				permanentOffset += Align( pitch );
+				var pitch = SlicePitch( mip );
+				if ( mip >= streamed + optional )
+				{
+					if ( mip >= from ) texture.Mips.AsSpan( permanentOffset, pitch ).CopyTo( data.AsSpan( written, pitch ) );
+					permanentOffset += Align( pitch );
+				}
+				else
+				{
+					if ( mip >= from ) { stream.Position = streamOffset; stream.ReadExactly( data.AsSpan( written, pitch ) ); }
+					streamOffset += Align( pitch );
+				}
+				if ( mip >= from ) written += pitch;
 			}
-			else
-			{
-				stream.Position = streamOffset;
-				stream.ReadExactly( destination );
-				streamOffset += Align( pitch );
-			}
-			written += pitch;
+			return data;
 		}
 
 		return new Texture2DBuilder()
 			.WithFormat( format )
 			.WithSize( Math.Max( 1, width >> first ), Math.Max( 1, height >> first ) )
-			.WithData( data )
 			.WithMips( total - first )
-			.WithStaticUsage()
+			.WithGPUOnlyUsage()
+			.WithStreamedData( Read )
 			.Finish();
 	}
 }

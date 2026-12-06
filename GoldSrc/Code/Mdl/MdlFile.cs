@@ -486,28 +486,36 @@ class File
 				palette[(255 * 3) + 2] = 0;
 			}
 
-			var imageData = new byte[pixelCount * 4];
-			var imageDataSpan = imageData.AsSpan();
-			var paletteSpan = palette.AsSpan();
-
-			for ( var j = 0; j < pixelCount; ++j )
+			byte[] Decode( int mip )
 			{
-				var palIndex = pixelData[j] * 3;
-				var destIndex = j * 4;
+				var imageData = new byte[pixelCount * 4];
+				var imageDataSpan = imageData.AsSpan();
+				var paletteSpan = palette.AsSpan();
 
-				imageDataSpan[destIndex] = paletteSpan[palIndex];
-				imageDataSpan[destIndex + 1] = paletteSpan[palIndex + 1];
-				imageDataSpan[destIndex + 2] = paletteSpan[palIndex + 2];
-				imageDataSpan[destIndex + 3] = (masked && pixelData[j] == 255) ? (byte)0 : (byte)255;
+				for ( var j = 0; j < pixelCount; ++j )
+				{
+					var palIndex = pixelData[j] * 3;
+					var destIndex = j * 4;
+
+					imageDataSpan[destIndex] = paletteSpan[palIndex];
+					imageDataSpan[destIndex + 1] = paletteSpan[palIndex + 1];
+					imageDataSpan[destIndex + 2] = paletteSpan[palIndex + 2];
+					imageDataSpan[destIndex + 3] = (masked && pixelData[j] == 255) ? (byte)0 : (byte)255;
+				}
+
+				return imageData;
 			}
 
 			var width = textureData.Width;
 			var height = textureData.Height;
+			var mips = (textureData.Flags & LightingFlags.NoMips) == 0 ? Bsp.MipTex.MipCount( width, height ) : 1;
 
-			var texture = Texture.Create( width, height ).WithData( imageData );
-			if ( (textureData.Flags & LightingFlags.NoMips) == 0 )
-				texture = texture.WithMips();
-			_textures[i] = texture.Finish();
+			// Streams from the palette indices kept here rather than holding RGBA.
+			_textures[i] = Texture.Create( width, height )
+				.WithMips( mips )
+				.WithGPUOnlyUsage()
+				.WithStreamedData( top => Bsp.MipTex.PackMips( width, height, mips, top, 1, Decode ) )
+				.Finish();
 		}
 
 		_skinRefs = new short[_header.NumSkinFamilies * _header.NumSkinRef];

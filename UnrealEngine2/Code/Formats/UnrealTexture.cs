@@ -26,13 +26,13 @@ internal sealed record UnrealTexture( TextureFormat Format, int Width, int Heigh
 		return reader.ReadIndex() > 0;
 	}
 
-	public static UnrealTexture Read( Stream stream, UnrealPackage package, UnrealPackage.Export export, bool topLevelOnly = false, ImportedPalette readImport = null )
+	public static UnrealTexture Read( Stream stream, UnrealPackage package, UnrealPackage.Export export, bool topLevelOnly = false, ImportedPalette readImport = null, int top = 0 )
 	{
 		using var reader = new BinaryReader( stream, System.Text.Encoding.UTF8, leaveOpen: true );
 		HashSet<int> emptyFrames = null;
 		while ( true )
 		{
-			var texture = ReadFrame( reader, package, export, out int next, topLevelOnly, readImport );
+			var texture = ReadFrame( reader, package, export, out int next, topLevelOnly, readImport, top );
 			if ( texture is not null ) return texture;
 			// Some animation roots contain only a link to the first stored frame.
 			if ( next <= 0 || next > package.Exports.Length || package.ClassName( next ) != "Texture" )
@@ -43,7 +43,7 @@ internal sealed record UnrealTexture( TextureFormat Format, int Width, int Heigh
 		}
 	}
 
-	static UnrealTexture ReadFrame( BinaryReader reader, UnrealPackage package, UnrealPackage.Export export, out int nextFrame, bool topLevelOnly = false, ImportedPalette readImport = null )
+	static UnrealTexture ReadFrame( BinaryReader reader, UnrealPackage package, UnrealPackage.Export export, out int nextFrame, bool topLevelOnly = false, ImportedPalette readImport = null, int top = 0 )
 	{
 		var stream = reader.BaseStream;
 		nextFrame = 0;
@@ -86,7 +86,7 @@ internal sealed record UnrealTexture( TextureFormat Format, int Width, int Heigh
 			populated++;
 			long expected = MipBytes( format, w, h );
 			if ( expected != bytes ) throw new InvalidDataException( $"Unexpected {format} mip size {bytes} for {w}x{h}." );
-			length = checked(length + bytes * (format == TextureFormat.P8 ? 4 : 1));
+			if ( i >= top ) length = checked(length + bytes * (format == TextureFormat.P8 ? 4 : 1));
 			if ( topLevelOnly ) break;
 		}
 
@@ -106,7 +106,7 @@ internal sealed record UnrealTexture( TextureFormat Format, int Width, int Heigh
 		}
 		// UE2 stores the largest mip first. The texture builder expects it last.
 		int offset = pixels.Length;
-		foreach ( var mip in mips[..populated] )
+		foreach ( var mip in mips[Math.Min( top, populated )..populated] )
 		{
 			stream.Position = mip.Offset;
 			int size = mip.Bytes * (paletteColors.IsEmpty ? 1 : 4);

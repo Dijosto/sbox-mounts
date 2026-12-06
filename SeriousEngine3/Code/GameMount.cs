@@ -20,13 +20,18 @@ public abstract partial class GameMount : BaseGameMount
 	}
 
 	ZipArchive zip;
+	readonly object zipLock = new();
 
 	public byte[] GetBytes( string fullName )
 	{
-		var e = zip.GetEntry( fullName ) ?? throw new FileNotFoundException( $"Entry not found: {fullName}" );
-		var bytes = new byte[ checked((int)e.Length) ];
-		using ( var s = e.Open() ) s.ReadExactly( bytes );
-		return bytes;
+		// Streamed textures read from any thread, and a zip's entries share its one stream.
+		lock ( zipLock )
+		{
+			var e = zip.GetEntry( fullName ) ?? throw new FileNotFoundException( $"Entry not found: {fullName}" );
+			var bytes = new byte[ checked((int)e.Length) ];
+			using ( var s = e.Open() ) s.ReadExactly( bytes );
+			return bytes;
+		}
 	}
 
 	protected override void Shutdown()

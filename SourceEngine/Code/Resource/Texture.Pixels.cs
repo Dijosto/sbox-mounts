@@ -13,7 +13,7 @@ internal sealed partial class TextureLoader
 		}
 	}
 
-	private static TexturePixels ReadTextureData( VtfFile vtf, int? frame, bool linear )
+	private static TexturePixels ReadTextureData( VtfFile vtf, int? frame, bool linear, int top = 0 )
 	{
 		var width = vtf.Header.Width;
 		var height = vtf.Header.Height;
@@ -23,6 +23,7 @@ internal sealed partial class TextureLoader
 			return new( format, null, 0, 0 );
 
 		var mipCount = vtf.GetTextureMipmapCount();
+		top = Math.Min( top, mipCount - 1 );
 		var isCube = vtf.FaceCount > 1;
 		var compressed = sourceFormat is VtfFormat.DXT1 or VtfFormat.DXT1_ONEBITALPHA
 			or VtfFormat.DXT3 or VtfFormat.DXT5;
@@ -48,7 +49,7 @@ internal sealed partial class TextureLoader
 
 		var convertedPixelSize = format == ImageFormat.RGBA32323232F ? 16 : 4;
 		var totalSize = 0;
-		for ( var mip = 0; mip < mipCount; mip++ )
+		for ( var mip = top; mip < mipCount; mip++ )
 		{
 			var length = needsConversion
 				? checked(Math.Max( 1, width >> mip ) * Math.Max( 1, height >> mip ) * convertedPixelSize)
@@ -60,7 +61,7 @@ internal sealed partial class TextureLoader
 		try
 		{
 			var offset = 0;
-			for ( var mip = mipCount - 1; mip >= 0; mip-- )
+			for ( var mip = mipCount - 1; mip >= top; mip-- )
 			{
 				var mipWidth = Math.Max( 1, width >> mip );
 				var mipHeight = Math.Max( 1, height >> mip );

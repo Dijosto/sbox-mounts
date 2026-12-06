@@ -48,13 +48,14 @@ public readonly record struct SpriteCanvas( int MinX, int MinY, int Width, int H
 /// <summary>One sprite frame drawn into its thing's <see cref="SpriteCanvas"/>, mirrored if the lump is used flipped.</summary>
 public sealed class SpriteFrameTextureLoader( Palette palette, SpriteFrameInfo frame, SpriteCanvas canvas ) : ResourceLoader<GameMount>
 {
-	protected override object Load()
+	protected override object Load() => PictureTextureLoader.CreateStreamed( Path, canvas.Width, canvas.Height, Draw );
+
+	private void Draw( byte[] data )
 	{
 		var picture = frame.Patch.Picture;
 		var source = new byte[picture.Width * picture.Height * 4];
 		picture.WriteRgba( palette, source );
 
-		var data = new byte[canvas.Width * canvas.Height * 4];
 		int left = frame.Flipped ? frame.LeftOffset - frame.Width : -frame.LeftOffset;
 		int x0 = left - canvas.MinX;
 		int y0 = -frame.TopOffset - canvas.MinY;
@@ -69,12 +70,6 @@ public sealed class SpriteFrameTextureLoader( Palette palette, SpriteFrameInfo f
 				source.AsSpan( from, 4 ).CopyTo( data.AsSpan( to, 4 ) );
 			}
 		}
-
-		return Texture.Create( canvas.Width, canvas.Height, ImageFormat.RGBA8888 )
-			.WithName( Path )
-			.WithData( data )
-			.WithStaticUsage()
-			.Finish();
 	}
 }
 

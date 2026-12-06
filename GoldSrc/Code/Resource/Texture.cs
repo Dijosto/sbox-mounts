@@ -1,4 +1,4 @@
-﻿using System.Text;
+﻿using GoldSrc.Bsp;
 
 namespace GoldSrc;
 
@@ -6,69 +6,36 @@ class WadTextureLoader( Wad wad, string lumpName, bool decal ) : ResourceLoader<
 {
 	protected override object Load()
 	{
-		var lumpData = wad.GetLumpData( lumpName );
-		using var ms = new MemoryStream( lumpData );
-		using var br = new BinaryReader( ms );
-
-		var textureName = Encoding.ASCII.GetString( br.ReadBytes( 16 ) ).TrimEnd( '\0' );
-		var width = br.ReadInt32();
-		var height = br.ReadInt32();
-
-		var offsets = new uint[4];
-		offsets[0] = br.ReadUInt32();
-		offsets[1] = br.ReadUInt32();
-		offsets[2] = br.ReadUInt32();
-		offsets[3] = br.ReadUInt32();
-
-		if ( offsets[0] == 0 )
-		{
+		var source = MipTex.Read( wad.GetLumpData( lumpName ) );
+		if ( source is not { HasPixels: true } )
 			return null;
-		}
 
-		ms.Seek( (width * height / 64) + offsets[3], SeekOrigin.Begin );
-
-		var paletteSize = br.ReadInt16();
-		if ( paletteSize != 256 )
-		{
-			Log.Trace( $"Unexpected palette size: {paletteSize}" );
-			return null;
-		}
-
-		var palette = br.ReadBytes( 768 );
-
-		ms.Seek( offsets[0], SeekOrigin.Begin );
-
-		var length = width * height;
-		var data = br.ReadBytes( length );
-
-		// Only masked textures ({name) treat palette index 255 as transparent,
-		// black it out so the key colour doesn't bleed into the edges
-		var indexedAlpha = decal && !(palette[765] == 0 && palette[766] == 0 && palette[767] == 255);
-		var masked = !indexedAlpha && lumpName.StartsWith( '{' );
-		if ( masked )
-		{
-			palette[(255 * 3) + 0] = 0;
-			palette[(255 * 3) + 1] = 0;
-			palette[(255 * 3) + 2] = 0;
-		}
-
-		var imageData = new byte[length * 4];
-		int offset = 0;
-
-		for ( var i = 0; i < length; i++ )
-		{
-			var index = data[i];
-			var paletteOffset = indexedAlpha ? 765 : index * 3;
-
-			imageData[offset++] = palette[paletteOffset];
-			imageData[offset++] = palette[paletteOffset + 1];
-			imageData[offset++] = palette[paletteOffset + 2];
-			imageData[offset++] = indexedAlpha ? index : masked && index == 255 ? (byte)0 : (byte)255;
-		}
-
-		return Texture.Create( width, height )
-			.WithData( imageData )
-			.WithMips()
+		var mips = MipTex.MipCount( source.Width, source.Height );
+		// Reads the lump from the WAD again each time mips stream in.
+		return Texture.Create( source.Width, source.Height )
+			.WithMips( mips )
+			.WithGPUOnlyUsage()
+			.WithStreamedData( top => MipTex.Read( wad.GetLumpData( lumpName ) ) is { HasPixels: true } texture
+				? MipTex.PackMips( texture.Width, texture.Height, mips, top, 4, mip => Decode( texture, mip ) ) : null )
 			.Finish();
+	}
+
+	private byte[] Decode( BspTexture texture, int mip )
+	{
+		var palette = texture.Palette;
+		var indexedAlpha = decal && !(palette[765] == 0 && palette[766] == 0 && palette[767] == 255);
+		if ( !indexedAlpha )
+			return MipTex.ToRgba( texture, lumpName.StartsWith( '{' ), mip );
+
+		var indices = mip == 0 ? texture.Indices : texture.Mips[mip - 1];
+		var imageData = new byte[indices.Length * 4];
+		for ( var i = 0; i < indices.Length; i++ )
+		{
+			imageData[i * 4] = palette[765];
+			imageData[i * 4 + 1] = palette[766];
+			imageData[i * 4 + 2] = palette[767];
+			imageData[i * 4 + 3] = indices[i];
+		}
+		return imageData;
 	}
 }

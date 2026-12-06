@@ -114,29 +114,7 @@ class QuakeModel( string pakDir, string fileName ) : ResourceLoader<QuakeMount>
 		{
 			var palette = Host.GetPalette( PakDir );
 			if ( palette is not null )
-			{
-				var width = header.SkinWidth;
-				var height = header.SkinHeight;
-				var length = width * height;
-				var imageData = new byte[length * 4];
-				int offset = 0;
-
-				for ( var i = 0; i < length; i++ )
-				{
-					var index = skinData[i];
-					var paletteOffset = index * 3;
-
-					imageData[offset++] = palette[paletteOffset];
-					imageData[offset++] = palette[paletteOffset + 1];
-					imageData[offset++] = palette[paletteOffset + 2];
-					imageData[offset++] = (index == 255) ? (byte)0 : (byte)255;
-				}
-
-				texture = Texture.Create( width, height )
-					.WithData( imageData )
-					.WithMips()
-					.Finish();
-			}
+				texture = QuakeTexture.CreateStreamed( header.SkinWidth, header.SkinHeight, () => QuakeTexture.Decode( skinData, palette ) );
 		}
 
 		var material = Material.Create( "model", "simple_color" );

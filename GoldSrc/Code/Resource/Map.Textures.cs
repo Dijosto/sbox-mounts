@@ -34,6 +34,7 @@ partial class MapBuilder
 
 				missing[i].Indices = decoded.Indices;
 				missing[i].Palette = decoded.Palette;
+				missing[i].Mips = decoded.Mips;
 				missing.RemoveAt( i );
 			}
 
@@ -106,14 +107,6 @@ partial class MapBuilder
 		}
 		ResolveExternalTextures( bsp, used );
 		_textures = new Texture[count];
-		var decoded = new byte[count][];
-
-		Sandbox.Utility.Parallel.For( 0, count, i =>
-		{
-			var texture = bsp.Textures[i];
-			if ( !used[i] || !texture.HasPixels ) return;
-			decoded[i] = MipTex.ToRgba( texture, texture.IsMasked );
-		} );
 
 		for ( var i = 0; i < count; ++i )
 		{
@@ -124,11 +117,13 @@ partial class MapBuilder
 				_textures[i] = _blackTexture;
 				continue;
 			}
-			var mips = (int)Math.Log2( Math.Max( 1, Math.Min( texture.Width, texture.Height ) ) ) + 1;
+			var mips = MipTex.MipCount( texture.Width, texture.Height );
 
+			// Streams from the palette indices kept in the BspTexture rather than holding RGBA.
 			_textures[i] = Texture.Create( texture.Width, texture.Height, ImageFormat.RGBA8888 )
-				.WithData( decoded[i] )
 				.WithMips( mips )
+				.WithGPUOnlyUsage()
+				.WithStreamedData( top => MipTex.PackMips( texture.Width, texture.Height, mips, top, 4, mip => MipTex.ToRgba( texture, texture.IsMasked, mip ) ) )
 				.Finish();
 		}
 	}

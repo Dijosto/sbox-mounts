@@ -12,8 +12,9 @@ internal sealed class GoldSrcDecalTextureLoader( Wad wad, string name ) : Resour
 		var source = Bsp.MipTex.Read( wad.GetLumpData( name ) );
 		if ( source is null || !source.HasPixels )
 			throw new InvalidDataException( $"{Path}: invalid GoldSrc decal miptex." );
-		return Texture.Create( source.Width, source.Height, ImageFormat.RGBA8888_LINEAR )
-			.WithData( GoldSrcDecalPixels.Decode( source ) ).WithMips().WithStaticUsage().Finish();
+		var mips = Bsp.MipTex.MipCount( source.Width, source.Height );
+		return Texture.Create( source.Width, source.Height, ImageFormat.RGBA8888_LINEAR ).WithMips( mips ).WithGPUOnlyUsage()
+			.WithStreamedData( top => Bsp.MipTex.PackMips( source.Width, source.Height, mips, top, 1, _ => GoldSrcDecalPixels.Decode( source ) ) ).Finish();
 	}
 }
 

@@ -33,6 +33,10 @@ partial class GameMount
 
 internal sealed class SpriteTextureLoader( SpriteFile sprite, SpriteFile.Frame frame ) : ResourceLoader<GameMount>
 {
-	protected override object Load() => Texture.Create( frame.Width, frame.Height, ImageFormat.RGBA8888_LINEAR )
-		.WithName( Path ).WithData( sprite.DecodePixels( frame ) ).WithMips().WithStaticUsage().Finish();
+	protected override object Load()
+	{
+		var mips = MipTex.MipCount( frame.Width, frame.Height );
+		return Texture.Create( frame.Width, frame.Height, ImageFormat.RGBA8888_LINEAR ).WithName( Path ).WithMips( mips ).WithGPUOnlyUsage()
+			.WithStreamedData( top => MipTex.PackMips( frame.Width, frame.Height, mips, top, 1, _ => sprite.DecodePixels( frame ) ) ).Finish();
+	}
 }

@@ -134,7 +134,7 @@ public sealed class GameData
 	public Texture CreateTexture( string path )
 	{
 		var image = LoadImage( path );
-		return image is null ? null : TextureUtil.Create( image, true );
+		return image is null ? null : TextureUtil.Create( image, () => LoadImage( path ) );
 	}
 
 	/// <summary>Resource name of an animMap atlas: the same frames give the same atlas.</summary>
@@ -230,39 +230,59 @@ public sealed class GameData
 
 static class TextureUtil
 {
-	public static Texture Create( ImageData image, bool mips )
+	public static Texture Create( ImageData image, Func<ImageData> load )
 	{
-		if ( image.Format != PixelFormat.Rgba8 )
+		var format = !HasDiskMips( image ) ? ImageFormat.RGBA8888 : image.Format switch
 		{
-			if ( image.HasFullMipChain || !mips )
-			{
-				var format = image.Format switch
-				{
-					PixelFormat.Dxt1 => ImageFormat.DXT1,
-					PixelFormat.Dxt3 => ImageFormat.DXT3,
-					_ => ImageFormat.DXT5,
-				};
-				int count = mips ? image.Mips.Count : 1;
-				// texture data with mips is ordered smallest mip first
-				var total = 0;
-				for ( int i = 0; i < count; i++ ) total += image.Mips[i].Length;
-				var data = new byte[total];
-				int o = 0;
-				for ( int i = count - 1; i >= 0; i-- )
-				{
-					Buffer.BlockCopy( image.Mips[i], 0, data, o, image.Mips[i].Length );
-					o += image.Mips[i].Length;
-				}
-				var builder = Texture.Create( image.Width, image.Height, format ).WithData( data );
-				if ( count > 1 ) builder = builder.WithMips( count );
-				return builder.Finish();
-			}
-			image = image.ToRgba();
-		}
+			PixelFormat.Dxt1 => ImageFormat.DXT1,
+			PixelFormat.Dxt3 => ImageFormat.DXT3,
+			_ => ImageFormat.DXT5,
+		};
+		return Texture.Create( image.Width, image.Height, format ).WithMips( MipCount( image ) ).WithGPUOnlyUsage()
+			.WithStreamedData( top => load() is ImageData loaded ? ReadMips( loaded, top ) : null ).Finish();
+	}
 
-		var b = Texture.Create( image.Width, image.Height ).WithData( image.Pixels );
-		if ( mips ) b = b.WithMips();
-		return b.Finish();
+	static bool HasDiskMips( ImageData image ) => image.Format != PixelFormat.Rgba8 && image.HasFullMipChain;
+
+	static int MipCount( ImageData image ) => System.Numerics.BitOperations.Log2( (uint)Math.Max( image.Width, image.Height ) ) + 1;
+
+	static byte[] ReadMips( ImageData image, int top )
+	{
+		int count = MipCount( image );
+		var mips = HasDiskMips( image ) ? image.Mips : BoxMips( image.ToRgba(), count );
+		// texture data with mips is ordered smallest mip first
+		var total = 0;
+		for ( int i = top; i < count; i++ ) total += mips[i].Length;
+		var data = new byte[total];
+		int o = 0;
+		for ( int i = count - 1; i >= top; i-- )
+		{
+			Buffer.BlockCopy( mips[i], 0, data, o, mips[i].Length );
+			o += mips[i].Length;
+		}
+		return data;
+	}
+
+	static List<byte[]> BoxMips( ImageData image, int count )
+	{
+		var mips = new List<byte[]> { image.Pixels };
+		for ( int w = image.Width, h = image.Height; mips.Count < count; )
+		{
+			int nw = Math.Max( 1, w / 2 ), nh = Math.Max( 1, h / 2 );
+			var src = mips[^1];
+			var dst = new byte[nw * nh * 4];
+			for ( int y = 0; y < nh; y++ )
+				for ( int x = 0; x < nw; x++ )
+				{
+					int x0 = Math.Min( x * 2, w - 1 ) * 4, x1 = Math.Min( x * 2 + 1, w - 1 ) * 4;
+					int y0 = Math.Min( y * 2, h - 1 ) * w * 4, y1 = Math.Min( y * 2 + 1, h - 1 ) * w * 4;
+					for ( int c = 0; c < 4; c++ )
+						dst[(y * nw + x) * 4 + c] = (byte)((src[y0 + x0 + c] + src[y0 + x1 + c] + src[y1 + x0 + c] + src[y1 + x1 + c] + 2) / 4);
+				}
+			mips.Add( dst );
+			w = nw; h = nh;
+		}
+		return mips;
 	}
 
 	public static byte[] ResizeNearest( ImageData img, int w, int h )
