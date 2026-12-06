@@ -146,7 +146,7 @@ internal sealed partial class WeaponCatalog
 		public byte? DrawType;
 		public float? IdleSpeed, DrawSpeed, AltIdleSpeed;
 		public float? PrimarySpeedMP, AlternateSpeedMP;
-		public float? PrimarySpeed, SpeedVariation, AlternateSpeed, PlayerReach, NpcReach, AlertRadius;
+		public float? PrimarySpeed, SpeedVariation, AlternateSpeed, PlayerReach, NpcReach, AlertRadius, AlertRadiusAlt;
 		public string ImpactSound, BodySound, StabSound, BackstabSound, SignHitBody;
 		public Dictionary<string, Base.WeaponViewPrefab.NotifyCue> NotifySounds;
 		public float? FirePitchStart, FirePitchRand;
@@ -488,6 +488,7 @@ internal sealed partial class WeaponCatalog
 			bool bali = key == "EDStuff/BaliWeapon";
 			bool scythe = key == "AWInventory/ScytheWeapon";
 			bool sledge = key == "AWInventory/SledgeWeapon";
+			bool baseballBat = key == "AWPStuff/BaseballBatWeapon";
 			bool shears = key == "EDStuff/ShearsWeapon";
 			bool hammer = key == "PLInventory/HammerWeapon";
 			bool axe = key == "EDStuff/AxeWeapon";
@@ -507,7 +508,7 @@ internal sealed partial class WeaponCatalog
 					new( projectile.ProjectileDamage.Value, projectile.MultiplayerDamage.Value, projectile.MomentumTransfer.Value * Units.InchesPerUnit ) ) );
 			}
 			bool baton = hammer || key is "Inventory/BatonWeapon" or "PLInventory/PL_DildoWeapon";
-			if ( scythe || machete || shears || sledge || axe || bali || kick || fists || shovel || sign || baton || key == "AWPStuff/BaseballBatWeapon" )
+			if ( scythe || machete || shears || sledge || axe || bali || kick || fists || shovel || sign || baton || baseballBat )
 			{
 				var attacks = new AttackAnimations( Inherited( key, e => e.PrimarySpeed ).Value, Inherited( key, e => e.SpeedVariation ) ?? 0, Inherited( key, e => e.AlternateSpeed ).Value );
 				var ammo = Inherited( key, e => e.Ammo );
@@ -529,13 +530,17 @@ internal sealed partial class WeaponCatalog
 						handSlot, stages, Inherited( ammo, e => e.Jab ).Value, Inherited( ammo, e => e.Uppercut ).Value,
 						Inherited( ammo, e => e.Downward ).Value, Inherited( ammo, e => e.PlayerPunchScale ).Value, Inherited( ammo, e => e.PunchSounds ) );
 				}
+				float alert = (Inherited( key, e => e.AlertRadius ) ?? 0) * Units.InchesPerUnit;
+				float throwAlert = (Inherited( key, e => e.AlertRadiusAlt ) ?? 0) * Units.InchesPerUnit;
+				bool alertsOnSwing = scythe || machete || axe || shears || baseballBat;
 				melee = new( viewMesh, attacks, Inherited( key, e => e.DrawSpeed ).Value, Inherited( key, e => e.PlayerReach ).Value, Inherited( key, e => e.NpcReach ).Value,
 					fists ? 0 : Inherited( ammo, e => e.Damage ).Value, shovel, !bali && !baton,
 					Inherited( ammo, e => e.ImpactSound ), sign ? Inherited( ammo, e => e.SignHitBody ) : Inherited( ammo, e => e.BodySound ),
-					key == "AWPStuff/BaseballBatWeapon" ? Inherited( ammo, e => e.ImpactSound ) : Inherited( ammo, e => e.StabSound ) )
+					baseballBat ? Inherited( ammo, e => e.ImpactSound ) : Inherited( ammo, e => e.StabSound ) )
 					{
 						Fists = punches,
-						SwingAlertRadius = key == "AWPStuff/BaseballBatWeapon" ? Inherited( key, e => e.AlertRadius ) ?? 0 : 0,
+						PrimaryAlert = new( sledge || scythe ? alert : 0, alertsOnSwing ? alert : 0 ),
+						SecondaryAlert = new( sledge || scythe ? throwAlert : axe ? alert : 0, shears || baseballBat ? alert : 0 ),
 						PawnFiringMode = Inherited( Inherited( key, e => e.Attachment ), e => e.FiringMode ),
 						ThrowOffset = Inherited( key, e => e.FireOffset ) ?? Vector3.Zero,
 						TraceAccuracy = sledge ? 0 : Inherited( key, e => e.TraceAccuracy ) ?? 0,
@@ -562,7 +567,7 @@ internal sealed partial class WeaponCatalog
 						AlternateSwingSound = assets.RegisterWeaponSound( context, Inherited( key, e => e.AltFireSound ) )
 					};
 				}
-				if ( scythe || machete || shears || sledge || axe || hammer || bali || key is "Inventory/ShovelWeapon" or "Inventory/BatonWeapon" or "AWPStuff/BaseballBatWeapon" )
+				if ( scythe || machete || shears || sledge || axe || hammer || bali || baseballBat || key is "Inventory/ShovelWeapon" or "Inventory/BatonWeapon" )
 					melee = melee with { Blood = new( Inherited( key, e => e.BloodSkins ), Inherited( key, e => e.BloodSlot ).Value, Inherited( key, e => e.WorldBloodSlot ).Value ) };
 				if ( machete ) melee = melee with
 				{

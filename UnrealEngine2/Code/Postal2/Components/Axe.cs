@@ -21,6 +21,7 @@ public sealed class Axe : BloodMeleeWeapon
 
 	public override void SecondaryAttack()
 	{
+		AlertWindup( true );
 		float extra = Game.Random.Float( 0, 0.01f ) / WindupSpeed;
 		windup = WaitTime / (WindupSpeed * (1 + extra));
 		charged = false;

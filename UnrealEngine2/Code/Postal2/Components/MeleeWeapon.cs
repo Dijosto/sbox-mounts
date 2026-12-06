@@ -9,7 +9,10 @@ public class MeleeWeapon : Weapon
 	public record struct SwingAnimation( string Trigger, float Duration, float Contact, float Variation );
 	[Property] public SwingAnimation[] PrimarySwings { get; set; }
 	[Property] public SwingAnimation[] SecondarySwings { get; set; }
-	[Property] public float SwingAlertRadius { get; set; }
+	public record struct SwingAlert( float Windup, float Release );
+	[Property] public SwingAlert PrimaryAlert { get; set; }
+	[Property] public SwingAlert SecondaryAlert { get; set; }
+	internal bool CanBeBlocked => PrimaryAlert != default || SecondaryAlert != default;
 	[Property] public string PawnFiringMode { get; set; }
 	[Property] public float TraceDeviation { get; set; }
 	[Property] public float PlayerRange { get; set; }
@@ -69,7 +72,7 @@ public class MeleeWeapon : Weapon
 	protected void PlaySwing( string trigger, float extra, bool secondary, float duration )
 	{
 		swingEnd = duration;
-		if ( Networking.IsHost && SwingAlertRadius > 0 && IsHeld ) AlertNearbyPawns();
+		if ( Networking.IsHost ) AlertNearbyPawns( (secondary ? SecondaryAlert : PrimaryAlert).Release );
 		PostWeaponEvent( WeaponEvents.Attack );
 		if ( Application.IsDedicatedServer ) return;
 		if ( WeaponModel?.Renderer is { } renderer )
@@ -82,8 +85,12 @@ public class MeleeWeapon : Weapon
 			handle.SpacialBlend = 0;
 	}
 
-	void AlertNearbyPawns()
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	protected void AlertWindup( bool secondary ) => AlertNearbyPawns( (secondary ? SecondaryAlert : PrimaryAlert).Windup );
+
+	void AlertNearbyPawns( float radius )
 	{
+		if ( radius <= 0 || !IsHeld || !IsActive ) return;
 		var center = HolderCenter;
 		var forward = Attacker.WorldRotation.Forward;
 		var reach = NpcRange;
@@ -98,7 +105,7 @@ public class MeleeWeapon : Weapon
 		}
 		center += forward * (reach * 0.5f);
 		var seen = new HashSet<Npcs.MountedPawn>();
-		foreach ( var obj in Scene.FindInPhysics( new Sphere( center, SwingAlertRadius ) ) )
+		foreach ( var obj in Scene.FindInPhysics( new Sphere( center, radius ) ) )
 			if ( obj.GetComponentInParent<Npcs.MountedPawn>() is { } npc && seen.Add( npc ) )
 				npc.NoticeSwing( Attacker, center );
 	}

@@ -478,6 +478,7 @@ internal sealed partial class WeaponCatalog
 				case "MaxDamageAmount" when tag.Type == 4: entry.ChargedDamage = reader.ReadSingle(); break;
 				case "PercentToShrinkTarget": entry.ShrinkScale = reader.ReadSingle(); break;
 				case "TimeToShrinkTarget": entry.ShrinkDuration = reader.ReadSingle(); break;
+				case "AlertRadiusAlt" when tag.Type == 4: entry.AlertRadiusAlt = reader.ReadSingle(); break;
 				case "AlertRadius" when tag.Type == 4: entry.AlertRadius = reader.ReadSingle(); break;
 				case "PlayerMeleeDist": entry.PlayerReach = reader.ReadSingle(); break;
 				case "NPCMeleeDist": entry.NpcReach = reader.ReadSingle(); break;

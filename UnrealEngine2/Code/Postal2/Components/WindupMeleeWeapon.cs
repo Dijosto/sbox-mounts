@@ -44,6 +44,7 @@ public abstract class WindupMeleeWeapon : BloodMeleeWeapon
 	{
 		float extra = Game.Random.Float( 0, alternate ? ThrowVariation : PrepVariation );
 		throwing = alternate;
+		AlertWindup( alternate );
 		windup = (alternate ? ThrowPrep : PrepTime) / (1 + extra);
 		if ( WeaponModel?.Renderer is not { } renderer ) return;
 		renderer.Animation.Parameters.TrySet( "prep_speed_extra", extra );

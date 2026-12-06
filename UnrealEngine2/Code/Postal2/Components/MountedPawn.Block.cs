@@ -35,7 +35,7 @@ public sealed partial class MountedPawn
 	}
 
 	bool BlocksSwing( DamageInfo info ) => blockingUntil > 0 && info.Tags.Has( "melee" ) && FacesSwing( info.Attacker )
-		&& info.Weapon?.GetComponent<Weapons.MeleeWeapon>() is { SwingAlertRadius: > 0 };
+		&& info.Weapon?.GetComponent<Weapons.MeleeWeapon>() is { CanBeBlocked: true };
 
 	sealed class BlockMeleeSchedule : BaseSchedule
 	{
