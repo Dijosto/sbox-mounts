@@ -471,6 +471,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			}
 			npc.Whimper = data.Whimper;
 			npc.Gang = data.Gang;
+			npc.Zombie = data.Zombie;
 			if ( data.BystanderResponse )
 			{
 				if ( !data.NoExtendedAnims && LocomotionGraph.FindClipPath( Host, path, "c_base_beg", data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is not null )

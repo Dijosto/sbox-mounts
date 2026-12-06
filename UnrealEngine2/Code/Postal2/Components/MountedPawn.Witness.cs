@@ -59,6 +59,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	bool WatchesSmallWeapon( Weapons.Weapon weapon ) => weapon.Threat.Rank < 3 && weapon.Threat.Rank > ViolenceTolerance
 		&& weapon is not (Weapons.GasCan or Weapons.CowHeadWeapon);
 
+	[Property] public bool Zombie { get; set; }
 	[Property] public float ReportLooksRadius { get; set; }
 
 	void ReportDrawnWeapon()
@@ -694,9 +695,11 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		}
 		if ( noise.Kind is StimulusKinds.Gunshot or Weapons.Explosion.Noise && !Police && !Animal && SafeDistance > 0
 			&& PlayerIsFriend && noise.Source.IsValid() && noise.Source.GetComponent<PlayerController>().IsValid() )
+			return ObserveShooter( noise.Source );
+		if ( noise.Kind == StimulusKinds.Gunshot && (Police || SafeDistance > 0) && noise.Source.IsValid() )
 		{
-			var player = noise.Source;
-			return HasLineOfSight( player ) ? Watch( player.WorldPosition, player ) : Investigate( player.WorldPosition, Movement.RunSpeed );
+			if ( Police && PlayerIsFriend && noise.Source.GetComponent<PlayerController>().IsValid() ) return null;
+			if ( ZombieNearGunfire( noise ) ) return ObserveShooter( noise.Source );
 		}
 		if ( noise.Kind == Weapons.Explosion.Noise )
 		{
@@ -801,6 +804,23 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		return arrest.CanApproach( this ) && arrest.InRange( this ) ? arrest : Investigate( source.WorldPosition, Movement.RunSpeed );
 	}
 
+	BaseSchedule ObserveShooter( GameObject shooter ) => HasLineOfSight( shooter ) ? Watch( shooter.WorldPosition, shooter ) : Investigate( shooter.WorldPosition, Movement.RunSpeed );
+
+	bool ZombieNearGunfire( Stimulus shot )
+	{
+		const float range = 2000 * Units.InchesPerUnit;
+		// Gunshot stimuli are emitted at the feet. Check visibility from the shooter's body.
+		var height = shot.Source.GetComponent<BaseNpc>()?.EyeHeight ?? shot.Source.GetComponent<PlayerController>()?.BodyHeight ?? 0;
+		var origin = shot.Position + Vector3.Up * (height * 0.5f);
+		foreach ( var npc in Scene.GetSystem<NpcSystem>().Npcs )
+		{
+			if ( npc is not MountedPawn { Zombie: true, Health: > 0 } zombie || zombie.WorldPosition.DistanceSquared( shot.Position ) > range * range ) continue;
+			if ( !Scene.Trace.Ray( origin, zombie.CollisionCenter ).IgnoreGameObjectHierarchy( shot.Source )
+				.IgnoreGameObjectHierarchy( zombie.GameObject ).IgnoreDynamic().WithoutTags( "trigger" ).Run().Hit ) return true;
+		}
+		return false;
+	}
+
 	static GameObject GunfireTarget( BaseNpc shooter ) => shooter is MountedPawn pawn ? pawn.opponent : (shooter?.ActiveSchedule as CombatEngageSchedule)?.Target;
 
 	bool SameGang( MountedPawn other ) => Gang is { Length: > 0 } && Gang == other?.Gang;
@@ -858,7 +878,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				pawn.observation = pawn.Investigate( shot.Position, pawn.Movement.RunSpeed );
 				return true;
 			}
-			if ( friendlyPlayer ) return false;
+			if ( friendlyPlayer || pawn.ZombieNearGunfire( shot ) ) return false;
 
 			if ( pawn.WillReturnFire( Interest ) )
 				pawn.opponent = Interest;
