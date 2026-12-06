@@ -86,8 +86,18 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 		BindAverage( "Color1", "AverageColor1" );
 		if ( blended )
 		{
+			// Older materials use the shader's original names for the second layer's border features.
+			CopyFeatureAlias( "F_BLEND_EFFECTS", "F_BLEND_EFFECTS_2" );
+			CopyFeatureAlias( "F_BORDER_BLEND_MODE", "F_BORDER_BLEND_MODE_2" );
+			CopyFeatureAlias( "F_BORDER_ROUGHNESS", "F_BORDER_ROUGHNESS_2" );
 			BindAverage( "Color2", "AverageColor2" );
 			if ( material.GetFeature( "F_ENABLE_LAYER_3" ) != 0 ) BindAverage( "Color3", "AverageColor3" );
+		}
+
+		void CopyFeatureAlias( string alias, string name )
+		{
+			var value = material.GetFeature( alias );
+			if ( value != 0 && material.GetFeature( name ) == 0 ) material.SetFeature( name, value );
 		}
 
 		void BindAverage( string texture, string parameter )
