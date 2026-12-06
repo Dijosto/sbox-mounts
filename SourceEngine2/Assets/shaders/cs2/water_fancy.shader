@@ -1,4 +1,5 @@
 import sbox.surface.v1;
+#include "cubemap_fog.slangh"
 
 
 public struct BlendPaint
@@ -382,7 +383,11 @@ public struct FancyWater : ISurface
 		{
 			color = light.Color( o );
 		}
-		if ( lighting.FogEnabled() ) color = lighting.VolumetricFog( lighting.Fog( color ) );
+		if ( lighting.FogEnabled() )
+		{
+			color = UsesMapCubemapFog() ? ApplyMapCubemapFog( float4( color, 1 ), i, false ).rgb
+				: lighting.VolumetricFog( lighting.Fog( color ) );
+		}
 		if ( !i.Skybox )
 		{
 			float3 bank = Background.SampleLevel( ClampSampler, i.ScreenUv * i.FrameBufferUvScale, 0 ).rgb;
