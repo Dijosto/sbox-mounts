@@ -9,6 +9,9 @@ float2 MapWetness < Attribute( "CS2MapWetness" ); Default2( 1, 0 ); >;
 float3 MapRain < Attribute( "CS2MapRain" ); Default3( 1, 1, 0 ); >;
 
 static float snowCoverage;
+static float snowGlintWeight;
+static float4 snowGlintCell;
+#include "environment_snow.slangh"
 
 public struct BlendPaint
 {
@@ -29,6 +32,12 @@ public struct EnvironmentBlend : ISurface
 	bool SnowLayer1;
 	bool SnowLayer2;
 	bool SnowLayer3;
+	float SnowGlintStrength1 = 1;
+	float SnowGlintStrength2 = 1;
+	float SnowGlintStrength3 = 1;
+	float SnowGlintSparkle = 1;
+	float SnowGlintTwinkleSpeed = 5;
+	float SnowGlintTwinkleAmount = 0.02;
 	float ParallaxStrength1 = 1;
 	float ParallaxStrength2 = 1;
 	float ParallaxStrength3 = 1;
@@ -611,7 +620,13 @@ public struct EnvironmentBlend : ISurface
 		float phase = 0.64 * pow( 1.36 + 1.2 * dot( i.View, light.Direction ), -1.5 );
 		float response = 1.3268 + diffuse * (2.138 + diffuse * (1.6777 - 0.3617 * diffuse));
 		float3 delta = scattered * lerp( 1.0, phase * response, 0.3 ) - diffuse;
-		return delta * o.Albedo * (1 - o.Metalness) * light.Color * (snowCoverage * light.Visibility * light.Attenuation);
+		float3 responseColor = delta * o.Albedo * (1 - o.Metalness) * snowCoverage;
+		if ( diffuse > 0 && snowGlintWeight > 0 && snowGlintCell.w < 1 && SnowGlintSparkle > 0 )
+		{
+			float sparkle = SnowSunGlint( snowGlintCell, o.Normal, i.View, light.Direction, i.Time, SnowGlintTwinkleSpeed, SnowGlintTwinkleAmount );
+			responseColor += light.Color * (sparkle * diffuse * SnowGlintSparkle * snowGlintWeight);
+		}
+		return responseColor * light.Color * (light.Visibility * light.Attenuation);
 	}
 
 	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<Varyings> i )
@@ -634,7 +649,8 @@ public struct EnvironmentBlend : ISurface
 		float4 g1 = LayerGradient( i, UVSet1, TexCoordScale1, TexCoordRotation1 );
 		float4 g2 = LayerGradient( i, UVSet2, TexCoordScale2, TexCoordRotation2 );
 		float4 g3 = LayerGradient( i, UVSet3, TexCoordScale3, TexCoordRotation3 );
-		if ( ParallaxOcclusion ) ApplyParallax( i, paintedLayers, uv1, uv2, uv3, g1, g2, g3 );
+		float3 worldSlope = 0, layerHeights = 0;
+		if ( ParallaxOcclusion ) ApplyParallax( i, paintedLayers, uv1, uv2, uv3, g1, g2, g3, worldSlope, layerHeights );
 		float4 h1 = SampleLayer( i, Height1, uv1, UVSet1, TexCoordScale1, projection, g1 );
 		float4 h2 = SampleLayer( i, Height2, uv2, UVSet2, TexCoordScale2, projection, g2 );
 		float3 layerWeights = normalize( float3( saturate( 1 - paintedLayers.x - paintedLayers.y ), paintedLayers ) );
@@ -693,6 +709,7 @@ public struct EnvironmentBlend : ISurface
 		float4 color = BlendLayerColor( color1, color2, w, ColorOverlay2, ColorReplace2 );
 		float2 vertexColor = lerp( VertexColorLayer( VertexColorMode1, mask1 ),
 			VertexColorLayer( VertexColorMode2, w > 0.05 ? mask2 : h2.g ), w );
+		float upperWeight = 0;
 		float thirdVertexColor = 0;
 		float overlay = 0;
 		if ( UseSharedOverlay ) overlay = lerp( OverlayStrength( 1, mask1 ), OverlayStrength( 2, mask2 ), w );
@@ -776,6 +793,7 @@ public struct EnvironmentBlend : ISurface
 					ApplyBorder( color, color3, channels.y, thirdSurface.roughness, amount, BorderTint3, BorderMode3, UseBorderRoughness3, BorderRoughness3 );
 				}
 			}
+			upperWeight = w3;
 			snowCoverage = lerp( snowCoverage, float( SnowLayer3 ), w3 > 0.05 ? w3 : 0 );
 			wetHeight = lerp( wetHeight, WetHeight( h3.r, HeightMapZeroPoint3, HeightMapScale3 ), w3 > 0.05 ? w3 : 0 );
 			wetDarkening = lerp( wetDarkening, WetnessDarkeningStrength3, w3 * ColorReplace3 );
@@ -804,6 +822,15 @@ public struct EnvironmentBlend : ISurface
 			float3 light = ( 1 - pow( 1 - max( value, 0 ), OverlayBrightnessContrast ) ) * OverlayBrightnessContrast;
 			float3 dark = ( pow( 1 + min( value, 0 ), OverlayDarknessContrast ) - 1 ) * OverlayDarknessContrast;
 			color.rgb *= lerp( 1.0, max( 0, 1 + light + dark ), overlay );
+		}
+		if ( SnowLayer1 || SnowLayer2 || SnowLayer3 )
+		{
+			float middleWeight = w * (1 - upperWeight);
+			float baseGlint = SnowLayer1 ? SnowGlintStrength1 : 0;
+			float middleGlint = SnowLayer2 ? SnowGlintStrength2 : 0;
+			snowGlintWeight = lerp( lerp( baseGlint, middleGlint, middleWeight ), SnowLayer3 ? SnowGlintStrength3 : 0, upperWeight );
+			float height = lerp( lerp( layerHeights.x, layerHeights.y, w ), layerHeights.z, upperWeight );
+			snowGlintCell = float4( i.Position + worldSlope * height, length( fwidth( i.PositionFromOrigin ) ) );
 		}
 		float tintWeight = saturate( saturate( vertexColor.x ) * vertexColor.y + thirdVertexColor );
 		o.Albedo = color.rgb * lerp( 1.0, ColorTint * i.Varyings.Tint.rgb, tintWeight );

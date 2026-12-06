@@ -46,8 +46,10 @@ static float TraceLayerHeight( MaterialTexture2D texture, float2 uv, float4 grad
 	return bottom;
 }
 
-void ApplyParallax( SurfaceInput<Varyings> i, float2 paint, inout float2 uv1, inout float2 uv2, inout float2 uv3, float4 g1, float4 g2, float4 g3 )
+void ApplyParallax( SurfaceInput<Varyings> i, float2 paint, inout float2 uv1, inout float2 uv2, inout float2 uv3, float4 g1, float4 g2, float4 g3, out float3 worldSlope, out float3 layerHeights )
 {
+	worldSlope = 0;
+	layerHeights = 0;
 	float3 dx = ddx( i.PositionFromOrigin ), dy = ddy( i.PositionFromOrigin );
 	float3 x = cross( dy, i.Normal ), y = cross( i.Normal, dx );
 	float det = dot( dx, x );
@@ -88,6 +90,8 @@ void ApplyParallax( SurfaceInput<Varyings> i, float2 paint, inout float2 uv1, in
 		float mip3 = max( 2.0, Height3.Get().CalculateLevelOfDetail( g_MaterialFiltering, uv3 ) );
 		if ( UVSet3 != 0 && used.z > 0.02 ) height.z = TraceLayerHeight( Height3, uv3, g3, ray, area, mip3, HeightMapZeroPoint3, HeightMapScale3 * ParallaxStrength3 );
 	}
+	worldSlope = dx * ray.x + dy * ray.y;
+	layerHeights = float3( height.x, dot( weights2, height ), dot( weights3, height ) );
 	uv1 += (g1.xy * ray.x + g1.zw * ray.y) * height.x;
 	uv2 += (g2.xy * ray.x + g2.zw * ray.y) * dot( weights2, height );
 	uv3 += (g3.xy * ray.x + g3.zw * ray.y) * dot( weights3, height );
