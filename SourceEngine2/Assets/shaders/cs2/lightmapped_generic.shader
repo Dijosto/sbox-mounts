@@ -64,9 +64,10 @@ public struct LightmappedGeneric : ISurface
 	[Feature, AlphaTest] bool AlphaTest;
 	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
-	float AlphaTestReference = 0.5;
+	float AlphaTestReference = -1;
 	float AntiAliasedEdgeStrength = 1;
 	float OpacityScale = 1;
+	float VertexColorOpacityScale = 1;
 	[Color] float3 ColorTint = 1;
 	[Color] float3 Layer1Tint = 1;
 	[Color] float3 Layer2Tint = 1;
@@ -156,10 +157,21 @@ public struct LightmappedGeneric : ISurface
 		o.Roughness = normalRoughness.b;
 		o.Metalness = Metalness;
 		o.Fog = FogEnabled;
-	o.Specular = SpecularDirect || SpecularIndirect;
+		o.Specular = SpecularDirect || SpecularIndirect;
 		o.AmbientOcclusion = ao;
-		o.Opacity = AlphaTest || Translucent ? color.a * OpacityScale : 1.0;
-		o.AlphaTestReference = AlphaTestReference;
+		o.Opacity = 1;
+		o.AlphaTestReference = AlphaTestReference >= 0 ? AlphaTestReference : ( Overlay ? 0.01 : 0.5 );
+		if ( AlphaTest || Translucent )
+		{
+			float fade = i.VertexTint.a * VertexColorOpacityScale;
+			o.Opacity = color.a * fade * fade;
+			if ( Translucent )
+			{
+				o.Opacity *= OpacityScale;
+				if ( Overlay ) o.Opacity -= o.AlphaTestReference;
+				clip( o.Opacity - 0.001 );
+			}
+		}
 		o.AntiAliasedEdgeStrength = AntiAliasedEdgeStrength;
 		o.OpacityUvScale = TextureTransforms ? Layer1TexCoordScale : 1.0;
 	}
