@@ -15,7 +15,7 @@ internal sealed partial class WeaponCatalog
 			if ( pair.Value.Export.Size == 0 ) return false;
 			if ( pair.Value.Parent == "Postal2Game/xCatSilencer" ) return true;
 			if ( pair.Key == "Inventory/BouncyProjectile" ) return true;
-			if ( pair.Key == "BaseFX/MeatExplosion" ) return true;
+			if ( pair.Key is "BaseFX/MeatExplosion" or "Postal2Game/ShockerSteamEmitter" ) return true;
 			if ( pair.Key is "PLInventory/DualWieldInv" or "PLInventory/DualWieldPickup" ) return true;
 			if ( pair.Key.Equals( "Inventory/CatInv", StringComparison.OrdinalIgnoreCase ) || pair.Key == "Inventory/CatPickup" ) return true;
 			if ( pair.Key is "Postal2Game/BloodMachineGunSplat" or "BaseFX/BulletHitPack" or "BaseFX/Splat" or "FX/PistolBulletSplat" or "FX/MachineGunBulletSplat" or "FX/ShotGunBulletSplat"

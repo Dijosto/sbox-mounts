@@ -18,6 +18,23 @@ public sealed partial class MountedPawn
 	[Sync( SyncFlags.FromHost ), Change( nameof( OnCowerRateChanged ) )] float CowerRate { get; set; }
 	void OnCowerRateChanged( float before, float after ) => Renderer?.Animation.Parameters.TrySet( "shock_cower_rate", after );
 
+	[Property] public GameObject ShockSteamPrefab { get; set; }
+	[Property] public GameObject ShockSocket { get; set; }
+	Weapons.Steam shockSteam;
+
+	void RefreshShockSteam( Vector3 hit )
+	{
+		var point = ShockSocket.IsValid() ? ShockSocket.WorldPosition : hit;
+		if ( !shockSteam.IsValid() || shockSteam.Finishing )
+		{
+			var parent = ShockSocket.IsValid() ? ShockSocket : GameObject;
+			shockSteam = ShockSteamPrefab.Clone( new Transform( parent.WorldTransform.PointToLocal( point ) ), parent ).GetComponent<Weapons.Steam>();
+			shockSteam.Refresh( point );
+			shockSteam.GameObject.NetworkSpawn();
+		}
+		else shockSteam.Refresh( point );
+	}
+
 	float cowerCycles;
 	bool repeatShock;
 	GameObject shockSource;

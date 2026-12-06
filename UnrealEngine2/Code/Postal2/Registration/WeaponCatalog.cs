@@ -370,6 +370,9 @@ internal sealed partial class WeaponCatalog
 		var catBounce = assets.RegisterWeaponSound( context, Inherited( cat, e => e.BounceSound ) );
 		var catTrail = assets.RegisterSpriteEffect( context, "FX/BloodChunksDripping", true );
 		assets.RegisterParticleEffect( context, "FX/FoodCrumbs" );
+		const string shockSteam = "Postal2Game/ShockerSteamEmitter";
+		context.Add( ResourceType.PrefabFile, SteamPrefab.ShockPath, new SteamPrefab( assets.RegisterSpriteEffect( context, shockSteam, true ),
+			null, classes[shockSteam].PlayTime.Value, classes[shockSteam].FinishTime.Value ) );
 		var catExplosion = assets.RegisterParticleEffect( context, "FX/CatExplosion" );
 		const string splat = "Postal2Game/BloodMachineGunSplat";
 		var mark = classes[splat];

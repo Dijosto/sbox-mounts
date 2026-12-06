@@ -515,6 +515,15 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			npc.AnthraxScale = data.CowBoss ? 0 : data.AnthraxScale;
 			npc.PainInterval = data.PainInterval;
 			npc.ShockThreshold = data.ShockScale;
+			if ( data.ShockScale > 0 && (data.CanPlayPersonStuns || data.Feline || data.BiteDamage > 0 || npc.Rearing is not null || npc.CowCalmDownChance >= 0) )
+			{
+				npc.ShockSteamPrefab = GameObject.GetPrefab( $"mount://{Host.Ident}/{Weapons.SteamPrefab.ShockPath}" );
+				if ( data.CanPlayPersonStuns || data.Feline || data.BiteDamage > 0 )
+				{
+					visual.CreateBoneObjects = true;
+					npc.ShockSocket = visual.GetBoneObject( data.CanPlayPersonStuns ? "MALE01 pelvis" : "Bip01 Pelvis" );
+				}
+			}
 			if ( data.CanPlayPersonStuns && data.ShockScale > 0 && LocomotionGraph.FindShockClipPath( Host, path, data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is { } shockClip )
 			{
 				npc.ShockCycle = (Clip.Load( shockClip )?.Duration ?? 0) / LocomotionGraph.PersonShockRate;
