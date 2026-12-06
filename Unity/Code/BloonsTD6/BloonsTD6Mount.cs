@@ -62,6 +62,11 @@ public sealed class BloonsTD6Mount : UnityGameMount
 	/// The model the game's data names by an asset's GUID, as a path to load it by. Null if the mount has
 	/// no model of it.
 	/// </summary>
+	/// <summary>
+	/// The model a tower is shown as: the part of it that turns, when that is something to see.
+	/// </summary>
+	internal static string BodyOf( GameModel.Tower tower ) => tower.Body is { } body && displays.ContainsKey( body ) ? body : tower.Display;
+
 	internal static string ModelOf( string guid ) => guid is not null && displays.TryGetValue( guid, out var path ) ? $"mount://{MountIdent}/{path}" : null;
 
 	// The catalog lists some assets under a folder of their own, and the bundles mostly without it.
@@ -115,7 +120,7 @@ public sealed class BloonsTD6Mount : UnityGameMount
 		foreach ( var kind in MonkeyKind.All )
 		{
 			var tower = Game.Towers[kind.Id];
-			Add( context, "npcs", kind.Name, new MonkeyPrefab( kind, displays[tower.Body ?? tower.Display], ModelOf( tower.Aircraft ) ), "npc" );
+			Add( context, "npcs", kind.Name, new MonkeyPrefab( kind, displays[BodyOf( tower )], ModelOf( tower.Aircraft ) ), "npc" );
 		}
 		foreach ( var item in ItemPrefab.All ) Add( context, "items", item.Name, new ItemPrefab( item ), "item" );
 	}

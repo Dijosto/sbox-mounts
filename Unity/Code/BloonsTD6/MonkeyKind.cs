@@ -27,10 +27,10 @@ internal sealed record MonkeyKind( string Name, string Title, string Id, bool He
 		byName.Clear();
 		foreach ( var family in game.Families )
 		{
-			if ( !game.Towers.TryGetValue( family.Id, out var tower ) || BloonsTD6Mount.ModelOf( tower.Body ?? tower.Display ) is null ) continue;
+			if ( !game.Towers.TryGetValue( family.Id, out var tower ) || BloonsTD6Mount.ModelOf( BloonsTD6Mount.BodyOf( tower ) ) is null ) continue;
 			// The game upgrades some things it calls towers that aren't: a crate of bananas, a beacon. A monkey has
-			// five steps to a path, and a hero attacks at some level, if not its first.
-			if ( !game.Towers.ContainsKey( $"{family.Id}-500" ) && !game.Towers.Values.Any( t => t.Attacks.Length > 0 && GameModel.FamilyOf( t.Id ) == family.Id ) ) continue;
+			// five steps to a path, and a hero is one whether it attacks itself, sends something out to, or neither.
+			if ( !family.Hero && !game.Towers.ContainsKey( $"{family.Id}-500" ) && !game.Towers.Values.Any( t => (t.Attacks.Length > 0 || t.Helpers.Length > 0) && GameModel.FamilyOf( t.Id ) == family.Id ) ) continue;
 			var kind = new MonkeyKind( Words( family.Id, '_' ).ToLowerInvariant(), Words( family.Id, ' ' ), family.Id, family.Hero );
 			All.Add( kind );
 			byName[kind.Name] = kind;

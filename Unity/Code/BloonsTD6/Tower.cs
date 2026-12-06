@@ -129,7 +129,7 @@ public abstract class Tower : BaseNpc
 		shown = tower.Id;
 		if ( !Renderer.IsValid() ) return;
 		// A tower that turns apart from what it stands on is the part that turns: the rest stays as it was put.
-		if ( BloonsTD6Mount.ModelOf( tower.Body ?? tower.Display ) is { } path && Model.Load( path ) is { IsError: false } model ) Renderer.Model = model;
+		if ( BloonsTD6Mount.ModelOf( BloonsTD6Mount.BodyOf( tower ) ) is { } path && Model.Load( path ) is { IsError: false } model ) Renderer.Model = model;
 		foreach ( var part in parts ) part.Destroy();
 		parts.Clear();
 		foreach ( var child in GameObject.Children.ToArray() )
@@ -137,7 +137,7 @@ public abstract class Tower : BaseNpc
 			if ( child.Name == Pictured && !child.Flags.Contains( GameObjectFlags.NotSaved ) ) child.Destroy();
 		}
 		still = null;
-		if ( tower.Body is not null ) still = Wear( tower.Display, 0 );
+		if ( BloonsTD6Mount.BodyOf( tower ) != tower.Display ) still = Wear( tower.Display, 0 );
 		foreach ( var part in tower.Parts ) Wear( part, 0 );
 		aircraft = Wear( tower.Aircraft, Flies * BloonsTD6Mount.Scale );
 		Keep( tower );
@@ -196,7 +196,7 @@ public abstract class Tower : BaseNpc
 		var helper = new Helper { Stats = stats, Free = stats.Flies is null };
 		helpers.Add( helper );
 		if ( helper.Free && !Networking.IsHost ) return helper;
-		if ( BloonsTD6Mount.ModelOf( stats.Aircraft ?? stats.Body ?? stats.Display ) is not { } path || Model.Load( path ) is not { IsError: false } model ) return helper;
+		if ( BloonsTD6Mount.ModelOf( stats.Aircraft ?? BloonsTD6Mount.BodyOf( stats ) ) is not { } path || Model.Load( path ) is not { IsError: false } model ) return helper;
 		if ( helper.Free )
 		{
 			helper.Shown = Companion.Stand( stats.Id, model, at, facing );

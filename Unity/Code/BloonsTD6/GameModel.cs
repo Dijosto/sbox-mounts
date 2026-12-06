@@ -628,7 +628,10 @@ internal sealed class GameModel
 			("PathMovementFromScreenCenterModel", "SpiritTowerMovementModel", -53),
 			("TowerExpireModel", "SpiritTowerMovementModel", 31),
 			("CreateTowerModel", "DamageModel", -5),
-			("CreateTypedTowerModel", "DamageModel", -3)
+			("CreateTypedTowerModel", "DamageModel", -3),
+			("CreateDistanceProjectileOnExhaustFractionModel", "CreateProjectileOnExhaustFractionModel", -12),
+			("DroneSupportModel", "DruidVengeanceEffectModel", -2),
+			("SubTowerFilterModel", "ThrowMarkerOffsetModel", -5)
 		];
 
 		Dictionary<string, Section> byClass;
@@ -862,7 +865,7 @@ internal sealed class GameModel
 				var held = Holding( behaviour );
 				if ( held?.Known == "AirUnitModel" )
 				{
-					aircraft = Aircraft( held, behaviour );
+					aircraft = Aircraft( held, behaviour ) is { Length: > 0 } craft ? craft : null;
 					flies = Flies( flown.GetValueOrDefault( behaviour ) );
 				}
 				if ( held?.Known == "SpiritTowerMovementModel" ) flies = Roams( held, behaviour );
@@ -883,12 +886,60 @@ internal sealed class GameModel
 				{
 					if ( towers.Holds( kept ) ) helpers.Add( Read( towers.Names[kept - towers.First] ?? name, kept - towers.First, false ) );
 				}
+				helpers.AddRange( Sent( held, behaviour ) );
+			}
+			// What is kept in the air with nothing said of how it moves goes for the bloons it can reach from its
+			// tower, or round its tower when it reaches them all.
+			for ( int h = 0; h < helpers.Count; h++ )
+			{
+				if ( helpers[h] is not { Aircraft: not null, Attacks.Length: > 0 } drone ) continue;
+				float reach = drone.Attacks.Max( a => a.Range );
+				if ( drone.Flies is null ) helpers[h] = drone with { Flies = reach < Everywhere ? new( true, DroneSpeed, 0, reach ) : new( false, DroneSpeed, 0 ) };
+				// One that would stand off further than it reaches keeps to its tower's bloons, and goes right up to them.
+				else if ( drone.Flies is { Hovers: true, Reach: 0 } hovers && hovers.Stand >= reach ) helpers[h] = drone with { Flies = hovers with { Stand = 0, Reach = reach } };
 			}
 			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Lasts = lasts < Forever ? lasts : 0, Built = number };
 		}
 
 		// A tower made by another: the tower, then a flag.
 		const int CreatedSize = 5;
+
+		// The drones a tower keeps: the drone, how many of them, and where in the record that ends.
+		const int DronesSize = 50, DronesCount = 4;
+
+		// How fast a drone goes, which the game's model doesn't say: as fast as a spirit.
+		const float DroneSpeed = 100;
+
+		// An attack that reaches this far reaches the whole map.
+		const float Everywhere = 10000;
+
+		/// <summary>
+		/// The towers an attack sends out and keeps: a weapon that makes a tower, and only so many of it, keeps
+		/// that many, as a carrier does its planes.
+		/// </summary>
+		IEnumerable<Tower> Sent( Section section, int id )
+		{
+			if ( section?.Known != "AttackModel" ) yield break;
+			foreach ( int weapon in Objects( I32( Fields( section, id, 0, AttackSize ) ) ) )
+			{
+				var (_, projectile, _, behaviours) = WeaponFields( weapon );
+				int most = 0;
+				foreach ( int behaviour in Objects( behaviours ) )
+				{
+					if ( Holding( behaviour ) is not { Known: "SubTowerFilterModel" } filter ) continue;
+					// A flag and the name of the tower, the names of others, then how many there may be.
+					most = (int)Uneven( filter, behaviour, 0, ( ref int at ) =>
+					{
+						at++;
+						Text( ref at, false );
+						at += 9;
+						return F32( at - 5 );
+					} );
+				}
+				if ( most <= 0 || ReadProjectile( projectile, 0 ) is not { Builds.Length: > 0 } thrown ) continue;
+				for ( int i = 0; i < most; i++ ) yield return thrown.Builds[0];
+			}
+		}
 
 		// A beast handler's leash, and where in it its second beast is. Its first is at the start.
 		const int LeashSize = 247, LeashSecond = 8;
@@ -908,6 +959,12 @@ internal sealed class GameModel
 				if ( section.End - section.Body != (long)LeashSize * section.Count ) throw new InvalidDataException( "BeastHandlerLeashModel isn't laid out as expected." );
 				int at = section.Body + LeashSize * (id - section.First);
 				return [I32( at ), I32( at + LeashSecond )];
+			}
+			if ( section?.Known == "DroneSupportModel" )
+			{
+				if ( section.End - section.Body != (long)DronesSize * section.Count ) throw new InvalidDataException( "DroneSupportModel isn't laid out as expected." );
+				int at = section.Body + DronesSize * (id - section.First);
+				return [.. Enumerable.Repeat( I32( at ), I32( at + DronesCount ) )];
 			}
 			return [];
 		}
@@ -1330,6 +1387,10 @@ internal sealed class GameModel
 					break;
 				case "CreateProjectileOnExhaustFractionModel":
 					Makes( projectile, When.Spent, Fields( section, id, Pass, 19 ), depth );
+					break;
+				// The same, and then how far apart it makes them on its way: here it makes them where it ends.
+				case "CreateDistanceProjectileOnExhaustFractionModel":
+					Makes( projectile, When.Spent, Fields( section, id, Pass, 31 ), depth );
 					break;
 				case "CreateProjectileOnExpireModel":
 					Makes( projectile, When.Spent, Fields( section, id, Pass, 10 ), depth );
