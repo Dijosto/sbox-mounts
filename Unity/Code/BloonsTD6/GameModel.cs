@@ -309,8 +309,20 @@ internal sealed class GameModel
 		/// </summary>
 		public (Buff Does, float For)[] Helps { get; init; } = [];
 
-		public bool Useful => Attacks.Length > 0 || Once.Length > 0 || Makes.Length > 0 || Hurts > 0 || Helps.Length > 0;
+		/// <summary>
+		/// The towers it turns into another, if it does.
+		/// </summary>
+		public Morph Becomes { get; init; }
+
+		public bool Useful => Attacks.Length > 0 || Once.Length > 0 || Makes.Length > 0 || Hurts > 0 || Helps.Length > 0 || Becomes is not null;
 	}
+
+	/// <summary>
+	/// Towers an ability turns into another for a time, or for good if no time: the tower itself, or as many
+	/// as <see cref="Most"/> of the towers it reaches that are of the kinds in <see cref="Only"/> and no
+	/// further along a path than <see cref="Tier"/>. With nothing to turn into, the tower is itself again.
+	/// </summary>
+	public sealed record Morph( Tower Into, float For, bool Self, int Most, int Tier, string[] Only );
 
 	/// <summary>
 	/// A tower as it is at one step of its upgrades. <see cref="Display"/> names its model, and
@@ -1524,6 +1536,7 @@ internal sealed class GameModel
 				Effect? effect = null;
 				string[] sounds = [];
 				var helps = new List<(Buff, float)>();
+				Morph becomes = null;
 				foreach ( int behaviour in Objects( behaviours ) )
 				{
 					var held = Holding( behaviour );
@@ -1582,6 +1595,24 @@ internal sealed class GameModel
 							} );
 							if ( changed.Item1.Damage > 0 || changed.Item1.Bonuses.Length > 0 ) helps.Add( changed );
 							break;
+						// Three flags and an order, the tower to turn into and another, two effects, the furthest
+						// step, the most cost and the most towers, the kinds as text and as a list, a flag, what
+						// stops it as text and as a list, two flags, two numbers, a list, how long and how soon.
+						case "MorphTowerModel":
+							becomes = Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								bool self = data[next + 6] != 0;
+								int into = I32( next + 7 ) > 0 ? I32( next + 7 ) : I32( next + 11 );
+								int tier = I32( next + 23 ), most = I32( next + 31 );
+								next += 35;
+								string kinds = Text( ref next, true );
+								next += 5;
+								Text( ref next, true );
+								float seconds = F32( next + 18 );
+								next += 26;
+								return new Morph( into > 0 ? Builds( into ) : null, MathF.Max( seconds, 0 ), self, most, tier, kinds?.Split( ',', StringSplitOptions.RemoveEmptyEntries ) ?? [] );
+							} );
+							break;
 						case "CreateEffectOnAbilityModel":
 							effect ??= EffectOf( I32( Fields( held, behaviour, 0, 9 ) ) );
 							break;
@@ -1590,7 +1621,7 @@ internal sealed class GameModel
 							break;
 					}
 				}
-				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { Helps = [.. helps] };
+				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { Helps = [.. helps], Becomes = becomes };
 			}
 			catch ( InvalidDataException e )
 			{

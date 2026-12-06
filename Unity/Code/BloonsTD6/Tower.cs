@@ -55,7 +55,30 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	internal MonkeyKind Definition => definition ??= MonkeyKind.Find( Kind );
 	MonkeyKind definition;
 
-	internal GameModel.Tower Stats => TowerId is { } id ? BloonsTD6Mount.Game.Towers.GetValueOrDefault( id ) : null;
+	internal GameModel.Tower Stats => Morphed >= 0 && Morphed < BloonsTD6Mount.Game.Built.Count ? BloonsTD6Mount.Game.Built[Morphed] : Own;
+
+	// The tower it is when nothing has turned it into another.
+	GameModel.Tower Own => TowerId is { } id ? BloonsTD6Mount.Game.Towers.GetValueOrDefault( id ) : null;
+
+	/// <summary>
+	/// The tower an ability has turned this one into, among those the game's model has made: none if -1.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] int Morphed { get; set; } = -1;
+	TimeUntil itself;
+	bool forGood;
+
+	/// <summary>
+	/// Turns the tower into another for a time, or for good if no time: or back, if into nothing.
+	/// </summary>
+	void Become( GameModel.Tower into, float seconds )
+	{
+		Morphed = into?.Built ?? -1;
+		forGood = seconds <= 0;
+		itself = seconds;
+	}
+
+	// How far along its paths a tower is: the furthest of the three.
+	static int Tier( string id ) => id is not null && id.LastIndexOf( '-' ) is > 0 and var dash ? id[(dash + 1)..].Where( char.IsDigit ).Select( c => c - '0' ).DefaultIfEmpty( 0 ).Max() : 0;
 
 	// When each weapon of the tower this is can next be used.
 	readonly List<TimeUntil> ready = [];
@@ -679,6 +702,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 
 	protected override void Think()
 	{
+		if ( Morphed >= 0 && !forGood && itself ) Morphed = -1;
 		if ( Stats is not { } tower ) return;
 		if ( armed != tower.Id )
 		{
@@ -908,6 +932,23 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		{
 			// One that stands for good is made once.
 			if ( made.Lasts > 0 || !Raised.Contains( made.Built ) ) Raise( [made], WorldPosition + WorldRotation.Forward * (Leash * BloonsTD6Mount.Scale) );
+		}
+		if ( ability.Becomes is { } morph )
+		{
+			if ( morph.Self ) Become( morph.Into, morph.For );
+			else if ( morph.Into is not null )
+			{
+				int left = morph.Most;
+				foreach ( var other in Scene.GetAll<Tower>().OrderBy( t => t.WorldPosition.DistanceSquared( WorldPosition ) ).ToArray() )
+				{
+					if ( left <= 0 ) break;
+					if ( other == this || other.Morphed >= 0 || other.Own is not { } theirs || Tier( theirs.Id ) > morph.Tier ) continue;
+					if ( morph.Only.Length > 0 && !morph.Only.Contains( GameModel.FamilyOf( theirs.Id ) ) ) continue;
+					if ( other.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) > tower.Range * BloonsTD6Mount.Scale ) continue;
+					other.Become( morph.Into, morph.For );
+					left--;
+				}
+			}
 		}
 		foreach ( var (does, time) in ability.Helps )
 		{
