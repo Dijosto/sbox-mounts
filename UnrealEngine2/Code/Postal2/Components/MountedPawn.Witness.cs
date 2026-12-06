@@ -432,7 +432,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		Component suspect;
 		bool IsMoving => suspect is PlayerController player ? player.WishVelocity.WithZ( 0 ).LengthSquared > 0 : suspect is BaseNpc npc && npc.Movement.IsMoving;
 		float BodyRadius => suspect is PlayerController player ? player.BodyRadius : suspect.GetComponent<CapsuleCollider>()?.Radius ?? 0;
-		bool issuedOrder;
+		TimeSince? orderAge;
 		public override int Priority => SchedulePriorities.Alert;
 		protected override bool ShouldCancel() => !suspect.IsValid() || !Weapon.IsValid() || !Weapon.IsActive || !ReferenceEquals( Weapon.Holder, suspect );
 		protected override void OnStart()
@@ -458,7 +458,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		}
 		protected override void OnCancelled()
 		{
-			if ( !issuedOrder || !suspect.IsValid() || IsMoving ) return;
+			if ( orderAge is null || !suspect.IsValid() || IsMoving ) return;
 			var pawn = (MountedPawn)Npc;
 			var arrest = pawn.GetSchedule<PrepareArrestSchedule>();
 			arrest.Suspect = suspect.GameObject;
@@ -466,7 +466,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		}
 		protected override void OnEnd()
 		{
-			issuedOrder = false;
+			orderAge = null;
 			leader = null;
 			suspect = null;
 			Npc.Animation.ClearLookTarget();
@@ -477,6 +477,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			TimeUntil nextOrder;
 			bool? askedToFreeze;
 			bool noticedGas;
+			bool checkedTarget;
 			bool approaching;
 			Stimulus? initialNoise;
 			Vector3 lastSeen;
@@ -504,8 +505,16 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 					pawn.Confront( suspect );
 					return TaskResult.Success;
 				}
-				if ( warning.leader != pawn )
-					return TaskResult.Running;
+				if ( !checkedTarget && warning.suspect is BaseNpc npc && warning.leader.ActiveSchedule is PoliceWarningSchedule { orderAge: { } age } && age >= 0.1f )
+				{
+					checkedTarget = true;
+					if ( GunfireTarget( npc )?.GetComponent<PlayerController>().IsValid() == true )
+					{
+						pawn.Confront( suspect );
+						return TaskResult.Success;
+					}
+				}
+				if ( warning.leader != pawn ) return TaskResult.Running;
 				if ( nextOrder > 0 ) return TaskResult.Running;
 				bool visible = pawn.HasLineOfSight( suspect );
 				if ( warning.Weapon is Weapons.GasCan { IsPouring: false } heldCan && !noticedGas )
@@ -562,7 +571,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				askedToFreeze = moving;
 				var lines = moving ? pawn.Commands.Freeze : warning.Weapon is Weapons.Urethra ? pawn.Commands.PullUpPants : pawn.Commands.DropWeapon;
 				if ( lines is not { Length: > 0 } ) return TaskResult.Success;
-				warning.issuedOrder = true;
+				warning.orderAge = 0;
 				suspect.GetComponent<MountedPawn>()?.OrderedToStop( pawn.GameObject );
 				pawn.AnnounceOrder();
 				var line = Game.Random.FromArray( lines );
