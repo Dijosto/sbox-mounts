@@ -598,11 +598,11 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		return Police ? Investigate( noise.Position ) : Watch( noise.Position );
 	}
 
-	EscapeSchedule EscapeNoise( Vector3 origin )
+	EscapeSchedule EscapeNoise( Vector3 origin, float? distance = null )
 	{
 		var escape = GetSchedule<EscapeSchedule>();
 		escape.NoisePosition = origin;
-		escape.Distance = WorldPosition.Distance( origin ) + Senses.SightRange;
+		escape.Distance = distance ?? WorldPosition.Distance( origin ) + Senses.SightRange;
 		return escape;
 	}
 
@@ -628,10 +628,25 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		public Vector3 Position { get; set; }
 		public GameObject Interest { get; set; }
 		public VoiceLine Response { get; set; }
-		protected override bool ShouldCancel() => Interest is not null && !Interest.IsValid();
+		Stimulus? lastShot;
+
+		protected override bool ShouldCancel()
+		{
+			if ( Interest is null ) return false;
+			if ( !Interest.IsValid() ) return true;
+			var pawn = (MountedPawn)Npc;
+			if ( pawn.Senses?.Disturbance is not { Kind: StimulusKinds.Gunshot } shot || shot.Source != Interest || shot == lastShot ) return false;
+			lastShot = shot;
+			if ( pawn.Police || pawn.SafeDistance <= 0 || pawn.PlayerIsFriend || !pawn.HasLineOfSight( Interest )
+				|| (pawn.HasViolentWeapon && pawn.Courage > Game.Random.Float()) ) return false;
+
+			pawn.observation = pawn.EscapeNoise( shot.Position, pawn.SafeDistance );
+			return true;
+		}
 		public override int Priority => SchedulePriorities.Alert;
 		protected override void OnStart()
 		{
+			lastShot = Npc.Senses?.Disturbance;
 			if ( Interest.IsValid() )
 			{
 				Npc.Animation.SetLookTarget( Position );
