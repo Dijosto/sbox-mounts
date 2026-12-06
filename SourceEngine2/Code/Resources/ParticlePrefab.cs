@@ -49,6 +49,7 @@ internal static class ParticlePrefab
 
 		bool decay = false;
 		bool spin = false;
+		bool move = false;
 		ParticleFloat? radiusScale = null;
 		foreach ( var op in Operators( root, "m_Operators" ) )
 		{
@@ -56,6 +57,7 @@ internal static class ParticlePrefab
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
 				case "C_OP_Decay": decay = true; break;
+				case "C_OP_BasicMovement" when entry.Count == 1 && !move: move = true; break;
 				case "C_OP_SpinUpdate" when entry.Count == 1 && !spin: spin = true; break;
 				case "C_OP_InterpolateRadius" when radiusScale is null:
 					if ( !ParticleRadius.TryRead( entry, out var scale ) ) return null;
@@ -72,6 +74,7 @@ internal static class ParticlePrefab
 		ParticleFloat lifetime = Number( root, "m_flConstantLifespan", 1 );
 		ParticleFloat? roll = null;
 		ParticleFloat rollSpeed = 0;
+		ParticleSphere sphere = null;
 		foreach ( var op in Operators( root, "m_Initializers" ) )
 		{
 			if ( op is not Dictionary<string, object> entry ) return null;
@@ -99,6 +102,11 @@ internal static class ParticlePrefab
 					break;
 				case "C_INIT_CreateWithinSphere" when entry.Count == 1:
 				case "C_INIT_CreateWithinBox" when entry.Count == 1:
+				case "C_INIT_PositionOffset" when entry.Count == 1:
+					break;
+				case "C_INIT_CreateWithinSphereTransform" when sphere is null:
+					sphere = ParticleSphere.Read( entry );
+					if ( sphere is null ) return null;
 					break;
 				default:
 					return null;
@@ -123,12 +131,12 @@ internal static class ParticlePrefab
 			effect.Brightness = Number( renderer, "m_flOverbrightFactor", 1 );
 			effect.InitialScale = diameter;
 			if ( radiusScale.HasValue ) effect.Scale = radiusScale.Value;
-			var box = go.AddComponent<ParticleBoxEmitter>();
-			box.Size = Vector3.Zero;
-			box.Loop = false;
-			box.Duration = instantaneous ? 0 : float.MaxValue;
-			box.Burst = Number( root, "m_nInitialParticles", 0 ) + (instantaneous ? emission : 0);
-			box.Rate = instantaneous ? 0 : emission;
+			var source = sphere?.Create( go, move ) ?? go.AddComponent<ParticleBoxEmitter>();
+			if ( source is ParticleBoxEmitter box ) box.Size = Vector3.Zero;
+			source.Loop = false;
+			source.Duration = instantaneous ? 0 : float.MaxValue;
+			source.Burst = Number( root, "m_nInitialParticles", 0 ) + (instantaneous ? emission : 0);
+			source.Rate = instantaneous ? 0 : emission;
 			var draw = go.AddComponent<ParticleSpriteRenderer>();
 			draw.Sprite = sprite;
 			draw.Additive = additive;
