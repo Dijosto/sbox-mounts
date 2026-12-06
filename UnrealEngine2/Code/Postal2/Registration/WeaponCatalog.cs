@@ -35,7 +35,7 @@ internal sealed partial class WeaponCatalog
 		public bool? Edible, AllowMovement, BumpStartsFight;
 		public int? NotifyTime;
 		public string DesireMarker;
-		public string NoHitMarker, ExplosionMarker;
+		public string NoHitMarker, ExplosionMarker, ProjectileAlert;
 		public float? BlastNotifyDelay;
 		public float? AskRadius, AiRating;
 		public byte? ViolenceRank, FiringStyle;
@@ -497,6 +497,7 @@ internal sealed partial class WeaponCatalog
 			if ( machete && !katana )
 			{
 				var projectile = classes["AWInventory/MacheteProjectile"];
+				var alert = classes.GetValueOrDefault( projectile.ProjectileAlert ?? "" );
 				context.Add( ResourceType.PrefabFile, "entities/projectiles/machete.prefab", new MacheteProjectilePrefab(
 					projectile.Model, assets.RegisterSpriteEffect( context, projectile.WakeClass, true ), projectile.FlightSound, projectile.FlightSoundInterval.Value,
 					assets.RegisterSpriteEffect( context, "FX/SparkHitScissors" ), assets.RegisterSpriteEffect( context, "FX/SparkHitProjectile" ),
@@ -505,6 +506,7 @@ internal sealed partial class WeaponCatalog
 						projectile.Spin.Value * (360f / 65536), projectile.ProjectileRadius.Value * Units.InchesPerUnit,
 						projectile.FlightInterval.Value, projectile.FlightIntervals.Value, projectile.SeekInterval.Value, projectile.ReturnAcceleration.Value * Units.InchesPerUnit,
 						projectile.ReturnRatio.Value, projectile.MaxReturnRatio.Value, projectile.ProjectileHeight.Value * Units.InchesPerUnit, projectile.BounceLimit.Value ),
+					new Vector2( alert?.ProjectileRadius ?? 0, alert?.ProjectileHeight ?? 0 ) * Units.InchesPerUnit,
 					new( projectile.ProjectileDamage.Value, projectile.MultiplayerDamage.Value, projectile.MomentumTransfer.Value * Units.InchesPerUnit ) ) );
 			}
 			bool baton = hammer || key is "Inventory/BatonWeapon" or "PLInventory/PL_DildoWeapon";

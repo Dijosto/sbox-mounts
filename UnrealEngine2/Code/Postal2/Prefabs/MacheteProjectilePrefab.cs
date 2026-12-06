@@ -3,7 +3,7 @@ using Sandbox;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed class MacheteProjectilePrefab( string model, string wake, string sound, float interval,
-	string bounce, string stick, string smoke, string wallSound, ThrownMachete.FlightSettings settings, ThrownMachete.HitSettings impact )
+	string bounce, string stick, string smoke, string wallSound, ThrownMachete.FlightSettings settings, Vector2 alertSize, ThrownMachete.HitSettings impact )
 	: Base.WorldModelPrefab( $"models/{model}.vmdl", null )
 {
 	protected override void Configure( GameObject root, ModelRenderer renderer )
@@ -11,6 +11,7 @@ internal sealed class MacheteProjectilePrefab( string model, string wake, string
 		root.NetworkMode = NetworkMode.Object;
 		var blade = root.AddComponent<ThrownMachete>();
 		blade.Flight = settings;
+		blade.AlertSize = alertSize;
 		blade.Impact = impact;
 		blade.BounceEffect = GameObject.GetPrefab( $"mount://{Host.Ident}/{bounce}" );
 		blade.StickEffect = GameObject.GetPrefab( $"mount://{Host.Ident}/{stick}" );

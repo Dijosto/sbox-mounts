@@ -16,7 +16,8 @@ public sealed class ThrownMachete : Component
 	[Property] public GameObject SmokeEffect { get; set; }
 	[Property] public SoundFile WallSound { get; set; }
 
-	GameObject thrower, pickup, lastPawn;
+	[Property] public Vector2 AlertSize { get; set; }
+	GameObject thrower, pickup, lastPawn, alert;
 	internal Machete Weapon { get; set; }
 	PlayerController player;
 	Vector3 velocity, acceleration;
@@ -32,6 +33,18 @@ public sealed class ThrownMachete : Component
 		float forwardSpeed = player.IsValid() ? System.MathF.Max( 0, Vector3.Dot( player.Velocity, direction ) ) : 0;
 		velocity = direction * (Flight.Speed + 0.4f * forwardSpeed);
 		WorldRotation = Rotation.LookAt( -velocity );
+		if ( AlertSize.x <= 0 || AlertSize.y <= 0 ) return;
+
+		alert = new GameObject( GameObject, false, "Projectile alert" ) { NetworkMode = NetworkMode.Never };
+		alert.Tags.Add( "trigger" );
+		alert.WorldRotation = Rotation.Identity;
+		var trigger = alert.AddComponent<HullCollider>();
+		trigger.IsTrigger = true;
+		trigger.Type = HullCollider.PrimitiveType.Cylinder;
+		trigger.Radius = AlertSize.x;
+		trigger.Height = 2 * AlertSize.y;
+		trigger.OnObjectTriggerEnter = other => other.GetComponentInParent<Npcs.MountedPawn>()?.NoticeSwing( thrower, WorldPosition, projectile: true );
+		alert.Enabled = true;
 	}
 
 	protected override void OnFixedUpdate()
@@ -75,12 +88,12 @@ public sealed class ThrownMachete : Component
 		if ( hit.Hit )
 		{
 			var pawn = (Component)hit.GameObject.GetComponentInParent<BaseNpc>() ?? hit.GameObject.GetComponentInParent<PlayerController>();
-			bool damageable = hit.GameObject.GetComponentInParent<IDamageable>() is not null;
-			if ( pawn.IsValid() ) lastPawn = pawn.GameObject;
+			bool blocked = pawn is Npcs.MountedPawn defender && defender.BlocksMeleeFrom( WorldPosition );
+			bool damageable = !blocked && hit.GameObject.GetComponentInParent<IDamageable>() is not null;
+			lastPawn = pawn?.GameObject;
 			if ( damageable )
 				BaseCombatWeapon.ShootBullet( hit, Networking.IsActive ? Impact.MultiplayerDamage : Impact.Damage, Impact.Momentum, thrower, GameObject, ["melee", "slash"], hitboxTags: false );
-			if ( pawn is not null ) return;
-			lastPawn = null;
+			if ( pawn is not null && !blocked ) return;
 			if ( !damageable && ++bounces >= Flight.BounceLimit )
 			{
 				PlayWallImpact( hit.HitPosition, hit.Normal, true, true );
@@ -106,6 +119,7 @@ public sealed class ThrownMachete : Component
 			WorldRotation = Rotation.LookAt( -velocity );
 		}
 		WorldRotation = Rotation.FromYaw( Flight.Spin * dt ) * WorldRotation;
+		if ( alert.IsValid() ) alert.WorldRotation = Rotation.Identity;
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]

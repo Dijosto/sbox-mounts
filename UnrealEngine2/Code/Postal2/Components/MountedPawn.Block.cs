@@ -14,27 +14,31 @@ public sealed partial class MountedPawn
 	[Sync( SyncFlags.FromHost ), Change( nameof( OnGuardChanged ) )] bool Guarding { get; set; }
 	void OnGuardChanged( bool previous, bool current ) => Renderer?.Animation.Parameters.TrySet( "s_block", current );
 
-	bool FacesSwing( GameObject attacker ) => attacker.IsValid()
-		&& WorldRotation.Forward.Dot( (attacker.WorldPosition - WorldPosition).WithZ( 0 ).Normal ) > 0.05f;
+	bool FacesSwing( Vector3 position ) => WorldRotation.Forward.Dot( (position - WorldPosition).WithZ( 0 ).Normal ) > 0.05f;
 
-	internal void NoticeSwing( GameObject attacker, Vector3 center )
+	internal void NoticeSwing( GameObject attacker, Vector3 center, bool projectile = false )
 	{
 		if ( Health <= 0 || BlockChance <= 0 || attacker == GameObject || Crouching || Burning.IsValid()
-			|| !IsLiveTarget( attacker ) || !FacesSwing( attacker ) || SameGang( attacker.GetComponent<MountedPawn>() )
+			|| !IsLiveTarget( attacker ) || !FacesSwing( projectile ? center : attacker.WorldPosition ) || SameGang( attacker.GetComponent<MountedPawn>() )
 			|| (PlayerIsFriend && attacker.GetComponent<PlayerController>().IsValid()) || ActiveSchedule is KickBodySchedule
 			|| GetComponent<BaseNpcInventory>()?.ActiveItem is not Weapons.Weapon { CanBlockMelee: true, Violent: true }
 			|| Game.Random.Float() >= BlockChance ) return;
 
-		var midpoint = WorldPosition + Vector3.Up * (GetComponent<NavMeshAgent>().Height * 0.5f);
-		var sight = Scene.Trace.Ray( center, midpoint ).IgnoreGameObjectHierarchy( attacker ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).Run();
-		if ( sight.Hit || sight.StartedSolid ) return;
+		if ( !projectile )
+		{
+			var midpoint = WorldPosition + Vector3.Up * (GetComponent<NavMeshAgent>().Height * 0.5f);
+			var sight = Scene.Trace.Ray( center, midpoint ).IgnoreGameObjectHierarchy( attacker ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).Run();
+			if ( sight.Hit || sight.StartedSolid ) return;
+		}
 
 		opponent = attacker;
 		blockingUntil = System.MathF.Min( BlockClipDuration, Game.Random.Float( BlockTime, 2 * BlockTime ) );
 		if ( ActiveSchedule is not BlockMeleeSchedule ) EndCurrentSchedule();
 	}
 
-	bool BlocksSwing( DamageInfo info ) => blockingUntil > 0 && info.Tags.Has( "melee" ) && FacesSwing( info.Attacker )
+	internal bool BlocksMeleeFrom( Vector3 position ) => blockingUntil > 0 && FacesSwing( position );
+
+	bool BlocksSwing( DamageInfo info ) => info.Tags.Has( "melee" ) && info.Attacker.IsValid() && BlocksMeleeFrom( info.Attacker.WorldPosition )
 		&& info.Weapon?.GetComponent<Weapons.MeleeWeapon>() is { CanBeBlocked: true };
 
 	sealed class BlockMeleeSchedule : BaseSchedule
