@@ -96,46 +96,6 @@ public sealed partial class MountedPawn
 		PlayVoice( sounds[roll < 0.3f ? 0 : roll < 0.6f ? 1 : 2], false, interrupt: true );
 	}
 
-	GameObject shockSource;
-	TimeUntil shockEnds;
-
-	void ShockCat( GameObject source )
-	{
-		if ( !shockSource.IsValid() ) EndCurrentSchedule();
-		shockSource = source;
-		shockEnds = 1;
-		PlayVoice( Cat.Hiss, false, interrupt: true );
-	}
-
-	sealed class WaitForShockTask( MountedPawn pawn ) : BaseTask
-	{
-		protected override TaskResult OnUpdate() => pawn.shockEnds > 0 ? TaskResult.Running : TaskResult.Success;
-	}
-
-	sealed class ShockedCatSchedule : BaseSchedule
-	{
-		public override int Priority => SchedulePriorities.Survival;
-		public override bool Interruptible => false;
-
-		protected override void OnStart()
-		{
-			var pawn = (MountedPawn)Npc;
-			pawn.Movement.Stop();
-			pawn.GetComponent<Rigidbody>().Velocity = Vector3.Zero;
-			pawn.Animation.ClearLookTarget();
-			pawn.Cat.Shocked = true;
-			AddTask( new WaitForShockTask( pawn ) );
-		}
-
-		protected override void OnEnd()
-		{
-			var pawn = (MountedPawn)Npc;
-			pawn.Cat.Shocked = false;
-			pawn.danger = pawn.shockSource;
-			pawn.shockSource = null;
-		}
-	}
-
 	sealed class StandingCatSchedule : BaseSchedule
 	{
 		public override int Priority => SchedulePriorities.Ambient;
