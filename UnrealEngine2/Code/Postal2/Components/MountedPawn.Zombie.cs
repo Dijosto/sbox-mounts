@@ -78,7 +78,38 @@ public sealed partial class MountedPawn
 		return target.GetComponent<BaseNpc>() is { } npc ? npc.Health > 0 : target.GetComponent<PlayerController>().IsValid();
 	}
 
-	internal void HuntIfIdle( GameObject actor )
+	TimeUntil yieldUntil;
+
+	bool MovingZombie => ActiveSchedule is WanderSchedule or ZombiePursuitSchedule
+		&& Movement.Status == Sandbox.Npcs.Layers.MovementLayer.MovementStatus.Moving;
+
+	internal void OnZombieContact( GameObject actor )
+	{
+		if ( actor.GetComponent<MountedPawn>() is { UsesZombieController: true } other
+			&& opponent != actor && other.opponent != GameObject )
+		{
+			if ( yieldUntil > 0 || other.yieldUntil > 0 ) return;
+			if ( MovingZombie && other.MovingZombie )
+			{
+				var waiter = Game.Random.Float() < 0.5f ? this : other;
+				waiter.yieldUntil = Game.Random.Float( 1f, 2f );
+				waiter.EndCurrentSchedule();
+				return;
+			}
+		}
+		HuntIfIdle( actor );
+	}
+
+	sealed class YieldToZombieSchedule : BaseSchedule
+	{
+		protected override void OnStart()
+		{
+			Npc.Movement.Stop();
+			AddTask( new WaitTask( ((MountedPawn)Npc).yieldUntil ) );
+		}
+	}
+
+	void HuntIfIdle( GameObject actor )
 	{
 		if ( Health > 0 && !Stationary && !IsLiveTarget( opponent ) && IsLiveTarget( actor ) && Hunt( actor ) )
 			EndCurrentSchedule();
@@ -88,6 +119,7 @@ public sealed partial class MountedPawn
 	{
 		if ( !CanHunt( target ) ) return false;
 		opponent = target;
+		yieldUntil = 0;
 		GetComponent<CarriedAccessories>()?.Drop();
 		Vocalize( ZombieMoans );
 		return true;
@@ -95,6 +127,7 @@ public sealed partial class MountedPawn
 
 	BaseSchedule SelectZombiePursuit()
 	{
+		if ( yieldUntil > 0 ) return GetSchedule<YieldToZombieSchedule>();
 		if ( !IsLiveTarget( opponent ) || opponent == Hero || opponent.GetComponent<BaseNpc>() is { Health: <= 0 } )
 		{
 			opponent = null;

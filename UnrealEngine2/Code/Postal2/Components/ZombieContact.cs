@@ -10,6 +10,6 @@ public sealed class ZombieContact : Component, Component.ICollisionListener
 		if ( !Networking.IsHost || collision.Other.IsTrigger ) return;
 		var other = collision.Other.GameObject;
 		var actor = other.GetComponentInParent<BaseNpc>()?.GameObject ?? other.GetComponentInParent<PlayerController>()?.GameObject;
-		if ( actor.IsValid() ) GetComponent<MountedPawn>().HuntIfIdle( actor );
+		if ( actor.IsValid() ) GetComponent<MountedPawn>().OnZombieContact( actor );
 	}
 }
