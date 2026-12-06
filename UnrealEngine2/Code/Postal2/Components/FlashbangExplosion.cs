@@ -11,6 +11,9 @@ public sealed class FlashbangExplosion : Explosion
 	protected override void Apply( RadiusDamage blast )
 	{
 		base.Apply( blast );
+		// Only player exposure is blocked by walls.
+		foreach ( var obj in Scene.FindInPhysics( new Sphere( WorldPosition, blast.Radius ) ) )
+			obj.GetComponent<Npcs.MountedPawn>()?.BlindedByFlashbang( blast.Attacker );
 		foreach ( var player in Scene.GetAllComponents<PlayerController>() )
 		{
 			if ( !player.Active ) continue;
