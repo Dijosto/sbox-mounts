@@ -258,9 +258,8 @@ public struct Foliage : ISurface
 		float3 packed = i.Sample( Normal, i.Uv, filtering ).rgb;
 		float3 tangentNormal = DecodeHemiOctahedronNormal( packed.rg );
 		tangentNormal.xy *= float2( TextureNormalContrast, -TextureNormalContrast );
-		o.Normal = normalize( tangentNormal.x * normalize( i.TangentU ) + tangentNormal.y * normalize( i.TangentV ) + tangentNormal.z * i.Normal );
-		if ( DontFlipBackfaceNormals && !i.FrontFace )
-			o.Normal = reflect( o.Normal, i.Normal );
+		float3 leafNormal = DontFlipBackfaceNormals && !i.FrontFace ? -i.Normal : i.Normal;
+		o.Normal = normalize( tangentNormal.x * normalize( i.TangentU ) + tangentNormal.y * normalize( i.TangentV ) + tangentNormal.z * leafNormal );
 		o.Roughness = saturate( ( ( packed.b - 0.5 ) * TextureRoughnessContrast + 0.5 ) * TextureRoughnessBrightness );
 		float vertexAo = pow( clamp( i.Varyings.Color.a, 0.001, 1.0 ), VertexAmbientOcclusionPower );
 		o.AmbientOcclusion = i.Sample( AmbientOcclusion, i.Uv, filtering ).r * lerp( 1.0, vertexAo, VertexAmbientOcclusionAmount );
