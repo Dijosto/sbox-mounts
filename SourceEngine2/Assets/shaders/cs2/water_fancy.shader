@@ -20,6 +20,16 @@ public struct FancyWater : ISurface
 	[Engine( EngineResource.FrameBufferCopy )] Texture2D Background;
 	[Sampler( Filter.Bilinear, Address.Clamp )] SamplerState ClampSampler;
 	[Feature] bool Refraction;
+	[Feature] bool Caustics;
+	[Sampler( Filter.Trilinear, Address.Wrap )] SamplerState WaveSampler;
+	float CausticDepthFallOffDistance = 100;
+	float CausticDistortion = 0.4;
+	float CausticSharpness = 1;
+	float CausticShadowCutOff = 0.2;
+	float CausticUVScaleMultiple = 1;
+	float CausticsStrength = 1;
+	float3 CausticsTint = 1;
+	bool UseTriplanarCaustics;
 	[Feature, Range( 0, 2 )] int ReflectionType;
 	float FresnelExponent = 5;
 	float EnvironmentMapBrightness = 1;
@@ -62,8 +72,10 @@ public struct FancyWater : ISurface
 	float RefractionLimit = 0.2;
 	float UnderwaterDarkening = 0.6;
 
-	float2 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o )
+	float2 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, out float2 refractionUv, out float3 refracted )
 	{
+		refractionUv = i.ScreenUv;
+		refracted = 0;
 		float3 paint = saturate( i.Varyings.Weights.rgb );
 		float amplitude = lerp( WaterRoughnessMin, WaterRoughnessMax, paint.r );
 		float2 viewSlope = i.View.xy / max( 0.25 + abs( i.View.z ), 0.25 );
@@ -109,24 +121,86 @@ public struct FancyWater : ISurface
 		if ( Refraction )
 		{
 			float2 offset = float2( dot( surfaceNormal, float2( -i.View.y, i.View.x ) ), dot( surfaceNormal, i.View.xy ) );
-			float2 screen = saturate( i.ScreenUv + offset * min( RefractionLimit, depth ) );
-			float3 background = Background.SampleLevel( ClampSampler, screen * i.FrameBufferUvScale, 0 ).rgb;
-			float3 refracted = pow( max( background, 0 ), 1.1 ) * UnderwaterDarkening;
+			refractionUv = saturate( i.ScreenUv + offset * min( RefractionLimit, depth ) );
+			float3 background = Background.SampleLevel( ClampSampler, refractionUv * i.FrameBufferUvScale, 0 ).rgb;
+			refracted = pow( max( background, 0 ), 1.1 ) * UnderwaterDarkening;
 			o.Emission = refracted * decay * (1 - fog) * (1 - foam) * (1 - debrisMask);
 		}
 		o.Opacity = 1;
 		return float2( foam, debrisMask );
 	}
 
+	float3 CausticLight( SurfaceInput<Varyings> i, float3 receiver, float3 background )
+	{
+		float3 normal = cross( ddy( receiver ), ddx( receiver ) );
+		normal *= rsqrt( max( dot( normal, normal ), 1e-12 ) );
+		float3 direction = -i.SunDirection;
+		if ( UseTriplanarCaustics )
+		{
+			float3 axis = abs( normal );
+			float3 projection = axis.z > max( axis.x, axis.y ) ? float3( 0, 0, 1 )
+				: axis.x > axis.y ? float3( 1, 0, 1 ) : float3( 0, 1, 1 );
+			direction = lerp( direction, projection, 0.65 );
+		}
+
+		float3 surface = receiver + direction * direction.z * (i.Position.z - receiver.z);
+		float depth = distance( surface, receiver );
+		float relativeDepth = depth / max( CausticDepthFallOffDistance, 0.001 );
+		float fade = saturate( 1 - relativeDepth );
+		float luminance = dot( background, float3( 0.2125, 0.7154, 0.0721 ) );
+		float visibility = saturate( (luminance - CausticShadowCutOff) * (2 + CausticShadowCutOff) )
+			* saturate( depth * 0.05 ) * fade;
+		if ( !UseTriplanarCaustics ) visibility *= saturate( dot( normal, direction ) );
+
+		float sharpness = CausticSharpness * fade;
+		float2 baseUv = surface.xy * (CausticUVScaleMultiple / 30);
+		float2 warp = 0;
+		float intensity = 0;
+		float amplitude = lerp( WaterRoughnessMin, WaterRoughnessMax, saturate( i.Varyings.Weights.r ) );
+		for ( int pass = 0; pass < 2; pass++ )
+		{
+			float2 scale = max( WaveScale, 0.001 );
+			float angle = WaterInitialDirection;
+			for ( int n = 0; n < 3; n++ )
+			{
+				float2 scroll = float2( sin( angle ), cos( angle ) ) * (i.Time * WavesSpeed * 0.5) * rsqrt( scale );
+				float2 uv = (baseUv + warp) / scale + scroll;
+				float3 wave = WavesNormalHeight.SampleBias( WaveSampler, uv, (1 - sharpness) * 6 ).rgb;
+				if ( pass == 0 )
+					warp += (wave.rg - 0.5) * (0.5 * CausticDistortion) * (1 + scale) * (0.25 + relativeDepth);
+				else
+				{
+					float t = n * 2.0 / max( WaveIterations - 1, 1 );
+					float weight = lerp( lerp( LowFreqWeight, MedFreqWeight, saturate( t ) ), HighFreqWeight * amplitude, saturate( t - 1 ) );
+					intensity += pow( wave.b, sharpness * 5 ) * clamp( weight, 0.1, 0.4 ) * (1 + intensity * 2) * fade * sharpness * 2;
+				}
+				scale = max( scale * WavesPhaseOffset, 0.001 );
+				angle += 3.5 / (n + 1);
+			}
+		}
+		float fringe = clamp( ddx( intensity ) * 200, -1, 1 ) * saturate( 1 - intensity * 3 );
+		float3 pattern = intensity * (1 + float3( 1.25, -0.25, -1 ) * fringe);
+		return pow( max( pattern, 0.001 ) * 8, 2.5 ) * i.SunColor * CausticsTint * (CausticsStrength * 0.1 * visibility);
+	}
+
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
-		EvaluateWater( i, o );
+		float2 uv;
+		float3 refracted;
+		EvaluateWater( i, o, uv, refracted );
 	}
 
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
 	{
 		i.ScenePosition = lighting.ScenePosition( i.ScreenPosition.xy );
-		float2 cover = EvaluateWater( i, o );
+		float2 uv;
+		float3 refracted;
+		float2 cover = EvaluateWater( i, o, uv, refracted );
+		if ( Refraction && Caustics )
+		{
+			float3 receiver = lighting.ScenePosition( i.ViewportOffset + min( uv * i.ViewportSize, i.ViewportSize - 1 ) );
+			o.Emission *= 1 + CausticLight( i, receiver, refracted );
+		}
 		o = lighting.ApplyDecals( o );
 		SurfaceLight light = lighting.LightMaterial( o );
 		float3 color;
