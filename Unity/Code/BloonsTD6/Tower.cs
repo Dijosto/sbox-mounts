@@ -80,7 +80,14 @@ public abstract class Tower : BaseNpc
 		set { }
 	}
 	string armed, shown;
-	string idle, attack;
+	string idle, attack, fall, placement;
+
+	/// <summary>
+	/// Whether something has picked the tower up and is carrying it. It hangs as the game has it fall, and
+	/// lands as the game has it placed.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] bool Lifted { get; set; }
+	bool lifted;
 	bool attacking;
 	GameObject aircraft, still;
 	float round;
@@ -166,8 +173,11 @@ public abstract class Tower : BaseNpc
 		var names = Enumerable.Range( 0, worn.AnimationCount ).Select( worn.GetAnimationName ).ToArray();
 		attack = names.FirstOrDefault( n => Has( n, "Attack" ) && !Has( n, "Idle" ) );
 		idle = Resting( worn );
+		fall = names.FirstOrDefault( n => Has( n, "Fall" ) );
+		placement = names.FirstOrDefault( n => Has( n, "Placement" ) );
 		Renderer.UseAnimGraph = false;
 		Rest();
+		lifted = false;
 	}
 
 	/// <summary>
@@ -377,6 +387,25 @@ public abstract class Tower : BaseNpc
 	{
 		base.OnUpdate();
 		if ( Stats is { } tower && tower.Id != shown ) Show( tower );
+		if ( Networking.IsHost ) Lifted = PhysicsCarrier.IsValid();
+		if ( Lifted != lifted && Renderer.IsValid() )
+		{
+			lifted = Lifted;
+			if ( lifted && fall is not null )
+			{
+				attacking = false;
+				Renderer.Sequence.Name = fall;
+				Renderer.Sequence.Looping = true;
+			}
+			else if ( !lifted && placement is not null )
+			{
+				Renderer.Sequence.Name = placement;
+				Renderer.Sequence.Looping = false;
+				Renderer.Sequence.Time = 0;
+				attacking = true;
+			}
+			else if ( !lifted ) Rest();
+		}
 		if ( attacking && Renderer.IsValid() && Renderer.Sequence.IsFinished ) Rest();
 		if ( still.IsValid() ) still.WorldRotation = Rotation.Identity;
 		Tend();
@@ -727,7 +756,7 @@ public abstract class Tower : BaseNpc
 			kept.Attacking = true;
 			return;
 		}
-		if ( attack is null || !Renderer.IsValid() ) return;
+		if ( attack is null || !Renderer.IsValid() || lifted ) return;
 		Renderer.Sequence.Name = attack;
 		Renderer.Sequence.Looping = false;
 		Renderer.Sequence.Time = 0;
