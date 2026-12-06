@@ -122,10 +122,10 @@ public struct FancyWater : ISurface
 		return 2 * BlueNoise.Load( int3( uint2( pixel ) & mask, 0 ) ).rg - 1;
 	}
 
-	float3 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float2 ripple, float2 noise, out float2 refractionUv, out float3 refracted, out float distanceEffect )
+	float3 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float2 ripple, float2 noise, out float2 refractionUv, out float3 transmission, out float distanceEffect )
 	{
 		refractionUv = i.ScreenUv;
-		refracted = 0;
+		transmission = 0;
 		float3 paint = saturate( i.Varyings.Weights.rgb );
 		float amplitude = lerp( WaterRoughnessMin, WaterRoughnessMax, paint.r );
 		float2 viewSlope = i.View.xy / (0.25 + abs( i.View.z ));
@@ -201,12 +201,16 @@ public struct FancyWater : ISurface
 		{
 			float2 offset = float2( dot( surfaceNormal, float2( -i.View.y, i.View.x ) ), dot( surfaceNormal, i.View.xy ) );
 			refractionUv = saturate( i.ScreenUv + offset * min( RefractionLimit, depth ) );
-			float3 background = Background.SampleLevel( ClampSampler, refractionUv * i.FrameBufferUvScale, 0 ).rgb;
-			refracted = pow( max( background, 0 ), 1.1 ) * UnderwaterDarkening;
-			o.Emission = refracted * decay * (1 - fog) * (1 - foam) * (1 - debrisMask);
+			transmission = decay * (1 - fog) * (1 - foam) * (1 - debrisMask);
 		}
 		o.Opacity = 1;
 		return float3( foam, debrisMask, debris.a );
+	}
+
+	float3 RefractedColor( float2 uv )
+	{
+		float3 background = Background.SampleLevel( ClampSampler, uv, 0 ).rgb;
+		return pow( max( background, 0 ), 1.1 ) * UnderwaterDarkening;
 	}
 
 	float3 CausticLight( SurfaceInput<Varyings> i, float3 receiver, float3 background )
@@ -313,9 +317,10 @@ public struct FancyWater : ISurface
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		float2 uv;
-		float3 refracted;
+		float3 transmission;
 		float distanceEffect;
-		EvaluateWater( i, o, 0, WaveNoise( i.ScreenPosition.xy ), uv, refracted, distanceEffect );
+		EvaluateWater( i, o, 0, WaveNoise( i.ScreenPosition.xy ), uv, transmission, distanceEffect );
+		if ( Refraction ) o.Emission = RefractedColor( uv * i.FrameBufferUvScale ) * transmission;
 	}
 
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
@@ -331,13 +336,30 @@ public struct FancyWater : ISurface
 
 		i.ScenePosition = lighting.ScenePosition( i.ScreenPosition.xy );
 		float2 uv;
-		float3 refracted;
+		float3 transmission;
 		float distanceEffect;
-		float3 cover = EvaluateWater( i, o, RippleNormal( i, lighting ), noise, uv, refracted, distanceEffect );
-		float3 receiver = Refraction ? lighting.ScenePosition( i.ViewportOffset + min( uv * i.ViewportSize, i.ViewportSize - 1 ) ) : i.ScenePosition;
-		if ( Refraction && Caustics )
+		float3 cover = EvaluateWater( i, o, RippleNormal( i, lighting ), noise, uv, transmission, distanceEffect );
+		float3 bank = 0;
+		float bias = 0;
+		if ( !i.Skybox )
 		{
-			o.Emission *= 1 + CausticLight( i, receiver, refracted );
+			bank = Background.SampleLevel( ClampSampler, i.ScreenUv * i.FrameBufferUvScale, 0 ).rgb;
+			bias = -0.03 * clamp( dot( bank, float3( 0.2125, 0.7154, 0.0721 ) ), 0, 0.4 );
+		}
+		float3 receiver = i.ScenePosition;
+		if ( Refraction )
+		{
+			if ( !i.Skybox )
+			{
+				// Fade distortion where the displaced sample crosses the waterline.
+				float3 candidate = lighting.ScenePosition( i.ViewportOffset + min( uv * i.ViewportSize, i.ViewportSize - 1 ) );
+				float candidateDepth = max( 0, dot( candidate - i.Position, i.CameraDirection ) ) * 0.01 + bias;
+				uv = lerp( i.ScreenUv, uv, saturate( candidateDepth * 10 ) );
+			}
+			receiver = lighting.ScenePosition( i.ViewportOffset + min( uv * i.ViewportSize, i.ViewportSize - 1 ) );
+			float3 refracted = RefractedColor( uv * i.FrameBufferUvScale );
+			o.Emission = refracted * transmission;
+			if ( Caustics ) o.Emission *= 1 + CausticLight( i, receiver, refracted );
 		}
 		o = lighting.ApplyDecals( o );
 		SurfaceLight light = lighting.LightMaterial( o );
@@ -390,8 +412,6 @@ public struct FancyWater : ISurface
 		}
 		if ( !i.Skybox )
 		{
-			float3 bank = Background.SampleLevel( ClampSampler, i.ScreenUv * i.FrameBufferUvScale, 0 ).rgb;
-			float bias = -0.03 * clamp( dot( bank, float3( 0.2125, 0.7154, 0.0721 ) ), 0, 0.4 );
 			float sceneDepth = max( 0, dot( i.ScenePosition - i.Position, i.CameraDirection ) ) * 0.01 + bias;
 			float waterDepth = max( 0, dot( receiver - i.Position, i.CameraDirection ) ) * 0.01 + bias;
 			float coverage = saturate( EdgeHardness * min( WaterMaxDepth, waterDepth ) + cover.x + 2 * cover.z - 1.5 );
