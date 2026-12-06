@@ -8,7 +8,7 @@ partial class PawnCatalog
 {
 	readonly record struct VoiceGroup( string[] Paths, MountedPawn.VoiceLine[] Lines );
 	static readonly string[] VoiceGroups = ["lGotHit", "lScreaming", "lWhatThe", "lChampPhotoReaction",
-		"lSignPetition", "lApologize", "lDontSignPetition", "lPetitionBother", "lGettingPissedOn", "lAboutToPuke", "lBodyFunctions", "lGreetingQuestions", "lRespondToGreeting", "lRespondToGreetingResponse", "lGenericAnswer", "lCallCat", "lHateCat", "lGenericQuestion", "lGenericFollowup", "lStartAttackingAnimal", "lLaughing", "lDefiant", "lDecideToFight", "lScreamingOnFire", "lCop_Freeze1", "lCop_PutDownWeapon1", "lCop_SomeoneDisobeyed", "lCop_NoticeGasPouring", "lSomethingIsGross", "lCarnageOccurred", "lKickDead", "lHmm", "lAfterEating", "lSeesEnemy", "lLynchMob", "lHotGreeting", "lHotGreetingQuestions", "lRespondToHotGreeting", "lCop_UnderArrest", "lCop_HoldStill", "lCop_Miranda", "lWatchingCrazy", "lBegForLife", "lCrying", "lBegForLifeMin", "lFrightenedApology", "lTrashTalk", "lSnickering", "lKillingOverThere", "lShootingOverThere", "lCop_GoingToInvestigate", "lRatOut", "lThanks", "lCop_PutAwayDick1", "lSneezing", "lPleasureResponse", "lGreeting", "lCellPhoneTalk", "lNoticeDickOut", "lCleanShot", "lGetDown", "lApplauding", "lGetMad", "lOutOfBreath", "lGettingShocked", "lDying"];
+		"lSignPetition", "lApologize", "lDontSignPetition", "lPetitionBother", "lGettingPissedOn", "lAboutToPuke", "lBodyFunctions", "lGreetingQuestions", "lRespondToGreeting", "lRespondToGreetingResponse", "lGenericAnswer", "lCallCat", "lHateCat", "lGenericQuestion", "lGenericFollowup", "lStartAttackingAnimal", "lLaughing", "lDefiant", "lDecideToFight", "lScreamingOnFire", "lCop_Freeze1", "lCop_PutDownWeapon1", "lCop_SomeoneDisobeyed", "lCop_NoticeGasPouring", "lSomethingIsGross", "lCarnageOccurred", "lKickDead", "lHmm", "lAfterEating", "lSeesEnemy", "lLynchMob", "lHotGreeting", "lHotGreetingQuestions", "lRespondToHotGreeting", "lCop_UnderArrest", "lCop_HoldStill", "lCop_Miranda", "lWatchingCrazy", "lBegForLife", "lCrying", "lBegForLifeMin", "lFrightenedApology", "lTrashTalk", "lSnickering", "lKillingOverThere", "lShootingOverThere", "lCop_GoingToInvestigate", "lRatOut", "lThanks", "lCop_PutAwayDick1", "lSneezing", "lPleasureResponse", "lGreeting", "lCellPhoneTalk", "lNoticeDickOut", "lCleanShot", "lGetDown", "lApplauding", "lGetMad", "lOutOfBreath", "lGettingShocked", "lDying", "lInvadesHome"];
 
 	VoiceGroup[] Voice( string dialog, BaseFileSystem files, GameMount mount, Dictionary<string, VoiceGroup[]> cache )
 	{
@@ -45,7 +45,7 @@ partial class PawnCatalog
 			if ( groups[i] is not { } sounds ) continue;
 			var paths = sounds.ToArray();
 			// Pain and panic play immediately. Dialogue schedules wait for the chosen recording.
-			result[i] = new( paths, VoiceGroups[i] is "lGotHit" or "lScreaming" or "lCallCat" or "lHateCat" or "lStartAttackingAnimal" or "lDecideToFight" or "lScreamingOnFire" or "lKickDead" or "lGetMad" ? null : Array.ConvertAll( paths, path => new MountedPawn.VoiceLine( path, mount.ReadSoundDuration( path ) ) ) );
+			result[i] = new( paths, VoiceGroups[i] is "lGotHit" or "lScreaming" or "lCallCat" or "lHateCat" or "lStartAttackingAnimal" or "lDecideToFight" or "lScreamingOnFire" or "lKickDead" or "lGetMad" or "lInvadesHome" ? null : Array.ConvertAll( paths, path => new MountedPawn.VoiceLine( path, mount.ReadSoundDuration( path ) ) ) );
 		}
 		return cache[dialog] = result;
 	}

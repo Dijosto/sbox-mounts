@@ -142,6 +142,7 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 	public override Relationship GetRelationship( GameObject other )
 	{
 		if ( other.IsValid() && other == opponent ) return new( Disposition.Hostile );
+		if ( Zombie && CanHunt( other ) ) return new( Disposition.Hostile );
 		if ( PlayerIsEnemy && SafeDistance > 0 && !Stationary && other.IsValid() && other.GetComponent<PlayerController>().IsValid() )
 		{
 			if ( !HasViolentWeapon ) return new( Disposition.Fearful );

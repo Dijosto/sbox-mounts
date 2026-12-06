@@ -144,7 +144,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			bool witness = data.Walk is not null && !data.Immune && (data.BystanderResponse || data.PoliceResponse);
 			bool hearsDanger = !data.IgnoresSenses && !data.IgnoresHearing;
 			bool animalHearsDanger = hearsDanger && (data.BiteDamage > 0 || data.RunsScaredWhenHit || data.RearsWhenHit);
-			if ( farGun is not null || witness || animalHearsDanger ) root.AddComponent<SensesLayer>();
+			if ( farGun is not null || witness || animalHearsDanger || (data.Zombie && !data.IgnoresSenses) ) root.AddComponent<SensesLayer>();
 			if ( farGun is not null || data.CanCarryFirearms )
 			{
 				root.AddComponent<BaseNpcInventory>();
@@ -472,6 +472,9 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			npc.Whimper = data.Whimper;
 			npc.Gang = data.Gang;
 			npc.Zombie = data.Zombie;
+			npc.SwipeRange = data.SwipeRange * Units.InchesPerUnit;
+			npc.ZombieMoans = data.ZombieMoans;
+			if ( data.SpeciesTag is not null ) root.Tags.Add( data.SpeciesTag );
 			if ( data.Zombie || data.BystanderResponse ) npc.ReportLooksRadius = data.ReportLooksRadius * Units.InchesPerUnit;
 			if ( data.BystanderResponse )
 			{

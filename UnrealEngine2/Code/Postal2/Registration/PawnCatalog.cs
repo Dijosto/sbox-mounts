@@ -57,6 +57,9 @@ internal sealed partial class PawnCatalog
 		public DervishEffects DervishEffects;
 		public float AccessorySpin;
 		public bool WeekendCat, BystanderPawn, Zombie;
+		public string SpeciesTag;
+		public float SwipeRange;
+		public string[] ZombieMoans;
 		public float DervishChance, DervishChaserChance, DervishTime, DervishSpeed, DervishDamage, DervishScale, DervishLimit, TakesDervishDamage = 1;
 		public string DervishModel, DervishEnd;
 		public bool CanPlayPersonStuns => PersonController && !Animal && Walk is not null && !Immune;
@@ -231,7 +234,7 @@ internal sealed partial class PawnCatalog
 					PetitionReplies = new( Agreement: lines[4].Lines, Apology: lines[5].Lines, Refusal: lines[6].Lines, Bothered: lines[7].Lines ), WetReaction = lines[8].Lines, NauseaSounds = lines[9].Paths, VomitSounds = lines[10].Paths,
 					InsultReplies = new( lines[20].Lines, lines[21].Lines, lines[22].Paths ), AttackAnimal = lines[19].Paths, CallCat = lines[15].Paths, HateCat = lines[16].Paths, TellOffLines = lines[14].Lines, Greeting = new( Questions: lines[11].Lines, Replies: lines[12].Lines, FollowUps: lines[13].Lines ),
 					Female = female, HotGreeting = new( lines[35].Lines, lines[36].Lines, lines[37].Lines ), SmallTalk = new( Questions: lines[17].Lines, Replies: lines[14].Lines, FollowUps: lines[18].Lines ),
-					RecognizesEnemy = lines[data.PlayerHater ? 34 : 33].Lines, Hmm = lines[31].Lines, AfterEating = lines[32].Lines, Disgusted = lines[28].Lines, KickDead = lines[30].Paths, AngryAtKicker = lines[62].Paths, OutOfBreath = lines[63].Lines, ShockLines = lines[64].Lines, CowerSounds = lines[65].Paths, Carnage = lines[29].Lines, PoliceCommands = new( Freeze: lines[24].Lines, DropWeapon: lines[25].Lines, Disobeyed: lines[26].Lines, PouringGas: lines[27].Lines, UnderArrest: lines[38].Lines, HoldStill: lines[39].Lines, Miranda: lines[40].Lines, Investigate: lines[50].Lines, Thanks: lines[52].Lines, PullUpPants: lines[53].Lines ) };
+					RecognizesEnemy = lines[data.PlayerHater ? 34 : 33].Lines, Hmm = lines[31].Lines, AfterEating = lines[32].Lines, Disgusted = lines[28].Lines, KickDead = lines[30].Paths, AngryAtKicker = lines[62].Paths, OutOfBreath = lines[63].Lines, ShockLines = lines[64].Lines, CowerSounds = lines[65].Paths, ZombieMoans = data.Zombie ? lines[66].Paths : null, Carnage = lines[29].Lines, PoliceCommands = new( Freeze: lines[24].Lines, DropWeapon: lines[25].Lines, Disobeyed: lines[26].Lines, PouringGas: lines[27].Lines, UnderArrest: lines[38].Lines, HoldStill: lines[39].Lines, Miranda: lines[40].Lines, Investigate: lines[50].Lines, Thanks: lines[52].Lines, PullUpPants: lines[53].Lines ) };
 			}
 			if ( data.Controller is not null && entries.ContainsKey( data.Controller ) )
 			{
@@ -317,7 +320,7 @@ internal sealed partial class PawnCatalog
 				case "PLPawns/MutantChamp": data.HitPoses = []; data.TrotRate = data.ScaredRunRate = data.PounceRate = 0; break;
 				case "Postal2Holidays/EasterBunny": case "PLPawns/SlimBitch":
 					data.HitPoses = []; break; // These pawns override the inherited hit animation with an empty handler.
-				case "AWPawns/AWHeadDogPawn": data.Immune = true; break;
+				case "AWPawns/AWHeadDogPawn": data.SpeciesTag = "postal2_headdog"; data.Immune = true; break;
 				case "BasePeople/AWZombie": data.Zombie = true; break;
 				case "BasePeople/Bystanders": data.BystanderPawn = true; break;
 				case "BasePeople/Police": data.Cop = true; break;
@@ -364,6 +367,7 @@ internal sealed partial class PawnCatalog
 					data.IntegratedHead = true;
 					goto case "AWPawns/AWCowBossPawn";
 				case "AWPawns/AWCowBossPawn":
+					if ( key == "AWPawns/AWCowBossPawn" ) data.SpeciesTag = "postal2_cowboss";
 					data.HitPoses = ["cb_idle", "cb_takehit1", "cb_takehit2"]; data.HitStrength = 0.2f; data.CowBoss = true; data.Death = "cb_die"; data.Idle = "cb_idle"; data.Walk = "cb_walk"; data.Run = "cb_charge"; data.RunRate = 1;
 					break;
 				case "PLPawns/RaptorPawn":
@@ -488,6 +492,7 @@ internal sealed partial class PawnCatalog
 					case "TakesRifleHeadShot": data.RifleHeadScale = reader.ReadSingle(); break;
 					case "HeadSkinIndex": data.HeadSkinIndex = reader.ReadInt32(); break;
 					case "TakesAnthraxDamage": data.AnthraxScale = reader.ReadSingle(); break;
+					case "AttackRange" when data.Zombie: data.SwipeRange = reader.ReadRange( tag ).x; break;
 					case "PainSoundInterval": data.PainInterval = reader.ReadRange( tag ); break;
 					case "IdleDialogInterval" or "IdleDialogIntervals": data.IdleInterval = reader.ReadRange( tag ); break;
 					case "Purr" or "Meow1" or "Meow2" or "Meow3" when key == "People/CatPawn":

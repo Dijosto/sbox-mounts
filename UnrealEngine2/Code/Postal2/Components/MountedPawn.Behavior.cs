@@ -164,6 +164,7 @@ public sealed partial class MountedPawn
 		if ( blockingUntil > 0 ) return GetSchedule<BlockMeleeSchedule>();
 		if ( scaredCowRuns > 0 ) return GetSchedule<ScaredCowSchedule>();
 		if ( SelectStartleReaction() is { } reaction ) return reaction;
+		if ( Zombie && !Stationary && SelectZombiePursuit() is { } pursuit ) return pursuit;
 		if ( SelectGunfight() is { } gunfight ) return gunfight;
 		if ( Cat.IsValid() && ActiveSchedule is not RestNearPersonSchedule && !danger.IsValid() && Senses.VisibleThreats.Count > 0 )
 		{

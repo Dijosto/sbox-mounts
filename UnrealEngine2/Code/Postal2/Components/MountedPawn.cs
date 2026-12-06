@@ -217,7 +217,7 @@ public sealed partial class MountedPawn : BaseNpc, Component.IDamageable
 		if ( coveringShooter is not null ) UpdateCoveringCrouch();
 		if ( Networking.IsHost && Cat.IsValid() ) CheckForCat();
 		if ( Networking.IsHost && Talkative > 0 ) CheckForPasserby();
-		if ( Networking.IsHost && Hero is not null ) UpdateCompanion();
+		if ( Networking.IsHost && !Zombie && Hero is not null ) UpdateCompanion();
 		if ( Networking.IsHost && Health > 0 && IdleInterval.y > 0 && nextIdle <= 0 && ActiveSchedule is not (StandingCatSchedule or RestNearPersonSchedule or IdleDogSchedule) )
 		{
 			nextIdle = Game.Random.Float( IdleInterval.x, IdleInterval.y );
