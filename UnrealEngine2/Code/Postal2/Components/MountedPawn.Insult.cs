@@ -33,6 +33,16 @@ public sealed partial class MountedPawn
 		}
 	}
 
+	ReplyTask GestureReply( bool laugh )
+	{
+		var lines = laugh ? InsultReplies.Laughs : InsultReplies.Defiant;
+		if ( lines is not { Length: > 0 } ) return null;
+		var line = Game.Random.FromArray( lines );
+		var gesture = laugh ? (LaughGestures is { Length: > 0 } clips ? Game.Random.FromArray( clips ) : new ReplyGesture( null, line.Duration ))
+			: new ReplyGesture( Game.Random.Int( 0, 1 ) == 0 ? "s_angry" : "s_midfinger", line.Duration );
+		return new ReplyTask( line, gesture );
+	}
+
 	sealed class InsultSchedule : BaseSchedule
 	{
 		public override int Priority => SchedulePriorities.Alert;
@@ -49,14 +59,7 @@ public sealed partial class MountedPawn
 			if ( laugh || pawn.Confidence * 2 > Game.Random.Float() )
 			{
 				AddTask( new WaitTask( pawn.insultDuration ) );
-				var lines = laugh ? pawn.InsultReplies.Laughs : pawn.InsultReplies.Defiant;
-				if ( lines is { Length: > 0 } )
-				{
-					var line = Game.Random.FromArray( lines );
-					var gesture = laugh ? (pawn.LaughGestures is { Length: > 0 } clips ? Game.Random.FromArray( clips ) : new ReplyGesture( null, line.Duration ))
-						: new ReplyGesture( Game.Random.Int( 0, 1 ) == 0 ? "s_angry" : "s_midfinger", line.Duration );
-					AddTask( new ReplyTask( line, gesture ) );
-				}
+				if ( pawn.GestureReply( laugh ) is { } reply ) AddTask( reply );
 			}
 			else AddTask( new WatchSpeakerTask( pawn.insultDuration ) );
 		}
@@ -88,20 +91,21 @@ public sealed partial class MountedPawn
 			}
 		}
 
-		sealed class ReplyTask( VoiceLine line, ReplyGesture gesture ) : WaitTask( gesture.Duration )
-		{
-			protected override void OnStart()
-			{
-				base.OnStart();
-				var pawn = (MountedPawn)Npc;
-				if ( gesture.Name is not null ) pawn.PlayGesture( gesture.Name );
-				pawn.PlayVoice( line.Path, false, interrupt: true );
-			}
+	}
 
-			protected override void OnEnd()
-			{
-				if ( gesture.Name is not null ) ((MountedPawn)Npc).PlayGesture( "gesture_end" );
-			}
+	sealed class ReplyTask( VoiceLine line, ReplyGesture gesture ) : WaitTask( gesture.Duration )
+	{
+		protected override void OnStart()
+		{
+			base.OnStart();
+			var pawn = (MountedPawn)Npc;
+			if ( gesture.Name is not null ) pawn.PlayGesture( gesture.Name );
+			pawn.PlayVoice( line.Path, false, interrupt: true );
+		}
+
+		protected override void OnEnd()
+		{
+			if ( gesture.Name is not null ) ((MountedPawn)Npc).PlayGesture( "gesture_end" );
 		}
 	}
 }

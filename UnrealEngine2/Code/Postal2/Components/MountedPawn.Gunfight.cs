@@ -112,13 +112,13 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 		if ( warningTarget != opponent )
 		{
 			warningTarget = opponent;
-			if ( active is Weapons.Weapon weapon && WarnPeople > 0 && Game.Random.Float() < WarnPeople && WarnBystanders( weapon ) is { } shout ) return shout;
+			if ( active is Weapons.Weapon && WarnPeople > 0 && Game.Random.Float() < WarnPeople && WarnBystanders() is { } shout ) return shout;
 		}
 		var engage = GetSchedule<CombatEngageSchedule>();
 		if ( ActiveSchedule != engage )
 		{
 			if ( ActiveSchedule is ClearShotSchedule moving ) return moving;
-			var clearShot = !Stationary && active is Weapons.Firearm firearm ? CheckLineOfFire( firearm ) : null;
+			var clearShot = !Stationary && active is Weapons.Firearm ? CheckLineOfFire() : null;
 			ReportDrawnWeapon();
 			if ( clearShot is not null ) return clearShot;
 		}

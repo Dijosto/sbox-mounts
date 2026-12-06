@@ -54,7 +54,7 @@ public sealed partial class MountedPawn
 		hull.End = Vector3.Up * (height - radius);
 	}
 
-	WarnPeopleSchedule WarnBystanders( Weapons.Weapon weapon )
+	WarnPeopleSchedule WarnBystanders()
 	{
 		const float radius = 1000 * Units.InchesPerUnit;
 		var origin = CollisionCenter;
@@ -70,7 +70,7 @@ public sealed partial class MountedPawn
 				.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "npc", "player" ).Run().Hit;
 			if ( Obstructed( center ) || Obstructed( origin ) ) continue;
 			heard = true;
-			obj.GetComponent<MountedPawn>()?.HearGetDown( this, weapon, line.Duration );
+			obj.GetComponent<MountedPawn>()?.HearGetDown( this, line.Duration );
 		}
 		if ( !heard ) return null;
 		var warning = GetSchedule<WarnPeopleSchedule>();
@@ -93,10 +93,10 @@ public sealed partial class MountedPawn
 		}
 	}
 
-	bool HearGetDown( MountedPawn shooter, Weapons.Weapon weapon, float speechTime = 0 )
+	bool HearGetDown( MountedPawn shooter, float speechTime = 0 )
 	{
 		if ( !HearsGetDown || Burning.IsValid() || ActiveSchedule is not WanderSchedule || observation is not null
-			|| !Animation.IsGrounded || weapon.Threat.Rank <= ViolenceTolerance ) return false;
+			|| !Animation.IsGrounded ) return false;
 		if ( HasViolentWeapon && !SameGang( shooter ) && shooter.opponent.GetComponent<PlayerController>().IsValid() && !shooter.Authority )
 		{
 			Confront( shooter.GameObject );
@@ -105,18 +105,31 @@ public sealed partial class MountedPawn
 
 		var down = GetSchedule<GetDownSchedule>();
 		down.Shooter = shooter.GameObject;
-		down.Defiant = Game.Random.Float() < Rebel && Game.Random.Float() < 1 - Cowardice;
-		down.Flee = !down.Defiant && Courage <= 0.25f && Game.Random.Float() < 1 - Courage;
+		down.Response = OrderResponse.Pending;
 		down.SpeechTime = speechTime;
 		observation = down;
 		EndCurrentSchedule();
 		return true;
 	}
 
+	enum OrderResponse { Pending, Duck, Defy, Fight, Flee, Laugh, Ignore }
+
+	OrderResponse GetDownResponse( bool threatened )
+	{
+		if ( Game.Random.Float() < Rebel )
+		{
+			if ( !threatened ) return !PlayerIsFriend && Game.Random.Float() < Courage ? OrderResponse.Fight : OrderResponse.Defy;
+			if ( Game.Random.Float() < 1 - Cowardice ) return OrderResponse.Defy;
+		}
+		if ( Courage <= (threatened ? 0.25f : 0.2f) && Game.Random.Float() < 1 - Courage ) return OrderResponse.Flee;
+		if ( threatened ) return OrderResponse.Duck;
+		return Game.Random.Float() < Talkative ? OrderResponse.Laugh : OrderResponse.Ignore;
+	}
+
 	sealed class GetDownSchedule : BaseSchedule
 	{
 		public GameObject Shooter;
-		public bool Defiant, Flee;
+		public OrderResponse Response;
 		public float SpeechTime;
 		public override int Priority => SchedulePriorities.Alert;
 		protected override void OnStart()
@@ -132,18 +145,26 @@ public sealed partial class MountedPawn
 			protected override TaskResult OnUpdate()
 			{
 				var pawn = (MountedPawn)Npc;
-				if ( order.Flee )
+				if ( !IsLiveTarget( order.Shooter ) ) return TaskResult.Success;
+				var held = order.Shooter.GetComponent<BaseInventoryComponent>()?.ActiveItem as Weapons.Weapon;
+				order.Response = pawn.GetDownResponse( held is not null && held.Threat.Rank > pawn.ViolenceTolerance );
+				if ( order.Response == OrderResponse.Fight ) pawn.opponent = order.Shooter;
+				else if ( order.Response == OrderResponse.Flee )
 				{
 					pawn.danger = order.Shooter;
 					pawn.Vocalize( pawn.Screams );
 				}
-				else if ( order.Defiant )
+				else if ( order.Response == OrderResponse.Laugh )
+				{
+					if ( pawn.GestureReply( true ) is { } laugh ) order.AddTask( laugh );
+				}
+				else if ( order.Response == OrderResponse.Defy )
 				{
 					pawn.PlayGesture( Game.Random.Float() < 0.5f ? "s_angry" : "s_midfinger" );
 					if ( pawn.InsultReplies.Defiant is { Length: > 0 } lines )
 						order.AddTask( new VoiceLineTask( Game.Random.FromArray( lines ) ) );
 				}
-				else
+				else if ( order.Response == OrderResponse.Duck )
 				{
 					order.AddTask( new WaitTask( 1 - pawn.Reactivity + pawn.Rebel ) );
 					order.AddTask( new StayDownTask( order ) );

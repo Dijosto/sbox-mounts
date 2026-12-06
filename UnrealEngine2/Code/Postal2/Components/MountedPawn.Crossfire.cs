@@ -31,7 +31,7 @@ public sealed partial class MountedPawn
 		return false;
 	}
 
-	BaseSchedule CheckLineOfFire( Weapons.Firearm weapon )
+	BaseSchedule CheckLineOfFire()
 	{
 		var end = opponent.GetComponent<MountedPawn>()?.CollisionCenter ?? CalculateAimPoint( opponent );
 		var ray = Scene.Trace.Ray( CollisionCenter, end ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" );
@@ -39,8 +39,8 @@ public sealed partial class MountedPawn
 		if ( !blocker.IsValid() || blocker.GameObject == opponent || blocker.Health <= 0
 			|| (!blocker.Authority && !SameGang( blocker ) && Game.Random.Float() >= Compassion) ) return null;
 		if ( ray.IgnoreGameObjectHierarchy( opponent ).WithoutTags( "npc", "player" ).Run().Hit ) return null;
-		if ( blocker.ActiveSchedule is GetDownSchedule { Defiant: false } order && order.Shooter == GameObject || WarnFrightenedBystander( blocker ) ) return null;
-		if ( SameGang( blocker ) ? blocker.ClearAllyShot( this ) : blocker.HearGetDown( this, weapon ) ) return null;
+		if ( blocker.ActiveSchedule is GetDownSchedule { Response: OrderResponse.Pending or OrderResponse.Duck or OrderResponse.Flee } order && order.Shooter == GameObject || WarnFrightenedBystander( blocker ) ) return null;
+		if ( SameGang( blocker ) ? blocker.ClearAllyShot( this ) : blocker.HearGetDown( this ) ) return null;
 
 		var radius = GetComponent<NavMeshAgent>().Radius;
 		var distance = blocker.GetComponent<NavMeshAgent>().Radius + radius + Game.Random.Float( 0, 4 * radius );
