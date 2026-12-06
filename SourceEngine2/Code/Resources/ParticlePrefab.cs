@@ -24,14 +24,20 @@ internal static class ParticlePrefab
 		Action<GameObject> waterSprite = null;
 		bool additive = false;
 		float brightness = 1;
-		if ( renderers.Length > 0 )
+		if ( ident == "cs2" && renderers.FirstOrDefault() is Dictionary<string, object> firstRenderer
+			&& firstRenderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true )
 		{
-			if ( renderers is not [Dictionary<string, object> renderer] || renderer.GetValueOrDefault( "_class" ) as string != "C_OP_RenderSprites" ) return null;
-			if ( renderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true )
+			foreach ( var item in renderers )
 			{
-				if ( ident != "cs2" || !CounterStrike2.WaterFoamSprite.TryConfigure( renderer, out waterSprite ) ) return null;
+				if ( item is not Dictionary<string, object> renderer || !CounterStrike2.WaterFoamSprite.TryConfigure( renderer, out var configure ) ) return null;
+				waterSprite += configure;
 			}
-			else if ( SpriteTexture( renderer ) is { } spritePath ) texture = spritePath;
+		}
+		else if ( renderers.Length > 0 )
+		{
+			if ( renderers is not [Dictionary<string, object> renderer] || renderer.GetValueOrDefault( "_class" ) as string != "C_OP_RenderSprites"
+				|| renderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true ) return null;
+			if ( SpriteTexture( renderer ) is { } spritePath ) texture = spritePath;
 			else return null;
 			brightness = Number( renderer, "m_flOverbrightFactor", 1 );
 			switch ( renderer.GetValueOrDefault( "m_nOutputBlendMode" ) )

@@ -10,7 +10,7 @@ internal sealed class WaterFoamSystem : GameObjectSystem<WaterFoamSystem>
 	internal readonly List<WaterFoamSprite> Sprites = [];
 	readonly Dictionary<CameraComponent, View> views = [];
 	readonly List<CameraComponent> removed = [];
-	Material material;
+	Material material, modulateMaterial;
 
 	public WaterFoamSystem( Scene scene ) : base( scene )
 	{
@@ -31,15 +31,22 @@ internal sealed class WaterFoamSystem : GameObjectSystem<WaterFoamSystem>
 		if ( Sprites.Count == 0 ) return;
 
 		material ??= Material.FromShader( "shaders/cs2/water_effect_sprite.shader" );
-		foreach ( var sprite in Sprites ) sprite.Prepare();
+		bool needsDepth = false;
+		foreach ( var sprite in Sprites )
+		{
+			sprite.Prepare();
+			needsDepth |= sprite.Modulate && sprite.Effect.Particles.Count > 0;
+		}
+		if ( needsDepth ) modulateMaterial ??= Material.FromShader( "shaders/cs2/water_effect_mod2x.shader" );
 		foreach ( var camera in Scene.GetAll<CameraComponent>() )
 		{
 			if ( !views.TryGetValue( camera, out var view ) )
 				views.Add( camera, view = new View( camera, SizeFor( camera ) ) );
 			view.Commands.Reset();
+			if ( needsDepth ) view.Commands.Attributes.GrabDepthTexture( "WaterSceneDepth" );
 			view.Commands.Clear( view.Texture, new Color( 0.5f, 0.5f, 0.5f ) );
 			view.Commands.SetRenderTarget( view.Target );
-			foreach ( var sprite in Sprites ) sprite.Draw( view.Commands, material );
+			foreach ( var sprite in Sprites ) sprite.Draw( view.Commands, sprite.Modulate ? modulateMaterial : material );
 			view.Commands.ClearRenderTarget();
 		}
 	}
