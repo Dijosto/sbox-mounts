@@ -331,19 +331,31 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	sealed class PrepareArrestSchedule : BaseSchedule
 	{
 		public GameObject Suspect;
+		bool closingDistance;
 		public override int Priority => SchedulePriorities.Alert;
+
+		public bool InRange( MountedPawn pawn )
+		{
+			const float range = 400 * Units.InchesPerUnit;
+			return pawn.WorldPosition.DistanceSquared( Suspect.WorldPosition ) <= range * range;
+		}
 
 		public bool CanApproach( MountedPawn pawn )
 		{
-			const float range = 400 * Units.InchesPerUnit;
-			if ( !Suspect.IsValid() || !IsLiveTarget( Suspect ) || pawn.WorldPosition.DistanceSquared( Suspect.WorldPosition ) > range * range )
-				return false;
+			if ( !IsLiveTarget( Suspect ) ) return false;
 			var held = Suspect.GetComponent<BaseInventoryComponent>()?.ActiveItem;
 			return (held is not BaseCombatWeapon || held is Weapons.Weapon { Violent: false } and not Weapons.Urethra)
 				&& pawn.HasLineOfSight( Suspect );
 		}
 
-		protected override bool ShouldCancel() => !CanApproach( (MountedPawn)Npc );
+		protected override bool ShouldCancel()
+		{
+			var pawn = (MountedPawn)Npc;
+			if ( !CanApproach( pawn ) ) return true;
+			if ( !InRange( pawn ) ) return !closingDistance;
+			closingDistance = false;
+			return false;
+		}
 		protected override void OnCancelled()
 		{
 			var pawn = (MountedPawn)Npc;
@@ -353,8 +365,10 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		protected override void OnStart()
 		{
 			var pawn = (MountedPawn)Npc;
-			if ( ShouldCancel() || pawn.Commands.UnderArrest is not { Length: > 0 } lines ) return;
+			if ( !CanApproach( pawn ) || pawn.Commands.UnderArrest is not { Length: > 0 } lines ) return;
 			Npc.Animation.SetLookTarget( Suspect );
+			closingDistance = !InRange( pawn );
+			if ( closingDistance ) AddTask( new MoveToTask( Suspect, 300 * Units.InchesPerUnit ) { Speed = pawn.Movement.RunSpeed } );
 			AddTask( new PoliceOrderTask( Game.Random.FromArray( lines ) ) );
 			AddTask( new MoveToTask( Suspect, 100 * Units.InchesPerUnit ) { Speed = pawn.Movement.WalkSpeed } );
 			if ( pawn.Commands.HoldStill is { Length: > 0 } holdStill )
@@ -743,7 +757,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		}
 		var arrest = GetSchedule<PrepareArrestSchedule>();
 		arrest.Suspect = source;
-		return arrest.CanApproach( this ) ? arrest : Investigate( source.WorldPosition, Movement.RunSpeed );
+		return arrest.CanApproach( this ) && arrest.InRange( this ) ? arrest : Investigate( source.WorldPosition, Movement.RunSpeed );
 	}
 
 	bool SameGang( MountedPawn other ) => Gang is { Length: > 0 } && Gang == other?.Gang;

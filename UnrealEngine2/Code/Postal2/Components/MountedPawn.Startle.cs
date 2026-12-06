@@ -218,7 +218,7 @@ public sealed partial class MountedPawn
 				var away = (pawn.WorldPosition - Source.WorldPosition).WithZ( 0 ).Normal;
 				if ( pawn.Movement.ProjectPoint( pawn.WorldPosition + away * (300 * Units.InchesPerUnit) ) is { } point )
 					AddTask( new MoveToTask( point ) { Speed = pawn.Movement.RunSpeed } );
-				if ( pawn.Police ) AddTask( new ResumeArrestTask( this, Source ) );
+				if ( pawn.Police ) AddTask( new ResumeArrestTask( Source ) );
 			}
 		}
 
@@ -226,7 +226,7 @@ public sealed partial class MountedPawn
 		protected override bool ShouldCancel() => !IsLiveTarget( Source );
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
 
-		sealed class ResumeArrestTask( StartleReactionSchedule reaction, GameObject suspect, bool approached = false ) : BaseTask
+		sealed class ResumeArrestTask( GameObject suspect ) : BaseTask
 		{
 			protected override TaskResult OnUpdate()
 			{
@@ -239,11 +239,6 @@ public sealed partial class MountedPawn
 					var warning = pawn.GetSchedule<PoliceWarningSchedule>();
 					warning.Weapon = weapon;
 					pawn.observation = warning;
-				}
-				else if ( !approached && pawn.HasLineOfSight( suspect ) )
-				{
-					reaction.AddTask( new MoveToTask( suspect, 300 * Units.InchesPerUnit ) { Speed = pawn.Movement.RunSpeed } );
-					reaction.AddTask( new ResumeArrestTask( reaction, suspect, true ) );
 				}
 				return TaskResult.Success;
 			}
