@@ -5,7 +5,7 @@ using System.Collections.Generic;
 namespace UnrealEngine2.Postal2.Npcs;
 
 internal sealed class LocomotionGraph( string model, float walkSpeed, float trotSpeed, float trotRate, float runSpeed, string idleName,
-	string walkName, string alternateWalk, string turnName, string runName, float walkRate, float runRate, float scaredRunRate, string[] scaredRuns, string coreAnimation, bool humanHits, string[] animalHits, float pounceRate, bool armed, bool trained, string extraAnimation, string[] linkedAnimations, string[] gestures, bool canCall, bool canRest, bool canTalk, bool personStuns, bool canGraze ) : ResourceLoader<GameMount>
+	string walkName, string alternateWalk, string turnName, string runName, float walkRate, float runRate, float scaredRunRate, string[] scaredRuns, string coreAnimation, bool humanHits, string[] animalHits, float pounceRate, bool armed, bool trained, string extraAnimation, string[] linkedAnimations, string[] gestures, bool canCall, bool canRest, bool canTalk, bool personStuns, bool canGraze, bool fastSwipe ) : ResourceLoader<GameMount>
 {
 	protected override object Load()
 	{
@@ -232,11 +232,11 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 				bool kick = gesture == "body_kick";
 				var gestureClip = kick ? FindBodyKick( Host, path, coreAnimation, extraAnimation, linkedAnimations ) : FindClip( gesture );
 				if ( gestureClip is null ) continue;
-				var gesturePose = states.AddState( builder.Clip( gestureClip, new() { SampleRootMotion = false, Looping = false, Speed = kick ? BodyKickSpeed : 1 } ) );
+				var gesturePose = states.AddState( builder.Clip( gestureClip, new() { SampleRootMotion = false, Looping = false, Speed = kick ? BodyKickSpeed : SwipeSpeed( gesture, fastSwipe ) } ) );
 				states.AddTransition( normal, gesturePose, trigger, new GraphBuilder.TransitionSettings { Duration = kick ? 0.15f : gesture == "s_flames" ? 0.3f : 0.2f } );
 				var end = gesture == "s_block" ? builder.Not( trigger ) : IsReply( gesture ) ? builder.Or( gestureEnd, talkEnd ) : gestureEnd;
 				states.AddTransition( gesturePose, normal, end, new GraphBuilder.TransitionSettings { Duration = 0.1f } );
-				if ( gesture != "s_block" ) states.AddTransition( gesturePose, normal, states.Completed( gesturePose ), new GraphBuilder.TransitionSettings { Duration = 0.1f } );
+				if ( gesture != "s_block" ) states.AddTransition( gesturePose, normal, states.Completed( gesturePose ), new GraphBuilder.TransitionSettings { Duration = MountedPawn.GestureFade } );
 			}
 			if ( canTalk && FindClip( "s_gesture1" ) is { } first && FindClip( "s_gesture2" ) is { } second && FindClip( "s_gesture3" ) is { } third )
 			{
@@ -386,6 +386,8 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 
 	internal static string FindShockClipPath( GameMount mount, string model, string core, string extra, string[] linked ) =>
 		FindClipPath( mount, model, "pl_s_shock", core, extra, linked ) ?? FindClipPath( mount, model, "s_shock", core, extra, linked );
+
+	internal static float SwipeSpeed( string name, bool fastSwipe ) => fastSwipe && name is ("z_swipeleft" or "z_swiperight") ? 1.5f : 1;
 
 	internal static string FindClipPath( GameMount mount, string model, string name, string core, string extra, string[] linked )
 	{

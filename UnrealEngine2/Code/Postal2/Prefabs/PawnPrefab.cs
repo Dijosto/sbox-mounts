@@ -474,6 +474,17 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			npc.Zombie = data.Zombie;
 			npc.SwipeRange = data.SwipeRange * Units.InchesPerUnit;
 			npc.ZombieMoans = data.ZombieMoans;
+			if ( data.Zombie )
+			{
+				npc.AttackYells = data.ZombieYells;
+				npc.SwipeDamage = data.SwipeDamage;
+				npc.SmashDamage = data.SmashDamage;
+				npc.SmashChance = data.SmashChance;
+				npc.Strikes = [];
+				foreach ( var name in PawnCatalog.ZombieAttacks )
+					if ( LocomotionGraph.FindClipPath( Host, path, name, data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is { } anim && Clip.Load( anim ) is { } clip )
+						npc.Strikes[name] = clip.Duration / LocomotionGraph.SwipeSpeed( name, data.FastSwipe );
+			}
 			if ( data.SpeciesTag is not null ) root.Tags.Add( data.SpeciesTag );
 			if ( data.Zombie || data.BystanderResponse ) npc.ReportLooksRadius = data.ReportLooksRadius * Units.InchesPerUnit;
 			if ( data.BystanderResponse )

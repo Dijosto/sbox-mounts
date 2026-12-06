@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Sandbox;
 using Sandbox.Npcs;
 using Sandbox.Npcs.Schedules;
@@ -10,6 +11,14 @@ public sealed partial class MountedPawn
 	[Property] public bool Zombie { get; set; }
 	[Property] public float SwipeRange { get; set; }
 	[Property] public string[] ZombieMoans { get; set; }
+
+	internal const float GestureFade = 0.1f;
+
+	[Property] public Dictionary<string, float> Strikes { get; set; }
+	[Property] public float SwipeDamage { get; set; }
+	[Property] public float SmashDamage { get; set; }
+	[Property] public float SmashChance { get; set; }
+	[Property] public string[] AttackYells { get; set; }
 
 	TimeUntil? reportZombieAt;
 
@@ -48,7 +57,47 @@ public sealed partial class MountedPawn
 			GetComponent<CarriedAccessories>()?.Drop();
 			Vocalize( ZombieMoans );
 		}
-		return GetSchedule<ZombiePursuitSchedule>();
+		return InStrikeRange() && Strikes is { Count: > 0 } ? GetSchedule<ZombieStrikeSchedule>() : GetSchedule<ZombiePursuitSchedule>();
+	}
+
+	bool InStrikeRange() => WorldPosition.DistanceSquared( opponent.WorldPosition ) < SwipeRange * SwipeRange;
+
+	void Strike( bool smash )
+	{
+		var forward = WorldRotation.Forward.WithZ( 0 );
+		var origin = CollisionCenter + forward * (0.8f * GetComponent<NavMeshAgent>().Radius);
+		var impulse = -forward * ((smash ? 110 : 100) * Units.InchesPerUnit);
+		foreach ( var obj in Scene.FindInPhysics( new Sphere( origin, (smash ? 140 : 130) * Units.InchesPerUnit ) ) )
+		{
+			if ( obj == GameObject || obj == Hero || (smash && obj != opponent) || obj.GetComponent<IDamageable>() is not { } victim ) continue;
+			var point = obj.GetComponent<Collider>()?.GetWorldBounds().Center ?? obj.WorldPosition;
+			if ( Scene.Trace.Ray( origin, point ).IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( obj ).IgnoreDynamic().WithoutTags( "trigger" ).Run().Hit ) continue;
+			var damage = new DamageInfo( smash ? SmashDamage : SwipeDamage, GameObject, GameObject ) { Origin = origin, Position = point, Impulse = impulse };
+			damage.Tags.Add( "melee" );
+			victim.OnDamage( damage );
+		}
+	}
+
+	sealed class ZombieStrikeSchedule : BaseSchedule
+	{
+		public override int Priority => SchedulePriorities.Combat;
+		public override bool Interruptible => false;
+
+		protected override void OnStart()
+		{
+			var zombie = (MountedPawn)Npc;
+			zombie.Movement.Stop();
+			zombie.Animation.SetLookTarget( zombie.opponent );
+			var roll = Game.Random.Float();
+			var name = roll < zombie.SmashChance ? (Game.Random.Float() < 0.5f && zombie.Strikes.ContainsKey( "z_smash_alt" ) ? "z_smash_alt" : "z_smash")
+				: roll < 0.5f ? "z_swipeleft" : "z_swiperight";
+			if ( !zombie.Strikes.TryGetValue( name, out var duration ) ) return;
+			zombie.Vocalize( zombie.AttackYells );
+			zombie.PlayGesture( name );
+			AddTask( new WaitTask( duration + GestureFade ) );
+		}
+
+		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
 	}
 
 	sealed class ZombiePursuitSchedule : BaseSchedule
@@ -59,10 +108,14 @@ public sealed partial class MountedPawn
 		{
 			var zombie = (MountedPawn)Npc;
 			Npc.Animation.SetLookTarget( zombie.opponent );
-			AddTask( new MoveToTask( zombie.opponent, zombie.SwipeRange ) { Speed = Npc.Movement.WalkSpeed } );
+			AddTask( new MoveToTask( zombie.opponent ) { Speed = Npc.Movement.WalkSpeed, FaceTarget = zombie.opponent } );
 		}
 
-		protected override bool ShouldCancel() => !IsLiveTarget( ((MountedPawn)Npc).opponent );
+		protected override bool ShouldCancel()
+		{
+			var zombie = (MountedPawn)Npc;
+			return !IsLiveTarget( zombie.opponent ) || (zombie.Strikes is { Count: > 0 } && zombie.InStrikeRange());
+		}
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
 	}
 }
