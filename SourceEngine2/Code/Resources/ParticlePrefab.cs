@@ -95,6 +95,7 @@ internal static class ParticlePrefab
 		(int Min, int Max)? sequence = null;
 		ParticleFloat rollSpeed = 0;
 		ParticleSphere sphere = null;
+		(Vector3 Min, Vector3 Max)? localVelocity = null;
 		foreach ( var op in Operators( root, "m_Initializers" ) )
 		{
 			if ( op is not Dictionary<string, object> entry ) return null;
@@ -143,6 +144,17 @@ internal static class ParticlePrefab
 					sphere = ParticleSphere.Read( entry );
 					if ( sphere is null ) return null;
 					break;
+				case "C_INIT_VelocityRandom" when localVelocity is null:
+					Vector3 min = default, max = default;
+					foreach ( var (key, parameter) in entry )
+					{
+						if ( key == "_class" ) continue;
+						if ( key == "m_LocalCoordinateSystemSpeedMin" && ParticleLiteral.Vector( parameter, out min ) ) continue;
+						if ( key == "m_LocalCoordinateSystemSpeedMax" && ParticleLiteral.Vector( parameter, out max ) ) continue;
+						return null;
+					}
+					localVelocity = (min, max);
+					break;
 				default:
 					return null;
 			}
@@ -162,6 +174,12 @@ internal static class ParticlePrefab
 			effect.ApplyRotation = yaw.HasValue || roll.HasValue || spin;
 			effect.InitialYaw = yaw.GetValueOrDefault();
 			effect.InitialRoll = roll.GetValueOrDefault();
+			if ( move && localVelocity is { } velocity )
+			{
+				var initializer = go.AddComponent<ParticleLocalVelocity>();
+				initializer.Minimum = velocity.Min;
+				initializer.Maximum = velocity.Max;
+			}
 			if ( sequence is { } range )
 			{
 				var initializer = go.AddComponent<ParticleSequence>();
