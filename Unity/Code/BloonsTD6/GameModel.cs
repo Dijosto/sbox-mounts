@@ -215,6 +215,11 @@ internal sealed class GameModel
 		/// left, ahead and up, in the game's units. Nothing if it leaves from the middle of the tower.
 		/// </summary>
 		public Vector3 Eject { get; init; }
+
+		/// <summary>
+		/// How fast the way it throws turns, in degrees a second: what it throws leaves in a spiral.
+		/// </summary>
+		public float Spin { get; init; }
 	}
 	public sealed record Attack( float Range, Weapon[] Weapons, bool SeesCamo );
 
@@ -850,6 +855,7 @@ internal sealed class GameModel
 			("PerRoundCashBonusTowerModel", "PetRabbitMergeModel", -1),
 			("SlowBloonsZoneModel", "SniperAmmoSwapTowerBehaviorModel", -1),
 			("LineProjectileEmissionModel", "EziliSupportModel", -21),
+			("SpinModel", "ThrowMarkerOffsetModel", -7),
 			("AddBerserkerBrewToProjectileModel", "AddBehaviorToSingleBloonModel", 2),
 			("AddAcidicMixtureToProjectileModel", "AcidPoolModel", 1)
 		];
@@ -1843,12 +1849,14 @@ internal sealed class GameModel
 				Effect? fired = null;
 				string[] sounds = [];
 				int perRound = 0;
+				float spin = 0;
 				foreach ( int behaviour in Objects( behaviours ) )
 				{
 					var held = Holding( behaviour );
 					try
 					{
 						if ( held?.Known == "EmissionsPerRoundFilterModel" ) perRound = I32( Fields( held, behaviour, 0, 4 ) );
+						if ( held?.Known == "SpinModel" ) spin = F32( Fields( held, behaviour, 0, 4 ) );
 						if ( held?.Known == "EjectEffectModel" ) fired ??= EffectOf( I32( Fields( held, behaviour, 0, 16 ) ) );
 						// Five sounds, five more for another kind of projectile, and which kinds those are.
 						else if ( held?.Known == "CreateSoundOnProjectileCreatedModel" && sounds.Length == 0 ) sounds = SoundsAt( Uneven( held, behaviour, 0, ( ref int next ) =>
@@ -1864,7 +1872,7 @@ internal sealed class GameModel
 						complaints.Add( e.Message );
 					}
 				}
-				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject } );
+				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin } );
 			}
 			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo );
 		}

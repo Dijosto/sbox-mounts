@@ -734,6 +734,9 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	float reaches = 1, further, slower = 1, through, harder;
 	bool leads;
 
+	// The most a weapon throws at once to make up for throws it had no time for.
+	const int MostThrows = 8;
+
 	// How far a beam goes that the game lets go on for ever, in the game's units: across one of its maps.
 	const float Furthest = 300;
 
@@ -950,8 +953,11 @@ public abstract class Tower : BaseNpc, Component.IPressable
 					sought = true;
 				}
 				if ( target is null ) break;
-				ready[mine] = weapon.Interval * slower;
-				Use( weapon, attack, from, target, helper );
+				float every = weapon.Interval * slower;
+				ready[mine] = every;
+				// One that throws more often than the game is drawn throws all it should have since.
+				int throws = every > 0 && every < Time.Delta ? Math.Clamp( (int)(Time.Delta / every), 1, MostThrows ) : 1;
+				for ( int thrown = throws - 1; thrown >= 0 && target.IsValid(); thrown-- ) Use( weapon, attack, from, target, helper, thrown * every );
 			}
 		}
 	}
@@ -975,7 +981,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		return target ?? far;
 	}
 
-	void Use( GameModel.Weapon weapon, GameModel.Attack attack, Vector3 from, Bloon target, int helper )
+	void Use( GameModel.Weapon weapon, GameModel.Attack attack, Vector3 from, Bloon target, int helper, float ago = 0 )
 	{
 		var thrown = weapon.Projectile;
 		var aim = (target.WorldPosition - from).Normal;
@@ -991,6 +997,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		}
 
 		var emission = weapon.Emission;
+		// What turns as it throws throws the way it has turned to, whatever it is aimed at.
+		if ( weapon.Spin != 0 ) aim = Rotation.FromYaw( -weapon.Spin * (Time.Now - ago) ).Forward;
 		bool allRound = emission.Kind == GameModel.Emit.Arc && emission.Spread >= 360;
 		// What a tower flies does its aiming: the pad it flies from stays as it was put.
 		bool turns = !allRound && !aim.WithZ( 0 ).IsNearZeroLength;
@@ -1023,7 +1031,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			var feet = helper >= 0 ? Where( helper ) : WorldPosition;
 			var ahead = turns ? aim.WithZ( 0 ).Normal : (helper >= 0 && helpers[helper].Shown.IsValid() ? helpers[helper].Shown.WorldRotation : WorldRotation).Forward;
 			from = feet + (ahead * weapon.Eject.y + Vector3.Cross( Vector3.Up, ahead ) * weapon.Eject.x + Vector3.Up * weapon.Eject.z) * BloonsTD6Mount.Scale;
-			if ( !thrown.Waits && !(target.WorldPosition - from).IsNearZeroLength ) aim = (target.WorldPosition - from).Normal;
+			if ( !thrown.Waits && weapon.Spin == 0 && !(target.WorldPosition - from).IsNearZeroLength ) aim = (target.WorldPosition - from).Normal;
 		}
 
 		if ( weapon.Fired is { } fired ) Projectile.Shown( fired.Asset, from, Rotation.LookAt( aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ) ), fired.Lifespan, fired.Scale );
