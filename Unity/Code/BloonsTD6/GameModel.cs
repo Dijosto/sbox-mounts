@@ -314,8 +314,32 @@ internal sealed class GameModel
 		/// </summary>
 		public Morph Becomes { get; init; }
 
-		public bool Useful => Attacks.Length > 0 || Once.Length > 0 || Makes.Length > 0 || Hurts > 0 || Helps.Length > 0 || Becomes is not null;
+		/// <summary>
+		/// What it does for the nearest few towers, each for so many seconds.
+		/// </summary>
+		public Gift[] Gives { get; init; } = [];
+
+		/// <summary>
+		/// The cash it gives, how much of it is paid back and what share of the cash earned after goes to
+		/// paying it, how much more cash for each tower near of the kinds in <see cref="CashFor"/> by how far
+		/// along its paths it is, the most cash it gives, and the lives it gives.
+		/// </summary>
+		public float Cash { get; init; }
+		public float Owed { get; init; }
+		public float Repaid { get; init; }
+		public float[] CashPer { get; init; } = [];
+		public string[] CashFor { get; init; } = [];
+		public float MostCash { get; init; }
+		public float Lives { get; init; }
+
+		public bool Useful => Attacks.Length > 0 || Once.Length > 0 || Makes.Length > 0 || Hurts > 0 || Helps.Length > 0 || Becomes is not null || Gives.Length > 0 || Cash > 0 || Lives > 0;
 	}
+
+	/// <summary>
+	/// What an ability does for as many as <see cref="Most"/> of the nearest towers, each no further along a
+	/// path than <see cref="Tier"/>, for so many seconds: the tower itself among them or not.
+	/// </summary>
+	public sealed record Gift( Buff Does, float For, int Most, int Tier, bool Self );
 
 	/// <summary>
 	/// Towers an ability turns into another for a time, or for good if no time: the tower itself, or as many
@@ -825,6 +849,18 @@ internal sealed class GameModel
 		static readonly (string Class, string Near, int Apart)[] Unnamed =
 		[
 			("AttackFilterModel", "AttackModel", 3),
+			("ImfLoanModel", "ImmunityModel", -1),
+			("CashPerTowerInRangeModel", "CreateEffectOnAbilityEndModel", -5),
+			("BonusLivesOnAbilityModel", "ArcaneMetamorphosisModel", 6),
+			("OverclockModel", "MutateRemoveAllAttacksOnAbilityActivateModel", 2),
+			("CallToArmsModel", "ArcaneMetamorphosisModel", 8),
+			("TakeAimModel", "SyphonManaFromGraveyardsModel", 1),
+			("LongArmOfLightModel", "LeakDamageMultiplierModel", 2),
+			("BiohackModel", "ArcaneMetamorphosisModel", 2),
+			("DamageUpModel", "CreateSoundOnAbilityModel", 2),
+			("MonkeyFanClubModel", "MorphTowerModel", -1),
+			("ActivateRangeSupportZoneModel", "ActivateSlowZoneOnAbilityModel", -3),
+			("ActivateDamageModifierSupportZoneModel", "ActivateLightningRodZapModel", -2),
 			("FilterInvisibleModel", "FilterGlueLevelModel", 2),
 			("FilterInvisibleSubIntelModel", "FilterGlueLevelModel", 3),
 			("EmissionWithOffsetsModel", "EmissionOverTimeModel", 1),
@@ -1499,6 +1535,32 @@ internal sealed class GameModel
 			}
 		}
 
+		// What follows a fan club's seven pictures: the pierce, size and damage it adds, its effects and where they come from.
+		const int FanClubRest = 48;
+
+		/// <summary>
+		/// What was read of an object in a section of things an ability does that are shown on the towers
+		/// they are done for: it begins with two flags and two names of every object.
+		/// </summary>
+		T Buffed<T>( Section section, int id, ReadOne<T> read )
+		{
+			if ( !uneven.TryGetValue( section.First, out var known ) )
+			{
+				var all = new Dictionary<int, T>();
+				int at = section.Body;
+				for ( int i = 0; i < section.Count; i++ )
+				{
+					at += 2;
+					Text( ref at, true );
+					Text( ref at, true );
+				}
+				for ( int i = 0; i < section.Count; i++ ) all[section.First + i] = read( ref at );
+				if ( at != section.End ) throw new InvalidDataException( $"{section.Known ?? section.Class} isn't laid out as expected." );
+				uneven[section.First] = known = all;
+			}
+			return ((Dictionary<int, T>)known)[id];
+		}
+
 		// What follows an ability's names, picture and behaviours, and where in it is how long it takes to be ready again.
 		const int AbilityRest = 49, AbilityCooldown = 45;
 
@@ -1537,6 +1599,10 @@ internal sealed class GameModel
 				string[] sounds = [];
 				var helps = new List<(Buff, float)>();
 				Morph becomes = null;
+				var gives = new List<Gift>();
+				float cash = 0, owed = 0, repaid = 0, mostCash = 0, lives = 0;
+				float[] cashPer = [];
+				string[] cashFor = [];
 				foreach ( int behaviour in Objects( behaviours ) )
 				{
 					var held = Holding( behaviour );
@@ -1613,6 +1679,149 @@ internal sealed class GameModel
 								return new Morph( into > 0 ? Builds( into ) : null, MathF.Max( seconds, 0 ), self, most, tier, kinds?.Split( ',', StringSplitOptions.RemoveEmptyEntries ) ?? [] );
 							} );
 							break;
+						// Its name, a flag, how much further the towers reach by a share and by so much, how far it
+						// reaches, how many towers, a flag, how long and which towers.
+						case "ActivateRangeSupportZoneModel":
+							helps.Add( Buffed( held, behaviour, ( ref int next ) =>
+							{
+								string zone = Text( ref next, true );
+								next += 27;
+								float radius = F32( next - 18 );
+								return (new Buff( zone ?? held.Known, radius >= EveryTower ? -1 : radius, data[next - 10] != 0, null, F32( next - 26 ), F32( next - 22 ), 1, 0, false ), F32( next - 9 ));
+							} ) );
+							break;
+						// Its name, a flag, how far it reaches, a flag, how many towers, two flags, how long, the
+						// damage it adds against some bloons, and which towers.
+						case "ActivateDamageModifierSupportZoneModel":
+							var against = Buffed( held, behaviour, ( ref int next ) =>
+							{
+								string zone = Text( ref next, true );
+								next += 24;
+								float radius = F32( next - 23 );
+								int adds = I32( next - 8 );
+								var bonus = adds > 0 && Holding( adds ) is { Known: "DamageModifierForTagModel" } tagged ? ReadBonus( tagged, adds ) : null;
+								return (new Buff( zone ?? held.Known, radius >= EveryTower ? -1 : radius, data[next - 14] != 0, null, 0, 0, 1, 0, false ) { Bonuses = bonus is { } one ? [one] : [] }, F32( next - 12 ));
+							} );
+							if ( against.Item1.Bonuses.Length > 0 ) helps.Add( against );
+							break;
+						// How many times as often the towers it reaches attack, a flag, three names and how long.
+						case "CallToArmsModel":
+							helps.Add( Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								float times = F32( next );
+								next += 5;
+								Text( ref next, true );
+								Text( ref next, true );
+								string call = Text( ref next, true );
+								next += 4;
+								return (new Buff( call ?? held.Known, 0, true, null, 0, 0, 1 / MathF.Max( times, 0.01f ), 0, false ), F32( next - 4 ));
+							} ) );
+							break;
+						// How many times as far it reaches, what it then throws looks like and how much bigger it
+						// is, the bloons it can't pop, how much more damage, its name and how long.
+						case "LongArmOfLightModel":
+							helps.Add( Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								float times = F32( next );
+								int more = I32( next + 16 ), cannot = I32( next + 12 );
+								next += 20;
+								string arm = Text( ref next, true );
+								next += 4;
+								return (new Buff( arm ?? held.Known, 0, true, [Itself], times - 1, 0, 1, 0, false, more, cannot == 0 ), F32( next - 4 ));
+							} ) );
+							break;
+						// For how many sixtieths of a second it does how much more damage, and what it throws looks like.
+						case "DamageUpModel":
+							at = Fields( held, behaviour, 0, 12 );
+							helps.Add( (new( held.Known, 0, true, [Itself], 0, 0, 1, 0, false, I32( at + 4 ) ), I32( at ) / 60f) );
+							break;
+						// For how many sixtieths of a second the towers it reaches reach how many times as far, how
+						// much less they spread, two pictures, an effect, three names and an order.
+						case "TakeAimModel":
+							helps.Add( Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								float seconds = I32( next ) / 60f, times = F32( next + 4 );
+								next += 12;
+								Text( ref next, false );
+								Text( ref next, false );
+								next += 4;
+								Text( ref next, true );
+								Text( ref next, true );
+								Text( ref next, true );
+								next += 4;
+								return (new Buff( held.Known, 0, true, null, times - 1, 0, 1, 0, false ), seconds);
+							} ) );
+							break;
+						// For how many sixtieths of a second a tower takes how much as long between attacks, a
+						// village's reach, two names, how many at once, two pictures, an effect, two names, then
+						// what a paragon's does.
+						case "OverclockModel":
+							gives.Add( Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								float seconds = I32( next ) / 60f, rate = F32( next + 4 );
+								next += 12;
+								string clock = Text( ref next, true );
+								Text( ref next, true );
+								next += 4;
+								Text( ref next, false );
+								Text( ref next, false );
+								next += 4;
+								Text( ref next, true );
+								Text( ref next, true );
+								next += 17;
+								return new Gift( new Buff( clock ?? held.Known, -1, false, null, 0, 0, rate, 0, false ), seconds, 1, int.MaxValue, false );
+							} ) );
+							break;
+						// How long, how much more damage, how many towers, what they then do, which towers and an effect.
+						case "BiohackModel":
+							gives.Add( Buffed( held, behaviour, ( ref int next ) =>
+							{
+								next += 24;
+								return new Gift( new Buff( held.Known, 0, false, null, 0, 0, 1, 0, false, F32( next - 20 ) ), F32( next - 24 ), I32( next - 16 ), int.MaxValue, false );
+							} ) );
+							break;
+						// How long, the furthest step and how many towers of its kind, how far, and how much as
+						// long they take between attacks: then what it looks like.
+						case "MonkeyFanClubModel":
+							gives.Add( Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								int numbers = next;
+								next += 24;
+								for ( int i = 0; i < 7; i++ ) Text( ref next, false );
+								var club = new Gift( new Buff( held.Known, F32( numbers + 12 ), true, [family], 0, 0, F32( numbers + 16 ), F32( next ), false, I32( next + 8 ) ), F32( numbers ), I32( numbers + 8 ), I32( numbers + 4 ), true );
+								next += FanClubRest;
+								Text( ref next, true );
+								next += 4;
+								return club;
+							} ) );
+							break;
+						// The cash lent, the share of what is earned after that pays it back, a picture and how long it shows.
+						case "ImfLoanModel":
+							(cash, repaid) = Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								var loan = (F32( next ), F32( next + 4 ));
+								next += 8;
+								Text( ref next, false );
+								next += 8;
+								return loan;
+							} );
+							owed = cash;
+							break;
+						// The towers that count, the cash, how much more for each by its step, how much further it
+						// looks for them, the most cash, then how the sum is shown.
+						case "CashPerTowerInRangeModel":
+							(cash, cashFor, cashPer, mostCash) = Uneven( held, behaviour, 0, ( ref int next ) =>
+							{
+								var pays = (F32( next + 4 ), Strings( I32( next ) ) ?? [], Floats( I32( next + 8 ) ) ?? [], F32( next + 16 ));
+								next += 20;
+								Text( ref next, false );
+								next += 12;
+								return pays;
+							} );
+							break;
+						case "BonusLivesOnAbilityModel":
+							lives = F32( Fields( held, behaviour, 0, 4 ) );
+							break;
 						case "CreateEffectOnAbilityModel":
 							effect ??= EffectOf( I32( Fields( held, behaviour, 0, 9 ) ) );
 							break;
@@ -1621,7 +1830,7 @@ internal sealed class GameModel
 							break;
 					}
 				}
-				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { Helps = [.. helps], Becomes = becomes };
+				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { Helps = [.. helps], Becomes = becomes, Gives = [.. gives], Cash = cash, Owed = owed, Repaid = repaid, CashFor = cashFor, CashPer = cashPer, MostCash = mostCash, Lives = lives };
 			}
 			catch ( InvalidDataException e )
 			{

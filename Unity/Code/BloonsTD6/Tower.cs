@@ -950,6 +950,38 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				}
 			}
 		}
+		foreach ( var gift in ability.Gives )
+		{
+			int left = gift.Most;
+			float within = gift.Does.Radius < 0 ? float.MaxValue : (gift.Does.Radius > 0 ? gift.Does.Radius : tower.Range) * BloonsTD6Mount.Scale;
+			foreach ( var other in Scene.GetAll<Tower>().OrderBy( t => t.WorldPosition.DistanceSquared( WorldPosition ) ).ToArray() )
+			{
+				if ( left <= 0 ) break;
+				if ( (other == this && !gift.Self) || other.Own is not { } theirs || Tier( theirs.Id ) > gift.Tier ) continue;
+				if ( gift.Does.Only is { } only && !only.Contains( GameModel.FamilyOf( theirs.Id ) ) ) continue;
+				if ( other.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) > within ) continue;
+				other.given.RemoveAll( g => g.Does.Id == gift.Does.Id );
+				other.given.Add( (gift.Does, gift.For) );
+				other.helped = 0;
+				left--;
+			}
+		}
+		if ( ability.Cash > 0 )
+		{
+			float cash = ability.Cash;
+			if ( ability.CashPer.Length > 0 )
+			{
+				foreach ( var other in Scene.GetAll<Tower>() )
+				{
+					if ( other.Own is not { } theirs || !ability.CashFor.Contains( GameModel.FamilyOf( theirs.Id ) ) ) continue;
+					if ( other.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) > tower.Range * BloonsTD6Mount.Scale ) continue;
+					cash += ability.CashPer[Math.Min( Tier( theirs.Id ), ability.CashPer.Length - 1 )];
+				}
+			}
+			if ( ability.MostCash > 0 ) cash = MathF.Min( cash, ability.MostCash );
+			BloonSpawner.Lend( Scene, cash, ability.Owed, ability.Repaid );
+		}
+		if ( ability.Lives > 0 ) BloonSpawner.Spare( Scene, ability.Lives );
 		foreach ( var (does, time) in ability.Helps )
 		{
 			lent.RemoveAll( l => l.Does == does );

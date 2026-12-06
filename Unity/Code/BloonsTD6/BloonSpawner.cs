@@ -118,7 +118,34 @@ public sealed class BloonSpawner : Component, Component.IPressable
 	/// </summary>
 	internal static void Earn( Scene scene, float cash )
 	{
-		if ( Networking.IsHost && cash > 0 && Charging( scene ) is { } spawner ) spawner.Cash += (int)MathF.Round( cash );
+		if ( !Networking.IsHost || cash <= 0 || Charging( scene ) is not { } spawner ) return;
+		// A share of it pays back what was lent.
+		float pays = MathF.Min( cash * spawner.repaid, spawner.owed );
+		spawner.owed -= pays;
+		spawner.Cash += (int)MathF.Round( cash - pays );
+	}
+
+	// The cash an ability lent that isn't paid back yet, and the share of what is earned that pays it.
+	float owed, repaid;
+
+	/// <summary>
+	/// An ability gives cash: so much of it is owed, and is paid back by a share of what is earned after.
+	/// </summary>
+	internal static void Lend( Scene scene, float cash, float owed, float share )
+	{
+		if ( !Networking.IsHost || Charging( scene ) is not { } spawner ) return;
+		spawner.Cash += (int)MathF.Round( cash );
+		if ( owed <= 0 ) return;
+		spawner.owed += owed;
+		spawner.repaid = share;
+	}
+
+	/// <summary>
+	/// An ability gives lives.
+	/// </summary>
+	internal static void Spare( Scene scene, float lives )
+	{
+		if ( Networking.IsHost && scene.GetAll<BloonSpawner>().FirstOrDefault( s => s.Running && s.BloonsCostLives ) is { } spawner ) spawner.Lives += (int)MathF.Round( lives );
 	}
 
 	internal static void Popped( Scene scene, int pops ) => Earn( scene, pops * (Charging( scene )?.CashPerPop ?? 0) );
@@ -156,6 +183,7 @@ public sealed class BloonSpawner : Component, Component.IPressable
 		Round = Math.Max( FirstRound, 1 ) - 1;
 		next = 0;
 		asked = false;
+		owed = 0;
 		Cash = StartingCash;
 		Lives = StartingLives;
 	}

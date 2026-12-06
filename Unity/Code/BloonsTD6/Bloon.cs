@@ -11,7 +11,8 @@ namespace Unity.BloonsTD6;
 [Title( "Bloon" ), Category( "Bloons TD 6" ), Icon( "circle" )]
 public sealed class Bloon : BaseNpc
 {
-	public const string BloonFaction = "btd6_bloon";
+	// The engine's faction of things that are hostile to all: its friendly NPCs attack them on sight.
+	public const string BloonFaction = Factions.Monster;
 
 	/// <summary>
 	/// How much of a weapon's damage is one point of the game's: what pops one layer.
