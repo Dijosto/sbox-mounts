@@ -16,6 +16,7 @@ public sealed partial class MountedPawn
 	[Property] public float PounceSpeed { get; set; }
 	[Property] public string[] PounceSounds { get; set; }
 	[Property] public float JumpDuration { get; set; }
+	[Property] public float PounceDuration { get; set; }
 	[Property] public float BiteDuration { get; set; }
 	[Property] public string Whimper { get; set; }
 	[Property] public string BiteSound { get; set; }
@@ -217,7 +218,7 @@ public sealed partial class MountedPawn
 					AddTask( new MoveToTask( point, 70 * Units.InchesPerUnit ) { Speed = dog.TrotSpeed } );
 			}
 			dog.readyForThrow = default;
-			AddTask( new PlayTask( "pounce", dog.JumpDuration, partner ) );
+			AddTask( new PlayTask( "fetch_jump", dog.JumpDuration, partner ) );
 			int barks = Game.Random.Int( 2, 4 );
 			for ( int i = 0; i < barks; i++ )
 				AddTask( new PlayTask( "bark", dog.BarkDuration ) );
@@ -499,7 +500,7 @@ public sealed partial class MountedPawn
 				// Commit to the charge so crowd avoidance cannot steer around the intended contact.
 				dog.Movement.Stop();
 				dog.Launch( offset.WithZ( 0 ).Normal * dog.PounceSpeed );
-				nextBite = dog.JumpDuration;
+				nextBite = dog.PounceDuration;
 				return TaskResult.Running;
 			}
 
