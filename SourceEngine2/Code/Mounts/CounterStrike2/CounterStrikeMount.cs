@@ -34,6 +34,7 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 	protected override bool CreateMapObject( Sandbox.GameObject go, Sandbox.MapLoader.ObjectEntry entity ) =>
 		entity.TypeName switch
 		{
+			"prop_physics_multiplayer" => CreatePhysicsProp( go, entity ),
 			"info_map_parameters" => MapWeather.Create( go, entity ),
 			"info_particle_system" => MapParticle.Create( go, entity ),
 			"light_barn" => BarnLight.TryCreate( go, entity ),
@@ -44,6 +45,24 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 			"sky_camera_volume_target" => SkyCameraTarget.Create( go, entity ),
 			_ => false
 		};
+
+	static bool CreatePhysicsProp( Sandbox.GameObject go, Sandbox.MapLoader.ObjectEntry entity )
+	{
+		var model = entity.GetResource<Sandbox.Model>( "model" );
+		if ( model is null || model.IsError ) return false;
+
+		const int startAsleep = 1, debris = 4, motionDisabled = 8;
+		int flags = entity.GetValue<int>( "spawnflags" );
+		if ( (flags & debris) != 0 ) go.Tags.Add( "debris" );
+
+		var prop = go.AddComponent<Sandbox.Prop>();
+		prop.Model = model;
+		prop.MaterialGroup = entity.GetString( "skin", "default" );
+		prop.Tint = entity.GetValue( "rendercolor", Color.White );
+		prop.StartAsleep = (flags & startAsleep) != 0;
+		prop.IsStatic = (flags & motionDisabled) != 0;
+		return true;
+	}
 
 	protected override Sandbox.SceneObject CreateMapSceneObject( Sandbox.SceneWorld world, Sandbox.MapLoader.ObjectEntry entity ) =>
 		entity.TypeName == "path_particle_rope_clientside" ? StaticParticleCable.Create( world, entity ) : null;
