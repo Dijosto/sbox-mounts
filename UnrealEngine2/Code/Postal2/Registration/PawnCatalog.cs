@@ -266,7 +266,7 @@ internal sealed partial class PawnCatalog
 			context.Add( ResourceType.AnimationGraph, graph, new LocomotionGraph( data.Model, walk, data.Speed * data.TrottingPct, data.TrotRate, data.Speed,
 				data.Idle, data.Walk, alternateWalk, data.Turn, run, data.WalkRate, data.RunRate, humanEscape ? data.RunRate : data.ScaredRunRate, scaredRuns, data.CoreAnimation, person && data.Idle == "s_base1" && !data.Immune, data.HitPoses, data.BiteDamage > 0 || data.ShakesOffFire ? data.PounceRate : 0, farGun is not null || data.CanCarryFirearms, data.Trained, data.ExtraAnimation, data.LinkedAnimations, gestures, data.CanCall, data.Feline, data.BystanderResponse && !data.NoExtendedAnims, data.CanBeBlinded, data.RunsScaredWhenHit ) );
 			var prefab = new PawnPrefab( title, key.Replace( '/', '.' ), data, graph, death, headSkins ?? [data.HeadSkin],
-				new Transform( data.HeadOffset, headRotation, data.HeadScale * data.HeadDrawScale ), staticHead, closeGun, farGun, witnessRange, weapons.VomitStream );
+				new Transform( data.HeadOffset, headRotation, data.HeadScale * data.HeadDrawScale ), staticHead, closeGun, farGun, witnessRange, weapons.VomitStream, weapons.UrineStream );
 			prefab.Tags.Add( "npc" );
 			context.Add( ResourceType.PrefabFile, $"entities/npcs/{id}.prefab", prefab );
 		}

@@ -10,7 +10,8 @@ namespace UnrealEngine2.Postal2.Weapons;
 internal sealed partial class WeaponCatalog
 {
 	internal DervishEffects CatEffects { get; private set; }
-	internal Npcs.VomitStream.Settings VomitStream { get; private set; }
+	internal Npcs.PawnFluidStream.Settings UrineStream { get; private set; }
+	internal Npcs.PawnFluidStream.Settings VomitStream { get; private set; }
 
 	// Both and Double are the two firing styles that can catch a melee swing.
 	bool CanBlockMelee( string key ) => Inherited( key, e => e.FiringStyle ) is 4 or 5;
@@ -346,11 +347,12 @@ internal sealed partial class WeaponCatalog
 		context.Add( ResourceType.PrefabFile, Npcs.BodyFirePrefab.AssetPath, new Npcs.BodyFirePrefab(
 			assets.RegisterSpriteEffect( context, torso, true ), Inherited( torso, e => e.LifeSpan ).Value,
 			Inherited( torso, e => e.ProjectileDamage ).Value, Inherited( torso, e => e.FireHealth ).Value ) );
-		const string vomit = "FX/PukePourFeeder";
-		VomitStream = new( assets.RegisterLineEffect( context, vomit, "StripEmitter", true ),
-			assets.RegisterSpriteEffect( context, Inherited( vomit, e => e.SplashClass ), true ), Inherited( vomit, e => e.PourSpeed ).Value,
-			Inherited( vomit, e => e.PourLift ) ?? 0, Inherited( vomit, e => e.PourVariance ) ?? 0,
-			Inherited( vomit, e => e.ArcSamples ).Value, Inherited( vomit, e => e.DripInterval ).Value );
+		VomitStream = Stream( context, "FX/PukePourFeeder" );
+		UrineStream = Stream( context, "FX/UrinePourFeeder" ) with { Puddle = RegisterPuddle( context, assets, files, "FX/UrinePourFeeder" ) };
+		Npcs.PawnFluidStream.Settings Stream( MountContext context, string feeder ) => new( assets.RegisterLineEffect( context, feeder, "StripEmitter", true ),
+			assets.RegisterSpriteEffect( context, Inherited( feeder, e => e.SplashClass ), true ), Inherited( feeder, e => e.PourSpeed ).Value,
+			Inherited( feeder, e => e.PourLift ) ?? 0, Inherited( feeder, e => e.PourVariance ) ?? 0,
+			Inherited( feeder, e => e.ArcSamples ).Value, Inherited( feeder, e => e.DripInterval ).Value );
 		if ( weapons.Contains( "Inventory/PlagueWeapon" ) ) RegisterPlagueExplosion( context, assets );
 		var tracer = ReadEmitters( "Postal2Game/BulletTracer", files ).Single();
 		const string tracerMaterial = "materials/particles/Postal2Game/BulletTracer.vmat";
@@ -801,11 +803,9 @@ internal sealed partial class WeaponCatalog
 					float fire = Inherited( key, e => e.PrimarySpeed ).Value;
 					setup = new UrethraSetup( mesh, RegisterAmmo( context, Inherited( key, e => e.Ammo ), title ), Inherited( key, e => e.PickupAmmoCount ) ?? 0,
 						drawSpeed, prep, fire, end, Inherited( key, e => e.FuelRate ).Value, Inherited( key, e => e.RechargeRate ).Value,
-						Inherited( key, e => e.FireOffset ).Value.z, Inherited( feeder, e => e.PourSpeed ).Value, Inherited( feeder, e => e.PourLift ).Value,
-						Inherited( feeder, e => e.PourVariance ) ?? 0, assets.RegisterLineEffect( context, feeder, "StripEmitter", true ),
-						assets.RegisterSpriteEffect( context, Inherited( feeder, e => e.SplashClass ), true ), steamPath, RegisterPuddle( context, assets, files, feeder ),
-						Inherited( feeder, e => e.FluidQuantity ).Value, Inherited( feeder, e => e.ArcSamples ).Value, Inherited( feeder, e => e.DripInterval ).Value,
-						assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ), assets.RegisterWeaponSound( context, Inherited( key, e => e.LoopSound ), true ),
+						Inherited( key, e => e.FireOffset ).Value.z, UrineStream.Speed, UrineStream.Lift, UrineStream.Variance,
+						UrineStream.Effect, UrineStream.Splash, steamPath, UrineStream.Puddle, Inherited( feeder, e => e.FluidQuantity ).Value,
+						UrineStream.Samples, UrineStream.Interval, assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ), assets.RegisterWeaponSound( context, Inherited( key, e => e.LoopSound ), true ),
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.EndSound ) ) );
 					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, fire, end, 0, new( "Shoot1Prep", "Shoot1", "Shoot1End", [] ) ) );
 				}

@@ -42,6 +42,8 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 		var catnip = canRest ? builder.BoolParameter( "catnip_sleep" ) : default;
 		var flashStunned = canBeBlinded ? builder.BoolParameter( "flash_stunned" ) : default;
 		var phonePhase = canCall ? builder.FloatParameter( "cell_phase", 0, 4 ) : default;
+		var markClip = canRest ? FindClip( "piss" ) : null;
+		var markRate = markClip is null ? default : builder.FloatParameter( "mark_rate", 0, 1 );
 		var gestureTriggers = System.Array.ConvertAll( gestures, name => (name, trigger: builder.BoolParameter( name )) );
 		var kissClip = canTalk ? FindClip( "kiss2" ) : null;
 		var kissTrigger = kissClip is not null ? builder.BoolParameter( "kiss2" ) : default;
@@ -208,6 +210,17 @@ internal sealed class LocomotionGraph( string model, float walkSpeed, float trot
 				movement = call.Build();
 			}
 			var normal = states.AddState( movement );
+			if ( markClip is not null && FindClip( "cover" ) is { } cover )
+			{
+				var finished = builder.Compare( markRate, GraphBuilder.FloatComparison.NearEqual, 0, 0.01f );
+				var mark = states.AddState( builder.SpeedScale( builder.Clip( markClip, new() { Looping = false, SampleRootMotion = false } ), markRate ) );
+				var bury = states.AddState( builder.Clip( cover, new() { Looping = false, SampleRootMotion = false } ) );
+				var blend = new GraphBuilder.TransitionSettings { Duration = 0.2f };
+				states.AddTransition( normal, mark, builder.Not( finished ), blend );
+				states.AddTransition( mark, normal, finished, blend );
+				states.AddTransition( mark, bury, states.Completed( mark ), blend );
+				states.AddTransition( bury, normal, finished, blend );
+			}
 			foreach ( var (gesture, trigger) in gestureTriggers )
 			{
 				bool kick = gesture == "body_kick";

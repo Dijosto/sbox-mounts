@@ -107,8 +107,24 @@ public sealed partial class MountedPawn
 				AddTask( new WaitTask( pawn.StandDuration ) );
 				AddTask( new ContentCatTask( pawn ) );
 				if ( pawn.Cat.SniffDuration > 0 && Game.Random.Float() < 0.4f ) AddTask( new SniffTask( pawn ) );
+				else if ( pawn.Cat.MarkTime > 0 && pawn.Cat.CoverTime > 0 && Game.Random.Float() < 0.35f )
+				{
+					AddTask( new MarkGroundTask( pawn.Cat, Game.Random.Float( 0.5f, 1 ) ) );
+					break;
+				}
 			} while ( Game.Random.Float() < 0.1f );
 		}
+	}
+
+	sealed class MarkGroundTask( CatchableCat cat, float rate ) : WaitTask( cat.MarkTime / rate + cat.CoverTime )
+	{
+		protected override void OnStart()
+		{
+			base.OnStart();
+			cat.MarkRate = rate;
+		}
+
+		protected override void OnEnd() => cat.MarkRate = 0;
 	}
 
 	sealed class ContentCatTask( MountedPawn pawn ) : BaseTask

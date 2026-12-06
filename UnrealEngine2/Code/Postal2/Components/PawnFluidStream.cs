@@ -4,11 +4,13 @@ using System.Linq;
 
 namespace UnrealEngine2.Postal2.Npcs;
 
-public sealed class VomitStream : Component, Component.IAnimationEvent
+public sealed class PawnFluidStream : Component, Component.IAnimationEvent
 {
-	internal record struct Settings( string Effect, string Splash, float Speed, float Lift, float Variance, int Samples, float Interval );
+	internal record struct Settings( string Effect, string Splash, float Speed, float Lift, float Variance, int Samples, float Interval, Weapons.PuddleSetup Puddle = null );
 
-	[Property] public SkinnedModelRenderer Head { get; set; }
+	[Property] public Weapons.PuddleFeeder Pools { get; set; }
+	[Property] public bool GroundMarking { get; set; }
+	[Property] public SkinnedModelRenderer Renderer { get; set; }
 	[Property] public GameObject Prefab { get; set; }
 	[Property] public GameObject SplashPrefab { get; set; }
 	[Property] public int Samples { get; set; }
@@ -27,8 +29,8 @@ public sealed class VomitStream : Component, Component.IAnimationEvent
 	void Component.IAnimationEvent.OnAnimationEvent( AnimationEvent data )
 	{
 		if ( data is not Base.AnimationNotify notify ) return;
-		if ( notify.Name == "Notify_StopPuking" ) Stop();
-		else if ( notify.Name == "Notify_StartPuking" && arc is null && Mouth( out var mouth ) )
+		if ( notify.Name == (GroundMarking ? "Notify_PissStop" : "Notify_StopPuking") ) Stop();
+		else if ( notify.Name == (GroundMarking ? "Notify_PissStart" : "Notify_StartPuking") && arc is null && Mouth( out var mouth ) )
 		{
 			if ( !Application.IsDedicatedServer )
 			{
@@ -42,7 +44,7 @@ public sealed class VomitStream : Component, Component.IAnimationEvent
 	bool Mouth( out Transform mouth )
 	{
 		mouth = default;
-		return Head.IsValid() && Head.TryGetBoneTransform( Head.Model.Bones.GetBone( "lower_lip" ), out mouth );
+		return Renderer.IsValid() && Renderer.TryGetBoneTransform( Renderer.Model.Bones.GetBone( GroundMarking ? "Bip01 pelvis" : "lower_lip" ), out mouth );
 	}
 
 	protected override void OnUpdate()
@@ -54,14 +56,23 @@ public sealed class VomitStream : Component, Component.IAnimationEvent
 
 	void UpdateStream( Transform mouth )
 	{
-		var velocity = mouth.Rotation.Right * Speed + Vector3.Up * Lift;
+		var velocity = (GroundMarking ? -mouth.Rotation.Forward : mouth.Rotation.Right) * Speed + Vector3.Up * Lift;
 		var trace = Scene.Trace.IgnoreGameObjectHierarchy( GameObject.Parent ).WithoutTags( "trigger" );
 		var hit = arc.Trace( trace, mouth.Position, velocity, Acceleration, Interval, Time.Delta );
 		if ( Networking.IsHost )
 		{
 			var pawn = hit.GameObject?.GetComponentInParent<MountedPawn>();
-			if ( pawn.IsValid() && pawn != splashed ) pawn.HitByVomit( GameObject.Parent );
+			if ( pawn.IsValid() && pawn != splashed )
+			{
+				if ( GroundMarking ) pawn.Splashed( GameObject.Parent );
+				else pawn.HitByVomit( GameObject.Parent );
+			}
 			splashed = pawn;
+			if ( GroundMarking )
+			{
+				if ( hit.GameObject?.GetComponentInParent<FoodPickup>() is { } food ) food.Tainted = true;
+				Pools.Pour( hit, Vector3.Zero, pawn.IsValid() && pawn.Burning.IsValid() );
+			}
 		}
 		if ( !stream.IsValid() ) return;
 		stream.WorldPosition = mouth.Position;
@@ -69,8 +80,9 @@ public sealed class VomitStream : Component, Component.IAnimationEvent
 		splash.Update( SplashPrefab, hit, 40 * Units.InchesPerUnit );
 	}
 
-	void Stop()
+	internal void Stop()
 	{
+		Pools?.ReleasePuddle();
 		splash.Stop();
 		arc = null;
 		splashed = null;

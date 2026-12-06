@@ -43,6 +43,15 @@ public sealed class CatchableCat : Component, Component.ICollisionListener
 
 	void OnSitChanged( bool before, bool after ) => GetComponent<MountedPawn>()?.Renderer?.Animation.Parameters.TrySet( "sitting", after );
 
+	[Property] public float MarkTime { get; set; }
+	[Sync( SyncFlags.FromHost ), Change( nameof( OnMarkRateChanged ) )] internal float MarkRate { get; set; }
+
+	void OnMarkRateChanged( float before, float after )
+	{
+		GetComponent<MountedPawn>()?.Renderer?.Animation.Parameters.TrySet( "mark_rate", after );
+		if ( after == 0 ) GetComponentInChildren<PawnFluidStream>()?.Stop();
+	}
+
 	[Property] public float CoverTime { get; set; }
 	[Property] public float CatnipRestTime { get; set; }
 	[Sync( SyncFlags.FromHost ), Change( nameof( OnCatnipSleepingChanged ) )] internal bool CatnipSleeping { get; set; }

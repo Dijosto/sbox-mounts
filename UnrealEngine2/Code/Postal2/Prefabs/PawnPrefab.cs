@@ -8,9 +8,25 @@ using Sandbox.Npcs.Layers;
 namespace UnrealEngine2.Postal2.Npcs;
 
 internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.Defaults data, string graph, string deathGraph,
-	string[] headSkins, Transform headTransform, bool staticHead, string closeGun, string farGun, float witnessRange, VomitStream.Settings vomit ) : ResourceLoader<GameMount>
+	string[] headSkins, Transform headTransform, bool staticHead, string closeGun, string farGun, float witnessRange, PawnFluidStream.Settings vomit, PawnFluidStream.Settings urine ) : ResourceLoader<GameMount>
 {
 	internal readonly record struct Attachment( string Bone, Transform Transform, float DamageScale );
+
+	void AddStream( SkinnedModelRenderer visual, SkinnedModelRenderer nozzle, PawnFluidStream.Settings settings, bool marking )
+	{
+		var stream = visual.GameObject.AddComponent<PawnFluidStream>();
+		stream.Renderer = nozzle;
+		stream.GroundMarking = marking;
+		stream.Pools = settings.Puddle?.Create( visual.GameObject, Host.Ident );
+		stream.Prefab = GameObject.GetPrefab( $"mount://{Host.Ident}/{settings.Effect}" );
+		stream.SplashPrefab = GameObject.GetPrefab( $"mount://{Host.Ident}/{settings.Splash}" );
+		stream.Acceleration = stream.Prefab.GetComponentInChildren<Base.StripRenderer>( true ).Effect.ForceDirection;
+		stream.Samples = settings.Samples;
+		stream.Interval = settings.Interval;
+		stream.Speed = settings.Speed * Units.InchesPerUnit;
+		stream.Lift = (marking ? settings.Lift * 0.25f : settings.Lift) * Units.InchesPerUnit;
+		stream.Variance = settings.Variance * Units.InchesPerUnit;
+	}
 
 	protected override object Load()
 	{
@@ -147,6 +163,8 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				npc.Cat.FriendlyCalls = data.FriendlyCatCalls;
 				npc.Cat.SniffSound = data.Sniff;
 				npc.StandDuration = Clip.Load( $"{path}/{data.Idle}.anim" )?.Duration ?? 0;
+				npc.Cat.MarkTime = Clip.Load( $"{path}/piss.anim" )?.Duration ?? 0;
+				if ( npc.Cat.MarkTime > 0 ) AddStream( visual, visual, urine, true );
 				npc.Cat.SniffDuration = Clip.Load( $"{path}/sniff.anim" )?.Duration ?? 0;
 				npc.Cat.Purr = data.Purr;
 				if ( data.DervishDamage > 0 && data.DervishModel is not null )
@@ -341,16 +359,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 					npc.VomitSequence = sequence;
 					if ( face is SkinnedModelRenderer head && head.Model.Bones.GetBone( "lower_lip" ) is not null )
 					{
-						var stream = visual.GameObject.AddComponent<VomitStream>();
-						stream.Head = head;
-						stream.Prefab = GameObject.GetPrefab( $"mount://{Host.Ident}/{vomit.Effect}" );
-						stream.SplashPrefab = GameObject.GetPrefab( $"mount://{Host.Ident}/{vomit.Splash}" );
-						stream.Acceleration = stream.Prefab.GetComponentInChildren<Base.StripRenderer>( true ).Effect.ForceDirection;
-						stream.Samples = vomit.Samples;
-						stream.Interval = vomit.Interval;
-						stream.Speed = vomit.Speed * Units.InchesPerUnit;
-						stream.Lift = vomit.Lift * Units.InchesPerUnit;
-						stream.Variance = vomit.Variance * Units.InchesPerUnit;
+						AddStream( visual, head, vomit, false );
 					}
 					npc.Stomach = data.Stomach;
 					npc.NauseaSounds = data.NauseaSounds;
