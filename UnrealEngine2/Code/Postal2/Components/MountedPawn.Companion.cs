@@ -105,6 +105,7 @@ public sealed partial class MountedPawn
 	{
 		const float NearHero = 450 * Units.InchesPerUnit;
 		bool restingHurt, dispersing;
+		public bool RespondsToSpeech { get; private set; }
 
 		protected override bool ShouldCancel()
 		{
@@ -119,6 +120,7 @@ public sealed partial class MountedPawn
 			var dog = (MountedPawn)Npc;
 			if ( dog.WorldPosition.DistanceSquared( dog.Hero.WorldPosition ) < NearHero * NearHero )
 			{
+				RespondsToSpeech = true;
 				restingHurt = dog.hurtByOwner || (dog.Health < dog.MaxHealth && dog.HurtIdleDuration > 0 && Game.Random.Float() < 0.4f);
 				if ( restingHurt )
 				{
@@ -130,7 +132,9 @@ public sealed partial class MountedPawn
 				return;
 			}
 
-			var speed = dog.excited || dog.affection > 20 ? dog.Movement.RunSpeed
+			bool running = dog.excited || dog.affection > 20;
+			RespondsToSpeech = running;
+			var speed = running ? dog.Movement.RunSpeed
 				: dog.affection > 8 ? dog.TrotSpeed : dog.Movement.WalkSpeed;
 			AddTask( new FollowHeroTask( this, dog.Hero, Game.Random.Float( 70, 470 ) * Units.InchesPerUnit ) { Speed = speed } );
 		}
@@ -145,6 +149,7 @@ public sealed partial class MountedPawn
 				var spot = Npc.WorldPosition + Vector3.Random.Normal.WithZ( 0 ) * range;
 				if ( ((MountedPawn)Npc).DogWalkPoint( spot, range ) is not { } destination ) return;
 				follow.dispersing = true;
+				follow.RespondsToSpeech = false;
 				follow.AddTask( new MoveToTask( destination, 70 * Units.InchesPerUnit ) { Speed = Npc.Movement.WalkSpeed } );
 			}
 		}
