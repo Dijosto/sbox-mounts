@@ -102,7 +102,8 @@ internal sealed partial class PawnCatalog
 		public bool RetaliatesWhenSplashed, Trained, Authority, FriendOfAuthority, Animal, PoliceResponse;
 		public string ExtraAnimation, SinglePlayerAnimation, ParadiseLostAnimation, FatParadiseLostAnimation, MiniParadiseLostAnimation;
 		public string[] LinkedAnimations;
-		public bool RunsScaredWhenHit, RearsWhenHit, NoRearUp;
+		public bool RunsScaredWhenHit, RearsWhenHit, NoRearUp, FrontChargeOnly, Persistent, AuthorityClass;
+		public float Mass;
 		public string Trumpet;
 		public float CalmDownChance;
 		public string[] HurtSounds = [], Barks = [], Growls = [], BitingSounds = [];
@@ -236,7 +237,7 @@ internal sealed partial class PawnCatalog
 				var controller = Resolve( data.Controller );
 				if ( data.PounceRate > 0 && !data.Immune )
 					data = data with { BiteDamage = controller.BiteDamage, MouthBone = controller.MouthBone, CatchChance = controller.CatchesProjectiles ? data.CatchChance : 0 };
-				data = data with { RearsWhenHit = controller.RearsWhenHit, RunsScaredWhenHit = controller.RunsScaredWhenHit, ClappingSound = controller.ClappingSound, FartSounds = controller.FartSounds, RetaliatesWhenSplashed = controller.RetaliatesWhenSplashed, IgnoresTalker = controller.IgnoresTalker, RecognizesTaintedFood = controller.RecognizesTaintedFood, IgnoresIgnition = controller.IgnoresIgnition, WeekendDogController = controller.WeekendDogController, TellsOffPetitioners = controller.TellsOffPetitioners, RefusesDonations = controller.RefusesDonations, PersonController = controller.PersonController, BystanderResponse = controller.BystanderResponse, PoliceResponse = controller.PoliceResponse, CollisionBoltons = controller.CollisionBoltons ?? data.CollisionBoltons, CollisionClass = controller.CollisionClass ?? data.CollisionClass,
+				data = data with { FrontChargeOnly = controller.FrontChargeOnly, RearsWhenHit = controller.RearsWhenHit, RunsScaredWhenHit = controller.RunsScaredWhenHit, ClappingSound = controller.ClappingSound, FartSounds = controller.FartSounds, RetaliatesWhenSplashed = controller.RetaliatesWhenSplashed, IgnoresTalker = controller.IgnoresTalker, RecognizesTaintedFood = controller.RecognizesTaintedFood, IgnoresIgnition = controller.IgnoresIgnition, WeekendDogController = controller.WeekendDogController, TellsOffPetitioners = controller.TellsOffPetitioners, RefusesDonations = controller.RefusesDonations, PersonController = controller.PersonController, BystanderResponse = controller.BystanderResponse, PoliceResponse = controller.PoliceResponse, CollisionBoltons = controller.CollisionBoltons ?? data.CollisionBoltons, CollisionClass = controller.CollisionClass ?? data.CollisionClass,
 					GunCrazy = data.GunCrazy || controller.GunCrazy, DrawWeaponWhenIdle = controller.DrawWeaponWhenIdle, HolsterFrequency = controller.BystanderResponse && !controller.DrawWeaponWhenIdle ? controller.HolsterFrequency : 0, SwitchWeaponFrequency = controller.SwitchWeaponFrequency, RunsFromFire = controller.RunsFromFire, ShakesOffFire = controller.ShakesOffFire, SuperChamp = controller.SuperChamp, HurtSounds = controller.HurtSounds.Length > 0 ? controller.HurtSounds : data.HurtSounds, IdleSounds = controller.IdleSounds ?? data.IdleSounds,
 					DervishEffects = weapons.CatEffects, DervishDamage = controller.DervishDamage, DervishLimit = controller.DervishLimit, FriendlyCatCalls = controller.FriendlyCatCalls, CatPickupSound = controller.CatPickupSound, IdleInterval = controller.IdleInterval == default ? data.IdleInterval : controller.IdleInterval,
 					PainInterval = controller.PainInterval == default ? data.PainInterval : controller.PainInterval, DeathSounds = controller.DeathSounds ?? data.DeathSounds };
@@ -250,7 +251,7 @@ internal sealed partial class PawnCatalog
 			if ( data.BystanderResponse && !data.NoExtendedAnims && !data.TellsOffPetitioners )
 				gestures = [.. gestures, "s_angry", "s_midfinger"];
 			if ( data.PersonController && !data.NoExtendedAnims ) gestures = [.. gestures, "s_applause", "s_pant", "body_kick", .. LaughGestures];
-			if ( data.RearsWhenHit ) gestures = [.. gestures, data.NoRearUp ? "idle" : "stand"];
+			if ( data.RearsWhenHit ) gestures = [.. gestures, data.NoRearUp ? "idle" : "stand", "buck", "gore"];
 			if ( data.BiteDamage > 0 ) gestures = [.. gestures, "limp"];
 			if ( data.BystanderResponse && !data.NoExtendedAnims ) gestures = [.. gestures, "c_beg1", "c_beg2"];
 			if ( data.BystanderResponse && !data.NoExtendedAnims && data.IdleSneezeChance > 0 ) gestures = [.. gestures, "pl_s_sneeze", "pl_walk_sneeze"];
@@ -288,6 +289,8 @@ internal sealed partial class PawnCatalog
 			switch ( key )
 			{
 				case "Postal2Game/PersonController": data.PersonController = true; break;
+				case "AWPawns/AWElephantController": data.FrontChargeOnly = true; break;
+				case "BasePeople/AuthorityFigure": data.AuthorityClass = true; break;
 				case "AIPack/ElephantController": data.RearsWhenHit = true; break;
 				case "AWPawns/AWCowController": data.RunsScaredWhenHit = true; break;
 				case "AWPawns/MadCowController": data.RunsScaredWhenHit = false; break;
@@ -525,6 +528,8 @@ internal sealed partial class PawnCatalog
 						else data.HurtSounds = sounds;
 						break;
 					case "PainSounds" or "CowHurtMoo" when tag.Type == 9: data.HurtSounds = reader.ReadArray( 1, ReadSound ); break;
+					case "Mass": data.Mass = reader.ReadSingle(); break;
+					case "bPersistent": data.Persistent = tag.BoolValue; break;
 					case "bElephantNoRearUp": data.NoRearUp = tag.BoolValue; break;
 					case "trumpet" or "Trumpet" when tag.Type == 5: data.Trumpet = ReadSound(); break;
 					case "Scared" when key == "People/CatPawn": data.HurtSounds = [ReadSound()]; break;

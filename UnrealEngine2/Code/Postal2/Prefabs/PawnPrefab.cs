@@ -363,10 +363,17 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			{
 				var gesture = data.NoRearUp ? "idle" : "stand";
 				if ( Clip.Load( $"{path}/{gesture}.anim" ) is { } pose )
-					npc.Rearing = new( gesture, pose.Duration, data.Trumpet, Host.AnimalAttackRange );
+				{
+					npc.Rearing = new( gesture, pose.Duration, data.Trumpet, Host.AnimalAttackRange,
+						Clip.Load( $"{path}/buck.anim" )?.Duration ?? 0, Clip.Load( $"{path}/gore.anim" )?.Duration ?? 0 );
+					var charge = root.AddComponent<ElephantContact>();
+					charge.Mass = data.Mass;
+					charge.FrontOnly = data.FrontChargeOnly;
+				}
 			}
 			if ( data.RunsScaredWhenHit ) npc.CowCalmDownChance = data.CalmDownChance;
 			npc.Authority = data.Authority;
+			npc.ResistsCharge = data.Persistent || data.AuthorityClass;
 			npc.FriendOfAuthority = data.FriendOfAuthority;
 			if ( data.CollisionModel is not null && data.CollisionBoltons is not null )
 			{

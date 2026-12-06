@@ -6,8 +6,35 @@ namespace UnrealEngine2.Postal2.Npcs;
 
 public sealed partial class MountedPawn
 {
-	public sealed record RearUpReaction( string Gesture, float Duration, string Trumpet, float AlarmRange );
+	public sealed record RearUpReaction( string Gesture, float Duration, string Trumpet, float AlarmRange, float StompDuration, float GoreDuration );
+	[Property] public bool ResistsCharge { get; set; }
 	[Property] public RearUpReaction Rearing { get; set; }
+
+	internal bool IsCharging => ActiveSchedule is ChargeSchedule;
+
+	internal void FinishCharge( bool stomp )
+	{
+		EndCurrentSchedule();
+		var pose = "buck";
+		if ( !stomp )
+		{
+			pose = Game.Random.Float() switch
+			{
+				< 0.4f => "gore",
+				>= 0.8f when Rearing.Gesture != "idle" => Rearing.Gesture,
+				_ => "buck"
+			};
+		}
+		ReactToCharge( null, pose );
+	}
+
+	void ReactToCharge( GameObject attacker, string pose )
+	{
+		var rear = GetSchedule<RearUpSchedule>();
+		rear.Attacker = attacker;
+		rear.Pose = pose;
+		observation = rear;
+	}
 
 	void ChargeAt( GameObject target )
 	{
@@ -29,6 +56,7 @@ public sealed partial class MountedPawn
 	sealed class RearUpSchedule : BaseSchedule
 	{
 		public GameObject Attacker { get; set; }
+		public string Pose { get; set; }
 		public override int Priority => SchedulePriorities.Survival;
 		public override bool Interruptible => false;
 
@@ -37,14 +65,15 @@ public sealed partial class MountedPawn
 			var animal = (MountedPawn)Npc;
 			var reaction = animal.Rearing;
 			animal.Movement.Stop();
-			animal.PlayGesture( reaction.Gesture );
-			animal.PlayVoice( reaction.Trumpet, false, interrupt: true );
+			animal.PlayGesture( Pose );
+			if ( Pose != "gore" ) animal.PlayVoice( reaction.Trumpet, false, interrupt: true );
+			float duration = Pose switch { "buck" => reaction.StompDuration, "gore" => reaction.GoreDuration, _ => reaction.Duration };
 			float delay = Game.Random.Float( 0.5f, 1.5f );
 			AddTask( new WaitTask( delay ) );
-			AddTask( new AlarmTask( reaction.Duration - delay, Attacker ) );
+			AddTask( new AlarmTask( duration - delay, this ) );
 		}
 
-		sealed class AlarmTask( float remaining, GameObject attacker ) : WaitTask( remaining )
+		sealed class AlarmTask( float remaining, RearUpSchedule rear ) : WaitTask( remaining )
 		{
 			protected override void OnStart()
 			{
@@ -56,7 +85,7 @@ public sealed partial class MountedPawn
 
 			protected override void OnEnd()
 			{
-				if ( Status == TaskResult.Success ) ((MountedPawn)Npc).ChargeAt( attacker );
+				if ( Status == TaskResult.Success ) ((MountedPawn)Npc).ChargeAt( rear.Attacker );
 			}
 		}
 	}
