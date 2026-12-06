@@ -31,8 +31,19 @@ public sealed class Kick : MeleeWeapon
 
 	protected override void ApplyHit( SceneTraceResult hit )
 	{
+		if ( hit.GameObject?.GetComponentInParent<Npcs.DeadBodyMarker>() is { } body ) ReportBodyKick( body );
 		float scale = Owner is { IsOnGround: false } ? 2 : Owner is { IsDucking: true } ? 1f / 3 : 1;
 		ShootBullet( hit, Damage * scale, Momentum * scale, ["melee", "blunt"], hitboxTags: false );
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	void ReportBodyKick( Npcs.DeadBodyMarker body )
+	{
+		if ( !IsActive || !IsHeld || !body.IsValid() ) return;
+		var origin = AimRay.Position;
+		var reach = Holder is PlayerController ? PlayerRange : NpcRange;
+		if ( body.GameObject.GetBounds().ClosestPoint( origin ).DistanceSquared( origin ) <= reach * reach )
+			body.Kicker = Attacker;
 	}
 
 	protected override void OnMiss() => ReportMiss();

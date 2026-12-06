@@ -10,6 +10,7 @@ public sealed partial class MountedPawn : Component.IAnimationEvent
 	[Property] public float BodyKickDuration { get; set; }
 	[Property] public float Conscience { get; set; }
 	[Property] public string[] KickDead { get; set; }
+	[Property] public string[] AngryAtKicker { get; set; }
 	GameObject kickBody;
 	bool kicking;
 
@@ -26,6 +27,8 @@ public sealed partial class MountedPawn : Component.IAnimationEvent
 
 	sealed class KickBodySchedule : BaseSchedule
 	{
+		public GameObject ReturnBody;
+		public GameObject Kicker;
 		public GameObject Body { get; private set; }
 		public override int Priority => SchedulePriorities.Alert;
 		protected override bool ShouldCancel() => !Body.IsValid();
@@ -33,6 +36,19 @@ public sealed partial class MountedPawn : Component.IAnimationEvent
 		protected override void OnStart()
 		{
 			var pawn = (MountedPawn)Npc;
+			if ( ReturnBody.IsValid() )
+			{
+				Body = ReturnBody;
+				ReturnBody = null;
+				AddTask( new LookAtTask( Body.GetBounds().Center ) );
+				AddTask( new KickTask( pawn.BodyKickDuration, false ) );
+				if ( IsLiveTarget( Kicker ) )
+				{
+					pawn.Vocalize( pawn.AngryAtKicker );
+					AddTask( new WatchPersonTask( Kicker ) );
+				}
+				return;
+			}
 			Body = pawn.kickBody;
 			pawn.kickBody = null;
 			var center = Body.GetBounds().Center;
@@ -42,7 +58,11 @@ public sealed partial class MountedPawn : Component.IAnimationEvent
 			AddTask( new KickTask( pawn.BodyKickDuration ) );
 			AddTask( new ConsiderBodyKickTask( Body, pawn.Curiosity ) );
 		}
-		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
+		protected override void OnEnd()
+		{
+			Kicker = null;
+			Npc.Animation.ClearLookTarget();
+		}
 	}
 
 	sealed class KickTask( float duration, bool taunt = true ) : WaitTask( duration )
@@ -80,6 +100,7 @@ public sealed partial class MountedPawn : Component.IAnimationEvent
 		var physics = kick.Body.GetComponent<ModelPhysics>();
 		if ( !physics.IsValid() || physics.Model.Bones.GetBone( "MALE01 pelvis" ) is not { } pelvis ) return;
 
+		if ( kick.Body.GetComponent<DeadBodyMarker>() is { } marker ) marker.Kicker = GameObject;
 		// Blunt impacts move the whole ragdoll and apply the dampened kick at the pelvis.
 		var impulse = WorldRotation.Forward.WithZ( 0.8f ) * (50000 * 0.5f * Units.InchesPerUnit);
 		foreach ( var part in physics.Bodies )

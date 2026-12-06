@@ -7,6 +7,7 @@ namespace UnrealEngine2.Postal2.Npcs;
 
 public sealed class DeadBodyMarker : Component
 {
+	internal GameObject Kicker { get; set; }
 	internal float Range { get; set; }
 	internal float Interval { get; set; }
 	TimeUntil nextNotice;
@@ -28,6 +29,53 @@ public sealed partial class MountedPawn
 	[Property] public VoiceLine[] Carnage { get; set; }
 	[Property, Alias( "BodyApproachDistance" )] public float WitnessSafeDistance { get; set; }
 	GameObject lastBody, searchBody;
+
+	internal void ReactToBodyContact( DeadBodyMarker marker )
+	{
+		if ( Health <= 0 || observation is not null || searchBody.IsValid() || danger.IsValid() || opponent.IsValid() || marker.Kicker == GameObject
+			|| ActiveSchedule is not (WanderSchedule or WatchNoiseSchedule or InspectBodySchedule) ) return;
+		var body = marker.GameObject;
+		if ( marker.Kicker is null && ActiveSchedule is WatchNoiseSchedule watch && watch.Victim == body ) return;
+		var center = body.GetBounds().Center;
+		var kicker = IsLiveTarget( marker.Kicker ) ? marker.Kicker : null;
+		var interest = kicker ?? body;
+		var point = kicker?.WorldPosition ?? center;
+		bool visible = WorldRotation.Forward.Dot( (point - GameObject.GetBounds().Center).Normal ) > 0.1f && HasLineOfSight( interest );
+		bool armed = HasViolentWeapon;
+		bool kickBack = Police ? !armed : armed;
+		if ( visible && (kickBack ? BodyKickDuration <= 0 : !Police && SafeDistance <= 0) ) return;
+
+		marker.Kicker = null;
+		EndCurrentSchedule();
+		if ( !visible ) observation = Watch( point, interest, victim: body );
+		else if ( Police && armed )
+		{
+			if ( kicker is null ) searchBody = body;
+			else
+			{
+				var arrest = GetSchedule<PrepareArrestSchedule>();
+				arrest.Suspect = kicker;
+				if ( arrest.CanApproach( this ) ) observation = arrest;
+				else Confront( kicker );
+			}
+		}
+		else if ( kickBack )
+		{
+			var kick = GetSchedule<KickBodySchedule>();
+			kick.ReturnBody = body;
+			kick.Kicker = kicker;
+			observation = kick;
+		}
+		else
+		{
+			var escape = GetSchedule<EscapeSchedule>();
+			escape.Attacker = kicker;
+			escape.NoisePosition = center;
+			escape.Distance = SafeDistance * (1 + Cowardice);
+			observation = escape;
+			Vocalize( Screams );
+		}
+	}
 
 	internal void NoticeBody( GameObject body, Vector3 center )
 	{

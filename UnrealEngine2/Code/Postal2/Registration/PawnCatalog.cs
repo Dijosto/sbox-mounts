@@ -83,7 +83,7 @@ internal sealed partial class PawnCatalog
 		public float WarnPeople, Compassion, BlockMeleeFreq, BlockMeleeTime, DonutLove, Conscience, Courage, Rebel, Curiosity, Patience, Anger, Temper, Reactivity;
 		public MountedPawn.VoiceLine[] Carnage, Sneezes, PleasureResponses;
 		public MountedPawn.VoiceLine[] Hmm, AfterEating, Disgusted;
-		public string[] KickDead;
+		public string[] KickDead, AngryAtKicker;
 		public string[] Screams, FireScreams, CallCat, HateCat, AttackAnimal;
 		public MountedPawn.VoiceLine[] Surprised, WatchingCrazy, PhotoReaction, WetReaction, TellOffLines;
 		public MountedPawn.PoliceCommands PoliceCommands;
@@ -218,7 +218,7 @@ internal sealed partial class PawnCatalog
 					PetitionReplies = new( Agreement: lines[4].Lines, Apology: lines[5].Lines, Refusal: lines[6].Lines, Bothered: lines[7].Lines ), WetReaction = lines[8].Lines, NauseaSounds = lines[9].Paths, VomitSounds = lines[10].Paths,
 					InsultReplies = new( lines[20].Lines, lines[21].Lines, lines[22].Paths ), AttackAnimal = lines[19].Paths, CallCat = lines[15].Paths, HateCat = lines[16].Paths, TellOffLines = lines[14].Lines, Greeting = new( Questions: lines[11].Lines, Replies: lines[12].Lines, FollowUps: lines[13].Lines ),
 					Female = female, HotGreeting = new( lines[35].Lines, lines[36].Lines, lines[37].Lines ), SmallTalk = new( Questions: lines[17].Lines, Replies: lines[14].Lines, FollowUps: lines[18].Lines ),
-					RecognizesEnemy = lines[data.PlayerHater ? 34 : 33].Lines, Hmm = lines[31].Lines, AfterEating = lines[32].Lines, Disgusted = lines[28].Lines, KickDead = lines[30].Paths, Carnage = lines[29].Lines, PoliceCommands = new( Freeze: lines[24].Lines, DropWeapon: lines[25].Lines, Disobeyed: lines[26].Lines, PouringGas: lines[27].Lines, UnderArrest: lines[38].Lines, HoldStill: lines[39].Lines, Miranda: lines[40].Lines, Investigate: lines[50].Lines, Thanks: lines[52].Lines, PullUpPants: lines[53].Lines ) };
+					RecognizesEnemy = lines[data.PlayerHater ? 34 : 33].Lines, Hmm = lines[31].Lines, AfterEating = lines[32].Lines, Disgusted = lines[28].Lines, KickDead = lines[30].Paths, AngryAtKicker = lines[62].Paths, Carnage = lines[29].Lines, PoliceCommands = new( Freeze: lines[24].Lines, DropWeapon: lines[25].Lines, Disobeyed: lines[26].Lines, PouringGas: lines[27].Lines, UnderArrest: lines[38].Lines, HoldStill: lines[39].Lines, Miranda: lines[40].Lines, Investigate: lines[50].Lines, Thanks: lines[52].Lines, PullUpPants: lines[53].Lines ) };
 			}
 			if ( data.Controller is not null && entries.ContainsKey( data.Controller ) )
 			{
@@ -238,9 +238,9 @@ internal sealed partial class PawnCatalog
 			string[] gestures = data.TellsOffPetitioners ? ["s_angry", "s_midfinger"] : data.Feline ? ["hiss", "sniff"] : data.VomitSequence is { } vomit ? [vomit] : [];
 			if ( data.BystanderResponse && !data.NoExtendedAnims && !data.TellsOffPetitioners )
 				gestures = [.. gestures, "s_angry", "s_midfinger"];
-			if ( data.PersonController && !data.NoExtendedAnims ) gestures = [.. gestures, "s_applause", .. LaughGestures];
+			if ( data.PersonController && !data.NoExtendedAnims ) gestures = [.. gestures, "s_applause", "body_kick", .. LaughGestures];
 			if ( data.BiteDamage > 0 ) gestures = [.. gestures, "limp"];
-			if ( data.BystanderResponse && !data.NoExtendedAnims ) gestures = [.. gestures, "body_kick", "c_beg1", "c_beg2"];
+			if ( data.BystanderResponse && !data.NoExtendedAnims ) gestures = [.. gestures, "c_beg1", "c_beg2"];
 			if ( data.BystanderResponse && !data.NoExtendedAnims && data.IdleSneezeChance > 0 ) gestures = [.. gestures, "pl_s_sneeze", "pl_walk_sneeze"];
 			if ( data.CanGuard ) gestures = [.. gestures, "s_block"];
 			if ( data.CanPatFire ) gestures = [.. gestures, "s_flames"];

@@ -236,15 +236,16 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 					npc.ApplauseDuration = applauseClip.Duration;
 					npc.ClappingSound = data.ClappingSound;
 				}
-			}
-			if ( witness && data.BystanderResponse )
-			{
 				if ( !data.NoExtendedAnims && LocomotionGraph.FindBodyKick( Host, path, data.CoreAnimation, data.ExtraAnimation, data.LinkedAnimations ) is { } kick )
 				{
 					npc.BodyKickDuration = kick.Duration / LocomotionGraph.BodyKickSpeed;
 					npc.Conscience = data.Conscience;
 					npc.KickDead = data.KickDead;
+					npc.AngryAtKicker = data.AngryAtKicker;
 				}
+			}
+			if ( witness && data.BystanderResponse )
+			{
 				if ( data.CanCall && data.CellRing is not null && data.CellBeep is not null
 					&& visual.GetBoneObject( "MALE01 r hand" ) is { } hand
 					&& GameObject.GetPrefab( $"mount://{Host.Ident}/entities/parts/{data.CellPhoneClass}_world.prefab" ) is { } phone

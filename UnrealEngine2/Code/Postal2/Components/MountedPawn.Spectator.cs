@@ -79,7 +79,7 @@ public sealed partial class MountedPawn
 				if ( pawn.GestureReply( true ) is { } laugh ) AddTask( laugh );
 			}
 			else AddApplause( pawn );
-			if ( Shooter.IsValid() ) AddTask( new WatchShooterTask( Shooter ) );
+			if ( Shooter.IsValid() ) AddTask( new WatchPersonTask( Shooter ) );
 		}
 
 		void AddApplause( MountedPawn pawn )
@@ -95,16 +95,6 @@ public sealed partial class MountedPawn
 			else if ( pawn.ApplauseDuration > 0.1f ) AddTask( new WaitTask( pawn.ApplauseDuration - 0.1f ) );
 		}
 
-		sealed class WatchShooterTask( GameObject shooter ) : BaseTask
-		{
-			protected override TaskResult OnUpdate()
-			{
-				var pawn = (MountedPawn)Npc;
-				if ( IsLiveTarget( shooter ) ) pawn.observation = pawn.Watch( shooter.WorldPosition, shooter );
-				return TaskResult.Success;
-			}
-		}
-
 		protected override void OnEnd()
 		{
 			var pawn = (MountedPawn)Npc;
@@ -114,6 +104,16 @@ public sealed partial class MountedPawn
 				pawn.PlayGesture( "gesture_end" );
 			}
 			Npc.Animation.ClearLookTarget();
+		}
+	}
+
+	sealed class WatchPersonTask( GameObject person ) : BaseTask
+	{
+		protected override TaskResult OnUpdate()
+		{
+			var pawn = (MountedPawn)Npc;
+			if ( IsLiveTarget( person ) ) pawn.observation = pawn.Watch( person.WorldPosition, person );
+			return TaskResult.Success;
 		}
 	}
 }
