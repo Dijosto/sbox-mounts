@@ -138,8 +138,12 @@ public sealed partial class MountedPawn
 		{
 			float distance = BiteDamage > 0 ? (WorldPosition - danger.WorldPosition).WithZ( 0 ).Length + Game.Random.Float( 300, 600 ) * Units.InchesPerUnit : SafeDistance;
 			if ( Police ) distance = WitnessSafeDistance;
-			if ( Cat.IsValid() ) distance = WorldPosition.Distance( danger.WorldPosition ) + Senses.SightRange;
 			var escape = EscapeFrom( danger, distance );
+			if ( Cat.IsValid() )
+			{
+				if ( !IsLiveTarget( danger ) ) escape.NoisePosition = danger.GetBounds().Center;
+				escape.Distance = WorldPosition.Distance( escape.NoisePosition ?? danger.WorldPosition ) + Senses.SightRange;
+			}
 			danger = null;
 			return escape;
 		}

@@ -73,7 +73,12 @@ public sealed partial class MountedPawn
 			Startle( source, CanWitness( source ) ? WetReaction : Surprised, wet: true );
 			return;
 		}
-		if ( !Cat.IsValid() || Health <= 0 || !IsLiveTarget( source ) || danger.IsValid() || ActiveSchedule is EscapeSchedule ) return;
+		if ( Cat.IsValid() && IsLiveTarget( source ) ) HissOrRunFrom( source );
+	}
+
+	internal void HissOrRunFrom( GameObject source )
+	{
+		if ( Health <= 0 || PanickingOnFire || danger.IsValid() || ActiveSchedule is EscapeSchedule ) return;
 		hissBeforeEscape = Cat.HissDuration > 0 && Game.Random.Float() < 0.25f;
 		danger = source;
 		EndCurrentSchedule();

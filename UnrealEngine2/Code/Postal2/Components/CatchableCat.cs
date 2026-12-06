@@ -52,6 +52,11 @@ public sealed class CatchableCat : Component, Component.ICollisionListener
 		var cat = GetComponent<MountedPawn>();
 		if ( cat.Health <= 0 ) return;
 		var other = collision.Other.GameObject;
+		if ( other.GetComponentInParent<DeadBodyMarker>() is { } body )
+		{
+			cat.HissOrRunFrom( body.GameObject );
+			return;
+		}
 		if ( collision.Contact.NormalSpeed > 0 && collision.Other.Body is { Velocity.LengthSquared: > 0 }
 			&& other.GetComponentInParent<BaseInventoryItem>() is { } item && !item.Inventory.IsValid() )
 		{

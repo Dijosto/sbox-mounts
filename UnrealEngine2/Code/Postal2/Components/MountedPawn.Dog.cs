@@ -368,6 +368,18 @@ public sealed partial class MountedPawn
 		return IsLiveTarget( attacker ) && !HasViolentWeapon;
 	}
 
+	internal void ReactToKickedBody( GameObject kicker )
+	{
+		if ( Health <= 0 || Hero.IsValid() || danger.IsValid() || quarry.IsValid() || observation is not null
+			|| ActiveSchedule is not (WanderSchedule or IdleDogSchedule) ) return;
+		if ( !IsLiveTarget( kicker ) ) kicker = null;
+		bool growl = kicker?.GetComponent<MountedPawn>() is { Animal: true } || Game.Random.Float() < 0.6f;
+		if ( !growl && kicker is null ) return;
+		EndCurrentSchedule();
+		if ( growl ) observation = WatchPerson( kicker );
+		else quarry = kicker;
+	}
+
 	void ReactToDogSplash( GameObject source )
 	{
 		if ( !Networking.IsHost || Health <= 0 || !IsLiveTarget( source ) || source == GameObject
@@ -391,15 +403,15 @@ public sealed partial class MountedPawn
 		public bool Alerted;
 		public bool Staring { get; private set; }
 		public override int Priority => Alerted ? SchedulePriorities.Alert : SchedulePriorities.Ambient;
-		protected override bool ShouldCancel() => !IsLiveTarget( Person ) || ((MountedPawn)Npc).observation == this;
+		protected override bool ShouldCancel() => (Person is not null && !IsLiveTarget( Person )) || ((MountedPawn)Npc).observation == this;
 
 		protected override void OnStart()
 		{
 			var dog = (MountedPawn)Npc;
 			dog.watchTarget = null;
 			Staring = false;
-			AddTask( new LookAtTask( Person ) );
-			if ( !Alerted && Person != dog.Hero )
+			if ( Person.IsValid() ) AddTask( new LookAtTask( Person ) );
+			if ( !Alerted && (Person is null || Person != dog.Hero) )
 			{
 				AddTask( new WaitTask( Game.Random.Float( 0, 2 ) ) );
 				AddTask( new GrowlTask( dog ) );
