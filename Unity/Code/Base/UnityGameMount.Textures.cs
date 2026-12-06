@@ -24,13 +24,7 @@ public abstract partial class UnityGameMount
 		Texture texture = null;
 		if ( source.Width > 0 && source.Height > 0 )
 		{
-			var format = source.Format switch
-			{
-				UnityTexture.Encoding.Dxt1 => ImageFormat.DXT1,
-				UnityTexture.Encoding.Dxt5 => ImageFormat.DXT5,
-				_ => ImageFormat.RGBA8888
-			};
-			var builder = Texture.Create( source.Width, source.Height, format ).WithName( name ?? $"unity/{asset.Key}" ).WithData( source.Data );
+			var builder = Texture.Create( source.Width, source.Height, FormatOf( source ) ).WithName( name ?? $"unity/{asset.Key}" ).WithData( source.Data );
 			if ( source.MipCount > 1 ) builder = builder.WithMips( source.MipCount );
 			texture = builder.Finish();
 		}
@@ -41,6 +35,13 @@ public abstract partial class UnityGameMount
 			return textures[asset] = texture;
 		}
 	}
+
+	static ImageFormat FormatOf( UnityTexture source ) => source.Format switch
+	{
+		UnityTexture.Encoding.Dxt1 => ImageFormat.DXT1,
+		UnityTexture.Encoding.Dxt5 => ImageFormat.DXT5,
+		_ => ImageFormat.RGBA8888
+	};
 
 	sealed class TextureLoader( UnityAsset asset ) : ResourceLoader<UnityGameMount>
 	{

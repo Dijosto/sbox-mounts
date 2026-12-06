@@ -156,6 +156,7 @@ internal static class ClassId
 	public const int SkinnedMeshRenderer = 137;
 	public const int AssetBundle = 142;
 	public const int ParticleSystem = 198;
+	public const int ParticleSystemRenderer = 199;
 	public const int SpriteRenderer = 212;
 	public const int Sprite = 213;
 	public const int AnimatorOverrideController = 221;

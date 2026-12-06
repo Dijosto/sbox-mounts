@@ -1,0 +1,889 @@
+using Sandbox;
+using Sandbox.Mounting;
+using Sandbox.Resources;
+using System;
+using System.Collections.Generic;
+using Unity.Formats;
+using Quaternion = System.Numerics.Quaternion;
+
+namespace Unity.Base;
+
+public abstract partial class UnityGameMount
+{
+	readonly Dictionary<string, (string Path, UnityAsset Root)> prefabs = new( StringComparer.OrdinalIgnoreCase );
+	readonly Dictionary<UnityAsset, Effect> effects = [];
+	readonly Dictionary<(UnityAsset Texture, int Columns, int Rows, bool ByRow), Texture> sheets = [];
+	readonly Dictionary<(Texture Texture, Vector2 Origin), Sprite> sprites = [];
+
+	/// <summary>
+	/// The particle systems of a prefab that are switched on and draw something, each with the object it is on,
+	/// and how long the ones that don't loop take to play out.
+	/// </summary>
+	sealed record Effect( List<(UnityHierarchy.Node Node, UnityParticles Particles)> Systems, float Length );
+
+	/// <summary>
+	/// Makes one of the game's effects: the model of what its prefab draws, if it draws anything, and an object
+	/// for each of its particle systems. The path is the one the game lists the prefab by, in any case.
+	/// Returns null if the mount knows no such prefab.
+	/// </summary>
+	internal GameObject CreateEffect( string unityPath, GameObject parent = null )
+	{
+		var effect = BuildEffect( unityPath, parent );
+		if ( effect is null ) return null;
+		effect.Flags |= GameObjectFlags.NotSaved;
+		effect.NetworkMode = NetworkMode.Never;
+		effect.Enabled = true;
+		return effect;
+	}
+
+	/// <summary>
+	/// How long an effect's particle systems that don't loop take to play out, in seconds: the longest any of
+	/// them emits for, with the longest its particles last. Zero if they all loop, or the path isn't a prefab's.
+	/// </summary>
+	internal float EffectLength( string unityPath ) => prefabs.TryGetValue( unityPath, out var prefab ) ? ReadEffect( prefab.Root ).Length : 0;
+
+	/// <summary>
+	/// Builds an effect switched off, so that nothing of it starts before it is whole.
+	/// </summary>
+	GameObject BuildEffect( string unityPath, GameObject parent )
+	{
+		if ( !prefabs.TryGetValue( unityPath, out var prefab ) ) return null;
+		var root = new GameObject( parent, false, System.IO.Path.GetFileNameWithoutExtension( prefab.Path ) );
+
+		if ( IsModel( prefab.Path ) && Model.Load( $"mount://{Ident}/{prefab.Path}.vmdl" ) is { IsError: false } model )
+		{
+			var drawn = new GameObject( root, true, "Model" );
+			if ( model.BoneCount == 0 ) drawn.AddComponent<ModelRenderer>().Model = model;
+			else
+			{
+				var renderer = drawn.AddComponent<SkinnedModelRenderer>();
+				renderer.Model = model;
+				renderer.UseAnimGraph = false;
+				if ( model.AnimationCount > 0 )
+				{
+					renderer.Sequence.Name = model.GetAnimationName( 0 );
+					renderer.Sequence.Looping = true;
+				}
+			}
+		}
+
+		var writer = new EffectWriter( this );
+		foreach ( var (node, particles) in ReadEffect( prefab.Root ).Systems ) writer.Write( root, node, particles );
+		return root;
+	}
+
+	/// <summary>
+	/// Reads a prefab's particle systems. Read once, however often the effect is made.
+	/// </summary>
+	Effect ReadEffect( UnityAsset root )
+	{
+		lock ( effects )
+		{
+			if ( effects.TryGetValue( root, out var known ) ) return known;
+		}
+
+		var hierarchy = UnityHierarchy.FromGameObject( root );
+		var systems = new List<(UnityHierarchy.Node, UnityParticles)>();
+		var hidden = new bool[hierarchy.Nodes.Count];
+		float length = 0;
+		foreach ( var node in hierarchy.Nodes )
+		{
+			hidden[node.Index] = !node.Active || (node.Parent >= 0 && hidden[node.Parent]);
+			if ( hidden[node.Index] ) continue;
+
+			UnityAsset system = default, renderer = default;
+			foreach ( var component in node.Components )
+			{
+				if ( component.ClassId == ClassId.ParticleSystem ) system = component;
+				if ( component.ClassId == ClassId.ParticleSystemRenderer ) renderer = component;
+			}
+			if ( !system.IsValid ) continue;
+
+			// A system with no material draws only its trails, and one drawing a mesh of the game's draws something
+			// the engine's sprites can't: neither is made. The square Unity builds in is drawn as a sprite.
+			var particles = UnityParticles.Read( system, renderer );
+			if ( !particles.Emits || particles.Drawn is not { Mode: not UnityParticles.RenderModes.None } drawn ) continue;
+			if ( drawn.Material.ClassId != ClassId.Material || (drawn.Mode == UnityParticles.RenderModes.Mesh && drawn.Mesh.IsValid) ) continue;
+
+			systems.Add( (node, particles) );
+			if ( !particles.Looping ) length = MathF.Max( length, particles.Length );
+		}
+
+		lock ( effects ) return effects[root] = new( systems, length );
+	}
+
+	/// <summary>
+	/// A texture holding a grid of frames, for particles to play through: every frame in turn, or each row
+	/// as a sequence of its own.
+	/// </summary>
+	Texture LoadSheet( UnityAsset asset, int columns, int rows, bool byRow )
+	{
+		if ( asset.ClassId != ClassId.Texture2D ) return null;
+		var key = (asset, columns, rows, byRow);
+		lock ( sheets )
+		{
+			if ( sheets.TryGetValue( key, out var loaded ) ) return loaded;
+
+			var source = UnityTexture.Read( asset );
+			Texture texture = null;
+			if ( source.Width > 0 && source.Height > 0 )
+			{
+				// A texture with sequences is made of its largest mip level alone.
+				var builder = Texture.Create( source.Width, source.Height, FormatOf( source ) ).WithName( $"unity/{asset.Key}/{columns}x{rows}{(byRow ? "rows" : "")}" )
+					.WithStaticUsage().WithData( source.Data, LargestMipSize( source ) );
+				var frames = new List<Rect>();
+				for ( int row = 0; row < rows; row++ )
+				{
+					for ( int column = 0; column < columns; column++ )
+					{
+						// The last frame of a row ends at the texture's edge, whatever rounding makes of the widths.
+						float left = column / (float)columns, top = row / (float)rows;
+						frames.Add( new Rect( left, top, MathF.Min( 1f / columns, 1 - left ), MathF.Min( 1f / rows, 1 - top ) ) );
+					}
+					if ( !byRow && row < rows - 1 ) continue;
+					builder = builder.AddSequence( frames.ToArray(), SheetFrameRate );
+					frames.Clear();
+				}
+				texture = builder.Finish();
+			}
+			return sheets[key] = texture;
+		}
+	}
+
+	// The effect sets where in a sequence each particle is, so the rate the sequence would play at by itself is never used.
+	const float SheetFrameRate = 1;
+
+	// Compressed textures are stored as blocks of four pixels by four: eight bytes each, or sixteen with full alpha.
+	const int BlockSize = 4, Dxt1BlockBytes = 8, Dxt5BlockBytes = 16, RgbaPixelBytes = 4;
+
+	static int LargestMipSize( UnityTexture source )
+	{
+		int blocks = ((source.Width + BlockSize - 1) / BlockSize) * ((source.Height + BlockSize - 1) / BlockSize);
+		return source.Format switch
+		{
+			UnityTexture.Encoding.Dxt1 => blocks * Dxt1BlockBytes,
+			UnityTexture.Encoding.Dxt5 => blocks * Dxt5BlockBytes,
+			_ => source.Width * source.Height * RgbaPixelBytes
+		};
+	}
+
+	/// <summary>
+	/// A sprite of one texture, held by a point of it. The origin is across and down the sprite, from 0 to 1.
+	/// </summary>
+	Sprite LoadSprite( Texture texture, Vector2 origin )
+	{
+		lock ( sprites )
+		{
+			if ( sprites.TryGetValue( (texture, origin), out var loaded ) ) return loaded;
+
+			var sprite = Sprite.FromTexture( texture );
+			sprite.Animations[0].Origin = origin;
+			// Embedded, so a prefab made of an effect carries the sprite within it.
+			sprite.EmbeddedResource = new EmbeddedResource { ResourceCompiler = "embed" };
+			return sprites[(texture, origin)] = sprite;
+		}
+	}
+
+	/// <summary>
+	/// A prefab that has particle systems, as a prefab of the engine's particle effects.
+	/// </summary>
+	sealed class EffectLoader( string unityPath ) : ResourceLoader<UnityGameMount>
+	{
+		PrefabFile prefab;
+
+		protected override object Load()
+		{
+			var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", System.IO.Path.GetFileNameWithoutExtension( unityPath ) ).WithMetadata( "Group", Host.Title );
+			using ( builder.Scope() )
+			{
+				Game.ActiveScene.Enabled = false;
+				if ( Host.BuildEffect( unityPath, null ) is { } effect ) effect.Enabled = true;
+			}
+			return prefab = builder.Create();
+		}
+
+		protected override void Shutdown()
+		{
+			PrefabBuilder.Destroy( prefab );
+			base.Shutdown();
+		}
+	}
+
+	/// <summary>
+	/// Makes the engine's particle components of a Unity particle system: an effect and the renderer of its sprites
+	/// on an object where the system's is, and under it the emitters, turned the way the system's shape is.
+	/// </summary>
+	sealed class EffectWriter( UnityGameMount Host )
+	{
+		const float Degrees = 180 / MathF.PI;
+
+		// Unity's gravity, in its units a second squared.
+		const float Gravity = 9.81f;
+
+		// A direction this close to an axis, by its cosine, is taken to lie along it.
+		const float Square = 0.999f;
+
+		// Halfway through a particle's life, where a setting that varies over it is read when only one value can be kept.
+		const float HalfLife = 0.5f;
+
+		// Halfway between two colours, and across a sprite.
+		const float Middle = 0.5f;
+
+		/// <summary>
+		/// What a particle's material comes to: its picture, the colour it is tinted, and whether it adds to
+		/// what is behind it.
+		/// </summary>
+		readonly record struct Look( UnityAsset Texture, Color Tint, bool Additive );
+
+		public void Write( GameObject root, UnityHierarchy.Node node, UnityParticles particles )
+		{
+			var rotation = ToEngine( node.WorldRotation );
+			var host = new GameObject( root, true, node.Name )
+			{
+				LocalPosition = Host.ToEngine( node.World.Translation ),
+				LocalRotation = rotation
+			};
+
+			// The objects made aren't scaled. What Unity scales a system by is put into its sizes and speeds instead.
+			var world = node.World;
+			var lossy = new Vector3( new Vector3( world.M11, world.M12, world.M13 ).Length, new Vector3( world.M21, world.M22, world.M23 ).Length, new Vector3( world.M31, world.M32, world.M33 ).Length );
+			var own = new Vector3( MathF.Abs( node.Scale.X ), MathF.Abs( node.Scale.Y ), MathF.Abs( node.Scale.Z ) );
+			var (shapeScale, grow) = particles.ScalingMode switch
+			{
+				UnityParticles.Scaling.Hierarchy => (lossy, Mean( lossy )),
+				UnityParticles.Scaling.Local => (own, Mean( own )),
+				_ => (lossy, 1f)
+			};
+			float length = Host.UnitsToInches * grow;
+
+			var effect = host.AddComponent<ParticleEffect>();
+			effect.MaxParticles = Math.Max( particles.MaxParticles, 1 );
+			effect.Lifetime = Float( particles.StartLifetime );
+			effect.TimeScale = particles.SimulationSpeed;
+			effect.LocalSpace = particles.Space == UnityParticles.Spaces.Local ? 1 : 0;
+			if ( particles.Looping && particles.Prewarm ) effect.PreWarm = particles.Duration;
+
+			var look = ReadLook( particles.Drawn.Material );
+			Texture picture = null;
+			if ( particles.Sheet is { OfSprites: false } sheet && sheet.TilesX * sheet.TilesY > 1 )
+			{
+				picture = Host.LoadSheet( look.Texture, sheet.TilesX, sheet.TilesY, sheet.SingleRow );
+				if ( picture is not null ) WriteSheet( effect, sheet );
+			}
+			bool framed = picture is not null;
+			picture ??= Host.LoadTexture( look.Texture ) ?? Texture.White;
+
+			// Everything born in bursts at one moment is born at one point of the system's duration.
+			float? born = BornAt( particles );
+			WriteSize( effect, particles, born, length, framed ? 1 : picture.Width / (float)Math.Max( picture.Height, 1 ) );
+			WriteRotation( effect, particles, born );
+			WriteColor( effect, particles, look.Tint );
+			WriteMotion( effect, particles, rotation, length );
+			WriteRenderer( host, particles, look, picture, length );
+			WriteEmitters( host, effect, particles, rotation, shapeScale, born, length );
+		}
+
+		static float Mean( Vector3 scale ) => (scale.x + scale.y + scale.z) / 3;
+
+		/// <summary>
+		/// Where along its duration a system makes its particles, if it makes them all in bursts at one time.
+		/// </summary>
+		static float? BornAt( UnityParticles particles )
+		{
+			var emission = particles.Emission;
+			if ( !emission.RateOverTime.IsZero || !emission.RateOverDistance.IsZero || particles.Duration <= 0 ) return null;
+			float time = emission.Bursts[0].Time;
+			foreach ( var burst in emission.Bursts )
+			{
+				if ( burst.Time != time || burst.Cycles != 1 ) return null;
+			}
+			return Math.Clamp( time / particles.Duration, 0, 1 );
+		}
+
+		/// <summary>
+		/// A setting Unity reads along a particle's life, or holds for all of it.
+		/// </summary>
+		static ParticleFloat Float( UnityMinMaxCurve value, float scale = 1, float offset = 0 ) => value.Mode switch
+		{
+			UnityMinMaxCurve.Modes.TwoConstants => new ParticleFloat( value.MinScalar * scale + offset, value.Scalar * scale + offset ),
+			UnityMinMaxCurve.Modes.Curve => new ParticleFloat
+			{
+				Type = ParticleFloat.ValueType.Curve,
+				Evaluation = ParticleFloat.EvaluationType.Life,
+				CurveA = ToCurve( value.MaxCurve, value.Scalar * scale, offset )
+			},
+			UnityMinMaxCurve.Modes.TwoCurves => new ParticleFloat
+			{
+				Type = ParticleFloat.ValueType.CurveRange,
+				Evaluation = ParticleFloat.EvaluationType.Life,
+				CurveA = ToCurve( value.MinCurve, value.Scalar * scale, offset ),
+				CurveB = ToCurve( value.MaxCurve, value.Scalar * scale, offset )
+			},
+			_ => value.Scalar * scale + offset
+		};
+
+		/// <summary>
+		/// A setting Unity reads along the system's duration as each particle is born. The engine reads these along
+		/// an emitter's run, which a burst crosses in one go: when every particle is born at one moment, the
+		/// setting is what it comes to at that moment.
+		/// </summary>
+		static ParticleFloat AtBirth( UnityMinMaxCurve value, float? born, float scale = 1 )
+		{
+			if ( !value.IsCurve || born is not { } time ) return Float( value, scale );
+			return value.IsRandom ? new ParticleFloat( value.Min( time ) * scale, value.Max( time ) * scale ) : value.Max( time ) * scale;
+		}
+
+		static Curve ToCurve( UnityCurve source, float scale, float offset )
+		{
+			var keys = source.Keys;
+			var frames = new Curve.Frame[keys.Length];
+			for ( int i = 0; i < keys.Length; i++ )
+			{
+				// A key left at an endless slope, or followed by one entered at an endless slope, holds its value until the next.
+				bool held = float.IsInfinity( keys[i].OutSlope ) || (i + 1 < keys.Length && float.IsInfinity( keys[i + 1].InSlope ));
+				// The engine keeps the slope a key is entered at the other way up.
+				float enter = float.IsInfinity( keys[i].InSlope ) ? 0 : -keys[i].InSlope * scale;
+				frames[i] = new Curve.Frame( keys[i].Time, keys[i].Value * scale + offset, enter, held ? 0 : keys[i].OutSlope * scale )
+				{
+					Mode = held ? Curve.HandleMode.Stepped : Curve.HandleMode.Split
+				};
+			}
+			return new Curve( frames );
+		}
+
+		/// <summary>
+		/// Anything between two settings, for each particle.
+		/// </summary>
+		static ParticleFloat Between( ParticleFloat low, ParticleFloat high ) => low.Type switch
+		{
+			ParticleFloat.ValueType.Constant => new ParticleFloat( low.ConstantValue, high.ConstantValue ),
+			ParticleFloat.ValueType.Curve => new ParticleFloat
+			{
+				Type = ParticleFloat.ValueType.CurveRange,
+				Evaluation = ParticleFloat.EvaluationType.Life,
+				CurveA = low.CurveA,
+				CurveB = high.CurveA
+			},
+			_ => low
+		};
+
+		static Gradient ToGradient( UnityGradient source )
+		{
+			var gradient = new Gradient();
+			foreach ( var (time, color) in source.Colors ) gradient.AddColor( time, color );
+			foreach ( var (time, alpha) in source.Alphas ) gradient.AddAlpha( time, alpha );
+			return gradient;
+		}
+
+		// Legacy particle shaders draw twice as bright as their tint.
+		const float LegacyTintScale = 2;
+
+		Look ReadLook( UnityAsset material )
+		{
+			var data = material.Read();
+			var properties = data.Struct( "m_SavedProperties" );
+			var floats = new Dictionary<string, float>();
+			foreach ( UnityStruct entry in properties.Array( "m_Floats" ) ) floats[entry.String( "first" )] = entry.Float( "second" );
+			var state = Host.ReadShaderState( material.Resolve( data.Pointer( "m_Shader" ) ) );
+
+			// A particle is its picture: when no texture is named for colour, the first the material has stands in.
+			var slot = FindColorTexture( properties );
+			foreach ( UnityStruct entry in properties.Array( "m_TexEnvs" ) )
+			{
+				if ( slot is null && !entry.Struct( "second" ).Pointer( "m_Texture" ).IsNull ) slot = entry.Struct( "second" );
+			}
+
+			// Materials keep the settings of shaders they once had. The legacy particle shaders are tinted by one
+			// colour, the rest by another.
+			bool legacy = state.Name.Contains( "Legacy", StringComparison.OrdinalIgnoreCase );
+			Color? tint = null;
+			foreach ( UnityStruct entry in properties.Array( "m_Colors" ) )
+			{
+				var name = entry.String( "first" );
+				if ( legacy && name == "_TintColor" ) tint = entry.Rgba( "second" ) * LegacyTintScale;
+				if ( !legacy && (name == "_BaseColor" || (name == "_Color" && tint is null)) ) tint = entry.Rgba( "second" );
+			}
+
+			var texture = slot is null ? default : material.Resolve( slot.Pointer( "m_Texture" ) );
+			bool additive = IsAdditive( state, floats );
+
+			// A picture with no alpha, drawn by a shader that blends, is a mask the shader makes a shape and its
+			// colours from. Added to what is behind it, the mask's black is clear, in the colours the material has.
+			if ( !additive && texture.ClassId == ClassId.Texture2D && Array.IndexOf( Opaque, texture.Read().Int( "m_TextureFormat" ) ) >= 0 )
+			{
+				additive = true;
+				if ( !legacy && !state.Name.StartsWith( "Universal Render Pipeline/" ) ) tint = Painted( properties ) ?? tint;
+			}
+			return new( texture, tint ?? Color.White, additive );
+		}
+
+		// Unity's texture formats that hold no alpha: RGB24, RGB565, DXT1, ETC and ETC2.
+		static readonly int[] Opaque = [3, 7, 10, 34, 45];
+
+		// A colour less vivid than this is a grey: one of a shader's settings that isn't a colour to draw in.
+		const float Vivid = 0.25f;
+
+		/// <summary>
+		/// The colour a shader of the game's own paints in, as near as its material says: its vivid colours, mixed
+		/// and made as bright as a colour gets.
+		/// </summary>
+		static Color? Painted( UnityStruct properties )
+		{
+			var sum = Vector3.Zero;
+			int count = 0;
+			foreach ( UnityStruct entry in properties.Array( "m_Colors" ) )
+			{
+				var color = entry.Rgba( "second" );
+				float most = MathF.Max( color.r, MathF.Max( color.g, color.b ) ), least = MathF.Min( color.r, MathF.Min( color.g, color.b ) );
+				if ( most - least < Vivid || most <= 0 ) continue;
+				// The more vivid a colour, the more of the mix it is.
+				sum += new Vector3( color.r, color.g, color.b ) / most * (most - least);
+				count++;
+			}
+			if ( count == 0 ) return null;
+			sum /= MathF.Max( sum.x, MathF.Max( sum.y, sum.z ) );
+			return new Color( sum.x, sum.y, sum.z, 1 );
+		}
+
+		// The engine shows whichever frame of a sheet is nearest in time, where Unity shows a frame from its start
+		// to the next: times are moved back by half a frame.
+		const float HalfFrame = 0.5f;
+
+		// A row picked at random is picked from just short of the number of rows, so the last isn't overshot.
+		const float RowBias = 0.001f;
+
+		/// <summary>
+		/// Sets where each particle is in its texture's sequence: the frame Unity gives it along its life, every
+		/// cycle a pass through the sequence, counted from the frame it starts on.
+		/// </summary>
+		static void WriteSheet( ParticleEffect effect, UnityParticles.SheetModule sheet )
+		{
+			int frames = sheet.SingleRow ? sheet.TilesX : sheet.TilesX * sheet.TilesY;
+			effect.SheetSequence = true;
+			effect.SnapToFrame = true;
+			effect.SequenceSpeed = 0;
+			if ( sheet.SingleRow ) effect.SequenceId = sheet.RandomRow ? new ParticleFloat( 0, sheet.TilesY - RowBias ) : sheet.Row;
+
+			// A frame held for a particle's whole life is the time that frame is nearest.
+			if ( !sheet.Frame.IsCurve )
+			{
+				float low = Held( sheet.Frame.Min( 0 ) * sheet.Cycles + sheet.StartFrame.Min( 0 ), frames );
+				float high = Held( sheet.Frame.Max( 0 ) * sheet.Cycles + sheet.StartFrame.Max( 0 ), frames );
+				effect.SequenceTime = low == high ? low : new ParticleFloat( low, high );
+				return;
+			}
+
+			float back = -HalfFrame / frames;
+			var first = Float( sheet.Frame, sheet.Cycles, sheet.StartFrame.Min( 0 ) + back );
+			effect.SequenceTime = sheet.StartFrame.IsRandom ? Between( first, Float( sheet.Frame, sheet.Cycles, sheet.StartFrame.Max( 0 ) + back ) ) : first;
+		}
+
+		/// <summary>
+		/// The time in a sequence at which the engine shows the frame Unity shows at a time.
+		/// </summary>
+		static float Held( float time, int frames ) => MathF.Floor( (time - MathF.Floor( time )) * frames ) / frames;
+
+		/// <summary>
+		/// Sizes a system's particles. Unity draws a particle square, or as wide and as tall as its sizes along two
+		/// axes say. The engine draws it the shape of its texture, stretched one way or the other.
+		/// </summary>
+		static void WriteSize( ParticleEffect effect, UnityParticles particles, float? born, float length, float aspect )
+		{
+			float time = born ?? 0;
+			float wide = particles.StartSize.Mid( time ), tall = particles.Size3D ? particles.StartSizeY.Mid( time ) : wide;
+			float shape = MathF.Max( (wide == 0 ? 1 : tall / wide) * aspect, Smallest );
+
+			effect.ApplyShape = true;
+			effect.InitialScale = AtBirth( particles.StartSize, born, length * (shape >= 1 ? 1 / aspect : shape / aspect) );
+			effect.Stretch = shape >= 1 ? shape - 1 : 1 - 1 / shape;
+			if ( particles.Size is { } size ) effect.Scale = Float( size.X );
+		}
+
+		// A particle Unity lays flat on the ground faces up.
+		const float FlatPitch = -90;
+
+		/// <summary>
+		/// Turns a system's particles. Unity turns a particle about the line it is seen along, or about each
+		/// of its system's axes. Its X, Y and Z are the engine's pitch, yaw the other way, and roll.
+		/// </summary>
+		static void WriteRotation( ParticleEffect effect, UnityParticles particles, float? born )
+		{
+			bool flat = particles.Drawn.Mode == UnityParticles.RenderModes.HorizontalBillboard;
+			bool tilted = particles.Rotation3D && !flat;
+			var spin = particles.Rotation;
+			if ( !flat && spin is null && particles.StartRotation.IsZero && (!tilted || (particles.StartRotationX.IsZero && particles.StartRotationY.IsZero)) ) return;
+
+			effect.ApplyRotation = true;
+			effect.InitialRoll = AtBirth( particles.StartRotation, born, Degrees );
+			if ( flat ) effect.InitialPitch = FlatPitch;
+			if ( tilted )
+			{
+				effect.InitialPitch = AtBirth( particles.StartRotationX, born, Degrees );
+				effect.InitialYaw = AtBirth( particles.StartRotationY, born, -Degrees );
+			}
+			if ( spin is null ) return;
+
+			// Some of a system's particles can spin the other way: they are spread between spinning either way.
+			var roll = Float( spin.Z, Degrees );
+			if ( particles.FlipRotation > 0 && !spin.Z.IsCurve )
+			{
+				float fastest = MathF.Max( MathF.Abs( spin.Z.Min( 0 ) ), MathF.Abs( spin.Z.Max( 0 ) ) ) * Degrees;
+				roll = new ParticleFloat( -fastest, fastest );
+			}
+			bool separate = spin.SeparateAxes && !flat;
+			effect.AngularVelocity = new ParticleVector3 { X = separate ? Float( spin.X, Degrees ) : 0, Y = separate ? Float( spin.Y, -Degrees ) : 0, Z = roll };
+		}
+
+		/// <summary>
+		/// Colours a system's particles. A particle is its material's tint, times the colour it starts with,
+		/// times the colour over its life. The engine has one tint and one gradient: a colour that varies from
+		/// particle to particle is kept only when there is none over life, and is otherwise its middle.
+		/// </summary>
+		static void WriteColor( ParticleEffect effect, UnityParticles particles, Color tint )
+		{
+			var start = particles.StartColor;
+			effect.ApplyColor = true;
+			if ( particles.ColorOverLife is { } life )
+			{
+				bool constant = life.Mode is UnityMinMaxGradient.Modes.Color or UnityMinMaxGradient.Modes.TwoColors;
+				effect.Gradient = constant ? life.MaxColor : new ParticleGradient { Type = ParticleGradient.ValueType.Gradient, GradientA = ToGradient( life.MaxGradient ) };
+				effect.Tint = tint * (start.Mode switch
+				{
+					UnityMinMaxGradient.Modes.Color => start.MaxColor,
+					UnityMinMaxGradient.Modes.TwoColors => Color.Lerp( start.MinColor, start.MaxColor, Middle ),
+					_ => start.MaxGradient.Evaluate( Middle )
+				});
+				return;
+			}
+
+			effect.Tint = start.Mode == UnityMinMaxGradient.Modes.Color ? tint * start.MaxColor : tint;
+			if ( start.Mode == UnityMinMaxGradient.Modes.TwoColors )
+			{
+				effect.Gradient = new ParticleGradient
+				{
+					Type = ParticleGradient.ValueType.Range,
+					Evaluation = ParticleGradient.EvaluationType.Particle,
+					ConstantA = start.MinColor,
+					ConstantB = start.MaxColor
+				};
+			}
+			else if ( start.Mode != UnityMinMaxGradient.Modes.Color )
+			{
+				effect.Gradient = new ParticleGradient
+				{
+					Type = ParticleGradient.ValueType.Gradient,
+					Evaluation = ParticleGradient.EvaluationType.Particle,
+					GradientA = ToGradient( start.MaxGradient )
+				};
+			}
+		}
+
+		// Unity takes a share of a particle's speed over its limit off thirty times a second.
+		const float DampenRate = 30;
+
+		// The most of its speed a particle is taken to lose at a time, for a share of all of it would stop it at once.
+		const float MostDampen = 0.99f;
+
+		/// <summary>
+		/// Moves a system's particles: the velocity over their lives, the force and gravity on them, and how they slow.
+		/// </summary>
+		void WriteMotion( ParticleEffect effect, UnityParticles particles, Rotation rotation, float length )
+		{
+			// The engine reads a constant movement in the effect's space when its particles are in that space, and
+			// in the world's otherwise. Unity's is in whichever it says: one read in the other space is turned to match.
+			bool local = particles.Space == UnityParticles.Spaces.Local;
+			if ( particles.Velocity is { } velocity )
+			{
+				var turn = velocity.InWorldSpace == !local ? Rotation.Identity : local ? rotation.Inverse : rotation;
+				effect.ConstantMovement = Turned( velocity, turn, length );
+			}
+
+			// One force is made of the force over a particle's life and gravity, which pulls down whichever way the effect is turned.
+			var push = Vector3.Zero;
+			var space = ParticleEffect.SimulationSpace.World;
+			if ( particles.Force is { } force )
+			{
+				push = ToEngineDirection( new( force.X.Mid( HalfLife ), force.Y.Mid( HalfLife ), force.Z.Mid( HalfLife ) ) ) * length;
+				if ( !force.InWorldSpace ) space = ParticleEffect.SimulationSpace.Local;
+			}
+			float gravity = particles.GravityModifier.Mid( 0 ) * Gravity * Host.UnitsToInches;
+			if ( gravity != 0 )
+			{
+				if ( space == ParticleEffect.SimulationSpace.Local ) push = rotation * push;
+				space = ParticleEffect.SimulationSpace.World;
+				push += Vector3.Down * gravity;
+			}
+			if ( !push.IsNearlyZero() )
+			{
+				effect.Force = true;
+				effect.ForceDirection = push;
+				effect.ForceSpace = space;
+			}
+
+			// Unity slows particles that are over a speed. The engine slows them all: it stands in where they start over it.
+			if ( particles.Drag is { Dampen: > 0 } drag && drag.Limit.Highest < particles.StartSpeed.Highest )
+				effect.Damping = -DampenRate * MathF.Log( 1 - MathF.Min( drag.Dampen, MostDampen ) );
+		}
+
+		/// <summary>
+		/// A velocity along each of Unity's axes, as one along the engine's, turned. Settings that vary can only
+		/// be handed from one axis to another: for a turn that isn't square to the axes, each is given its middle.
+		/// </summary>
+		static ParticleVector3 Turned( UnityParticles.VectorModule module, Rotation turn, float scale )
+		{
+			UnityMinMaxCurve[] axes = [module.X, module.Y, module.Z];
+			var turned = new ParticleFloat[axes.Length];
+			for ( int i = 0; i < axes.Length; i++ )
+			{
+				var along = turn * ToEngineDirection( new( i == 0 ? 1 : 0, i == 1 ? 1 : 0, i == 2 ? 1 : 0 ) );
+				int axis = MathF.Abs( along.x ) > Square ? 0 : MathF.Abs( along.y ) > Square ? 1 : MathF.Abs( along.z ) > Square ? 2 : -1;
+				if ( axis < 0 ) return turn * ToEngineDirection( new( module.X.Mid( HalfLife ), module.Y.Mid( HalfLife ), module.Z.Mid( HalfLife ) ) ) * scale;
+				turned[axis] = Float( axes[i], scale * MathF.Sign( along[axis] ) );
+			}
+			return new ParticleVector3 { X = turned[0], Y = turned[1], Z = turned[2] };
+		}
+
+		// A stretched particle is drawn only while it has some length in time, and no longer than this in inches.
+		const float ShortestStretch = 0.001f, LongestStretch = 2000;
+
+		void WriteRenderer( GameObject host, UnityParticles particles, Look look, Texture picture, float length )
+		{
+			// Unity's pivot moves a particle right and up by a share of its size. The engine holds a sprite by a
+			// point across and down it.
+			var drawn = particles.Drawn;
+			var renderer = host.AddComponent<ParticleSpriteRenderer>();
+			renderer.Sprite = Host.LoadSprite( picture, new Vector2( Middle - drawn.Pivot.x, Middle + drawn.Pivot.y ) );
+			renderer.Additive = look.Additive;
+
+			// A flat particle faces up, one aligned to the world faces along Unity's Z, and one aligned to its
+			// system faces along the system's Z: both are the engine's forward.
+			renderer.Alignment = drawn.Mode == UnityParticles.RenderModes.HorizontalBillboard ? ParticleSpriteRenderer.BillboardAlignment.Particle : drawn.Alignment switch
+			{
+				UnityParticles.Alignments.Local => ParticleSpriteRenderer.BillboardAlignment.Object,
+				UnityParticles.Alignments.World => ParticleSpriteRenderer.BillboardAlignment.Particle,
+				_ => ParticleSpriteRenderer.BillboardAlignment.LookAtCamera
+			};
+
+			// Unity makes a stretched particle as long as its size and its speed each say, added up. The engine
+			// makes it as long as its speed says, and no shorter than its size says.
+			if ( drawn.Mode != UnityParticles.RenderModes.Stretched ) return;
+			renderer.VelocityStretch = true;
+			renderer.StretchTime = MathF.Max( drawn.VelocityScale, ShortestStretch );
+			renderer.StretchLengthLimits = new Vector2( particles.StartSize.Mid( 0 ) * length * MathF.Abs( drawn.LengthScale ), LongestStretch );
+		}
+
+		// A shape's size along an axis, and a ring's radius, are never taken as nothing: nothing has no direction to move off in.
+		const float Smallest = 0.01f;
+
+		// The narrowest and widest a cone can be, in degrees: its sides neither run side by side nor lie flat.
+		const float NarrowestCone = 0.5f, WidestCone = 89;
+
+		// How far a shape's directions are turned towards random ones before they are taken to be random.
+		const float Scattered = 0.5f;
+
+		// The engine counts a rate over distance for every hundred inches.
+		const float RateDistance = 100;
+
+		// The engine cuts a rate down to a whole number of particles a second: half is added so that it rounds.
+		const float RateRounding = 0.5f;
+
+		// An emitter runs for at least this long, in seconds, and a system has no more than so many emitters for one of its bursts.
+		const float ShortestRun = 0.01f;
+		const int MostBursts = 32;
+
+		/// <summary>
+		/// Makes a system's emitters: one for its steady rate, and one for each burst, since an emitter bursts
+		/// once each time it runs. Each waits for its moment, then runs out the rest of the system's duration,
+		/// so that those of a looping system all come round together.
+		/// </summary>
+		void WriteEmitters( GameObject host, ParticleEffect effect, UnityParticles particles, Rotation rotation, Vector3 shapeScale, float? born, float length )
+		{
+			var shape = particles.Shape;
+			var holder = new GameObject( host, true, "Emitter" );
+			if ( shape is not null )
+			{
+				holder.LocalPosition = Host.ToEngine( shape.Position * shapeScale );
+				holder.LocalRotation = ToEngine( Quaternion.CreateFromYawPitchRoll( shape.Rotation.y / Degrees, shape.Rotation.x / Degrees, shape.Rotation.z / Degrees ) );
+			}
+
+			var kind = shape?.Type;
+			bool round = kind is UnityParticles.Shapes.Circle or UnityParticles.Shapes.CircleEdge or UnityParticles.Shapes.Donut;
+			bool ball = kind is UnityParticles.Shapes.Sphere or UnityParticles.Shapes.SphereShell or UnityParticles.Shapes.Hemisphere or UnityParticles.Shapes.HemisphereShell;
+			bool box = kind is UnityParticles.Shapes.Box or UnityParticles.Shapes.BoxShell or UnityParticles.Shapes.BoxEdge or UnityParticles.Shapes.Rectangle;
+			bool edge = kind == UnityParticles.Shapes.SingleSidedEdge;
+			var scale = shape is null ? Vector3.One : new Vector3( MathF.Abs( shape.Scale.x * shapeScale.x ), MathF.Abs( shape.Scale.y * shapeScale.y ), MathF.Abs( shape.Scale.z * shapeScale.z ) );
+
+			// A ring lies across the engine's up, a circle across Unity's Z: the emitter is turned so the ring's
+			// angles run the way the circle's do, and scaled as the shape is along the axes that leaves it.
+			if ( round )
+			{
+				holder.LocalRotation *= Rotation.LookAt( Vector3.Up, Vector3.Forward );
+				holder.LocalScale = new Vector3( MathF.Max( scale.y, Smallest ), MathF.Max( scale.x, Smallest ), MathF.Max( scale.z, Smallest ) );
+			}
+
+			// A cone, and a system with no shape, send particles off along the emitter's forward, a ball and a ring
+			// outwards. The emitters of a box and a line leave them where they are: the effect sends them off.
+			bool scattered = shape is { RandomDirection: >= Scattered } && (round || ball || box || edge);
+			var speed = AtBirth( particles.StartSpeed, born, length );
+			if ( scattered || !(round || ball || box || edge) ) effect.StartVelocity = speed;
+			else if ( box || edge )
+			{
+				var along = holder.LocalRotation * (edge ? Vector3.Up : Vector3.Forward);
+				if ( particles.Space != UnityParticles.Spaces.Local ) along = rotation * along;
+				effect.InitialVelocity = Along( along, particles.StartSpeed, born, length );
+			}
+
+			ParticleEmitter Add( float delay, float duration, bool loop )
+			{
+				ParticleEmitter emitter;
+				if ( round ) emitter = AddRing( holder, shape, scattered ? 0 : speed );
+				else if ( ball ) emitter = AddBall( holder, shape, scale, scattered ? 0 : speed );
+				else if ( box || edge ) emitter = AddBox( holder, shape, scale );
+				else emitter = AddCone( holder, shape, scale );
+				emitter.Loop = loop;
+				emitter.Delay = delay;
+				emitter.Duration = MathF.Max( duration, ShortestRun );
+				emitter.Burst = 0;
+				return emitter;
+			}
+
+			var emission = particles.Emission;
+			float wait = particles.StartDelay.Mid( 0 ), run = particles.Duration;
+			float rate = emission.RateOverTime.Highest;
+			if ( rate >= 1 || !emission.RateOverDistance.IsZero )
+			{
+				var steady = Add( wait, run, particles.Looping );
+				if ( rate >= 1 ) steady.Rate = Float( emission.RateOverTime, 1, RateRounding );
+				steady.RateOverDistance = Float( emission.RateOverDistance, RateDistance / Host.UnitsToInches );
+			}
+			else if ( rate > 0 )
+			{
+				// The engine makes whole particles a second: a slower trickle is made one particle at a time.
+				for ( int i = 1; i <= MostBursts && i / rate <= run; i++ ) Add( wait + i / rate, run - i / rate, particles.Looping ).Burst = 1;
+			}
+
+			foreach ( var burst in emission.Bursts )
+			{
+				// A burst a looping system repeats for ever is an emitter that loops as often.
+				var count = Float( burst.Count );
+				if ( particles.Looping && burst.Cycles == 0 && burst.Interval > 0 )
+				{
+					Add( 0, burst.Interval, true ).Burst = count;
+					continue;
+				}
+
+				int times = burst.Cycles > 0 ? burst.Cycles : burst.Interval > 0 ? (int)((run - burst.Time) / burst.Interval) + 1 : 1;
+				for ( int i = 0; i < Math.Min( times, MostBursts ); i++ )
+				{
+					float at = burst.Time + i * burst.Interval;
+					if ( at > run ) break;
+					Add( wait + at, run - at, particles.Looping ).Burst = count;
+				}
+			}
+		}
+
+		/// <summary>
+		/// A speed along a direction. A speed that varies can only be given to one axis: along a direction
+		/// that isn't an axis's, it is its middle.
+		/// </summary>
+		static ParticleVector3 Along( Vector3 direction, UnityMinMaxCurve speed, float? born, float scale )
+		{
+			for ( int axis = 0; axis < 3; axis++ )
+			{
+				if ( MathF.Abs( direction[axis] ) <= Square ) continue;
+				var along = AtBirth( speed, born, scale * MathF.Sign( direction[axis] ) );
+				return new ParticleVector3 { X = axis == 0 ? along : 0, Y = axis == 1 ? along : 0, Z = axis == 2 ? along : 0 };
+			}
+			return direction * (speed.Mid( born ?? 0 ) * scale);
+		}
+
+		/// <summary>
+		/// A setting an emitter reads afresh for every particle it makes, where it would otherwise read it once a run.
+		/// </summary>
+		static ParticleFloat Each( ParticleFloat value )
+		{
+			if ( value.Type == ParticleFloat.ValueType.Range ) value.Evaluation = ParticleFloat.EvaluationType.Frame;
+			return value;
+		}
+
+		/// <summary>
+		/// A circle, or a ring with some thickness to it. Particles leave a circle from its middle, and a ring
+		/// from the line round it unless they are to leave from the middle.
+		/// </summary>
+		ParticleRingEmitter AddRing( GameObject holder, UnityParticles.ShapeModule shape, ParticleFloat speed )
+		{
+			bool donut = shape.Type == UnityParticles.Shapes.Donut;
+			float radius = MathF.Max( shape.Radius * Host.UnitsToInches, Smallest );
+			float filled = donut || shape.Type == UnityParticles.Shapes.CircleEdge ? 0 : Math.Clamp( shape.RadiusThickness, 0, 1 );
+
+			var ring = holder.AddComponent<ParticleRingEmitter>();
+			ring.Radius = filled == 0 ? radius : Each( new ParticleFloat( radius * (1 - filled), radius ) );
+			ring.Thickness = donut ? shape.DonutRadius * Host.UnitsToInches : 0;
+			ring.AngleStart = 0;
+			ring.Angle = Math.Clamp( shape.Arc, 0, 360 );
+			if ( donut && shape.SphericalDirection < Scattered ) ring.VelocityFromRing = Each( speed );
+			else ring.VelocityFromCenter = Each( speed );
+			return ring;
+		}
+
+		/// <summary>
+		/// A ball, or the half of one on the side of Unity's Z, squashed as the shape is scaled.
+		/// </summary>
+		ParticleSphereEmitter AddBall( GameObject holder, UnityParticles.ShapeModule shape, Vector3 scale, ParticleFloat speed )
+		{
+			bool shell = shape.Type is UnityParticles.Shapes.SphereShell or UnityParticles.Shapes.HemisphereShell || shape.RadiusThickness <= 0;
+			float widest = MathF.Max( MathF.Max( scale.x, scale.y ), MathF.Max( scale.z, Smallest ) );
+
+			var ball = holder.AddComponent<ParticleSphereEmitter>();
+			ball.Radius = shape.Radius * Host.UnitsToInches * widest;
+			ball.MinimumRadius = ball.Radius * (1 - Math.Clamp( shape.RadiusThickness, 0, 1 ));
+			ball.OnEdge = shell;
+			ball.Velocity = 0;
+			ball.RadialVelocity = speed;
+			ball.LocalDirection = true;
+			ball.DistanceBias = new Vector3( scale.z, scale.x, scale.y ) / widest;
+			if ( shape.Type is UnityParticles.Shapes.Hemisphere or UnityParticles.Shapes.HemisphereShell ) ball.OneSidedAxes = ParticleSphereEmitter.EmitAxes.X;
+			return ball;
+		}
+
+		/// <summary>
+		/// A box as big as the shape is scaled, or a line along Unity's X, as long as twice the shape's radius.
+		/// </summary>
+		ParticleBoxEmitter AddBox( GameObject holder, UnityParticles.ShapeModule shape, Vector3 scale )
+		{
+			var box = holder.AddComponent<ParticleBoxEmitter>();
+			box.Size = shape.Type == UnityParticles.Shapes.SingleSidedEdge
+				? new Vector3( 0, 2 * shape.Radius * scale.x, 0 ) * Host.UnitsToInches
+				: new Vector3( shape.Type == UnityParticles.Shapes.Rectangle ? 0 : scale.z, scale.x, scale.y ) * Host.UnitsToInches;
+			box.OnEdge = shape.Type is UnityParticles.Shapes.BoxShell or UnityParticles.Shapes.BoxEdge;
+			return box;
+		}
+
+		/// <summary>
+		/// A cone opening along Unity's Z from a disc of the shape's radius, or for a system with no shape, a point.
+		/// The engine's cone is measured from its tip: the disc is as far from it as makes it the right size.
+		/// </summary>
+		ParticleConeEmitter AddCone( GameObject holder, UnityParticles.ShapeModule shape, Vector3 scale )
+		{
+			var cone = holder.AddComponent<ParticleConeEmitter>();
+			bool conical = shape?.Type is UnityParticles.Shapes.Cone or UnityParticles.Shapes.ConeShell or UnityParticles.Shapes.ConeVolume or UnityParticles.Shapes.ConeVolumeShell;
+			if ( !conical )
+			{
+				cone.ConeAngle = 0;
+				cone.ConeNear = cone.ConeFar = Smallest;
+				return cone;
+			}
+
+			bool volume = shape.Type is UnityParticles.Shapes.ConeVolume or UnityParticles.Shapes.ConeVolumeShell;
+			float angle = Math.Clamp( shape.Angle, NarrowestCone, WidestCone );
+			float near = MathF.Max( shape.Radius * Host.UnitsToInches * (scale.x + scale.y) / 2 / MathF.Tan( angle / Degrees ), Smallest );
+			cone.ConeAngle = angle;
+			cone.ConeNear = near;
+			cone.ConeFar = volume ? near + shape.Length * Host.UnitsToInches * scale.z : near;
+			cone.InVolume = volume;
+			cone.OnEdge = shape.Type is UnityParticles.Shapes.ConeShell or UnityParticles.Shapes.ConeVolumeShell || shape.RadiusThickness <= 0;
+			cone.VelocityRandom = Math.Clamp( shape.RandomDirection, 0, 1 );
+			return cone;
+		}
+	}
+}

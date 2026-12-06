@@ -68,22 +68,7 @@ public abstract partial class UnityGameMount
 
 		var material = Material.Create( name, UnlitShader );
 
-		// A shader of the game's own can name its textures anything, and most of those are noise and masks for
-		// effects this shader doesn't draw: only one that says it holds the surface's colour stands in.
-		UnityStruct colorTexture = null;
-		int rank = int.MaxValue;
-		foreach ( UnityStruct entry in properties.Array( "m_TexEnvs" ) )
-		{
-			var slot = entry.Struct( "second" );
-			if ( slot.Pointer( "m_Texture" ).IsNull ) continue;
-			var slotName = entry.String( "first" );
-			int index = Array.IndexOf( colorTextures, slotName );
-			if ( index < 0 && !slotName.Contains( "Diffuse", StringComparison.OrdinalIgnoreCase ) && !slotName.Contains( "Albedo", StringComparison.OrdinalIgnoreCase ) ) continue;
-			if ( index < 0 ) index = colorTextures.Length;
-			if ( index >= rank ) continue;
-			rank = index;
-			colorTexture = slot;
-		}
+		var colorTexture = FindColorTexture( properties );
 		// With no texture, the tint alone colours the surface.
 		material.Set( "g_tColor", Texture.White );
 		if ( colorTexture is not null )
@@ -127,8 +112,7 @@ public abstract partial class UnityGameMount
 		// Unity's blend factors: 1 is one, 10 is one minus the source's alpha.
 		float targetBlend = state.TargetBlend.Of( floats );
 		bool blends = targetBlend != 0 && state.DepthWrite.Of( floats ) == 0;
-		bool additive = (blends && targetBlend == 1) || floats.GetValueOrDefault( "_Blend" ) == 2 || floats.GetValueOrDefault( "_DstBlend" ) == 1
-			|| IsAdditive( shader );
+		bool additive = IsAdditive( state, floats );
 		bool translucent = blends || additive || floats.GetValueOrDefault( "_Surface" ) == 1 || floats.GetValueOrDefault( "_DstBlend" ) > 1 || queue >= 3000
 			|| shader.Contains( "Transparent", StringComparison.OrdinalIgnoreCase ) || shader.Contains( "Particle", StringComparison.OrdinalIgnoreCase )
 			|| shader.Contains( "AlphaBlend", StringComparison.OrdinalIgnoreCase );
@@ -181,6 +165,42 @@ public abstract partial class UnityGameMount
 			material.Set( "g_flAlphaRef", -1f );
 			return spriteMaterials[key] = material;
 		}
+	}
+
+	/// <summary>
+	/// The texture slot holding a surface's colour. A shader of the game's own can name its textures anything,
+	/// and most of those are noise and masks for effects this mount doesn't draw: only one that says it holds
+	/// the colour stands in. Returns null if none does.
+	/// </summary>
+	static UnityStruct FindColorTexture( UnityStruct properties )
+	{
+		UnityStruct colorTexture = null;
+		int rank = int.MaxValue;
+		foreach ( UnityStruct entry in properties.Array( "m_TexEnvs" ) )
+		{
+			var slot = entry.Struct( "second" );
+			if ( slot.Pointer( "m_Texture" ).IsNull ) continue;
+			var slotName = entry.String( "first" );
+			int index = Array.IndexOf( colorTextures, slotName );
+			if ( index < 0 && !slotName.Contains( "Diffuse", StringComparison.OrdinalIgnoreCase ) && !slotName.Contains( "Albedo", StringComparison.OrdinalIgnoreCase ) ) continue;
+			if ( index < 0 ) index = colorTextures.Length;
+			if ( index >= rank ) continue;
+			rank = index;
+			colorTexture = slot;
+		}
+		return colorTexture;
+	}
+
+	/// <summary>
+	/// Whether a material adds its colour to what is behind it, going by its shader's blending, the
+	/// settings shaders commonly leave to the material, and the shader's name.
+	/// </summary>
+	static bool IsAdditive( ShaderState state, Dictionary<string, float> floats )
+	{
+		// Unity's blend factors: 1 is one.
+		float targetBlend = state.TargetBlend.Of( floats );
+		bool blends = targetBlend != 0 && state.DepthWrite.Of( floats ) == 0;
+		return (blends && targetBlend == 1) || floats.GetValueOrDefault( "_Blend" ) == 2 || floats.GetValueOrDefault( "_DstBlend" ) == 1 || IsAdditive( state.Name );
 	}
 
 	static bool IsAdditive( string shader ) =>

@@ -41,6 +41,7 @@ public abstract partial class UnityGameMount : BaseGameMount
 		}
 
 		registered.Clear();
+		prefabs.Clear();
 		foreach ( var file in content.Files )
 		{
 			foreach ( var info in file.Data.Objects )
@@ -58,10 +59,19 @@ public abstract partial class UnityGameMount : BaseGameMount
 				{
 					var listed = entry.Struct( "second" );
 					var asset = file.Resolve( listed.Pointer( "asset" ) );
-					Listed( entry.String( "first" ), asset );
-					// Effects and interface prefabs draw no mesh or sprite, so there is no model to make of them.
-					if ( asset.ClassId == ClassId.GameObject && (!DrawsSomething( file, preload, listed.Int( "preloadIndex" ), listed.Int( "preloadSize" ) ) || IsInterface( asset )) ) continue;
-					Register( context, registered, entry.String( "first" ), asset );
+					var path = entry.String( "first" );
+					Listed( path, asset );
+					if ( asset.ClassId == ClassId.GameObject )
+					{
+						// Interface prefabs draw no mesh or sprite, and nor do effects made of particles alone: there is
+						// no model to make of them. A prefab with particle systems is an effect, model or no.
+						var (drawn, particles) = Loads( file, preload, listed.Int( "preloadIndex" ), listed.Int( "preloadSize" ) );
+						if ( (!drawn && !particles) || IsInterface( asset ) ) continue;
+						prefabs.TryAdd( path, (path, asset) );
+						if ( particles && registered.Add( $"{ResourceType.PrefabFile}:{path}" ) ) context.Add( ResourceType.PrefabFile, path, new EffectLoader( path ) );
+						if ( !drawn ) continue;
+					}
+					Register( context, registered, path, asset );
 				}
 			}
 		}
@@ -89,6 +99,12 @@ public abstract partial class UnityGameMount : BaseGameMount
 	/// <summary>
 	/// Lists what a game adds to its assets: the things of its own that can be placed in a scene.
 	/// </summary>
+	/// <summary>
+	/// The fields of the game's scripts that name a renderer the script keeps hidden, showing it only for a
+	/// moment: eyelids, say, that are there to blink. A model leaves these out.
+	/// </summary>
+	private protected virtual string[] ShownBriefly => [];
+
 	private protected virtual void MountEntities( MountContext context ) { }
 
 	/// <summary>
@@ -107,15 +123,19 @@ public abstract partial class UnityGameMount : BaseGameMount
 	}
 
 	/// <summary>
-	/// Whether the objects a bundle loads along with an asset include anything a model is built from.
+	/// Whether the objects a bundle loads along with an asset include anything a model is built from, and
+	/// whether they include a particle system.
 	/// </summary>
-	static bool DrawsSomething( UnityFile file, object[] preload, int first, int count )
+	static (bool Drawn, bool Particles) Loads( UnityFile file, object[] preload, int first, int count )
 	{
-		for ( int i = Math.Max( first, 0 ); i < first + count && i < preload.Length; i++ )
+		bool drawn = false, particles = false;
+		for ( int i = Math.Max( first, 0 ); i < first + count && i < preload.Length && !(drawn && particles); i++ )
 		{
-			if ( file.Resolve( ((UnityStruct)preload[i]).AsPointer() ).ClassId is ClassId.MeshFilter or ClassId.SkinnedMeshRenderer or ClassId.SpriteRenderer ) return true;
+			int classId = file.Resolve( ((UnityStruct)preload[i]).AsPointer() ).ClassId;
+			drawn |= classId is ClassId.MeshFilter or ClassId.SkinnedMeshRenderer or ClassId.SpriteRenderer;
+			particles |= classId == ClassId.ParticleSystem;
 		}
-		return false;
+		return (drawn, particles);
 	}
 
 	/// <summary>
@@ -151,6 +171,10 @@ public abstract partial class UnityGameMount : BaseGameMount
 		lock ( materials ) materials.Clear();
 		lock ( shaderStates ) shaderStates.Clear();
 		lock ( spriteMaterials ) spriteMaterials.Clear();
+		lock ( effects ) effects.Clear();
+		lock ( sheets ) sheets.Clear();
+		lock ( sprites ) sprites.Clear();
+		prefabs.Clear();
 		content.Clear();
 	}
 
