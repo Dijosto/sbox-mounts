@@ -59,7 +59,7 @@ public sealed partial class MountedPawn
 			if ( armedBystander ) distance *= 0.5f;
 			if ( armedBystander ) pawn.GetComponent<BaseNpcInventory>()?.Switch( null, allowHolster: true );
 			AddTask( new LookAtTask( center ) );
-			AddTask( new WaitTask( 4 * (1 - pawn.Reactivity.Clamp( 0, 1 )) ) );
+			AddTask( new ObserveBodyTask( Body, 4 * (1 - pawn.Reactivity.Clamp( 0, 1 )) ) );
 			if ( pawn.WorldPosition.Distance( center ) > distance )
 				AddTask( new MoveToTask( center, distance ) { Speed = pawn.Police ? pawn.Movement.RunSpeed : pawn.Movement.WalkSpeed } );
 			if ( pawn.Police )
@@ -81,6 +81,13 @@ public sealed partial class MountedPawn
 		}
 
 		protected override void OnEnd() => Npc.Animation.ClearLookTarget();
+	}
+
+	sealed class ObserveBodyTask( GameObject body, float duration ) : WaitTask( duration )
+	{
+		protected override TaskResult OnUpdate() =>
+			base.OnUpdate() == TaskResult.Running || FindBodyFire( body ) is { Active: true }
+				? TaskResult.Running : TaskResult.Success;
 	}
 
 	sealed class SearchBodySchedule : BaseSchedule
