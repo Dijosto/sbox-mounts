@@ -7,6 +7,8 @@ namespace UnrealEngine2.Postal2.Npcs;
 
 public sealed partial class MountedPawn
 {
+	[Property] public float WarnPeople { get; set; }
+	[Property] public VoiceLine[] GetDownLines { get; set; }
 	[Property] public bool HearsGetDown { get; set; }
 	[Property] public float CrouchHeight { get; set; }
 	[Property] public float CrouchRadius { get; set; }
@@ -52,26 +54,60 @@ public sealed partial class MountedPawn
 		hull.End = Vector3.Up * (height - radius);
 	}
 
-	bool HearGetDown( MountedPawn shooter, Weapons.Weapon weapon )
+	WarnPeopleSchedule WarnBystanders( Weapons.Weapon weapon )
+	{
+		const float radius = 1000 * Units.InchesPerUnit;
+		var origin = CollisionCenter;
+		var center = origin + (opponent.WorldPosition - WorldPosition).Normal * radius;
+		bool heard = false;
+		var line = GetDownLines is { Length: > 0 } lines ? Game.Random.FromArray( lines ) : default;
+		foreach ( var obj in Scene.FindInPhysics( new Sphere( center, radius ) ) )
+		{
+			if ( obj == GameObject || obj == opponent || !IsLiveTarget( obj ) ) continue;
+			var eye = obj.GetComponent<BaseNpc>()?.EyePosition ?? obj.GetComponent<PlayerController>()?.EyeTransform.Position;
+			if ( eye is not { } position ) continue;
+			bool Obstructed( Vector3 end ) => Scene.Trace.Ray( position, end ).IgnoreGameObjectHierarchy( obj )
+				.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "npc", "player" ).Run().Hit;
+			if ( Obstructed( center ) || Obstructed( origin ) ) continue;
+			heard = true;
+			obj.GetComponent<MountedPawn>()?.HearGetDown( this, weapon, line.Duration );
+		}
+		if ( !heard ) return null;
+		var warning = GetSchedule<WarnPeopleSchedule>();
+		warning.Target = opponent;
+		warning.Line = line;
+		return warning;
+	}
+
+	sealed class WarnPeopleSchedule : BaseSchedule
+	{
+		public GameObject Target;
+		public VoiceLine Line;
+		public override int Priority => SchedulePriorities.Combat;
+		protected override bool ShouldCancel() => !IsLiveTarget( Target ) || ((MountedPawn)Npc).opponent != Target;
+		protected override void OnStart()
+		{
+			Npc.Movement.Stop();
+			if ( Line.Path is not null ) AddTask( new VoiceLineTask( Line ) );
+			AddTask( new WaitTask( ((MountedPawn)Npc).CurrentPatience ) );
+		}
+	}
+
+	bool HearGetDown( MountedPawn shooter, Weapons.Weapon weapon, float speechTime = 0 )
 	{
 		if ( !HearsGetDown || Burning.IsValid() || ActiveSchedule is not WanderSchedule || observation is not null
 			|| !Animation.IsGrounded || weapon.Threat.Rank <= ViolenceTolerance ) return false;
-		if ( HasViolentWeapon && shooter.opponent.GetComponent<PlayerController>().IsValid() && !shooter.Authority )
+		if ( HasViolentWeapon && !SameGang( shooter ) && shooter.opponent.GetComponent<PlayerController>().IsValid() && !shooter.Authority )
 		{
 			Confront( shooter.GameObject );
 			return true;
 		}
 
-		bool defiant = Game.Random.Float() < Rebel && Game.Random.Float() < 1 - Cowardice;
-		if ( !defiant && Courage <= 0.25f && Game.Random.Float() < 1 - Courage )
-		{
-			FleeFromThreat( shooter.GameObject );
-			return true;
-		}
-
 		var down = GetSchedule<GetDownSchedule>();
 		down.Shooter = shooter.GameObject;
-		down.Defiant = defiant;
+		down.Defiant = Game.Random.Float() < Rebel && Game.Random.Float() < 1 - Cowardice;
+		down.Flee = !down.Defiant && Courage <= 0.25f && Game.Random.Float() < 1 - Courage;
+		down.SpeechTime = speechTime;
 		observation = down;
 		EndCurrentSchedule();
 		return true;
@@ -80,23 +116,40 @@ public sealed partial class MountedPawn
 	sealed class GetDownSchedule : BaseSchedule
 	{
 		public GameObject Shooter;
-		public bool Defiant;
+		public bool Defiant, Flee;
+		public float SpeechTime;
 		public override int Priority => SchedulePriorities.Alert;
 		protected override void OnStart()
 		{
-			var pawn = (MountedPawn)Npc;
 			Npc.Movement.Stop();
 			Npc.Animation.SetLookTarget( Shooter );
-			if ( Defiant )
-			{
-				pawn.PlayGesture( Game.Random.Float() < 0.5f ? "s_angry" : "s_midfinger" );
-				if ( pawn.InsultReplies.Defiant is { Length: > 0 } lines )
-					AddTask( new VoiceLineTask( Game.Random.FromArray( lines ) ) );
-				return;
-			}
+			if ( SpeechTime > 0 ) AddTask( new WaitTask( SpeechTime ) );
+			AddTask( new RespondTask( this ) );
+		}
 
-			AddTask( new WaitTask( 1 - pawn.Reactivity + pawn.Rebel ) );
-			AddTask( new StayDownTask( this ) );
+		sealed class RespondTask( GetDownSchedule order ) : BaseTask
+		{
+			protected override TaskResult OnUpdate()
+			{
+				var pawn = (MountedPawn)Npc;
+				if ( order.Flee )
+				{
+					pawn.danger = order.Shooter;
+					pawn.Vocalize( pawn.Screams );
+				}
+				else if ( order.Defiant )
+				{
+					pawn.PlayGesture( Game.Random.Float() < 0.5f ? "s_angry" : "s_midfinger" );
+					if ( pawn.InsultReplies.Defiant is { Length: > 0 } lines )
+						order.AddTask( new VoiceLineTask( Game.Random.FromArray( lines ) ) );
+				}
+				else
+				{
+					order.AddTask( new WaitTask( 1 - pawn.Reactivity + pawn.Rebel ) );
+					order.AddTask( new StayDownTask( order ) );
+				}
+				return TaskResult.Success;
+			}
 		}
 
 		protected override void OnEnd()

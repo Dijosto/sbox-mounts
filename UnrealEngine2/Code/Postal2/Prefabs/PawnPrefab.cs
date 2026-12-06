@@ -196,6 +196,8 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			npc.Courage = data.Courage;
 			npc.Curiosity = data.Curiosity;
 			npc.ClearShotLines = data.ClearShotLines;
+			npc.WarnPeople = data.WarnPeople;
+			npc.GetDownLines = data.GetDownLines;
 			npc.Compassion = data.Compassion.Clamp( 0, 1 );
 			if ( witness && !data.IgnoresSenses && data.DonutLove > 0 )
 			{

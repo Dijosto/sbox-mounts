@@ -18,6 +18,7 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 	[Property] public bool Animal { get; set; }
 	[Property] public bool Police { get; set; }
 	GameObject opponent;
+	GameObject warningTarget;
 	BaseNpcInventory inventory;
 
 	internal bool HasViolentWeapon => FarFirearm is not null || GetComponent<BaseNpcInventory>()?.Items.Any(
@@ -74,7 +75,11 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 			pendingSideStep = null;
 			if ( IsLiveTarget( step.Target ) && step.Target == opponent ) return step;
 		}
-		if ( opponent is null ) return null;
+		if ( opponent is null )
+		{
+			warningTarget = null;
+			return null;
+		}
 		if ( !inventory.IsValid() ) inventory = GetComponent<BaseNpcInventory>();
 		if ( !IsLiveTarget( opponent ) )
 		{
@@ -102,6 +107,12 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 		{
 			active = EquipWeapon( path );
 			if ( !active.IsValid() ) return null;
+		}
+		if ( ActiveSchedule is WarnPeopleSchedule warning && warning.Target == opponent ) return warning;
+		if ( warningTarget != opponent )
+		{
+			warningTarget = opponent;
+			if ( active is Weapons.Weapon weapon && WarnPeople > 0 && Game.Random.Float() < WarnPeople && WarnBystanders( weapon ) is { } shout ) return shout;
 		}
 		var engage = GetSchedule<CombatEngageSchedule>();
 		if ( ActiveSchedule != engage )
