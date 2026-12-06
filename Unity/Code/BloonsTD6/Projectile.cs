@@ -145,6 +145,8 @@ public sealed class Projectile : Component
 		{
 			projectile.flight = Flight.Lying;
 		}
+		if ( model.Emitted is { } emitted ) Shown( emitted.Asset, from, Rotation.LookAt( projectile.heading.WithZ( 0 ).IsNearZeroLength ? Vector3.Forward : projectile.heading.WithZ( 0 ) ), emitted.Lifespan, emitted.Scale );
+		projectile.Size();
 		projectile.Face( projectile.heading );
 		thrown.Enabled = true;
 		thrown.NetworkSpawn( true, null );
@@ -359,6 +361,22 @@ public sealed class Projectile : Component
 		}
 	}
 
+	// Draws it as big as the game does at this point of its flight.
+	void Size()
+	{
+		float size = 1;
+		int sizes = model.Scales.Length;
+		if ( sizes > 0 )
+		{
+			float through = (flight == Flight.Lying ? (model.Age > 0 ? Math.Clamp( made / model.Age, 0, 1 ) : 0) : reach > 0 ? Math.Clamp( flown / reach, 0, 1 ) : 0) * (sizes - 1);
+			int before = Math.Min( (int)through, sizes - 1 );
+			size = MathX.Lerp( model.Scales[before], model.Scales[Math.Min( before + 1, sizes - 1 )], through - before );
+		}
+		else if ( model.GrowBy > 0 && model.GrowTo > 0 ) size = MathF.Min( model.GrowTo, model.GrowFrom + model.GrowBy * made );
+		else return;
+		WorldScale = MathF.Max( size, 0.01f );
+	}
+
 	void Face( Vector3 direction )
 	{
 		if ( flight == Flight.Lying ) return;
@@ -370,6 +388,7 @@ public sealed class Projectile : Component
 		Dress();
 		if ( !Networking.IsHost || model is null ) return;
 
+		Size();
 		turned += model.Spin * Time.Delta;
 		float step = speed * Time.Delta;
 		var before = WorldPosition;

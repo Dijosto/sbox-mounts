@@ -122,6 +122,18 @@ internal sealed class GameModel
 		public bool Rebounds, HitsAgain;
 
 		/// <summary>
+		/// How big it is drawn through its flight, as so many sizes from its start to its end: or, if none,
+		/// the size it starts at, the most it grows to and how much it grows a second.
+		/// </summary>
+		public float[] Scales = [];
+		public float GrowFrom, GrowTo, GrowBy;
+
+		/// <summary>
+		/// What is shown where it is let go.
+		/// </summary>
+		public Effect? Emitted;
+
+		/// <summary>
 		/// What is left of the speed of a bloon it touches, and for how long.
 		/// </summary>
 		public float SlowTo = 1, SlowFor;
@@ -247,7 +259,13 @@ internal sealed class GameModel
 		/// </summary>
 		public float Spin { get; init; }
 	}
-	public sealed record Attack( float Range, Weapon[] Weapons, bool SeesCamo );
+	public sealed record Attack( float Range, Weapon[] Weapons, bool SeesCamo )
+	{
+		/// <summary>
+		/// What is shown on the tower while it attacks.
+		/// </summary>
+		public Effect? While { get; init; }
+	}
 
 	/// <summary>
 	/// How strong a beast is and can be made by other handlers' beasts of its kind joining it, and how much
@@ -371,6 +389,12 @@ internal sealed class GameModel
 		/// Whether the other towers of its kind can use their abilities again at once.
 		/// </summary>
 		public bool Readies { get; init; }
+
+		/// <summary>
+		/// What is shown on the tower when its time is up, and how long that is.
+		/// </summary>
+		public Effect? Ends { get; init; }
+		public float EndsAfter { get; init; }
 
 		public bool Useful => Attacks.Length > 0 || Once.Length > 0 || Makes.Length > 0 || Hurts > 0 || Helps.Length > 0 || Becomes is not null || Gives.Length > 0 || Cash > 0 || Lives > 0 || Guise is not null || SlowsFor > 0 || Readies;
 	}
@@ -897,6 +921,9 @@ internal sealed class GameModel
 		static readonly (string Class, string Near, int Apart)[] Unnamed =
 		[
 			("AttackFilterModel", "AttackModel", 3),
+			("ScaleProjectileModel", "ScaleDamageWithTimeModel", 1),
+			("CreateEffectWhileAttackingModel", "FigureEightPatternModel", -6),
+			("ProjectileCreateEffectOnEmitModel", "ProjectileFilterModel", -2),
 			("ChangeDamageTypeModel", "CreateEffectOnAbilityEndModel", -4),
 			("BloodSacrificeModel", "ArcaneMetamorphosisModel", 4),
 			("ArtilleryCommandModel", "ArcaneMetamorphosisModel", 1),
@@ -1673,6 +1700,8 @@ internal sealed class GameModel
 				string guise = null, slowsTag = null;
 				float guiseFor = 0, slowsTo = 0, slowsFor = 0, slowWithin = 0;
 				bool readies = false;
+				Effect? ends = null;
+				float endsAfter = 0;
 				foreach ( int behaviour in Objects( behaviours ) )
 				{
 					var held = Holding( behaviour );
@@ -1944,6 +1973,10 @@ internal sealed class GameModel
 							Fields( held, behaviour, 0, 9 );
 							readies = true;
 							break;
+						case "CreateEffectOnAbilityEndModel":
+							at = Fields( held, behaviour, 0, 8 );
+							(ends, endsAfter) = (EffectOf( I32( at ) ), F32( at + 4 ));
+							break;
 						case "CreateEffectOnAbilityModel":
 							effect ??= EffectOf( I32( Fields( held, behaviour, 0, 9 ) ) );
 							break;
@@ -1952,7 +1985,7 @@ internal sealed class GameModel
 							break;
 					}
 				}
-				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { Helps = [.. helps], Becomes = becomes, Gives = [.. gives], Cash = cash, Owed = owed, Repaid = repaid, CashFor = cashFor, CashPer = cashPer, MostCash = mostCash, Lives = lives, Guise = guise, GuiseFor = guiseFor, SlowsTo = slowsTo, SlowsFor = slowsFor, SlowWithin = slowWithin, SlowsTag = slowsTag, Readies = readies };
+				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { Helps = [.. helps], Becomes = becomes, Gives = [.. gives], Cash = cash, Owed = owed, Repaid = repaid, CashFor = cashFor, CashPer = cashPer, MostCash = mostCash, Lives = lives, Guise = guise, GuiseFor = guiseFor, SlowsTo = slowsTo, SlowsFor = slowsFor, SlowWithin = slowWithin, SlowsTag = slowsTag, Readies = readies, Ends = ends, EndsAfter = endsAfter };
 			}
 			catch ( InvalidDataException e )
 			{
@@ -2200,9 +2233,12 @@ internal sealed class GameModel
 
 			float range = F32( at + 8 );
 			bool seesCamo = true;
+			Effect? meanwhile = null;
 			foreach ( int behaviour in Objects( I32( at + 4 ) ) )
 			{
 				if ( Holding( behaviour ) is { Known: "AttackFilterModel" } filter && HidesCamo( I32( Fields( filter, behaviour, 0, 4 ) ) ) ) seesCamo = false;
+				// How long until it is over, what is shown meanwhile and what as it ends.
+				if ( Holding( behaviour ) is { Known: "CreateEffectWhileAttackingModel" } during ) meanwhile ??= EffectOf( I32( Fields( during, behaviour, 0, 12 ) + 4 ) );
 			}
 
 			var weapons = new List<Weapon>();
@@ -2242,7 +2278,7 @@ internal sealed class GameModel
 				}
 				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin } );
 			}
-			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo );
+			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile };
 		}
 
 		/// <summary>
@@ -2369,6 +2405,18 @@ internal sealed class GameModel
 				case "ProjectileBlockerCollisionReboundModel":
 					projectile.Rebounds = true;
 					projectile.HitsAgain = data[Fields( section, id, Pass, 2 )] != 0;
+					break;
+				// How big it is through its flight, as a list and as a curve.
+				case "ScaleProjectileModel":
+					projectile.Scales = Floats( I32( Fields( section, id, Pass, 8 ) ) ) ?? [];
+					break;
+				// The size it starts at, the most it grows to and how much a second, then what it does when grown.
+				case "ScaleProjectileOverTimeModel":
+					at = Fields( section, id, Pass, 28 );
+					(projectile.GrowFrom, projectile.GrowTo, projectile.GrowBy) = (F32( at ), F32( at + 4 ), F32( at + 8 ));
+					break;
+				case "ProjectileCreateEffectOnEmitModel":
+					projectile.Emitted = EffectOf( I32( Fields( section, id, Pass, 4 ) ) );
 					break;
 				case "AgeModel":
 					projectile.Age = F32( Fields( section, id, Pass, 13 ) + 5 );

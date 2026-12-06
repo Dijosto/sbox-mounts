@@ -81,7 +81,7 @@ public sealed class Monkey : Tower
 			{
 				if ( other == this && !discount.Own ) continue;
 				if ( !discount.Everywhere && apart > gives.Range * BloonsTD6Mount.Scale ) continue;
-				if ( step > discount.Furthest || (discount.Only is { } only && !only.Contains( family )) || !had.Add( discount.Id ) ) continue;
+				if ( step > discount.Furthest || (discount.Only is { Length: > 0 } only && !only.Contains( family )) || !had.Add( discount.Id ) ) continue;
 				share += discount.Share;
 			}
 		}

@@ -711,6 +711,13 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	{
 		if ( Morphed >= 0 && !forGood && itself ) Morphed = -1;
 		if ( Guise is not null && unguised ) Guise = null;
+		for ( int i = ending.Count - 1; i >= 0; i-- )
+		{
+			if ( !ending[i].At ) continue;
+			var over = ending[i].Shows;
+			ending.RemoveAt( i );
+			Projectile.Shown( over.Asset, WorldPosition, WorldRotation, over.Lifespan, over.Scale );
+		}
 		if ( Stats is not { } tower ) return;
 		if ( armed != tower.Id )
 		{
@@ -799,7 +806,10 @@ public abstract class Tower : BaseNpc, Component.IPressable
 
 	// Whether a tower near it has it see camo bloons, which is for what it throws to know.
 	internal bool SeesAll => sees;
-	TimeUntil helped, told;
+	TimeUntil helped, told, shownAttacking;
+
+	// What abilities show when their time is up, and when that is.
+	readonly List<(GameModel.Effect Shows, TimeUntil At)> ending = [];
 	int paidFor;
 
 	// How often a tower looks for the towers that help it, in seconds.
@@ -941,6 +951,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		if ( target is null && !byHand ) return false;
 
 		if ( ability.Shown is { } shown ) Projectile.Shown( shown.Asset, WorldPosition, WorldRotation, shown.Lifespan, shown.Scale );
+		if ( ability.Ends is { } ends ) ending.Add( (ends, ability.EndsAfter) );
 		if ( ability.Sounds.Length > 0 ) Projectile.Heard( ability.Sounds[Game.Random.Next( ability.Sounds.Length )], from );
 		foreach ( var weapon in ability.Once )
 		{
@@ -1188,6 +1199,12 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			var ahead = turns ? aim.WithZ( 0 ).Normal : (helper >= 0 && helpers[helper].Shown.IsValid() ? helpers[helper].Shown.WorldRotation : WorldRotation).Forward;
 			from = feet + (ahead * weapon.Eject.y + Vector3.Cross( Vector3.Up, ahead ) * weapon.Eject.x + Vector3.Up * weapon.Eject.z) * BloonsTD6Mount.Scale;
 			if ( !thrown.Waits && weapon.Spin == 0 && !(aimed - from).IsNearZeroLength ) aim = (aimed - from).Normal;
+		}
+
+		if ( attack.While is { } during && shownAttacking )
+		{
+			shownAttacking = MathF.Max( during.Lifespan, 0.5f );
+			Projectile.Shown( during.Asset, helper >= 0 ? Where( helper ) : WorldPosition, Rotation.LookAt( aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ) ), during.Lifespan, during.Scale );
 		}
 
 		// Where the game gives places for what is thrown to leave from, each throw leaves from the next of them.
