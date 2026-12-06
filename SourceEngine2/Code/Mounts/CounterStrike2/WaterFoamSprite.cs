@@ -15,6 +15,7 @@ public sealed class WaterFoamSprite : Component
 	[Property] public float AlphaScale { get; set; }
 	[Property] public float RadiusScale { get; set; } = 1;
 	[Property] public bool Modulate { get; set; }
+	[Property] public bool ScreenAligned { get; set; }
 
 	GpuBuffer<Vertex> buffer;
 	Vertex[] vertices;
@@ -24,18 +25,23 @@ public sealed class WaterFoamSprite : Component
 	internal static bool TryConfigure( Dictionary<string, object> renderer, out Action<GameObject> configure )
 	{
 		configure = null;
-		if ( renderer.GetValueOrDefault( "m_nOrientationType" ) is not "PARTICLE_ORIENTATION_WORLD_Z_ALIGNED"
+		var orientation = renderer.GetValueOrDefault( "m_nOrientationType" );
+		if ( orientation is not (null or "PARTICLE_ORIENTATION_SCREEN_ALIGNED" or "PARTICLE_ORIENTATION_WORLD_Z_ALIGNED")
 			|| renderer.GetValueOrDefault( "_class" ) is not "C_OP_RenderSprites"
 			|| renderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is not true
 			|| renderer.GetValueOrDefault( "m_vecTexturesInput" ) is not object[] { Length: 1 or 2 } layers
-			|| layers[0] is not Dictionary<string, object> first || first.Count != 2
-			|| first.GetValueOrDefault( "m_nTextureBlendMode" ) is not "SPRITECARD_TEXTURE_BLEND_REPLACE"
-			|| first.GetValueOrDefault( "m_hTexture" ) is not string texture
+			|| layers[0] is not Dictionary<string, object> first
 			|| renderer.GetValueOrDefault( "m_vecColorScale" ) is not Dictionary<string, object> color
 			|| color.GetValueOrDefault( "m_nType" ) is not "PVEC_TYPE_LITERAL_COLOR"
 			|| color.GetValueOrDefault( "m_LiteralColor" ) is not Array { Length: 3 } rgb
 			|| !SourceEngine2.ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flAlphaScale" ) ?? 1, out var alpha )
 			|| !SourceEngine2.ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out var radius ) ) return false;
+
+		string texture;
+		if ( first.Count == 0 && layers.Length == 1 ) texture = "materials/particle/base_sprite.vtex";
+		else if ( first.Count == 2 && first.GetValueOrDefault( "m_nTextureBlendMode" ) is "SPRITECARD_TEXTURE_BLEND_REPLACE"
+			&& first.GetValueOrDefault( "m_hTexture" ) is string path ) texture = path;
+		else return false;
 
 		var blend = renderer.GetValueOrDefault( "m_nOutputBlendMode" );
 		bool modulate = blend is "PARTICLE_OUTPUT_BLEND_MODE_MOD2X";
@@ -62,6 +68,7 @@ public sealed class WaterFoamSprite : Component
 			sprite.AlphaLayer = layer;
 			sprite.RadiusScale = radius;
 			sprite.Modulate = modulate;
+			sprite.ScreenAligned = orientation is not "PARTICLE_ORIENTATION_WORLD_Z_ALIGNED";
 			sprite.Tint = tint;
 			sprite.AlphaScale = alpha;
 		};
@@ -87,18 +94,22 @@ public sealed class WaterFoamSprite : Component
 			var x = new Vector3( cos, sin, 0 ) * (particle.Size.x * RadiusScale);
 			if ( particle.Angles.yaw == 180 ) x = -x;
 			var y = new Vector3( -sin, cos, 0 ) * (particle.Size.y * RadiusScale);
-			var origin = particle.Position - (x + y) * 0.5f;
+			var corner = -(x + y) * 0.5f;
 			var tint = (particle.Color * Tint).WithAlpha( Math.Clamp( particle.Alpha * AlphaScale, 0, 1 ) ).ToColor32();
-			vertices[index] = new( origin, Vector4.Zero, tint );
-			vertices[index+1] = new( origin + x, new Vector4( 1, 0, 0, 0 ), tint );
-			vertices[index+2] = new( origin + y, new Vector4( 0, 1, 0, 0 ), tint );
+			vertices[index] = CardVertex( particle.Position, corner, 0, 0, tint );
+			vertices[index+1] = CardVertex( particle.Position, corner + x, 1, 0, tint );
+			vertices[index+2] = CardVertex( particle.Position, corner + y, 0, 1, tint );
 			vertices[index+3] = vertices[index+1];
-			vertices[index+4] = new( origin + x + y, new Vector4( 1, 1, 0, 0 ), tint );
+			vertices[index+4] = CardVertex( particle.Position, corner + x + y, 1, 1, tint );
 			vertices[index+5] = vertices[index+2];
 			index += 6;
 		}
 		buffer.SetData( vertices.AsSpan( 0, count ) );
 	}
+
+	Vertex CardVertex( Vector3 position, Vector3 offset, float u, float v, Color32 tint ) => ScreenAligned
+		? new( position, new Vector4( u, v, offset.x, -offset.y ), tint )
+		: new( position + offset, new Vector4( u, v, 0, 0 ), tint );
 
 	internal void Draw( CommandList commands, Material material )
 	{

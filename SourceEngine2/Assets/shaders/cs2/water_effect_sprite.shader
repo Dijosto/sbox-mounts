@@ -3,7 +3,7 @@ import sbox.pass.v1;
 struct SpriteVertex
 {
 	float3 Position : POSITION;
-	float2 Uv : TEXCOORD0;
+	float4 Uv : TEXCOORD0;
 	float4 Tint : COLOR0;
 };
 
@@ -23,8 +23,8 @@ struct SpritePixel
 SpritePixel MainVs( SpriteVertex v )
 {
 	SpritePixel o;
-	o.Position = Position3WsToPs( v.Position );
-	o.Uv = v.Uv;
+	o.Position = Position3WsToPs( v.Position + Vector3VsToWs( float3( v.Uv.zw, 0 ) ) );
+	o.Uv = v.Uv.xy;
 	o.Tint = v.Tint;
 	return o;
 }
