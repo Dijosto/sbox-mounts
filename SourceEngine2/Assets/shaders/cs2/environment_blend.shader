@@ -305,6 +305,7 @@ public struct EnvironmentBlend : ISurface
 	float FacingDirectionMaskNormalMapStrength3 = 1;
 	[Feature, AlphaTest] bool AlphaTest;
 	float AlphaTestReference = 0.5;
+	float AntiAliasedEdgeStrength = 1;
 
 	static float2 LayerUv( float2 uv, float2 scale, float2 center, float2 offset, float rotation )
 	{
@@ -845,5 +846,6 @@ public struct EnvironmentBlend : ISurface
 		}
 		o.Opacity = AlphaTest ? color.a : 1;
 		o.AlphaTestReference = AlphaTestReference;
+		o.AntiAliasedEdgeStrength = AntiAliasedEdgeStrength;
 	}
 }

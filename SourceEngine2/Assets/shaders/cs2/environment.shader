@@ -76,6 +76,7 @@ public struct EnvironmentSurface : ISurface
 	[Feature] bool DisableZPrepass;
 	[Feature, AlphaTest] bool AlphaTest;
 	float AlphaTestReference = 0.5;
+	float AntiAliasedEdgeStrength = 1;
 
 	bool FogEnabled = true;
 
@@ -124,5 +125,6 @@ public struct EnvironmentSurface : ISurface
 			ApplyWetness( i, o, wetPaint, masks.r, WetnessDarkeningStrength1 );
 		o.Opacity = AlphaTest ? color.a : 1;
 		o.AlphaTestReference = AlphaTestReference;
+		o.AntiAliasedEdgeStrength = AntiAliasedEdgeStrength;
 	}
 }
