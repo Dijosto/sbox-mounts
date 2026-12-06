@@ -229,7 +229,8 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 				var pawn = (MountedPawn)Npc;
 				bool visible = pawn.HasLineOfSight( player.GameObject );
 				if ( !visible && lostSight ) return TaskResult.Success;
-				if ( visible )
+				// Regaining sight restarts the observation delay before the officer evaluates the weapon.
+				if ( visible && !lostSight )
 				{
 					if ( player.GetComponent<BaseInventoryComponent>()?.ActiveItem is not Weapons.Weapon weapon || !pawn.WatchesSmallWeapon( weapon ) )
 						return TaskResult.Success;
