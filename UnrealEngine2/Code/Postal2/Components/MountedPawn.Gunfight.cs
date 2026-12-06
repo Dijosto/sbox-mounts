@@ -23,14 +23,23 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 	internal bool HasViolentWeapon => FarFirearm is not null || GetComponent<BaseNpcInventory>()?.Items.Any(
 		item => item is BaseCombatWeapon && item is not Weapons.Weapon { Violent: false } ) == true;
 
-	bool HasUsableFirearm => FarFirearm is not null || CarriedFirearm().IsValid();
+	bool HasUsableWeapon => FarFirearm is not null || CarriedWeapon().IsValid();
 
-	BaseCombatWeapon CarriedFirearm()
+	static bool CanFightWith( BaseCombatWeapon weapon ) => weapon is { UsableByNpcs: true }
+		&& (weapon is Weapons.Firearm || weapon is Weapons.MeleeWeapon { PawnFiringMode: "SHOVEL1" or "BATON1", Violent: true });
+
+	BaseCombatWeapon CarriedWeapon()
 	{
 		if ( !inventory.IsValid() ) inventory = GetComponent<BaseNpcInventory>();
 		if ( !inventory.IsValid() ) return null;
-		if ( inventory.ActiveItem is Weapons.Firearm { UsableByNpcs: true } active ) return active;
-		return inventory.Items.OfType<Weapons.Firearm>().FirstOrDefault( weapon => weapon.UsableByNpcs );
+		if ( inventory.ActiveItem is BaseCombatWeapon active && CanFightWith( active ) ) return active;
+		return inventory.Items.OfType<BaseCombatWeapon>().FirstOrDefault( CanFightWith );
+	}
+
+	internal Ray MeleeAim( Vector3 fireOffset )
+	{
+		var origin = EyePosition + WorldRotation * fireOffset;
+		return new Ray( origin, opponent.IsValid() ? (CalculateAimPoint( opponent ) - origin).Normal : WorldRotation.Forward );
 	}
 
 	void TossWeapon()
@@ -55,7 +64,7 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 	void DrawFirearm()
 	{
 		if ( FarFirearm is { } path ) EquipWeapon( path );
-		else if ( CarriedFirearm() is { } carried && inventory.ActiveItem != carried ) inventory.Switch( carried );
+		else if ( CarriedWeapon() is { } carried && inventory.ActiveItem != carried ) inventory.Switch( carried );
 	}
 
 	BaseSchedule SelectGunfight()
@@ -75,7 +84,7 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 		var path = WorldPosition.Distance( opponent.WorldPosition ) < threshold ? CloseFirearm : FarFirearm;
 		if ( path is null )
 		{
-			active = CarriedFirearm();
+			active = CarriedWeapon();
 			if ( !active.IsValid() )
 			{
 				danger = opponent;
@@ -128,17 +137,22 @@ public sealed partial class MountedPawn : BaseCombatWeapon.IEvents
 		var parameters = Renderer.Animation.Parameters;
 		var weapon = current as BaseCombatWeapon;
 		bool armed = weapon.IsValid() && weapon is not Weapons.Weapon { Violent: false }
-			&& (FarFirearm is not null || weapon is Weapons.Firearm);
-		if ( armed ) parameters.TrySet( "gun_style", weapon.HoldType == WeaponHolds.Pistol ? 0f : 1f );
+			&& (FarFirearm is not null || CanFightWith( weapon ));
+		if ( armed ) parameters.TrySet( "gun_style", weapon switch
+		{
+			Weapons.MeleeWeapon { PawnFiringMode: "SHOVEL1" } => 2f,
+			Weapons.MeleeWeapon { PawnFiringMode: "BATON1" } => 3f,
+			_ => weapon.HoldType == WeaponHolds.Pistol ? 0f : 1f
+		} );
 		parameters.TrySet( "gun_weight", armed ? 1f : 0f );
 	}
 
 	void BaseCombatWeapon.IEvents.OnWeaponEvent( BaseCombatWeapon weapon, string name )
 	{
-		if ( !Renderer.IsValid() || (FarFirearm is null && weapon is not Weapons.Firearm) ) return;
+		if ( !Renderer.IsValid() || (FarFirearm is null && !CanFightWith( weapon )) ) return;
 		var parameters = Renderer.Animation.Parameters;
 		if ( name == WeaponEvents.Deploy ) parameters.TryTrigger( "gun_draw" );
-		if ( name == WeaponEvents.Attack && Animation.IsValid() && Animation.IsGrounded && Animation.MoveVelocity.WithZ( 0 ).LengthSquared < 1 )
+		if ( name == WeaponEvents.Attack && Animation.IsValid() && Animation.IsGrounded && (weapon is Weapons.MeleeWeapon || Animation.MoveVelocity.WithZ( 0 ).LengthSquared < 1) )
 			parameters.TryTrigger( "gun_fire" );
 		if ( name == WeaponEvents.Reload ) parameters.TryTrigger( "gun_reload" );
 	}

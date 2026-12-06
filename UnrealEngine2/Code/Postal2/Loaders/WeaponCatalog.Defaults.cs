@@ -508,6 +508,7 @@ internal sealed partial class WeaponCatalog
 				case "DudeCommentaryFire" when tag.Type == 9: entry.FireLines = reader.ReadArray( tag, Reference ); break;
 				case "DudeCommentaryHit" when tag.Type == 9: entry.HitLines = reader.ReadArray( tag, Reference ); break;
 				case "UseSkin" when tag.Type == 5: entry.ContactSkin = Reference(); break;
+				case "FiringMode" when tag.Type == 6: entry.FiringMode = reader.ReadObjectName(); break;
 				case "AttachmentClass": entry.Attachment = Reference(); break;
 				case "FPAttachmentClass": entry.ViewAttachment = Reference(); break;
 				case "FPAttachmentBone":

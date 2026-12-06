@@ -70,7 +70,7 @@ public sealed partial class MountedPawn
 			if ( FriendlyDamageRemaining > 0 ) return;
 		}
 		if ( SameGang( pawn as MountedPawn ) ) return;
-		if ( Health >= FleeBelowHealth && HasUsableFirearm )
+		if ( Health >= FleeBelowHealth && HasUsableWeapon )
 		{
 			if ( (Police || Authority) && pawn is MountedPawn ally && (ally.Authority || ally.FriendOfAuthority) ) return;
 			if ( Police && pawn is not MountedPawn { Animal: true } )

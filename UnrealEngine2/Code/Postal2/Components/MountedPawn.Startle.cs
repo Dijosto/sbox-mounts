@@ -89,7 +89,7 @@ public sealed partial class MountedPawn
 			|| opponent.IsValid() || danger.IsValid() || startledBy.IsValid() || ActiveSchedule is EscapeSchedule ) return null;
 		startledBy = source;
 		reactingToPhoto = photo;
-		flee = photo || !HasUsableFirearm || Health < FleeBelowHealth;
+		flee = photo || !HasUsableWeapon || Health < FleeBelowHealth;
 		sick = retreat && !hasVomited && VomitDuration > 0 && Stomach < 1 && Game.Random.Float() >= Stomach * 0.9f;
 		retreatFirst = retreat && !flee && !sick;
 		response = lines is { Length: > 0 } ? Game.Random.FromArray( lines ) : default;

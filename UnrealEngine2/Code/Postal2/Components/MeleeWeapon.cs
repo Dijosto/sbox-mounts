@@ -9,6 +9,7 @@ public class MeleeWeapon : Weapon
 	public record struct SwingAnimation( string Trigger, float Duration, float Contact, float Variation );
 	[Property] public SwingAnimation[] PrimarySwings { get; set; }
 	[Property] public SwingAnimation[] SecondarySwings { get; set; }
+	[Property] public string PawnFiringMode { get; set; }
 	[Property] public float TraceDeviation { get; set; }
 	[Property] public float PlayerRange { get; set; }
 	[Property] public float NpcRange { get; set; }
@@ -90,7 +91,7 @@ public class MeleeWeapon : Weapon
 
 	protected virtual void Strike()
 	{
-		var ray = AimRay;
+		var ray = Holder is Npcs.MountedPawn pawn ? pawn.MeleeAim( ThrowOffset ) : AimRay;
 		float reach = Owner.IsValid() ? PlayerRange : NpcRange;
 		var direct = TraceWithDeviation( ray, reach, TraceDeviation );
 		var struck = new HashSet<Component>();

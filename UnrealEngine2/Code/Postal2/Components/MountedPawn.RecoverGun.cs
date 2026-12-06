@@ -13,7 +13,7 @@ public sealed partial class MountedPawn
 		if ( !inventory.IsValid() ) return false;
 		foreach ( var obj in Scene.FindInPhysics( new Sphere( WorldPosition, 2048 * Units.InchesPerUnit ) ) )
 		{
-			if ( obj.GetComponentInParent<Weapons.Firearm>() is not { UsableByNpcs: true, Inventory: null } gun
+			if ( obj.GetComponentInParent<BaseCombatWeapon>() is not { Inventory: null } gun || !CanFightWith( gun )
 				|| !gun.CanPickup( inventory ) || !HasLineOfSight( gun.GameObject ) ) continue;
 
 			var fetch = GetSchedule<RecoverGunSchedule>();
@@ -27,7 +27,7 @@ public sealed partial class MountedPawn
 
 	sealed class RecoverGunSchedule : BaseSchedule
 	{
-		public Weapons.Firearm Gun;
+		public BaseCombatWeapon Gun;
 		public GameObject Attacker;
 		public override int Priority => SchedulePriorities.Survival;
 

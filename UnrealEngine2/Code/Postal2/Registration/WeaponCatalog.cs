@@ -159,7 +159,7 @@ internal sealed partial class WeaponCatalog
 		public Vector3? AltFireOffset;
 		public int? Jab, Uppercut, Downward;
 		public string[] PunchSounds;
-		public string Title, Inventory, Model, Attachment, Pickup;
+		public string Title, Inventory, Model, Attachment, Pickup, FiringMode;
 		public string DrinkSound;
 		public bool? DisableDualWielding, ThreeStageFire;
 		public string LeftWeaponClass;
@@ -531,6 +531,7 @@ internal sealed partial class WeaponCatalog
 					key == "AWPStuff/BaseballBatWeapon" ? Inherited( ammo, e => e.ImpactSound ) : Inherited( ammo, e => e.StabSound ) )
 					{
 						Fists = punches,
+						PawnFiringMode = Inherited( Inherited( key, e => e.Attachment ), e => e.FiringMode ),
 						ThrowOffset = Inherited( key, e => e.FireOffset ) ?? Vector3.Zero,
 						TraceAccuracy = sledge ? 0 : Inherited( key, e => e.TraceAccuracy ) ?? 0,
 						MultiplayerDamage = scythe || machete || shears || baton || sledge ? Inherited( ammo, e => e.MultiplayerDamage ) : null

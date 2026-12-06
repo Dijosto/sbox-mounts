@@ -47,7 +47,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		else if ( carrier.GetComponent<BaseNpc>() is not { } npc || npc is MountedPawn other
 			&& (other.Authority || SameGang( other )) ) return;
 
-		if ( HasUsableFirearm ) Confront( carrier );
+		if ( HasUsableWeapon ) Confront( carrier );
 		else FleeFromThreat( carrier );
 	}
 
@@ -137,7 +137,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			return;
 		}
 		if ( !concerning ) return;
-		if ( HasUsableFirearm && Game.Random.Float() < Courage )
+		if ( HasUsableWeapon && Game.Random.Float() < Courage )
 		{
 			if ( threat.Rank > ViolenceTolerance && (other is null || GunCrazy || Defends( other.opponent )) ) Confront( source );
 			else
@@ -300,7 +300,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		if ( SafeDistance <= 0 || Health <= 0 ) return;
 		var attacker = opponent ?? (ActiveSchedule as EscapeSchedule)?.Attacker;
 		if ( IsLiveTarget( attacker ) && attacker.GetComponent<BaseNpc>() is not { Health: <= 0 } ) return;
-		if ( HasUsableFirearm ) Confront( officer );
+		if ( HasUsableWeapon ) Confront( officer );
 		else FleeFromThreat( officer );
 	}
 
@@ -690,7 +690,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	bool Defends( GameObject target ) => target.IsValid() && (target == GameObject || SameGang( target.GetComponent<MountedPawn>() )
 		|| (PlayerIsFriend && target.GetComponent<PlayerController>().IsValid()));
 
-	bool WillReturnFire( GameObject target, bool helpingGangmate = false ) => HasUsableFirearm && Health >= FleeBelowHealth
+	bool WillReturnFire( GameObject target, bool helpingGangmate = false ) => HasUsableWeapon && Health >= FleeBelowHealth
 		&& IsLiveTarget( target ) && (helpingGangmate || Courage > Game.Random.Float());
 
 	EscapeSchedule EscapeNoise( Vector3 origin, float? distance = null )
@@ -932,7 +932,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 			}
 			else if ( !Police && PlayerIsFriend && dog.Hero.IsValid() && dog.Hero.GetComponent<PlayerController>().IsValid() )
 				observation = Watch( dog.WorldPosition );
-			else if ( HasUsableFirearm )
+			else if ( HasUsableWeapon )
 			{
 				opponent = attacker;
 				Vocalize( AttackAnimal );
@@ -966,7 +966,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		calm = 3f;
 		if ( friend )
 			observation = HasLineOfSight( attacker ) ? Watch( victim.WorldPosition, attacker ) : Investigate( attacker.WorldPosition, Movement.RunSpeed );
-		else if ( HasUsableFirearm && Health >= FleeBelowHealth && (Police || Game.Random.Float() < Courage) )
+		else if ( HasUsableWeapon && Health >= FleeBelowHealth && (Police || Game.Random.Float() < Courage) )
 		{
 			bool helpingGang = SameGang( victim.GetComponent<MountedPawn>() );
 			if ( Police || GunCrazy || helpingGang || attacker.GetComponent<PlayerController>().IsValid() )
