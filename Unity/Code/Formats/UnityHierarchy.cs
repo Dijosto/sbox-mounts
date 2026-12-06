@@ -71,6 +71,21 @@ internal sealed class UnityHierarchy
 		return default;
 	}
 
+	/// <summary>
+	/// Works out again where every object is, after any were moved within their parents.
+	/// </summary>
+	public void Place()
+	{
+		foreach ( var node in Nodes )
+		{
+			var local = System.Numerics.Matrix4x4.CreateScale( node.Scale )
+				* System.Numerics.Matrix4x4.CreateFromQuaternion( node.Rotation )
+				* System.Numerics.Matrix4x4.CreateTranslation( node.Position );
+			node.World = node.Parent < 0 ? local : local * Nodes[node.Parent].World;
+			node.WorldRotation = node.Parent < 0 ? node.Rotation : System.Numerics.Quaternion.Normalize( Nodes[node.Parent].WorldRotation * node.Rotation );
+		}
+	}
+
 	void Add( UnityAsset transform, int parent, UnityStruct data = null )
 	{
 		data ??= transform.Read();

@@ -51,7 +51,17 @@ public abstract partial class UnityGameMount
 	/// </summary>
 	sealed class ModelLoader( UnityAsset root ) : ResourceLoader<UnityGameMount>
 	{
-		protected override object Load() => new ModelWriter( Host ).Write( Path, UnityHierarchy.FromGameObject( root ), prop: true );
+		protected override object Load()
+		{
+			// Where a prefab was left standing when it was made means nothing: it is put where it is wanted.
+			var hierarchy = UnityHierarchy.FromGameObject( root );
+			if ( hierarchy.Nodes.Count > 0 && hierarchy.Nodes[0].Position != default )
+			{
+				hierarchy.Nodes[0].Position = default;
+				hierarchy.Place();
+			}
+			return new ModelWriter( Host ).Write( Path, hierarchy, prop: true );
+		}
 	}
 
 	/// <summary>
@@ -318,10 +328,17 @@ public abstract partial class UnityGameMount
 
 			foreach ( var part in parts )
 			{
-				Need( part.Node.Index );
-				if ( !part.Skinned ) continue;
-				foreach ( UnityStruct bone in part.Renderer.Read().Array( "m_Bones" ) )
-					Need( hierarchy.IndexOf( part.Renderer.Resolve( bone.AsPointer() ) ) );
+				// A skinned mesh goes where its bones are, wherever its own object was left: that object is a
+				// bone only if some of the mesh has no other.
+				var joints = part.Skinned ? part.Renderer.Read().Array( "m_Bones" ) : [];
+				bool loose = joints.Length == 0;
+				foreach ( UnityStruct bone in joints )
+				{
+					int joint = hierarchy.IndexOf( part.Renderer.Resolve( bone.AsPointer() ) );
+					Need( joint );
+					loose |= joint < 0;
+				}
+				if ( loose ) Need( part.Node.Index );
 			}
 			if ( needed.Count > MaxBones ) return null;
 
@@ -365,7 +382,7 @@ public abstract partial class UnityGameMount
 					// A bone that isn't under the model's root leaves its vertices where the mesh's own object puts them.
 					skin[i] = joint < 0 ? part.Node.World : source.BindPoses[i] * hierarchy.Nodes[joint].World;
 					if ( joint < 0 ) joint = part.Node.Index;
-					skinBones[i] = bones is null ? 0 : bones[joint];
+					skinBones[i] = bones is null ? 0 : bones.GetValueOrDefault( joint );
 				}
 			}
 
@@ -401,7 +418,7 @@ public abstract partial class UnityGameMount
 				normals[v] = ToEngineDirection( normal ).Normal;
 			}
 
-			int rigidBone = bones is null ? -1 : bones[part.Node.Index];
+			int rigidBone = bones is null ? -1 : bones.GetValueOrDefault( part.Node.Index );
 			int firstSubMesh = part.Merged ? part.FirstSubMesh : 0;
 			int lastSubMesh = part.Merged ? Math.Min( part.FirstSubMesh + part.SubMeshCount, source.SubMeshes.Length ) : source.SubMeshes.Length;
 			for ( int s = firstSubMesh; s < lastSubMesh; s++ )

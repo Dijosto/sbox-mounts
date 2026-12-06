@@ -82,7 +82,13 @@ public abstract partial class UnityGameMount
 			if ( effects.TryGetValue( root, out var known ) ) return known;
 		}
 
+		// Where a prefab was left standing when it was made means nothing: it is put where it is wanted.
 		var hierarchy = UnityHierarchy.FromGameObject( root );
+		if ( hierarchy.Nodes.Count > 0 && hierarchy.Nodes[0].Position != default )
+		{
+			hierarchy.Nodes[0].Position = default;
+			hierarchy.Place();
+		}
 		var systems = new List<(UnityHierarchy.Node, UnityParticles)>();
 		var hidden = new bool[hierarchy.Nodes.Count];
 		float length = 0;
