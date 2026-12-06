@@ -36,6 +36,8 @@ public struct FancyWater : ISurface
 	float FresnelExponent = 5;
 	float EnvironmentMapBrightness = 1;
 	float SSRBrightness = 1;
+	float SSRBoost;
+	float SSRBoostThreshold = 1;
 	int WaveIterations = 3;
 	float2 WaveScale = 1;
 	float WaterInitialDirection;
@@ -222,6 +224,11 @@ public struct FancyWater : ISurface
 			if ( ReflectionType == 2 )
 			{
 				float4 screen = lighting.ScreenReflection( o.Roughness );
+				if ( SSRBoost != 0 )
+				{
+					float luminance = dot( screen.rgb, float3( 0.2125, 0.7154, 0.0721 ) );
+					screen.rgb += normalize( screen.rgb + 0.001 ) * max( 0, luminance - SSRBoostThreshold ) * SSRBoost;
+				}
 				reflection = lerp( reflection, screen.rgb * SSRBrightness, saturate( screen.a ) );
 			}
 			float baseReflectance = lerp( Reflectance, DebrisReflectance, cover.y );
