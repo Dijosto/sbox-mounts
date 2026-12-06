@@ -80,7 +80,7 @@ internal sealed partial class PawnCatalog
 		public bool ReportsDeath;
 		public float CrouchHeight, CrouchRadius;
 		public float SafeRange, PainThreshold, Fitness, FriendDamageThreshold;
-		public float ReportLooksRadius, SwitchWeaponFrequency, HolsterFrequency;
+		public float SeeViewCone, ReportLooksRadius, SwitchWeaponFrequency, HolsterFrequency;
 		public bool DrawWeaponWhenIdle;
 		public bool PlayerHater, RiotMode, FriendlyCatCalls;
 		public MountedPawn.VoiceLine[] RecognizesEnemy;
@@ -470,6 +470,7 @@ internal sealed partial class PawnCatalog
 					case "Gang" when tag.Type == 13: data.Gang = reader.ReadText( tag.End - stream.Position ); break;
 					case "HateGangTag" when tag.Type == 13: data.HateGangTag = reader.ReadText( tag.End - stream.Position ); break;
 					case "bDogFriend": data.DogFriend = tag.BoolValue; break;
+					case "SeeViewCone": data.SeeViewCone = reader.ReadSingle(); break;
 					case "ReportLooksRadius": data.ReportLooksRadius = reader.ReadSingle(); break;
 					case "bRiotMode": data.RiotMode = tag.BoolValue; break;
 					case "bPlayerHater": data.PlayerHater = tag.BoolValue; break;

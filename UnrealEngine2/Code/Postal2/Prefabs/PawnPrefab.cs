@@ -498,6 +498,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 						npc.Strikes[name] = clip.Duration / LocomotionGraph.SwipeSpeed( name, data.FastSwipe );
 			}
 			if ( data.SpeciesTag is not null ) root.Tags.Add( data.SpeciesTag );
+			npc.SeeViewCone = data.SeeViewCone;
 			if ( data.Zombie || data.BystanderResponse ) npc.ReportLooksRadius = data.ReportLooksRadius * Units.InchesPerUnit;
 			if ( data.BystanderResponse )
 			{

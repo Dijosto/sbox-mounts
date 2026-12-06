@@ -59,6 +59,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 	bool WatchesDrawnWeapon( Weapons.Weapon weapon, GameObject carrier ) => weapon.Threat.Rank > ViolenceTolerance
 		&& weapon is not (Weapons.GasCan or Weapons.CowHeadWeapon) && (weapon.Threat.Rank < 3 || ZombieNear( carrier, carrier.WorldPosition ));
 
+	[Property] public float SeeViewCone { get; set; }
 	[Property] public float ReportLooksRadius { get; set; }
 
 	void ReportDrawnWeapon()
@@ -1132,9 +1133,8 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 
 	bool CanWitness( GameObject actor )
 	{
-		var delta = (actor.WorldPosition - WorldPosition).WithZ( 0 );
-		if ( delta.LengthSquared > 1 && Vector3.GetAngle( WorldRotation.Forward.WithZ( 0 ), delta ) > Senses.FieldOfView * 0.5f ) return false;
-		return HasLineOfSight( actor );
+		var direction = (actor.WorldPosition - WorldPosition).Normal;
+		return WorldRotation.Forward.Dot( direction ) > SeeViewCone && HasLineOfSight( actor );
 	}
 
 	bool HasLineOfSight( GameObject actor )
