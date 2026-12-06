@@ -12,7 +12,7 @@ internal static class CatTarget
 		foreach ( var obj in cat.Scene.FindInPhysics( new Sphere( cat.WorldPosition, radius ) ) )
 		{
 			var pawn = obj.GetComponentInParent<BaseNpc>();
-			if ( !pawn.IsValid() || pawn.Health <= 0 ) continue;
+			if ( !pawn.IsValid() || pawn.Health <= 0 || pawn.GameObject.Tags.Has( "postal2_cat" ) ) continue;
 			float distance = cat.WorldPosition.DistanceSquared( pawn.WorldPosition );
 			if ( distance >= nearest ) continue;
 			var hit = cat.Scene.Trace.Ray( cat.WorldPosition, pawn.WorldPosition ).IgnoreGameObjectHierarchy( cat ).WithoutTags( "trigger" ).Run();

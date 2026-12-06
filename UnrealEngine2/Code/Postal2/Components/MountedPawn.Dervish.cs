@@ -108,6 +108,7 @@ public sealed partial class MountedPawn
 					}
 					return TaskResult.Running;
 				}
+				if ( victim.Tags.Has( "postal2_cat" ) ) return TaskResult.Success;
 				Npc.Movement.Stop();
 				previousMover = pawn.Movement;
 				pawn.SetMovement( pawn.GetComponent<FlyingLayer>( true ) );
