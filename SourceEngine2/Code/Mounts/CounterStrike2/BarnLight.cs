@@ -10,14 +10,14 @@ internal static class BarnLight
 		var mode = data.GetValue( "directlight", 2 );
 		if ( mode is not (2 or 3) || !data.GetValue( "enabled", true ) ) return true;
 
-		// A circular, unsheared perspective beam from a point luminaire fits a spotlight.
+		// The aperture defines the realtime beam, including for lights baked with an area source.
 		var size = data.GetValue<Vector3>( "size_params" );
 		var softX = data.GetValue( "soft_x", 0.25f );
 		var softY = data.GetValue( "soft_y", 0.25f );
 		var range = data.GetValue( "range", 512f );
 		if ( size.x <= 0 || size.z <= 0 || range <= 0 || !size.x.AlmostEqual( size.y )
 			|| !softX.AlmostEqual( softY ) || data.GetValue<Vector2>( "shear" ) != Vector2.Zero
-			|| data.GetValue<float>( "shape" ) != 1 || data.GetValue<int>( "luminaire_shape" ) != 0 ) return false;
+			|| data.GetValue<float>( "shape" ) != 1 ) return false;
 
 		// The origin is the near plane of the beam. Brightness is exposure at 100 units past that plane.
 		float near = 1f / size.z;
