@@ -995,6 +995,41 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		}
 	}
 
+	void WitnessAnimalAttack( MountedPawn animal, GameObject victim = null )
+	{
+		var attacker = animal.GameObject;
+		if ( Health <= 0 || DogAttackRange <= 0 || opponent.IsValid() || (calm > 0 && lastThreat == attacker) ) return;
+		if ( WorldPosition.DistanceSquared( animal.WorldPosition ) > DogAttackRange * DogAttackRange ) return;
+		if ( BiteDamage > 0 )
+		{
+			if ( ActiveSchedule is FetchSchedule { Carrying: true } ) return;
+			if ( victim.IsValid() && affection > 0 && victim == Hero ) { HelpCompanion( attacker, defending: true ); return; }
+			if ( victim.IsValid() && animal.Hero == Hero && Hero.IsValid() && Hero.GetComponent<PlayerController>().IsValid()
+				&& HelpCompanion( victim, defending: false ) ) return;
+			if ( ActiveSchedule?.Priority >= SchedulePriorities.Alert && ActiveSchedule is not WatchPersonSchedule { Staring: true } ) return;
+			if ( HatesGang( attacker ) ) quarry = attacker;
+			else observation = WatchPerson( attacker, alerted: true );
+		}
+		else if ( Cat is { HearsDanger: true } )
+		{
+			if ( ActiveSchedule?.Priority >= SchedulePriorities.Survival ) return;
+			observation = EscapeNoise( animal.WorldPosition );
+		}
+		else if ( !Police && PlayerIsFriend && animal.Hero.IsValid() && animal.Hero.GetComponent<PlayerController>().IsValid() )
+			observation = Watch( animal.WorldPosition );
+		else if ( HasUsableWeapon )
+		{
+			opponent = attacker;
+			Vocalize( AttackAnimal );
+		}
+		else
+			danger = attacker;
+
+		lastThreat = attacker;
+		calm = 3f;
+		EndCurrentSchedule();
+	}
+
 	void IDamageable.IEvents.OnDamaged( IDamageable.DamageEvent hit )
 	{
 		var victim = hit.Victim;
@@ -1018,35 +1053,7 @@ public sealed partial class MountedPawn : Component.IDamageable.IEvents
 		if ( DogAttackRange > 0 && actor is MountedPawn { BiteDamage: > 0 } dog && hit.DamageInfo.Tags.Has( "slash" )
 			&& dog.ActiveSchedule is DogAttackSchedule attack && attack.Target == victim )
 		{
-			if ( WorldPosition.DistanceSquared( dog.WorldPosition ) > DogAttackRange * DogAttackRange ) return;
-			if ( BiteDamage > 0 )
-			{
-				if ( ActiveSchedule is FetchSchedule { Carrying: true } ) return;
-				if ( affection > 0 && victim == Hero ) { HelpCompanion( attacker, defending: true ); return; }
-				if ( dog.Hero == Hero && Hero.IsValid() && Hero.GetComponent<PlayerController>().IsValid()
-					&& HelpCompanion( victim, defending: false ) ) return;
-				if ( ActiveSchedule?.Priority >= SchedulePriorities.Alert && ActiveSchedule is not WatchPersonSchedule { Staring: true } ) return;
-				if ( HatesGang( attacker ) ) quarry = attacker;
-				else observation = WatchPerson( attacker, alerted: true );
-			}
-			else if ( Cat is { HearsDanger: true } )
-			{
-				if ( ActiveSchedule?.Priority >= SchedulePriorities.Survival ) return;
-				observation = EscapeNoise( dog.WorldPosition );
-			}
-			else if ( !Police && PlayerIsFriend && dog.Hero.IsValid() && dog.Hero.GetComponent<PlayerController>().IsValid() )
-				observation = Watch( dog.WorldPosition );
-			else if ( HasUsableWeapon )
-			{
-				opponent = attacker;
-				Vocalize( AttackAnimal );
-			}
-			else
-				danger = attacker;
-
-			lastThreat = attacker;
-			calm = 3f;
-			EndCurrentSchedule();
+			WitnessAnimalAttack( dog, victim );
 			return;
 		}
 		if ( WitnessRange <= 0 || WorldPosition.DistanceSquared( victim.WorldPosition ) > WitnessRange * WitnessRange ) return;

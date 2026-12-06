@@ -359,6 +359,12 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			}
 			npc.PetitionReplies = data.PetitionReplies;
 			npc.Animal = data.Animal;
+			if ( data.RearsWhenHit )
+			{
+				var gesture = data.NoRearUp ? "idle" : "stand";
+				if ( Clip.Load( $"{path}/{gesture}.anim" ) is { } pose )
+					npc.Rearing = new( gesture, pose.Duration, data.Trumpet, Host.AnimalAttackRange );
+			}
 			if ( data.RunsScaredWhenHit ) npc.CowCalmDownChance = data.CalmDownChance;
 			npc.Authority = data.Authority;
 			npc.FriendOfAuthority = data.FriendOfAuthority;

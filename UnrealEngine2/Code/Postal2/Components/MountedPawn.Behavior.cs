@@ -60,12 +60,21 @@ public sealed partial class MountedPawn
 
 	void NoticeAttacker( IDamageable.DamageEvent hit )
 	{
-		if ( (SafeDistance <= 0 && BiteDamage <= 0 && FarFirearm is null && !Cat.IsValid() && CowCalmDownChance < 0) || Stationary ) return;
+		if ( (SafeDistance <= 0 && BiteDamage <= 0 && FarFirearm is null && !Cat.IsValid() && CowCalmDownChance < 0 && Rearing is null) || Stationary ) return;
 		var attacker = hit.Instigator;
 		if ( !attacker.IsValid() || attacker == GameObject ) return;
 		var player = attacker.GetComponent<PlayerController>();
 		var pawn = attacker.GetComponent<BaseNpc>();
 		if ( !player.IsValid() && !pawn.IsValid() ) return;
+		if ( Rearing is not null )
+		{
+			if ( hit.AcceptedDamage > 0 && ActiveSchedule is not RearUpSchedule )
+			{
+				EndCurrentSchedule();
+				observation = GetSchedule<RearUpSchedule>();
+			}
+			return;
+		}
 		if ( CowCalmDownChance >= 0 )
 		{
 			if ( hit.AcceptedDamage > 0 && ActiveSchedule is not ScaredCowSchedule )
