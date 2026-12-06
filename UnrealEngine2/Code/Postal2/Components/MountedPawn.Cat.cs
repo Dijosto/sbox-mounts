@@ -34,10 +34,12 @@ public sealed partial class MountedPawn
 
 	void CheckForCat()
 	{
-		if ( catPartner.IsValid() || Health <= 0 || ActiveSchedule is not WanderSchedule || nextCatCheck > 0 ) return;
+		if ( Health <= 0 || nextCatCheck > 0 ) return;
+		bool visiting = ActiveSchedule is InvestigateCatSchedule && !waitingForSniff;
+		if ( !visiting && (ActiveSchedule is not WanderSchedule || catPartner.IsValid()) ) return;
 		nextCatCheck = 2;
 		AlertNearbyDogs();
-		if ( Senses.VisibleThreats.Count > 0 || TryRestNearPerson() ) return;
+		if ( visiting || Senses.VisibleThreats.Count > 0 || TryRestNearPerson() ) return;
 		if ( Movement.Status == MovementLayer.MovementStatus.Moving )
 		{
 			if ( Game.Random.Float() < 0.01f ) Meow();
