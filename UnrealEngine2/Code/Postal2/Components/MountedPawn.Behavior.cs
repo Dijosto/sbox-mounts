@@ -93,6 +93,12 @@ public sealed partial class MountedPawn
 			return;
 		}
 		if ( HandleDervishHit( attacker, hit.AcceptedDamage ) ) return;
+		if ( ShockCycle > 0 && (shockSource.IsValid() || CowerRate != 0) )
+		{
+			if ( CowerRate > 0 && hit.AcceptedDamage > 0 && Crying is { Length: > 0 } )
+				PlayVoice( Game.Random.FromArray( Crying ).Path, false, interrupt: true );
+			return;
+		}
 		if ( BiteDamage > 0 )
 		{
 			Retaliate( attacker );

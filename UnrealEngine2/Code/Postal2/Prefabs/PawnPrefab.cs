@@ -475,7 +475,6 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 				{
 					npc.BegChance = data.Beg;
 					npc.Pleas = data.Pleas;
-					npc.Crying = data.Crying;
 					npc.FrightenedApologies = data.FrightenedApologies;
 					npc.TrashTalk = data.TrashTalk;
 				}
@@ -491,6 +490,7 @@ internal sealed class PawnPrefab( string title, string pawnClass, PawnCatalog.De
 			if ( deathGraph is not null ) npc.DeathGraph = $"mount://{Host.Ident}/{deathGraph}";
 			npc.Health = data.Health;
 			npc.HurtSounds = data.HurtSounds;
+			npc.Crying = data.Crying;
 			npc.Complains = data.Complains;
 			npc.DeathSounds = data.DeathSounds;
 			npc.HitStrength = data.HitStrength;
