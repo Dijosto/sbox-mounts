@@ -71,6 +71,83 @@ public sealed class Bloon : BaseNpc
 	internal GameModel.Bloon Stats => stats ??= string.IsNullOrEmpty( Variant ) ? BloonKind.Find( Kind )?.Placed : BloonKind.Stats( Variant );
 	GameModel.Bloon stats;
 
+	const string FortifiedTag = "Fortified";
+
+	/// <summary>
+	/// Whether it is a camo bloon, which only some towers see.
+	/// </summary>
+	[Property, ClientEditable, Group( "Bloon" )]
+	public bool Camo
+	{
+		get => IsCamo;
+		set { if ( value != IsCamo ) Become( Regrows, Fortified, value ); }
+	}
+
+	/// <summary>
+	/// Whether it is a regrow bloon, which grows its layers back.
+	/// </summary>
+	[Property, ClientEditable, Group( "Bloon" ), Title( "Regrow" )]
+	public bool Regrows
+	{
+		get => Stats?.Has( RegrowTag ) ?? false;
+		set { if ( value != Regrows ) Become( value, Fortified, Camo ); }
+	}
+
+	/// <summary>
+	/// Whether it is a fortified bloon, which takes more to pop: of the kinds that can be.
+	/// </summary>
+	[Property, ClientEditable, Group( "Bloon" )]
+	public bool Fortified
+	{
+		get => Stats?.Has( FortifiedTag ) ?? false;
+		set { if ( value != Fortified ) Become( Regrows, value, Camo ); }
+	}
+
+	/// <summary>
+	/// Makes it the bloon of its kind that is or isn't regrow, fortified and camo, if the game has one, whole again.
+	/// </summary>
+	[Rpc.Host]
+	void Become( bool regrow, bool fortified, bool camo )
+	{
+		if ( Stats is not { } now ) return;
+		string id = now.BaseId + (regrow ? "Regrow" : "") + (fortified ? "Fortified" : "") + (camo ? "Camo" : "");
+		if ( id == now.Id || BloonKind.Stats( id ) is not { } becomes ) return;
+		Variant = id;
+		MaxHealth = becomes.Health * DamagePerLayer;
+		Health = MaxHealth;
+		grownFrom = becomes.Has( RegrowTag ) ? becomes.Id : null;
+		sinceGrew = 0;
+	}
+
+	/// <summary>
+	/// How many times as fast as the game has it go.
+	/// </summary>
+	[Property, ClientEditable, Group( "Bloon" ), Range( 0.25f, 4 ), Step( 0.25f ), Sync( SyncFlags.FromHost )] public float Speed { get; set; } = 1;
+
+	/// <summary>
+	/// Whether it goes along its track. One that doesn't stays where it is, to be shot at.
+	/// </summary>
+	[Property, ClientEditable, Group( "Bloon" ), Sync( SyncFlags.FromHost )] public bool Moves { get; set; } = true;
+
+	/// <summary>
+	/// Ticking it pops a layer of it: a button.
+	/// </summary>
+	[Property, ClientEditable, Group( "Bloon" ), Title( "Pop A Layer Now" )]
+	public bool PopNow
+	{
+		get => false;
+		set { if ( value ) AskPop(); }
+	}
+
+	[Rpc.Host]
+	void AskPop() => Hurt( 1, 0, null );
+
+	/// <summary>
+	/// The bloon it is, and how many pops it and all it holds take.
+	/// </summary>
+	[Property, ReadOnly, Group( "Bloon" ), Title( "Is" )]
+	public string Is => Stats is { } now ? $"{now.Id} · {MathF.Ceiling( BloonKind.Strength( now ) )} pops" : "";
+
 	public bool IsBlimp => Stats?.Has( BloonKind.BlimpTag ) ?? false;
 	public bool IsCamo => Stats?.Has( BloonKind.CamoTag ) ?? false;
 
@@ -218,7 +295,8 @@ public sealed class Bloon : BaseNpc
 			WorldPosition = carrier.WorldPosition - Vector3.Up * Radius;
 			return;
 		}
-		float step = Stats.Speed * BloonsTD6Mount.Scale * Time.Delta * (let ? 1 : held) * (unzoned ? 1 : zoned) * BloonSpawner.Pace( Scene );
+		if ( !Moves ) return;
+		float step = Stats.Speed * Speed * BloonsTD6Mount.Scale * Time.Delta * (let ? 1 : held) * (unzoned ? 1 : zoned) * BloonSpawner.Pace( Scene );
 		Distance += step;
 		Travelled += step;
 		while ( Distance >= Track.Length )
