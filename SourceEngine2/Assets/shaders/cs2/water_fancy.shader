@@ -61,6 +61,7 @@ public struct FancyWater : ISurface
 	float FoamWobble = 1;
 	float WaterEffectFoamStrength = 1;
 	float WaterEffectSiltStrength = 1;
+	float WaterEffectsRippleStrength = 1;
 	float WaterEffectDisturbanceStrength = 1;
 	float3 FoamColor = 1;
 	float DebrisMin;
@@ -78,7 +79,26 @@ public struct FancyWater : ISurface
 	float RefractionLimit = 0.2;
 	float UnderwaterDarkening = 0.6;
 
-	float2 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, out float2 refractionUv, out float3 refracted )
+	float2 RippleNormal<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting )
+	{
+		if ( !InteractionEffects || !WaterEffectsActive || !i.FrontFace || WaterEffectsRippleStrength == 0 ) return 0;
+		float height = WaterEffects.SampleLevel( ClampSampler, i.ScreenUv, 0 ).r - 0.5;
+		if ( height == 0 ) return 0;
+
+		// Sample along the projected world X and negative Y axes, keeping the stencil width fixed on screen.
+		float4 center = lighting.ProjectPosition( i.Position );
+		float4 x = lighting.ProjectPosition( i.Position + float3( 1, 0, 0 ) );
+		float4 y = lighting.ProjectPosition( i.Position - float3( 0, 1, 0 ) );
+		float2 dx = (x.xy / x.w - center.xy / center.w) * float2( 0.5, -0.5 );
+		float2 dy = (y.xy / y.w - center.xy / center.w) * float2( 0.5, -0.5 );
+		float2 scale = max( float2( length( dx ), length( dy ) ), 1e-8 );
+		float hx = WaterEffects.SampleLevel( ClampSampler, i.ScreenUv + dx * (0.005 / scale.x), 0 ).r - 0.5;
+		float hy = WaterEffects.SampleLevel( ClampSampler, i.ScreenUv + dy * (0.005 / scale.y), 0 ).r - 0.5;
+		float2 slope = float2( height - hx, hy - height ) * scale / 0.0004;
+		return normalize( float3( slope, 1 ) ).xy * (4 * abs( height ) * WaterEffectsRippleStrength);
+	}
+
+	float2 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float2 ripple, out float2 refractionUv, out float3 refracted )
 	{
 		refractionUv = i.ScreenUv;
 		refracted = 0;
@@ -125,6 +145,7 @@ public struct FancyWater : ISurface
 		float debrisMask = saturate( (debris.a + debrisAmount - 1) * DebrisEdgeSharpness );
 		float2 debrisNormal = (i.Sample( DebrisNormal, debrisUv ).rg - 0.5) * float2( 1, -1 );
 		float2 surfaceNormal = lerp( normal * amplitude * WavesNormalStrength, debrisNormal * DebrisNormalStrength, debrisMask );
+		surfaceNormal += ripple * (2 * (1 - saturate( debrisMask + foam )));
 		o.Normal = normalize( float3( surfaceNormal, 1 ) );
 		o.Roughness = saturate( 1 - Glossiness );
 		o.SpecularScale = Reflectance / 0.04;
@@ -203,7 +224,7 @@ public struct FancyWater : ISurface
 	{
 		float2 uv;
 		float3 refracted;
-		EvaluateWater( i, o, uv, refracted );
+		EvaluateWater( i, o, 0, uv, refracted );
 	}
 
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
@@ -211,7 +232,7 @@ public struct FancyWater : ISurface
 		i.ScenePosition = lighting.ScenePosition( i.ScreenPosition.xy );
 		float2 uv;
 		float3 refracted;
-		float2 cover = EvaluateWater( i, o, uv, refracted );
+		float2 cover = EvaluateWater( i, o, RippleNormal( i, lighting ), uv, refracted );
 		if ( Refraction && Caustics )
 		{
 			float3 receiver = lighting.ScenePosition( i.ViewportOffset + min( uv * i.ViewportSize, i.ViewportSize - 1 ) );
