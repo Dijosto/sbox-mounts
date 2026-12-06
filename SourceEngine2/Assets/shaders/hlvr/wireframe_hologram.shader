@@ -24,7 +24,8 @@ public struct WireframeHologram : ISurface
 		float distanceToCamera = length( toCamera );
 		float facing = dot( v.Normal, toCamera / max( distanceToCamera, 0.00001 ) );
 		values.Rim = pow( 1 - saturate( facing ), FresnelExponent );
-		values.Fade = 1 - saturate( ( distanceToCamera - FadeStartDistance ) / max( FadeEndDistance - FadeStartDistance, 0.00001 ) );
+		float range = FadeEndDistance - FadeStartDistance;
+		values.Fade = range == 0 ? float( distanceToCamera < FadeStartDistance ) : 1 - saturate( ( distanceToCamera - FadeStartDistance ) / range );
 	}
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
