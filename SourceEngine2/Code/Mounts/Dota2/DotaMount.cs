@@ -14,6 +14,7 @@ public sealed class DotaMount : SourceEngine2.Source2GameMount
 
 	protected override string ResolveShader( string shader ) => shader switch
 	{
+		"multiblend.vfx" => "shaders/dota/multiblend.shader",
 		"hero.vfx" => "shaders/dota/hero.shader",
 		"global_lit_simple.vfx" => "shaders/dota/global_lit.shader",
 		"ui.vfx" or "unlit.vfx" => "shaders/unlit.shader",
