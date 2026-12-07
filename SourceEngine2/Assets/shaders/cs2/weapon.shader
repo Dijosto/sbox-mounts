@@ -9,6 +9,13 @@ public struct Weapon : ISurface
 	[ParameterKey( "Metalness" ), Srgb( false )] Texture2D RoughnessMetalness;
 	Texture2D AmbientOcclusion;
 	Texture2D TintMask;
+	[Srgb] Texture2D SelfIllumMask;
+	[Feature] bool SelfIllum;
+	float SelfIllumAlbedoFactor = 1;
+	float SelfIllumBrightness;
+	float SelfIllumScale = 1;
+	[Color] float3 SelfIllumTint = 1;
+	float2 SelfIllumScrollSpeed;
 	[Feature, ParameterKey( "TintMask" )] bool UseTintMask;
 	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature] bool DontFlipBackfaceNormals;
@@ -36,6 +43,13 @@ public struct Weapon : ISurface
 		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount );
 		float tintWeight = UseTintMask ? i.Sample( TintMask, uv ).r : 1.0;
 		o.Albedo = color.rgb * lerp( 1.0, tint, tintWeight );
+		if ( SelfIllum )
+		{
+			float2 maskUv = uv + frac( i.Time * SelfIllumScrollSpeed );
+			float3 mask = i.Sample( SelfIllumMask, maskUv ).rgb;
+			o.Emission = mask * exp2( SelfIllumBrightness ) * saturate( SelfIllumScale )
+				* SrgbGammaToLinear( SelfIllumTint ) * lerp( 1.0, o.Albedo, SelfIllumAlbedoFactor );
+		}
 		o.Normal = i.NormalFromHemiOctahedron( i.Sample( Normal, uv ).rg );
 		if ( DontFlipBackfaceNormals && !i.FrontFace ) o.Normal = reflect( o.Normal, i.Normal );
 		o.Roughness = packed.r;
