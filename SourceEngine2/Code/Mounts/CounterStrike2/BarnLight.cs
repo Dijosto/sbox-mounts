@@ -18,15 +18,14 @@ internal static class BarnLight
 		var range = data.GetValue( "range", 512f );
 		if ( size.x <= 0 || size.y <= 0 || size.z <= 0 || range <= 0
 			|| data.GetValue<Vector2>( "shear" ) != Vector2.Zero
-			|| shape is not (0 or 1) ) return false;
+			|| shape is < 0 or > 1 ) return false;
 
 		var cookie = data.GetResource<Texture>( "lightcookie" );
-		if ( shape == 1 && cookie is null && (!size.x.AlmostEqual( size.y ) || !softX.AlmostEqual( softY )) ) return false;
 
 		// The origin is the near plane of the beam. Brightness is exposure at 100 units past that plane.
 		float near = 1f / size.z;
 		// A projected cookie covers the rectangle, including the corners outside the inscribed cone.
-		float halfWidth = cookie is null && shape == 1 ? size.x : new Vector2( size.x, size.y ).Length;
+		float halfWidth = cookie is null && shape == 1 ? Math.Max( size.x, size.y ) : new Vector2( size.x, size.y ).Length;
 		float tangent = halfWidth * size.z;
 		float outer = MathF.Atan( tangent );
 		float intensity = MathF.Pow( 2, data.GetValue<float>( "brightness" ) ) * data.GetValue( "brightnessscale", 1f );
@@ -45,18 +44,17 @@ internal static class BarnLight
 			| (data.GetValue( "renderspecular", 1 ) == 1 ? Light.LightContribution.Specular : 0)
 			| (data.GetValue( "rendertransmissive", true ) ? Light.LightContribution.Transmissive : 0);
 		var scale = new Vector2( halfWidth / size.x, halfWidth / size.y );
-		light.Cookie = cookie is null && shape == 1 ? CircularAperture( softX )
-			: ProjectCookie( cookie, data.GetString( "lightcookie" ), scale, new Vector2( softX, softY ) );
+		light.Cookie = ProjectCookie( cookie, data.GetString( "lightcookie" ), scale, new Vector2( softX, softY ), shape );
 		emitter.Enabled = true;
 		return true;
 	}
 
 	// Fit the rectangular beam inside the square projection used by an engine spotlight.
-	static Texture ProjectCookie( Texture source, string path, Vector2 scale, Vector2 softness )
+	static Texture ProjectCookie( Texture source, string path, Vector2 scale, Vector2 softness, float shape )
 	{
 		if ( !Graphics.IsAvailable ) return source ?? Texture.White;
-		bool procedural = source is null;
-		if ( procedural ) path = $"aperture/{BitConverter.SingleToInt32Bits( softness.x ):x8}_{BitConverter.SingleToInt32Bits( softness.y ):x8}";
+		if ( source is null && shape == 1 && scale == Vector2.One && softness == Vector2.Zero ) return Texture.White;
+		if ( source is null ) path = $"aperture/{BitConverter.SingleToInt32Bits( shape ):x8}_{BitConverter.SingleToInt32Bits( softness.x ):x8}_{BitConverter.SingleToInt32Bits( softness.y ):x8}";
 		var name = $"cs2/barn_cookie/{path}_{BitConverter.SingleToInt32Bits( scale.x ):x8}_{BitConverter.SingleToInt32Bits( scale.y ):x8}";
 		if ( Texture.Find( name ) is { } existing ) return existing;
 
@@ -64,7 +62,7 @@ internal static class BarnLight
 			.WithUAVBinding().WithName( name ).Finish();
 		var shader = new ComputeShader( "shaders/cs2/barn_cookie.shader" );
 		shader.Attributes.Set( "Cookie", source ?? Texture.White );
-		shader.Attributes.Set( "Procedural", procedural ? 1 : 0 );
+		shader.Attributes.Set( "Roundness", source is null ? shape : -1f );
 		shader.Attributes.Set( "Softness", softness );
 		shader.Attributes.Set( "Projected", result );
 		shader.Attributes.Set( "UvScale", scale );
@@ -72,28 +70,4 @@ internal static class BarnLight
 		return result;
 	}
 
-	// A barn aperture has unit transmission throughout its inner disc. Project its radial
-	// fade so a narrow feather doesn't amplify the center of the engine spotlight.
-	static Texture CircularAperture( float softness )
-	{
-		softness = Math.Clamp( softness, 0, 1 );
-		if ( softness == 0 ) return Texture.White;
-
-		var name = $"cs2/barn_aperture_{BitConverter.SingleToInt32Bits( softness ):x8}";
-		if ( Texture.Find( name ) is { } existing ) return existing;
-
-		const int size = 128;
-		var pixels = new byte[size * size * 4];
-		for ( int y = 0; y < size; y++ )
-		for ( int x = 0; x < size; x++ )
-		{
-			float u = (2 * x + 1f) / size - 1;
-			float v = (2 * y + 1f) / size - 1;
-			float t = Math.Clamp( (1 - MathF.Sqrt( u * u + v * v )) / softness, 0, 1 );
-			int i = (y * size + x) * 4;
-			pixels[i] = pixels[i + 1] = pixels[i + 2] = 255;
-			pixels[i + 3] = (byte)MathF.Round( 255 * t * t * (3 - 2 * t) );
-		}
-		return Texture.Create( size, size ).WithName( name ).WithData( pixels ).Finish();
-	}
 }
