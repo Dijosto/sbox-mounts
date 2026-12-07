@@ -17,6 +17,10 @@ struct LiquidLayer
 {
 	float Fill;
 	float3 Tint;
+	float3 Normal;
+	float Roughness;
+	float SpecularWeight;
+	float3 GlassColor;
 	float3 RefractionNormal;
 	float Refraction;
 }
@@ -77,6 +81,9 @@ public struct SimpleLiquid : ISurface
 	[Color] float3 LiquidColor = float3( 0.6, 0.4, 0.1 );
 	float LiquidBrightness = 1;
 	float LiquidRoughness = 0.3;
+	float LiquidSpecularStrength = 1;
+	float LiquidSurfaceSpecularStrength = 1;
+	float Reflectance;
 	float BrightenEmptyArea = 3;
 	float MaskMinimum;
 	float MaskMaximum = 1;
@@ -174,7 +181,7 @@ public struct SimpleLiquid : ISurface
 		return bubbles;
 	}
 
-	LiquidLayer Fill( SurfaceInput<Varyings> i, float mask, float grazing, float3 packed, float3 normal, inout float roughness )
+	LiquidLayer Fill( SurfaceInput<Varyings> i, float mask, float grazing, float3 packed, float3 normal )
 	{
 		float3 up = LiquidUp( i.VertexTint.a );
 		float tilt = dot( normalize( i.Varyings.BottleUp ), up );
@@ -198,16 +205,16 @@ public struct SimpleLiquid : ISurface
 		float bubbleTime = time * (0.015 * floor( LiquidWobbleSpeed * 200 ));
 		BottleBubbles bubbles = ReadBubbles( plane, packed, radius, wobble, bubbleTime );
 		distance += 0.05 * abs( viewUp ) - tiltOffset - 0.025 * bubbles.Coverage;
-		float sharpness = LiquidSharpness * mask * lerp( 1, 0.2, pow( roughness, 1.5 ) );
+		float sharpness = LiquidSharpness * mask * lerp( 1, 0.2, pow( packed.z, 1.5 ) );
 		float face = (1 - grazing) * (1 - grazing);
 		float waterline = (1 - saturate( abs( distance - 0.05 ) * face * sharpness )) * face * WaterLineStrength;
 		float front = 1 - saturate( distance * sharpness * 0.25 );
 		float depth = 1.5 * LiquidBackOffset * pow( saturate( viewUp ), 2 ) * (1 - grazing) * i.Varyings.BackRadius;
 		float back = 1 - saturate( (distance - depth) * sharpness * 0.125 );
-		// Only the visible liquid surface and the meniscus change the glass roughness.
+		// The meniscus affects the liquid highlight beneath the glass.
 		float surface = saturate( (back - front) * 2 );
 		float rim = (1 - saturate( abs( distance - 0.09 ) * face * sharpness )) * face * WaterLineStrength;
-		roughness = lerp( lerp( roughness, saturate( LiquidRoughness ), surface ), 0.75, rim * 2 );
+		float roughness = lerp( lerp( packed.z, saturate( LiquidRoughness ), surface ), 0.75, rim * 2 );
 		float backFade = 1 - saturate( saturate( distance / max( depth, 1e-5 ) ) * LiquidBackFade * 0.5 );
 		back *= backFade;
 		float coverage = saturate( waterline + front + back );
@@ -221,7 +228,10 @@ public struct SimpleLiquid : ISurface
 		layer.Fill = coverage * mask;
 		layer.Tint = i.Varyings.LiquidTint * (1 - saturate( waterline ))
 			* lerp( 1, bubbles.Color * 4, saturate( BubbleOpacity * bubbles.Coverage * front ) );
-		layer.RefractionNormal = lerp( normal, normalize( lerp( glassNormal, surfaceNormal, weight ) ), 0.75 * coverage );
+		layer.Normal = normalize( lerp( glassNormal, surfaceNormal, weight ) );
+		layer.Roughness = roughness;
+		layer.SpecularWeight = layer.Fill * (1 - waterline) * lerp( LiquidSpecularStrength, LiquidSurfaceSpecularStrength * saturate( 4 * viewUp ), 1 - front );
+		layer.RefractionNormal = lerp( normal, layer.Normal, 0.75 * coverage );
 		layer.Refraction = lerp( lerp( GlassRefraction, LiquidRefraction, coverage ), LiquidSurfaceRefraction, interfaceMask );
 		return layer;
 	}
@@ -238,7 +248,9 @@ public struct SimpleLiquid : ISurface
 		layer = {};
 		layer.RefractionNormal = o.Normal;
 		layer.Refraction = GlassRefraction;
-		if ( !NoLiquid ) layer = Fill( i, mask, grazing, packed, o.Normal, o.Roughness );
+		if ( !NoLiquid ) layer = Fill( i, mask, grazing, packed, o.Normal );
+		layer.SpecularWeight *= 1 - edge;
+		layer.GlassColor = color.rgb;
 		float fill = layer.Fill;
 		o.Albedo = color.rgb * lerp( 1, 0.2, edge * mask ) * lerp( 1, layer.Tint, fill );
 		o.Albedo *= 1 + BrightenEmptyArea * (mask - fill);
@@ -267,6 +279,16 @@ public struct SimpleLiquid : ISurface
 		lit.DiffuseColor = lerp( lit.DiffuseColor, refracted, saturate( transmission ) );
 		o.Emission += refracted * saturate( transmission );
 		float3 color = lit.Color( o );
+		if ( !NoLiquid && layer.SpecularWeight != 0 )
+		{
+			LightLayer liquid = {};
+			liquid.Normal = liquid.DiffuseNormal = layer.Normal;
+			liquid.Roughness = layer.Roughness;
+			liquid.SpecularColor = lerp( Reflectance, o.Albedo, o.Metalness );
+			LayerLight highlight = lighting.Light( liquid );
+			color += (highlight.Specular + highlight.IndirectSpecular * highlight.SpecularOcclusion)
+				* lerp( layer.GlassColor, color, 0.5 ) * layer.SpecularWeight;
+		}
 		if ( lighting.FogEnabled() ) color = lighting.VolumetricFog( lighting.Fog( color ) );
 		return float4( color, 1 );
 	}
