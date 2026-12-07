@@ -4,6 +4,7 @@ import sbox.surface.v1;
 public struct FrondVaryings
 {
 	public float2 PrimaryUv;
+	public float4 UvWind;
 }
 
 [VertexLayout( VertexLayout.Common ), ShaderFlag( "AnimatesVertices" ), ShaderFlag( "NeedsLightProbe" ),
@@ -15,6 +16,10 @@ public struct Frond : ISurface
 	Texture2D Normal;
 	Texture2D AmbientOcclusion;
 	Texture2D TransmissiveColor;
+	Texture2D UvMotionMask;
+	[Feature, ParameterKey( "FoliageUvAnimation" )] bool AnimateUv;
+	float FoliageUvAnimation;
+	float SpatialIncoherence;
 	[Feature, AlphaTest] bool AlphaTest;
 	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature] bool TransmissiveBackfaceNdotl;
@@ -41,6 +46,13 @@ public struct Frond : ISurface
 	public void Vertex( inout WorldVertexInput v, inout Varyings values )
 	{
 		values.PrimaryUv = v.Uv * TexCoordScale + TexCoordOffset + v.Time * TexCoordScrollSpeed;
+		values.UvWind = 0;
+		if ( AnimateUv )
+		{
+			float2 phase = v.Time + v.ObjectPosition.xy * SpatialIncoherence;
+			float4 wave = phase.xxyy * float4( 1, 9, 1, 8 );
+			values.UvWind = ( sin( wave * 1.42 ) + sin( wave * 3.2 ) ) * ( 0.5 * length( v.Wind ) );
+		}
 		float weight = saturate( ( abs( v.ObjectPosition.z ) - FrondDeflectionStart ) / max( FrondDeflectionEnd, 0.00001 ) );
 		if ( weight == 0 || !any( v.Wind ) ) return;
 
@@ -69,6 +81,14 @@ public struct Frond : ISurface
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		float2 uv = i.Varyings.PrimaryUv;
+		if ( AnimateUv )
+		{
+			float4 mask = i.Sample( UvMotionMask, uv );
+			float4 wind = i.Varyings.UvWind;
+			float2 sway = wind.xz + wind.yw * ( mask.a * 0.2 );
+			float2 offset = lerp( sway, sway.yx, mask.r ) * ( ( 2 * mask.g - 1 ) * FoliageUvAnimation );
+			uv += offset * float2( 1, 0.1 + mask.b );
+		}
 		float4 color = i.Sample( Color, uv );
 		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount );
 		float3 normal = i.Sample( Normal, uv ).rgb;
