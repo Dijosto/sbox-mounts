@@ -25,6 +25,13 @@ public struct SimpleBlendToTriplanar : ISurface
 	Texture2D Mask;
 	Texture2D TriplanarMask;
 	Texture2D EmissiveMask;
+	Texture2D HandInteractionGlow;
+	[Attribute( "D_XEN_EXCITED" )] bool g_bXenExcited;
+	[Attribute( "XenExcitation" )] float g_flXenExcitation;
+	[Attribute( "XenDepression" )] float g_flXenDepression;
+	bool RespondsToXenExcitation = true;
+	[Color] float3 XenHandGlowColor = float3( 0.2, 0.6, 1 );
+	float XenHandGlowStrength = 1;
 	[Feature] bool XenFoliage;
 	float XenMovementScale = 1;
 	float3 XenWorldSpaceMotionScale = 1;
@@ -53,7 +60,9 @@ public struct SimpleBlendToTriplanar : ISurface
 			float slow = sin( dot( v.Position, float3( 0.31, 0.23, 0.13 ) ) + v.Time );
 			float fast = sin( dot( v.Position, float3( 0.51, 0.93, 0.73 ) ) + v.Time * 16 );
 			// The membrane moves its projected texture coordinates while its silhouette stays fixed.
-			paint.ProjectionOffset = v.Normal * XenWorldSpaceMotionScale * XenMovementScale
+			float movement = XenMovementScale;
+			if ( g_bXenExcited && RespondsToXenExcitation ) movement += 0.2 * saturate( g_flXenExcitation );
+			paint.ProjectionOffset = v.Normal * XenWorldSpaceMotionScale * movement
 				* (0.75 + 0.25 * slow + 0.00625 * fast) * (4 * saturate( 6 * paint.Color.r ));
 		}
 		paint.Edge.x = max( 0.5 * paint.Edge.x, 0.1 );
@@ -115,14 +124,35 @@ public struct SimpleBlendToTriplanar : ISurface
 			membraneWrapParameters = float4( DiffuseWrap, DiffuseExponent, scale, (1 + DiffuseExponent) * 0.5 * scale );
 			membraneWrapColor = (1 - blend) * DiffuseWrapColor * o.Albedo * (1 - o.Metalness);
 		}
-		if ( XenFoliage && XenGlowUserBrightness > 0 && XenGlowRadius > 0 )
+		if ( XenFoliage && ( g_bXenExcited || ( XenGlowUserBrightness > 0 && XenGlowRadius > 0 ) ) )
 		{
 			float3 center = i.Varyings.GlowCenter;
 			float3 offset = center - i.View * dot( center, i.View );
-			float falloff = saturate( 1 - dot( offset, offset ) / (XenGlowRadius * XenGlowRadius) );
-			float pulse = 0.15 + 0.05 * sin( i.Time * 2 );
-			float emission = lerp( i.SampleGrad( EmissiveMask, uv, dx, dy ).g, glowMask, blend );
-			o.Emission = SrgbGammaToLinear( XenGlowColor ) * (emission * pow( falloff, 8 ) * pulse * XenGlowPower * XenGlowUserBrightness);
+			float distanceSquared = dot( offset, offset );
+			float excitation = RespondsToXenExcitation ? saturate( g_flXenExcitation ) : 0;
+			if ( XenGlowUserBrightness > 0 && XenGlowRadius > 0 )
+			{
+				float falloff = saturate( 1 - distanceSquared / (XenGlowRadius * XenGlowRadius) );
+				float pulse = 0.15 + 0.05 * sin( i.Time * 2 );
+				float baseMask = i.SampleGrad( EmissiveMask, uv, dx, dy ).g;
+				if ( g_bXenExcited ) baseMask *= 30 * (1 + excitation);
+				float emission = lerp( baseMask, glowMask, blend );
+				o.Emission = SrgbGammaToLinear( XenGlowColor ) * (emission * pow( falloff, 8 ) * pulse * XenGlowPower * XenGlowUserBrightness);
+			}
+			if ( g_bXenExcited && RespondsToXenExcitation )
+			{
+				float3 origin = center + i.Camera;
+				float seed = frac( origin.x + origin.y );
+				if ( seed > 0.99 ) seed = 0;
+				float depression = 2 * saturate( g_flXenDepression ) - seed;
+				float band = smoothstep( 0.60, 0.82, depression ) * (1 - smoothstep( 0.80, 0.83, depression ));
+				float amount = lerp( 2 * seed * band, 1, excitation );
+				float mask = i.SampleGrad( HandInteractionGlow, uv, dx, dy ).r;
+				float facing = pow( saturate( dot( i.View, i.Normal ) ), 8 );
+				float pulse = 0.5 + 0.05 * sin( distanceSquared * 0.005 + i.Time * 22 );
+				float3 tint = normalize( SrgbGammaToLinear( XenHandGlowColor ) * XenHandGlowStrength + 0.01 );
+				o.Emission += tint * (0.15 * amount * mask * facing * pulse);
+			}
 		}
 	}
 
