@@ -45,7 +45,6 @@ public struct VertexLitGeneric : ISurface
 	[Feature] bool DontFlipBackfaceNormals;
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
 
-	[ParameterKey( "UseSecondaryUvForAmbientOcclusion" )] bool SecondaryAo = true;
 	[ParameterKey( "UseSecondaryUvForDetailTexture" )] bool SecondaryDetail = true;
 	[ParameterKey( "UseSecondaryUvForDetailMask" )] bool SecondaryDetailMask = true;
 	[ParameterKey( "UseSecondaryUvForDecal" )] bool SecondaryDecal = true;
@@ -85,11 +84,6 @@ public struct VertexLitGeneric : ISurface
 	float SelfIllumScale = 1;
 	[Color] float3 SelfIllumTint = 1;
 	float2 SelfIllumScrollSpeed;
-
-	float2 ChooseUv( float2 primary, float2 secondary, bool useSecondary )
-	{
-		return ForceUv2 || ( UseDecal && useSecondary ) ? secondary : primary;
-	}
 
 	public void Vertex( inout WorldVertexInput v, inout VertexLitUvs uv )
 	{
@@ -134,7 +128,7 @@ public struct VertexLitGeneric : ISurface
 		o.Fog = FogEnabled;
 		o.Specular = SpecularDirect || SpecularIndirect;
 		o.Metalness = i.Sample( MetalnessMap, uv, filtering ).g;
-		float ao = i.Sample( AmbientOcclusion, ChooseUv( i.Uv, i.Uv2, SecondaryAo ), filtering ).r;
+		float ao = i.Sample( AmbientOcclusion, ForceUv2 || UseDecal ? i.Uv2 : i.Uv, filtering ).r;
 		o.AmbientOcclusion = AmbientOcclusionScale > 0 ? min( lerp( 1.0, 2.0 * ao, AmbientOcclusionScale ), 1.0 ) : ao;
 		o.AmbientOcclusionDirectDiffuse = 0;
 		float fade = pow( i.VertexTint.a, max( FadeExponent, 0.0001 ) );
@@ -145,7 +139,7 @@ public struct VertexLitGeneric : ISurface
 
 		if ( SelfIllum )
 		{
-			float2 illumUv = ChooseUv( uv, i.Uv2, SecondaryIllum ) + frac( i.Time * SelfIllumScrollSpeed );
+			float2 illumUv = ( UseDecal && SecondaryIllum ? i.Uv2 : uv ) + frac( i.Time * SelfIllumScrollSpeed );
 			float3 mask = i.Sample( SelfIllumMask, illumUv, filtering ).rgb;
 			o.Emission = mask * exp2( SelfIllumBrightness ) * saturate( SelfIllumScale )
 				* SrgbGammaToLinear( SelfIllumTint ) * lerp( 1.0, o.Albedo, SelfIllumAlbedoFactor );
@@ -155,7 +149,8 @@ public struct VertexLitGeneric : ISurface
 		{
 			float2 detailUv = UseDecal && SecondaryDetail ? i.Uv2 : i.Uv;
 			detailUv = RotateTextureUv( detailUv - 0.5, DetailTexCoordRotation ) * DetailTexCoordScale + 0.5 + DetailTexCoordOffset;
-			float mask = max( i.Sample( DetailMask, ChooseUv( uv, i.Uv2, SecondaryDetailMask ), filtering ).r, DetailBlendToFull ) * DetailBlendFactor;
+			float2 maskUv = ( UseDecal ? SecondaryDetailMask : ForceUv2 ) ? i.Uv2 : uv;
+			float mask = max( i.Sample( DetailMask, maskUv, filtering ).r, DetailBlendToFull ) * DetailBlendFactor;
 			if ( DetailMode == 1 )
 				o.Albedo *= lerp( 1.0, i.Sample( Detail, detailUv, filtering ).rgb * 1.9922, mask );
 			if ( DetailMode == 2 || DetailMode == 4 )
@@ -174,7 +169,7 @@ public struct VertexLitGeneric : ISurface
 
 		if ( UseDecal )
 		{
-			float4 decal = i.Sample( Decal, ChooseUv( uv, i.Uv2, SecondaryDecal ), filtering );
+			float4 decal = i.Sample( Decal, SecondaryDecal ? i.Uv2 : uv, filtering );
 			o.Albedo = BlendDecal( o.Albedo, decal, MultiplyDecal );
 		}
 	}
