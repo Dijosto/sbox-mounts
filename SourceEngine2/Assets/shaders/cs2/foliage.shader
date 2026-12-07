@@ -18,7 +18,7 @@ public struct FoliagePaint
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.Color ),
 	StreamWhen( Stream.VertexPaintBlend, FoliageAnimation ), StreamWhen( Stream.VertexPaintTint, FoliageAnimation ), ShaderFlag( "NeedsLightProbe" ),
-	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
+	ShaderFlagIf( "AnimatesVertices", "VertexAnimation != 0 || FoliageAnimation" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct Foliage : ISurface
 {
 	typealias Varyings = FoliagePaint;
