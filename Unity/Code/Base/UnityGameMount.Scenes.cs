@@ -3,6 +3,7 @@ using Unity.Base;
 using Sandbox.Mounting;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Unity.Formats;
 
 namespace Unity.Base;
@@ -64,7 +65,8 @@ public abstract partial class UnityGameMount
 			foreach ( var (id, included) in animated )
 			{
 				if ( !ModelWriter.DrawsSomething( hierarchy, included ) ) continue;
-				if ( Place( hierarchy.Nodes[Array.IndexOf( included, true )].Name, id.ToString() ) is { } prop ) placed.Add( (id, prop) );
+				int top = Array.IndexOf( included, true );
+				if ( Place( hierarchy.Nodes[top].Name, id.ToString(), top ) is { } prop ) placed.Add( (id, prop) );
 			}
 			if ( placed.Count == 0 ) return;
 
@@ -97,7 +99,7 @@ public abstract partial class UnityGameMount
 			lock ( gate ) writers.Clear();
 		}
 
-		ModelRenderer Place( string name, string model )
+		ModelRenderer Place( string name, string model, int top = -1 )
 		{
 			var loaded = Model.Load( $"{Path}/{model}.vmdl" );
 			if ( loaded is null || loaded.IsError ) return null;
@@ -115,9 +117,40 @@ public abstract partial class UnityGameMount
 			UnityMotionPlayer.Follow( renderer );
 			if ( loaded.AnimationCount == 0 ) return renderer;
 			renderer.UseAnimGraph = false;
+			if ( top >= 0 && Sequence( renderer, loaded, top ) ) return renderer;
 			renderer.Sequence.Name = loaded.GetAnimationName( 0 );
 			renderer.Sequence.Looping = true;
 			return renderer;
+		}
+
+		/// <summary>
+		/// Plays what the object's animator plays from the start, by its state machine: a map's intro once, then the pose
+		/// it ends in, rather than the first clip over and over. False when its animator has no such sequence.
+		/// </summary>
+		bool Sequence( SkinnedModelRenderer renderer, Model model, int top )
+		{
+			var animator = hierarchy.Nodes[top].Components.FirstOrDefault( c => c.ClassId == ClassId.Animator );
+			if ( animator.ClassId != ClassId.Animator ) return false;
+			var (opening, repeat) = Opening( animator );
+			if ( opening is null ) return false;
+
+			var names = new HashSet<string>();
+			for ( int i = 0; i < model.AnimationCount; i++ ) names.Add( model.GetAnimationName( i ) );
+			if ( !opening.TrueForAll( s => names.Contains( s.Clip ) ) ) return false;
+
+			var sequence = renderer.GameObject.AddComponent<UnityClipSequence>();
+			sequence.Renderer = renderer;
+			foreach ( var (clip, speed, exit, loops) in opening )
+			{
+				sequence.Clips.Add( clip );
+				sequence.Speeds.Add( speed );
+				sequence.ExitTimes.Add( float.IsFinite( exit ) ? exit : 1 );
+				sequence.Loops.Add( loops );
+			}
+			sequence.RepeatFrom = repeat;
+			renderer.Sequence.Name = opening[0].Clip;
+			renderer.Sequence.Looping = false;
+			return true;
 		}
 
 		/// <summary>

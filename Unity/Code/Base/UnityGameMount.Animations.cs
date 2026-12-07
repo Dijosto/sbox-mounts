@@ -14,6 +14,50 @@ public abstract partial class UnityGameMount
 	const float SmallestScale = 0.0001f;
 
 	/// <summary>
+	/// The names of the clips an animator plays from the start, by its controller's state machine, with each one's speed
+	/// and how many of its lengths it plays before the next (infinity for the last, which plays on). Null when the
+	/// animator has no state machine to go by. Each clip also says whether it loops; after the last, the steps go round
+	/// again from <c>RepeatFrom</c> (-1: the last plays on).
+	/// </summary>
+	internal static (List<(string Clip, float Speed, float ExitTime, bool Loops)> Steps, int RepeatFrom) Opening( UnityAsset animator )
+	{
+		if ( animator.ClassId != ClassId.Animator ) return default;
+		var controller = animator.Resolve( animator.Read().Pointer( "m_Controller" ) );
+		var replaced = new Dictionary<UnityAsset, UnityAsset>();
+		if ( controller.ClassId == ClassId.AnimatorOverrideController )
+		{
+			var overrides = controller.Read();
+			foreach ( UnityStruct swap in overrides.Array( "m_Clips" ) )
+			{
+				var replacement = controller.Resolve( swap.Pointer( "m_OverrideClip" ) );
+				if ( replacement.ClassId == ClassId.AnimationClip ) replaced[controller.Resolve( swap.Pointer( "m_OriginalClip" ) )] = replacement;
+			}
+			controller = controller.Resolve( overrides.Pointer( "m_Controller" ) );
+		}
+		if ( controller.ClassId != ClassId.AnimatorController ) return default;
+
+		var data = controller.Read();
+		var machine = UnityStateMachine.Read( data );
+		if ( machine is null ) return default;
+
+		// The states name clips by their place in the controller's list.
+		var clips = data.Array( "m_AnimationClips" ).Select( c =>
+		{
+			var clip = controller.Resolve( ((UnityStruct)c).AsPointer() );
+			return replaced.GetValueOrDefault( clip, clip );
+		} ).ToArray();
+		var opening = new List<(string, float, float, bool)>();
+		var (steps, repeat) = machine.Opening();
+		foreach ( var step in steps )
+		{
+			if ( step.Clip < 0 || step.Clip >= clips.Length || clips[step.Clip].ClassId != ClassId.AnimationClip ) return default;
+			var clip = clips[step.Clip].Read();
+			opening.Add( (clip.String( "m_Name" ), step.Speed, step.ExitTime, clip.Struct( "m_MuscleClip" )?.Bool( "m_LoopTime" ) ?? false) );
+		}
+		return opening.Count > 0 ? (opening, repeat) : default;
+	}
+
+	/// <summary>
 	/// The clips an animator's controller, or an animation component, can play.
 	/// </summary>
 	static List<UnityAsset> FindClips( UnityAsset component )
