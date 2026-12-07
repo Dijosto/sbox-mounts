@@ -164,6 +164,7 @@ internal static class ParticlePrefab
 		bool decay = false;
 		bool spin = false;
 		bool move = false;
+		Action<GameObject> positionNoise = null;
 		float drag = 0;
 		float maxSpeed = -1;
 		Vector3 gravity = default;
@@ -213,6 +214,10 @@ internal static class ParticlePrefab
 					move = true;
 					break;
 				case "C_OP_SpinUpdate" when entry.Count == 1 && !spin: spin = true; break;
+				case "C_OP_VectorNoise" when positionNoise is null:
+					positionNoise = ParticlePositionNoise.Read( entry );
+					if ( positionNoise is null ) return null;
+					break;
 				case "C_OP_MaxVelocity" when move && maxSpeed < 0:
 					if ( entry.Keys.Any( k => k is not ("_class" or "m_flMaxVelocity") )
 						|| !ParticleLiteral.Scalar( entry.GetValueOrDefault( "m_flMaxVelocity" ) ?? 0, out maxSpeed )
@@ -225,6 +230,7 @@ internal static class ParticlePrefab
 				default: return null;
 			}
 		}
+		if ( move && positionNoise is not null ) return null;
 		Vector3 frequency = default, noiseScale = default;
 		float radialPull = 0;
 		var forces = Operators( root, "m_ForceGenerators" );
@@ -499,6 +505,7 @@ internal static class ParticlePrefab
 			source.Duration = instantaneous || emissionDuration > 0 ? emissionDuration : float.MaxValue;
 			source.Burst = initial + (instantaneous ? emission : openingBurst);
 			source.Rate = instantaneous ? 0 : emission;
+			positionNoise?.Invoke( go );
 			configureRenderer?.Invoke( go );
 			if ( refraction is { } strength )
 			{
