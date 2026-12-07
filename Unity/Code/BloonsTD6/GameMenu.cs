@@ -204,8 +204,8 @@ public sealed class GameMenu : PanelComponent
 	// The game's buttons are this wide, and are kept this far apart and from the round's count.
 	const float Button = 276, BarGap = 80;
 
-	// How far left of its group's anchor the round's count ends: the game puts its text at -610 and 468 wide.
-	const float RoundReach = 610 - 468;
+	// Where cash starts and how wide its text may be; how far down the round's label and count are.
+	const float CashAt = 640, CashWide = 480, LabelTop = 69, CountTop = 131;
 	const string LeftHud = "MainHudLeftAlign.prefab", RightHud = "MainHudRightAlign.prefab", Buttons = "RightPanel.prefab";
 
 	UnityCanvas.Element LayRounds( UnityCanvas made )
@@ -236,17 +236,25 @@ public sealed class GameMenu : PanelComponent
 		}
 		// Lives, then cash, each a picture with its count beside it.
 		Put( left.Find( "HealthGroup" ), BarIn, (BarTall - 180) / 2 );
-		Put( left.Find( "CashGroup" ), 760, (BarTall - 180) / 2 );
+		Put( left.Find( "CashGroup" ), CashAt, (BarTall - 180) / 2 );
 		// The game's round count doesn't shrink its text to fit: here it does, as its lives and cash do, so that
 		// the most rounds there are stay in its box.
-		if ( right.Find( "Value" ) is { Text: { } count } value ) value.Text = count with { Fits = true, Least = 30 };
+		// The game sets its label and count against the right of the screen; in the middle of a bar they are
+		// centred, the label over the count.
+		if ( right.Find( "Value" ) is { Text: { } count } value ) value.Text = count with { Fits = true, Least = 30, Across = 2 };
+		if ( right.Find( "Title" ) is { Text: { } label } title ) title.Text = label with { Across = 2 };
+		// Cash is kept short of the round's count: its text shrinks to fit, as the game's does.
+		if ( left.Find( "Cash" ) is { } money ) money.SizeDelta = money.SizeDelta with { x = CashWide };
 		// From the right: the button that sends the first round and speeds the game up, the one that sends the
 		// next, then the round's count, each a gap apart.
 		float go = BarWide - BarIn - Button, next = go - BarGap - Button;
 		Put( pressed.Find( "FastFoward-Go" ), go, (BarTall - Button) / 2 );
 		Put( pressed.Find( "SendRound" ), next, (BarTall - Button) / 2 );
-		// The round's count sits to the left of where its group is anchored, its right edge RoundReach short of it.
-		Put( right.Find( "RoundGroup" ), next - BarGap + RoundReach, BarTall / 2 - 10 );
+		// The round's label over its count, both centred between cash and the buttons' gap.
+		float middle = next - BarGap - (right.Find( "Value" )?.SizeDelta.x ?? 0) / 2;
+		void Centre( UnityInterface.Node node, float top ) { if ( node is not null ) Put( node, middle - node.SizeDelta.x / 2, top ); }
+		Centre( right.Find( "Title" ), LabelTop );
+		Centre( right.Find( "Value" ), CountTop );
 		return bar;
 	}
 
@@ -257,7 +265,7 @@ public sealed class GameMenu : PanelComponent
 		if ( hud is null ) return;
 		lives = hud["HealthGroup/Health"];
 		cash = hud["CashGroup/Cash"];
-		roundCount = hud["RoundGroup/Round/Value"];
+		roundCount = hud["Value"];
 		var toggle = hud["FastFoward-Go"];
 		(go, fast, faster) = (toggle?["Go"], toggle?["FastForwardOff"], toggle?["FastForwardOn"]);
 		next = hud["SendRound"];
