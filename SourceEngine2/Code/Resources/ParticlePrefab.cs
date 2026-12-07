@@ -195,12 +195,12 @@ internal static class ParticlePrefab
 					fadeIn = entry;
 					fadeInLast = fadeOut is not null;
 					break;
-				case "C_OP_FadeInSimple" when simpleFadeIn is null && fadeIn is null && fadeOut is null && alphaScale is null:
+				case "C_OP_FadeInSimple" when simpleFadeIn is null && fadeIn is null && alphaScale is null:
 					if ( entry.Keys.Any( key => key is not ("_class" or "m_flFadeInTime" or "m_nFieldOutput") )
 						|| Number( entry, "m_nFieldOutput", 7 ) != 7 ) return null;
 					simpleFadeIn = Number( entry, "m_flFadeInTime", 0.25f );
 					if ( !float.IsFinite( simpleFadeIn.Value ) ) return null;
-					simpleFadeInLast = simpleFade is not null;
+					simpleFadeInLast = simpleFade is not null || fadeOut is not null;
 					break;
 				case "C_OP_FadeOutSimple" when simpleFade is null && fadeIn is null && fadeOut is null && alphaScale is null:
 					if ( entry.Keys.Any( key => key is not ("_class" or "m_flFadeOutTime" or "m_nFieldOutput") )
@@ -208,7 +208,7 @@ internal static class ParticlePrefab
 					simpleFade = Number( entry, "m_flFadeOutTime", 0.25f );
 					if ( !float.IsFinite( simpleFade.Value ) ) return null;
 					break;
-				case "C_OP_FadeOut" when simpleFadeIn is null && simpleFade is null && fadeOut is null && alphaScale is null && alphaNoise is null:
+				case "C_OP_FadeOut" when simpleFade is null && fadeOut is null && alphaScale is null && alphaNoise is null:
 					if ( entry.Keys.Any( key => key is not ("_class" or "m_flFadeOutTimeMin" or "m_flFadeOutTimeMax" or "m_bEaseInAndOut" or "m_bProportional") ) ) return null;
 					fadeOut = entry;
 					break;
@@ -441,7 +441,7 @@ internal static class ParticlePrefab
 				tint.Mode = tintMode;
 			}
 			effect.ApplyAlpha = simpleFadeIn is null && simpleFade is null && fadeIn is null && fadeOut is null && alphaScale is null && alphaNoise is null;
-			if ( alphaNoise is not null || simpleFade.HasValue || simpleFadeIn.HasValue )
+			if ( alphaNoise is not null || simpleFade.HasValue || (simpleFadeIn.HasValue && fadeOut is null) )
 			{
 				var fade = alphaNoise?.Invoke( go ) ?? go.AddComponent<ParticleSimpleFade>();
 				fade.Duration = simpleFade.GetValueOrDefault();
@@ -457,7 +457,13 @@ internal static class ParticlePrefab
 			if ( fadeIn is not null || fadeOut is not null )
 			{
 				var controller = go.AddComponent<ParticleFade>();
-				controller.FadeInLast = fadeInLast;
+				controller.FadeInLast = fadeInLast || simpleFadeInLast;
+				if ( simpleFadeIn is { } duration )
+				{
+					controller.FadeIn = new( duration, duration );
+					controller.ProportionalIn = true;
+					controller.SimpleFadeIn = true;
+				}
 				if ( fadeIn is not null )
 				{
 					controller.FadeIn = new( Number( fadeIn, "m_flFadeInTimeMin", 0.25f ), Number( fadeIn, "m_flFadeInTimeMax", 0.25f ) );

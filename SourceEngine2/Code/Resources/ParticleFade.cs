@@ -12,6 +12,7 @@ public sealed class ParticleFade : Component
 	[Property] public bool ProportionalIn { get; set; }
 	[Property] public bool ProportionalOut { get; set; }
 	[Property] public bool EaseOut { get; set; }
+	[Property] public bool SimpleFadeIn { get; set; }
 	[Property] public bool FadeInLast { get; set; }
 
 	protected override void OnEnabled() => Effect.OnStep += Apply;
@@ -29,7 +30,8 @@ public sealed class ParticleFade : Component
 		// The incoming operator stops writing once the previous step's age in seconds
 		// reaches its duration, even when it evaluates the ramp in normalized time.
 		float step = particle.Age - age;
-		bool fadingIn = start > 0 && Math.Max( 0, age - step ) < start;
+		float duration = SimpleFadeIn ? start * lifetime : start;
+		bool fadingIn = start > 0 && Math.Max( 0, age - step ) < duration;
 		bool fadingOut = end > 0 && remaining < end;
 		float scale;
 		if ( fadingIn && (!fadingOut || FadeInLast) )
