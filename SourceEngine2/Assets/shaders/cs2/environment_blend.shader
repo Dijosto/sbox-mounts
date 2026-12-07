@@ -360,14 +360,6 @@ public struct EnvironmentBlend : ISurface
 			PlaneUv( i.VaryingsDdx.ProjectionOffset, axis ) * scale, PlaneUv( i.VaryingsDdy.ProjectionOffset, axis ) * scale );
 	}
 
-	// Keep the texture footprint fixed when parallax shifts the sample position.
-	float4 LayerGradient( SurfaceInput<Varyings> i, int uvSet, float2 scale, float rotation )
-	{
-		float2 dx = uvSet == 2 ? ddx( i.Uv2 ) : i.UvDdx;
-		float2 dy = uvSet == 2 ? ddy( i.Uv2 ) : i.UvDdy;
-		return float4( RotateTextureUv( dx * scale, rotation ), RotateTextureUv( dy * scale, rotation ) );
-	}
-
 	float4 SampleLayer( SurfaceInput<Varyings> i, MaterialTexture2D texture, float2 uv, int uvSet, float2 scale, Projection p, float4 gradient )
 	{
 		if ( uvSet != 0 ) return i.SampleGrad( texture, uv, gradient.xy, gradient.zw );

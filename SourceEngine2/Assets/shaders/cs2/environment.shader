@@ -99,10 +99,11 @@ public struct EnvironmentSurface : ISurface
 		float2 baseUv = UVSet1 == 2 ? i.Uv2 : i.Uv;
 		float2 uv = RotateTextureUv( baseUv * TexCoordScale1 - TexCoordCenter1, TexCoordRotation1 )
 			+ TexCoordCenter1 + TexCoordOffset1;
-		float4 color = i.Sample( Color1, uv );
-		float3 normal = i.Sample( Normal1, uv ).rgb;
+		float4 gradient = LayerGradient( i, UVSet1, TexCoordScale1, TexCoordRotation1 );
+		float4 color = i.SampleGrad( Color1, uv, gradient.xy, gradient.zw );
+		float3 normal = i.SampleGrad( Normal1, uv, gradient.xy, gradient.zw ).rgb;
 
-		float4 masks = i.Sample( Height1, uv );
+		float4 masks = i.SampleGrad( Height1, uv, gradient.xy, gradient.zw );
 		float tintMask = MaterialReference ? saturate( ( ( masks.g - 0.5 ) * TintMaskContrast1 + 0.5 ) * TintMaskBrightness1 ) : saturate( masks.g );
 		color = EnvironmentColor( color, TextureColorTint1, tintMask, AverageColor1, TextureColorContrast1, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
 		o.Albedo = ApplyModelTint( color.rgb, i.VertexTint.rgb, tintMask, !MaterialReference || ModelTint1 ? ModelTintAmount : 0 )
@@ -116,7 +117,9 @@ public struct EnvironmentSurface : ISurface
 			float2 detailUv = uvSet == 2 ? i.Uv2 : i.Uv;
 			detailUv = RotateTextureUv( detailUv * DetailTexCoordScale1 - DetailTexCoordCenter1, DetailTexCoordRotation1 )
 				+ DetailTexCoordCenter1 + DetailTexCoordOffset1;
-			float3 detail = i.NormalFromHemiOctahedron( i.Sample( NormalDetail1, detailUv ).rg );
+			float4 detailGradient = LayerGradient( i, uvSet, DetailTexCoordScale1, DetailTexCoordRotation1 );
+			float2 packed = i.SampleGrad( NormalDetail1, detailUv, detailGradient.xy, detailGradient.zw ).rg;
+			float3 detail = EnvironmentNormal( i, packed, DetailTexCoordRotation1 );
 			float3 perturbation = normalize( lerp( i.Normal, detail, DetailTextureNormalContrast1 ) ) - i.Normal;
 			o.Normal = normalize( o.Normal + perturbation );
 		}

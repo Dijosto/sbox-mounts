@@ -5,6 +5,14 @@ float2 RotateTextureUv( float2 uv, float degrees )
 	return float2( cosine * uv.x - sine * uv.y, sine * uv.x + cosine * uv.y );
 }
 
+// Keep the texture footprint fixed when parallax shifts the sample position.
+float4 LayerGradient<V>( SurfaceInput<V> i, int uvSet, float2 scale, float rotation )
+{
+	float2 dx = uvSet == 2 ? ddx( i.Uv2 ) : i.UvDdx;
+	float2 dy = uvSet == 2 ? ddy( i.Uv2 ) : i.UvDdy;
+	return float4( RotateTextureUv( dx * scale, rotation ), RotateTextureUv( dy * scale, rotation ) );
+}
+
 float2 AnimatedTextureUv( float2 uv, float2 animationGrid, int cells, int mode, float animationFrame, float time, float frameDuration )
 {
 	uint2 grid = max( uint2( animationGrid ), 1u );
