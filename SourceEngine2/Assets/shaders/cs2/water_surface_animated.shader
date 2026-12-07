@@ -51,14 +51,14 @@ float g_flNormalMapAnimationTimeOffset < Default( 0 ); >;
 float g_flNormalMapAnimationTimePerFrame < Default( 0.1 ); >;
 float g_flBumpStrength < Default( 1 ); >;
 float g_flGlossiness < Default( 1 ); >;
-float g_flReflectance < Default( 0.04 ); >;
+float g_flReflectance < Default( 0.2 ); >;
 float g_flRefractionAmount < Default( 1 ); >;
 float3 g_vRefractionTint < Default3( 1, 1, 1 ); >;
-float3 g_vWaterFogColor < Default3( 0, 0, 0 ); >;
+float3 g_vWaterFogColor < Default3( 0.5, 0.5, 0.5 ); >;
 float g_flWaterStart < Default( 0 ); >;
-float g_flWaterDepth < Default( 128 ); >;
+float g_flWaterDepth < Default( 35 ); >;
 float3 g_vReflectionDir < Default3( 0, 0, 1 ); >;
-float3 g_vReflectionColor < Default3( 0, 0, 0 ); >;
+float3 g_vReflectionColor < Default3( 1, 1, 1 ); >;
 float g_flReflectionPower < Default( 1 ); >;
 
 BoolAttribute( translucent, true );
