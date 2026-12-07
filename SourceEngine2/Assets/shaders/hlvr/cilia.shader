@@ -3,6 +3,7 @@ import sbox.surface.v1;
 public struct CiliaVaryings
 {
 	public float3 Glow;
+	public float3 Center : TEXCOORD6;
 }
 
 [VertexLayout( VertexLayout.Common ), ShaderFlag( "NeedsLightProbe" )]
@@ -21,6 +22,9 @@ public struct Cilia : ISurface
 	float XenGlowPower = 0.2;
 	float XenTipFalloff = 8;
 	float XenTipStrength = 3;
+	[Attribute( "D_XEN_EXCITED" )] bool g_bXenExcited = false;
+	[Attribute( "XenExcitation" )] float g_flXenExcitation = 0;
+	[Attribute( "XenDepression" )] float g_flXenDepression = 0;
 	bool FogEnabled = true;
 
 	public void Vertex( inout WorldVertexInput v, inout CiliaVaryings output )
@@ -42,11 +46,29 @@ public struct Cilia : ISurface
 			+ 1.5 * sin( fastDetail + t * float3( 5, 6, 3 ) ) + sin( sharedPhase + 19.8 * t );
 
 		float3 offset = slow * float3( 1, 1, 0.5 ) * tipSquared + fast * ( 0.25 * tip );
+		float glowPower;
+		if ( g_bXenExcited )
+		{
+			float3 center = v.ObjectOrigin + output.Center;
+			float3 radial = v.Position - center;
+			float excitation = smoothstep( 0, 0.98, saturate( g_flXenExcitation ) * ( 1 + frac( center.x + center.y ) ) - 0.01 );
+			float beat = sin( 20 * t + 16 * tipSquared );
+			float3 detail = float3( fastDetail.xy, p.x * 0.2 + p.z * 0.4 );
+			float3 tremor = sin( fastPhase + t * float3( 44, 27, 30 ) )
+				+ 1.5 * sin( detail + t * float3( 28, 30, 45 ) ) + sin( sharedPhase + 41.8 * t );
+			float3 extended = lerp( -0.15 * radial, 0.55 * radial - 2 * v.Normal, tipSquared );
+			offset = lerp( offset, radial * lerp( 0.15, -0.25, tipSquared ), saturate( g_flXenDepression ) );
+			offset = lerp( offset, extended * ( 1 - 0.01 * beat ) + tremor * ( 0.03 * tip ), excitation );
+			glowPower = excitation * pow( tipSquared, 8 ) * ( 1 + 0.3 * beat );
+		}
+		else
+		{
+			glowPower = 0.5 * tipSquared * ( 0.8 + 0.5 * sin( 2 * t + 16 * tipSquared ) );
+		}
 		v.Position += offset;
 
 		float tipGlow = XenTipStrength * saturate( 1 - length( offset ) * 0.25 ) * pow( tipSquared, XenTipFalloff );
-		float pulse = 0.8 + 0.5 * sin( 2 * t + 16 * tipSquared );
-		output.Glow = XenGlowColor * ( tipGlow + 0.5 * XenGlowPower * tipSquared * pulse );
+		output.Glow = XenGlowColor * ( tipGlow + XenGlowPower * glowPower );
 	}
 
 	public void Evaluate( SurfaceInput<CiliaVaryings> i, inout SurfaceOutput o )
