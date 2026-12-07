@@ -16,7 +16,7 @@ namespace Unity.BloonsTD6;
 /// cursor to click them; a tap of use is for a tower's first ability that is ready.
 /// </summary>
 [Title( "Game Menu" ), Category( "Bloons TD 6" ), Icon( "menu" )]
-public sealed class GameMenu : PanelComponent
+public sealed class GameMenu : Component
 {
 	// How far a tower is looked at from, the share of the screen's height the menu takes and how far it
 	// is from the screen's edge as a share of its width, and how long use is held before it is no tap.
@@ -27,6 +27,7 @@ public sealed class GameMenu : PanelComponent
 	const string Within = "Ratio/Scaler", Themes = "Ratio/Scaler/TowerElements/SelectedTowerInformation/TowerSelectionMenuThemes";
 	const string Paths = "Ratio/Scaler/TowerElements/SelectedTowerOptions/TowerDetails", Worth = "Ratio/Scaler/TowerElements/SelectedTowerWorth";
 	const string Abilities = "Ratio/Scaler/Abilities/AbilityButtons";
+	const string Heroes = "Ratio/Scaler/TowerElements/SelectedTowerOptions/HeroDetails", Paragons = "Ratio/Scaler/TowerElements/SelectedTowerOptions/ParagonDetails";
 
 	// The size the game lays each ability's button out at, and how far apart they are: its grid does that as it runs.
 	const float AbilitySize = 200, AbilityApart = 216, AbilityAway = 236;
@@ -35,10 +36,14 @@ public sealed class GameMenu : PanelComponent
 	static readonly HashSet<string> left = ["SheriffDetails", "RemoveTower", "GeraldoShopContainer", "FrontierTraitsTab", "FrontierTraits", "InfoPanel", "TSMCoopPlayerID",
 		"CloseButton", "InfoToggleButton", "UpgradeToggleButton", "CashEarnt", "Graveyard", "Pops", "BeastPower", "BeastMergedBg", "BeastPowerAdd", "NeedsBeasts", "CostBeastMerge",
 		"PurchaseArrowGlow", "RestrictedIcon", "UnlockIcon", "MaxGraveyardPip", "ActiveEffect", "WornHeroCapeRequirement", "NeedsWaterRequirement", "NeedsTrackRequirement",
-		"RestrictedPath", "Restricted", "TSMNamedMonkeysInput", "PowerProXpFillbar", "Empty", "Button", "Count", "LockIcon", "MonkeyVillageRequirement"];
+		"RestrictedPath", "Restricted", "TSMNamedMonkeysInput", "PowerProXpFillbar", "Empty", "Button", "Count", "LockIcon", "MonkeyVillageRequirement",
+		"HeroBoosterButton"];
 
 	// Parts the prefab keeps off that are shown here.
-	static readonly HashSet<string> kept = ["TowerDetails", "UpgradeNameParagon", "CostParagon"];
+	static readonly HashSet<string> kept = ["TowerDetails", "UpgradeNameParagon", "CostParagon", "HeroDetails", "ParagonDetails"];
+
+	// What a part is called that is left out elsewhere but kept in this one: a paragon's degree is a count.
+	static bool Kept( UnityInterface.Node node ) => node.Name == "Count" && node.Parent?.Name == "Degree";
 
 	// The sets the game puts its towers in, each with a frame of its own about the tower's picture.
 	static readonly Dictionary<string, string> sets = new( StringComparer.OrdinalIgnoreCase )
@@ -85,8 +90,12 @@ public sealed class GameMenu : PanelComponent
 		Mouse.Visibility = free ? MouseVisibility.Visible : MouseVisibility.Auto;
 	}
 
+	// Its own panel on the screen's: it is styled from here, so it has no stylesheet to look for.
+	Panel Panel;
+
 	protected override void OnUpdate()
 	{
+		if ( Panel is null && GetComponent<ScreenPanel>()?.GetPanel() is { } screen ) Panel = new Panel( screen );
 		if ( BloonsTD6Mount.Mounted is null || Panel is null ) return;
 		var looked = Looked();
 		bool holds = looked.IsValid() && Input.Down( "use" );
@@ -144,7 +153,7 @@ public sealed class GameMenu : PanelComponent
 			var made = new UnityCanvas( height * Tall / UnityInterface.Read( menu ).Root.SizeDelta.y );
 			var (laid, bar) = await GameTask.RunInThreadAsync( () =>
 			{
-				bool Shown( UnityInterface.Node node ) => !left.Contains( node.Name ) && (node.Active || kept.Contains( node.Name ));
+				bool Shown( UnityInterface.Node node ) => (!left.Contains( node.Name ) || Kept( node )) && (node.Active || kept.Contains( node.Name ));
 				var whole = made.Lay( UnityInterface.Read( menu ).Root, Shown, null, Placed );
 				if ( whole[Themes] is { } themes ) made.Lay( UnityInterface.Read( theme ).Root, Shown, themes, Placed );
 				return (whole, LayRounds( made ));
@@ -292,7 +301,7 @@ public sealed class GameMenu : PanelComponent
 		UnityCanvas.Show( next, spawner.Running );
 	}
 
-	UnityCanvas.Element name, popped, frame, portrait, priority, worth;
+	UnityCanvas.Element name, popped, frame, portrait, priority, worth, paths, levels, crowned;
 	readonly List<UnityCanvas.Element> rows = [], abilities = [];
 
 	void Wire()
@@ -319,6 +328,11 @@ public sealed class GameMenu : PanelComponent
 				else (t as Monkey)?.AskUpgrade( path );
 			} ) );
 		}
+
+		paths = root[Paths];
+		levels = root[Heroes];
+		crowned = root[Paragons];
+		canvas.Pressed( levels?["Buttons/UnlockNextLevel"], () => Click( t => (t as Hero)?.AskLevel() ) );
 
 		worth = root[$"{Worth}/SellTxt"];
 		canvas.Pressed( root[$"{Worth}/Sell"], () => Click( t => t.AskSell() ) );
@@ -371,40 +385,38 @@ public sealed class GameMenu : PanelComponent
 		canvas.Picture( frame, BloonsTD6Mount.Mounted.SpriteNamed( $"PortraitContainer{set}" ), Color.White );
 		canvas.Say( worth, $"${tower.Worth:n0}" );
 
-		for ( int path = 0; path < rows.Count; path++ )
+		// A monkey has its three paths; a hero its levels, and a paragon what it is, each in the game's own part.
+		UnityCanvas.Show( paths, monkey is not null && !paragon );
+		UnityCanvas.Show( levels, hero is not null );
+		UnityCanvas.Show( crowned, paragon );
+		if ( hero is not null ) FillLevels( kind, hero );
+		if ( paragon ) FillParagon( kind );
+
+		for ( int path = 0; path < rows.Count && monkey is not null && !paragon; path++ )
 		{
 			if ( rows[path] is not { } row ) continue;
-			// A hero has its level where a monkey has its first path, and nothing else.
-			bool pathed = monkey is not null || (hero is not null && path == 0);
-			UnityCanvas.Show( row, pathed );
-			if ( !pathed ) continue;
 
 			int tier = monkey?.TierOf( path ) ?? 0;
-			string was = hero is not null ? $"Level {hero.Level}" : tier > 0 ? kind.UpgradeName( path, tier ) : null;
+			string was = tier > 0 ? kind.UpgradeName( path, tier ) : null;
 			var before = row["PreviousUpgrade"];
 			UnityCanvas.Show( before?["NotUpgradedText"], was is null );
-			UnityCanvas.Show( before?["UpgradeImage"], was is not null && hero is null );
+			UnityCanvas.Show( before?["UpgradeImage"], was is not null );
 			UnityCanvas.Show( before?["UpgradeName"], was is not null );
 			UnityCanvas.Show( before?["Cost"], was is not null );
 			if ( was is not null )
 			{
 				canvas.Say( before?["UpgradeName"], was );
-				if ( hero is null ) canvas.Picture( before?["UpgradeImage"], Icon( was ), Color.White );
+				canvas.Picture( before?["UpgradeImage"], Icon( was ), Color.White );
 			}
 
 			// What is next on the path, and what it costs: the next step, the paragon past the last, or nothing.
 			string next = null;
 			int price = 0;
 			bool crowning = false, open = false;
-			if ( hero is not null )
-			{
-				open = hero.Level < Hero.Most;
-				next = open ? $"Level {hero.Level + 1}" : null;
-			}
-			else if ( monkey.Open( path ) ) (open, next, price) = (true, kind.UpgradeName( path, tier + 1 ), monkey.NextPrice( path ));
+			if ( monkey.Open( path ) ) (open, next, price) = (true, kind.UpgradeName( path, tier + 1 ), monkey.NextPrice( path ));
 			else if ( tier >= 5 && monkey.ParagonStep is { } step ) (open, crowning, next, price) = (true, true, step.Name, step.Price);
 			// A path not begun that the others shut is closed; one begun and stopped there is as far as it goes.
-			bool closed = !open && !paragon && hero is null && tier == 0;
+			bool closed = !open && tier == 0;
 			bool pays = charging is null || charging.Cash >= price;
 			string costs = charging is null || price <= 0 ? "Free" : $"${price:n0}";
 			Color? text = null;
@@ -412,7 +424,7 @@ public sealed class GameMenu : PanelComponent
 			var after = row["NextUpgrade"];
 			UnityCanvas.Show( row["ClosedPath"], closed );
 			UnityCanvas.Show( after, !closed );
-			UnityCanvas.Show( after?["UpgradeIcon"], open && hero is null );
+			UnityCanvas.Show( after?["UpgradeIcon"], open );
 			UnityCanvas.Show( after?["UpgradeName"], open && !crowning );
 			UnityCanvas.Show( after?["Cost"], open && !crowning );
 			UnityCanvas.Show( after?["UpgradeNameParagon"], open && crowning );
@@ -423,12 +435,11 @@ public sealed class GameMenu : PanelComponent
 			{
 				canvas.Say( after?[crowning ? "UpgradeNameParagon" : "UpgradeName"], next );
 				canvas.Say( after?[crowning ? "CostParagon" : "Cost"], costs, pays ? text : cantPay );
-				if ( hero is null ) canvas.Picture( after?["UpgradeIcon"], Icon( next ), pays ? Color.White : dimmed );
+				canvas.Picture( after?["UpgradeIcon"], Icon( next ), pays ? Color.White : dimmed );
 			}
-			else canvas.Say( after?["LockedText"], hero is not null ? "Max Level" : "Max Upgrades" );
+			else canvas.Say( after?["LockedText"], BloonsTD6Mount.Says( "Max Upgrades" ) ?? "Max Upgrades" );
 
 			for ( int pip = 1; pip <= 5; pip++ ) UnityCanvas.Show( row[$"TierIndicators/Tier {pip}/TierOn"], pip <= tier );
-			UnityCanvas.Show( row["TierIndicators"], hero is null );
 		}
 
 		// Each ability with its picture, and how long until it is ready again: the tower says that as "name: 12s".
@@ -440,7 +451,9 @@ public sealed class GameMenu : PanelComponent
 			UnityCanvas.Show( button, i < has.Length );
 			if ( i >= has.Length ) continue;
 			canvas.Picture( button["Icon"], BloonsTD6Mount.PictureOf( has[i].Icon ), Color.White );
-			string state = i < ready.Length ? ready[i][(ready[i].LastIndexOf( ": " ) + 2)..] : "ready";
+			// Until the tower has said, as it does once it has started, its abilities are taken to be ready.
+			int said = i < ready.Length ? ready[i].LastIndexOf( ": " ) : -1;
+			string state = said >= 0 ? ready[i][(said + 2)..] : "ready";
 			bool waits = state != "ready";
 			UnityCanvas.Show( button["CooldownEffect"], waits );
 			UnityCanvas.Show( button["TimerCountContainer"], waits );
@@ -448,10 +461,53 @@ public sealed class GameMenu : PanelComponent
 		}
 	}
 
+	// A hero's level as the game shows it: its badge and the bar towards the next, what the level does, and
+	// the next with what it does and the button that unlocks it.
+	void FillLevels( MonkeyKind kind, Hero hero )
+	{
+		if ( levels is null ) return;
+		int level = hero.Level;
+		bool more = level < Hero.Most;
+		var now = levels["CurrentUpgrade"];
+		var next = levels["NextUpgrade"];
+		canvas.Say( now?["UpgradeBar/Star/Text"], $"{level}" );
+		// The game fills the bar with experience towards the next level; here a level is bought whole, so it
+		// shows how far through its levels the hero is.
+		canvas.Fill( now?["UpgradeBar/Mask/Bar"], (level - 1) / (float)(Hero.Most - 1) );
+		canvas.Say( now?["UpgradeTitle"], Words( "LevelX", "Level {0}", level ) );
+		canvas.Say( now?["UpgradeDescription"], BloonsTD6Mount.Says( $"{kind.Id} Level {level} Description" ) ?? "" );
+
+		UnityCanvas.Show( levels["Buttons"], more );
+		canvas.Say( next?["UpgradeTitle"], more ? $"{BloonsTD6Mount.Says( "Unlock Hero" ) ?? "Unlock Level"} {level + 1}" : BloonsTD6Mount.Says( "Max Level" ) ?? "Max Level" );
+		canvas.Say( next?["UpgradeDescription"], more ? BloonsTD6Mount.Says( $"{kind.Id} Level {level + 1} Description" ) ?? "" : BloonsTD6Mount.Says( "Max Level Hero" ) ?? "Max level reached!" );
+		if ( !more ) return;
+		// Levels are free here: the game buys them with experience, not cash.
+		canvas.Say( levels["Buttons/UnlockNextLevel/Cost"], "Free" );
+	}
+
+	// A paragon as the game shows it: its picture, name and what it does, under the banner of its degree.
+	void FillParagon( MonkeyKind kind )
+	{
+		if ( crowned is null ) return;
+		string named = BloonsTD6Mount.Says( $"{kind.Id} Paragon" ) ?? BloonsTD6Mount.Game.Upgrades.GetValueOrDefault( kind.Id + GameModel.ParagonOf );
+		var now = crowned["CurrentUpgrade"];
+		canvas.Picture( now?["UpgradeImage"], Icon( BloonsTD6Mount.Game.Upgrades.GetValueOrDefault( kind.Id + GameModel.ParagonOf ) ), Color.White );
+		canvas.Say( now?["UpgradeTitle"], named ?? kind.Title );
+		canvas.Say( now?["UpgradeDescription"], BloonsTD6Mount.Says( $"{kind.Id} Paragon Description" ) ?? "" );
+		canvas.Say( crowned["ParagonInfo/ParagonTitle"], BloonsTD6Mount.Says( "ParagonDegreeText" ) ?? "Paragon Degree" );
+		// A paragon here is made of one tower, not sacrificed ones: the game's least degree.
+		canvas.Say( crowned["ParagonInfo/Degree/Count"], "1" );
+	}
+
+	// The game's words for a key, with a number put in them.
+	static string Words( string key, string otherwise, int number ) => string.Format( BloonsTD6Mount.Says( key ) ?? otherwise, number );
+
 	protected override void OnDestroy()
 	{
 		Free( false );
 		canvas?.Dispose();
+		Panel?.Delete( true );
+		Panel = null;
 		base.OnDestroy();
 	}
 }

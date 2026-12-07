@@ -2,6 +2,7 @@ using Sandbox;
 using Sandbox.UI;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Unity.Formats;
 
 namespace Unity.Base;
@@ -101,7 +102,29 @@ internal sealed class UnityCanvas( float scale )
 		{
 			if ( shown( child ) ) Lay( child, shown, element, placed );
 		}
+		// The prefab keeps where its row or column put each part with all of them in it: with some left out
+		// here, those left are put in a row or column again as the game would.
+		if ( node.Lays is { } group && element.Children.Count < node.Children.Count( c => c.Active ) ) Line( element, group );
 		return element;
+	}
+
+	// What a row or column of the game's does with parts it doesn't size: one after another, a gap apart,
+	// the lot set against its edges, middle or far side as it is aligned, inside its padding.
+	static void Line( Element element, UnityInterface.Group group )
+	{
+		if ( element.Children.Count == 0 || (group.Row ? group.SizesWidth || group.FillsWidth : group.SizesHeight || group.FillsHeight) ) return;
+		float along = element.Children.Sum( c => group.Row ? c.Width : c.Height ) + group.Spacing * (element.Children.Count - 1);
+		float room = group.Row ? element.Width - group.Left - group.Right : element.Height - group.Top - group.Bottom;
+		float across = group.Row ? element.Height - group.Top - group.Bottom : element.Width - group.Left - group.Right;
+		// The alignment is one of nine: upper, middle or lower, each left, centre or right.
+		float column = group.Aligned % 3 / 2f, line = group.Aligned / 3 / 2f;
+		float at = (group.Row ? group.Left : group.Top) + (room - along) * (group.Row ? column : line);
+		foreach ( var child in element.Children )
+		{
+			if ( group.Row ) (child.Left, child.Top) = (at, group.Top + (across - child.Height) * line);
+			else (child.Left, child.Top) = (group.Left + (across - child.Width) * column, at);
+			at += (group.Row ? child.Width : child.Height) + group.Spacing;
+		}
 	}
 
 	// A rectangle against its parent's: anchored to a part of it, its pivot so far from that, and so much larger than it.
@@ -260,6 +283,18 @@ internal sealed class UnityCanvas( float scale )
 	{
 		if ( element?.Panel is not { } panel ) return;
 		panel.Style.FilterSaturate = grey ? Length.Percent( 0 ) : null;
+	}
+
+	/// <summary>
+	/// Shows only so much of a picture from its left, as the game fills a bar: none of it to all of it.
+	/// </summary>
+	public void Fill( Element element, float amount )
+	{
+		if ( element?.Panel is not { } panel ) return;
+		float width = MathF.Round( element.Width * scale );
+		panel.Style.Width = Length.Pixels( MathF.Round( width * Math.Clamp( amount, 0, 1 ) ) );
+		panel.Style.BackgroundSizeX = Length.Pixels( width );
+		panel.Style.Overflow = OverflowMode.Hidden;
 	}
 
 	/// <summary>

@@ -37,12 +37,39 @@ public sealed class BloonsTD6Mount : UnityGameMount
 
 	// The model the game simulates, and the rounds a standard game sends.
 	const string ModelPath = "Assets/Data/sim_model.bytes", RoundsPath = "Assets/Data/RoundSets/DefaultRoundSet.asset";
-	UnityAsset model, rounds;
+	UnityAsset model, rounds, words;
+
+	// What the game says in English: its names, descriptions and the words of its menus, each by a key.
+	const string WordsPath = "Assets/Data/Localization/Locs/English/English.xml";
+	static readonly Dictionary<string, string> said = new( StringComparer.Ordinal );
+
+	/// <summary>
+	/// What the game says in English for a key, or null if it says nothing for it.
+	/// </summary>
+	internal static string Says( string key ) => key is not null && said.TryGetValue( key, out var words ) ? words : null;
+
+	// Each line of the table is <T id="key">words</T>, the words escaped as XML.
+	static readonly System.Text.RegularExpressions.Regex Entry = new( "<T id=\"([^\"]*)\">(.*?)</T>", System.Text.RegularExpressions.RegexOptions.Singleline );
+
+	static void ReadWords( byte[] table )
+	{
+		said.Clear();
+		if ( table is null ) return;
+		foreach ( System.Text.RegularExpressions.Match line in Entry.Matches( System.Text.Encoding.UTF8.GetString( table ) ) )
+		{
+			said.TryAdd( Unescaped( line.Groups[1].Value ), Unescaped( line.Groups[2].Value ).Replace( "\\n", "\n" ) );
+		}
+	}
+
+	static string Unescaped( string text ) => text.Contains( '&' )
+		? text.Replace( "&lt;", "<" ).Replace( "&gt;", ">" ).Replace( "&quot;", "\"" ).Replace( "&apos;", "'" ).Replace( "&amp;", "&" )
+		: text;
 
 	private protected override void Listed( string path, UnityAsset asset )
 	{
 		if ( path == ModelPath ) model = asset;
 		if ( path == RoundsPath ) rounds = asset;
+		if ( path == WordsPath ) words = asset;
 		if ( asset.ClassId == ClassId.Sprite && path.StartsWith( Pictures ) ) pictures[path] = asset;
 		if ( asset.ClassId == ClassId.GameObject && path.StartsWith( Interface ) ) interfaces[path[Interface.Length..]] = asset;
 	}
@@ -166,6 +193,7 @@ public sealed class BloonsTD6Mount : UnityGameMount
 		displays.Clear();
 		pictures.Clear();
 		interfaces.Clear();
+		said.Clear();
 		MonkeyKind.All.Clear();
 		BloonArt.Clear();
 		Game = new();
@@ -182,6 +210,7 @@ public sealed class BloonsTD6Mount : UnityGameMount
 		Game = GameModel.Read( model.IsValid ? model.ReadText() : null, rounds.IsValid ? rounds.Read() : null, problems );
 		foreach ( var problem in problems ) Log.Warning( $"Bloons TD 6: the game's model isn't as this mount expects ({problem}). What depends on it is left out." );
 		ReadDisplays();
+		ReadWords( words.IsValid ? words.ReadText() : null );
 		MonkeyKind.List( Game );
 
 		foreach ( var kind in BloonKind.All ) Add( context, "npcs", kind.Name, new BloonPrefab( kind ), "npc" );
