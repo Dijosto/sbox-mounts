@@ -297,6 +297,7 @@ internal static class ParticlePrefab
 		ParticleSphere sphere = null;
 		ParticleRingWave.Definition ring = null;
 		ParticleVector3? positionOffset = null;
+		float? groundTraceLength = null;
 		bool localOffset = false;
 		(Vector3 Min, Vector3 Max)? localVelocity = null;
 		(Vector3 Min, Vector3 Max, float Space, float Time)? velocityNoise = null;
@@ -369,15 +370,22 @@ internal static class ParticlePrefab
 				case "C_INIT_CreateWithinBox" when entry.Count == 1:
 				case "C_INIT_PositionOffset" when entry.Count == 1:
 					break;
-				case "C_INIT_PositionOffset" when positionOffset is null:
+				case "C_INIT_PositionPlaceOnGround" when groundTraceLength is null
+					&& entry.GetValueOrDefault( "m_nTraceSet" ) is "PARTICLE_TRACE_SET_STATIC"
+					&& entry.Keys.All( key => key is "_class" or "m_flMaxTraceLength" or "m_nTraceSet" ):
+					if ( !ParticleLiteral.Scalar( entry.GetValueOrDefault( "m_flMaxTraceLength" ) ?? 128, out var length )
+						|| !float.IsFinite( length ) || length < 0 ) return null;
+					groundTraceLength = length;
+					break;
+				case "C_INIT_PositionOffset" when positionOffset is null && groundTraceLength is null:
 					if ( !ParticlePositionOffset.TryRead( entry, out var offset, out localOffset ) ) return null;
 					positionOffset = offset;
 					break;
-				case "C_INIT_RingWave" when sphere is null && ring is null && positionOffset is null:
+				case "C_INIT_RingWave" when sphere is null && ring is null && positionOffset is null && groundTraceLength is null:
 					ring = ParticleRingWave.Definition.Read( entry );
 					if ( ring is null ) return null;
 					break;
-				case "C_INIT_CreateWithinSphereTransform" when sphere is null && ring is null:
+				case "C_INIT_CreateWithinSphereTransform" when sphere is null && ring is null && groundTraceLength is null:
 					sphere = ParticleSphere.Read( entry );
 					if ( sphere is null ) return null;
 					break;
@@ -438,6 +446,8 @@ internal static class ParticlePrefab
 				initializer.Offset = offset;
 				initializer.LocalSpace = localOffset;
 			}
+			if ( groundTraceLength is { } length )
+				go.AddComponent<ParticleGroundPlacement>().TraceLength = length;
 			if ( move && localVelocity is { } velocity )
 			{
 				effect.StartVelocity = speedMin == speedMax ? speedMin : new ParticleFloat( speedMin, speedMax );
