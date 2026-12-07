@@ -1,7 +1,6 @@
 using Sandbox;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace SourceEngine2;
 
@@ -21,15 +20,11 @@ public sealed class ParticleAlphaCurve : Component
 		particle.Alpha = initial * Math.Clamp( Scale.Evaluate( life ), Limits.x, Limits.y );
 	}
 
-	internal static bool TryRead( Dictionary<string, object> op, out Curve scale, out Vector2 limits )
+	internal static bool TryRead( Dictionary<string, object> input, out Curve scale, out Vector2 limits )
 	{
 		scale = default;
 		limits = default;
-		if ( op.Keys.Any( key => key is not ("_class" or "m_nOutputField" or "m_nSetMethod" or "m_InputValue") )
-			|| Convert.ToInt32( op.GetValueOrDefault( "m_nOutputField" ) ) != 7
-			|| op.GetValueOrDefault( "m_nSetMethod" ) is not "PARTICLE_SET_SCALE_INITIAL_VALUE"
-			|| op.GetValueOrDefault( "m_InputValue" ) is not Dictionary<string, object> input
-			|| input.GetValueOrDefault( "m_nType" ) is not "PF_TYPE_PARTICLE_AGE_NORMALIZED"
+		if ( input.GetValueOrDefault( "m_nType" ) is not "PF_TYPE_PARTICLE_AGE_NORMALIZED"
 			|| input.GetValueOrDefault( "m_nInputMode" ) is not (null or "PF_INPUT_MODE_CLAMPED")
 			|| input.GetValueOrDefault( "m_nMapType" ) is not "PF_MAP_TYPE_CURVE"
 			|| input.GetValueOrDefault( "m_Curve" ) is not Dictionary<string, object> curve

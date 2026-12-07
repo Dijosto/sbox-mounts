@@ -4,7 +4,7 @@ using System;
 namespace SourceEngine2;
 
 [Hide]
-public sealed class ParticleSimpleFade : Component
+public class ParticleSimpleFade : Component
 {
 	[RequireComponent] public ParticleEffect Effect { get; set; }
 	[Property] public float Duration { get; set; }
@@ -23,11 +23,11 @@ public sealed class ParticleSimpleFade : Component
 		Effect.OnStep -= Fade;
 	}
 
-	float InitialAlpha( Particle p ) => Effect.Alpha.Evaluate( p, 8525 );
+	protected float InitialAlpha( Particle p ) => Effect.Alpha.Evaluate( p, 8525 );
 
 	void Initialize( Particle p ) => p.Alpha = InitialAlpha( p );
 
-	void Fade( Particle p, float life )
+	protected virtual void Fade( Particle p, float life )
 	{
 		float remaining = 1 - life;
 		float lifetime = p.DeathTime - p.BornTime;
