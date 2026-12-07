@@ -34,6 +34,7 @@ public abstract partial class UnityGameMount : BaseGameMount
 
 	protected override Task Mount( MountContext context )
 	{
+		lock ( live ) live[Ident] = this;
 		foreach ( var name in files.FindFile( BundleFolder, "*.bundle" ) )
 		{
 			var path = $"{BundleFolder}/{name}";
@@ -258,6 +259,10 @@ public abstract partial class UnityGameMount : BaseGameMount
 
 	protected override void Shutdown()
 	{
+		lock ( live )
+		{
+			if ( live.TryGetValue( Ident, out var known ) && known == this ) live.Remove( Ident );
+		}
 		lock ( textures ) textures.Clear();
 		lock ( materials ) materials.Clear();
 		lock ( shaderStates ) shaderStates.Clear();

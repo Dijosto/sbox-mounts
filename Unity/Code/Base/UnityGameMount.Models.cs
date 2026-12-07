@@ -59,6 +59,46 @@ public abstract partial class UnityGameMount
 	}
 
 	/// <summary>
+	/// A motion a script gives an object, turned and moved in the engine's terms, on the bones named: in the space
+	/// of a bone or object placed where the object is, turned as it is, with no size.
+	/// </summary>
+	internal UnityMotion EngineMotion( UnityHierarchy hierarchy, ScriptedMotion motion, string[] bones )
+	{
+		var node = hierarchy.Nodes[motion.Target];
+
+		// Turning one way about an axis in Unity's space is turning about the mirrored axis in the engine's.
+		var axis = motion.Axis.LengthSquared() > 0 ? -ToEngineDirection( System.Numerics.Vector3.Normalize( motion.Axis ) ) : Vector3.Up;
+
+		// An offset is in the parent's space, as big as the parent is; a bone's space has no size.
+		var parentWorld = node.Parent >= 0 ? hierarchy.Nodes[node.Parent].World : System.Numerics.Matrix4x4.Identity;
+		var parentTurn = node.Parent >= 0 ? ToEngine( hierarchy.Nodes[node.Parent].WorldRotation ) : Rotation.Identity;
+		Vector3 Offset( System.Numerics.Vector3 offset ) => parentTurn.Inverse * ToEngine( System.Numerics.Vector3.TransformNormal( offset, parentWorld ) );
+
+		var scale = node.Scale;
+		return new UnityMotion
+		{
+			Kind = motion.Kind,
+			Bones = bones,
+			Duration = motion.Duration,
+			Curve = UnityMotion.WriteCurve( motion.Curve ),
+			Loop = motion.Loop,
+			End = motion.End,
+			FastestRate = motion.FastestRate,
+			SlowestRate = motion.SlowestRate,
+			RandomStart = motion.RandomStart,
+			Axis = axis,
+			Degrees = motion.Degrees,
+			LeastStart = motion.LeastStart,
+			MostStart = motion.MostStart,
+			From = Offset( motion.From ),
+			To = Offset( motion.To ),
+			MadeSize = (MathF.Abs( scale.X ) + MathF.Abs( scale.Y ) + MathF.Abs( scale.Z )) / 3,
+			Rate = motion.Rate,
+			RandomFrames = motion.RandomFrames
+		};
+	}
+
+	/// <summary>
 	/// A prefab or an imported model file: every mesh and sprite drawn under its root object, as one model.
 	/// </summary>
 	sealed class ModelLoader( UnityAsset root ) : ResourceLoader<UnityGameMount>
@@ -284,36 +324,7 @@ public abstract partial class UnityGameMount
 			else if ( boneNames.TryGetValue( node.Index, out var name ) ) bones = [name];
 			else return null;
 
-			// Turning one way about an axis in Unity's space is turning about the mirrored axis in the engine's.
-			var axis = motion.Axis.LengthSquared() > 0 ? -ToEngineDirection( System.Numerics.Vector3.Normalize( motion.Axis ) ) : Vector3.Up;
-
-			// An offset is in the parent's space, as big as the parent is; a bone's space has no size.
-			var parentWorld = node.Parent >= 0 ? hierarchy.Nodes[node.Parent].World : System.Numerics.Matrix4x4.Identity;
-			var parentTurn = node.Parent >= 0 ? ToEngine( hierarchy.Nodes[node.Parent].WorldRotation ) : Rotation.Identity;
-			Vector3 Offset( System.Numerics.Vector3 offset ) => parentTurn.Inverse * Host.ToEngine( System.Numerics.Vector3.TransformNormal( offset, parentWorld ) );
-
-			var scale = node.Scale;
-			return new UnityMotion
-			{
-				Kind = motion.Kind,
-				Bones = bones,
-				Duration = motion.Duration,
-				Curve = UnityMotion.WriteCurve( motion.Curve ),
-				Loop = motion.Loop,
-				End = motion.End,
-				FastestRate = motion.FastestRate,
-				SlowestRate = motion.SlowestRate,
-				RandomStart = motion.RandomStart,
-				Axis = axis,
-				Degrees = motion.Degrees,
-				LeastStart = motion.LeastStart,
-				MostStart = motion.MostStart,
-				From = Offset( motion.From ),
-				To = Offset( motion.To ),
-				MadeSize = (MathF.Abs( scale.X ) + MathF.Abs( scale.Y ) + MathF.Abs( scale.Z )) / 3,
-				Rate = motion.Rate,
-				RandomFrames = motion.RandomFrames
-			};
+			return Host.EngineMotion( hierarchy, motion, bones );
 		}
 
 		// The engine takes how big an animated model is from where its bones are, and doesn't draw one it

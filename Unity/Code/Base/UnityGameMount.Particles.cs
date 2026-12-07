@@ -4,6 +4,7 @@ using Sandbox.Mounting;
 using Sandbox.Resources;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Unity.Formats;
 using Quaternion = System.Numerics.Quaternion;
 
@@ -20,7 +21,14 @@ public abstract partial class UnityGameMount
 	/// The particle systems of a prefab that are switched on and draw something, each with the object it is on,
 	/// and how long the ones that don't loop take to play out.
 	/// </summary>
-	sealed record Effect( List<(UnityHierarchy.Node Node, UnityParticles Particles)> Systems, List<(int Parent, int Child, UnityParticles.SubEmitter Sub)> Fed, float Length );
+	sealed record Effect( List<(UnityHierarchy.Node Node, UnityParticles Particles)> Systems, List<(int Parent, int Child, UnityParticles.SubEmitter Sub)> Fed, float Length, EffectRig Rig );
+
+	/// <summary>
+	/// The objects of an effect that its scripts move with particle systems on or under them, parents first: each
+	/// one's object, the one above it among them, if any, and where it rests within that. The systems are put on
+	/// objects made of them, and the motions played on those.
+	/// </summary>
+	sealed record EffectRig( int[] Nodes, int[] Parents, string[] Names, Transform[] Rests, (UnityMotion Motion, int Object)[] Motions );
 
 	/// <summary>
 	/// Makes one of the game's effects: the model of what its prefab draws, if it draws anything, and an object
@@ -60,7 +68,7 @@ public abstract partial class UnityGameMount
 				var renderer = drawn.AddComponent<SkinnedModelRenderer>();
 				renderer.Model = model;
 				renderer.UseAnimGraph = false;
-				UnityMotionPlayer.Follow( renderer );
+				UnityMotionPlayer.Follow( renderer, false );
 				if ( model.AnimationCount > 0 )
 				{
 					renderer.Sequence.Name = model.GetAnimationName( 0 );
@@ -69,18 +77,123 @@ public abstract partial class UnityGameMount
 			}
 		}
 
+		AddSystems( root, ReadEffect( prefab.Root ), false );
+		return root;
+	}
+
+	/// <summary>
+	/// Makes a prefab's particle systems under an object: all of them, or only those that start by themselves
+	/// when the prefab is made, with the ones they feed. The systems on objects its scripts move are moved with them.
+	/// </summary>
+	void AddSystems( GameObject root, Effect read, bool onlyAwake )
+	{
+		GameObject[] rigged = null;
+		if ( read.Rig is { } rig )
+		{
+			var holder = new GameObject( root, true, "Moved" );
+			rigged = new GameObject[rig.Nodes.Length];
+			for ( int i = 0; i < rigged.Length; i++ )
+			{
+				rigged[i] = new GameObject( rig.Parents[i] >= 0 ? rigged[rig.Parents[i]] : holder, true, rig.Names[i] ) { LocalTransform = rig.Rests[i] };
+			}
+			var player = holder.AddComponent<UnityRigPlayer>( false );
+			player.Objects = rigged;
+			player.Rests = rig.Rests;
+			player.Motions = rig.Motions;
+			player.Enabled = true;
+		}
+
 		// A system another feeds makes no particles of its own: it is given them where the other's are.
 		var writer = new EffectWriter( this );
-		var read = ReadEffect( prefab.Root );
 		var made = new ParticleEffect[read.Systems.Count];
 		for ( int i = 0; i < made.Length; i++ )
 		{
 			bool fed = false;
-			foreach ( var feed in read.Fed ) fed |= feed.Child == i;
-			made[i] = writer.Write( root, read.Systems[i].Node, read.Systems[i].Particles, fed );
+			foreach ( var feed in read.Fed ) fed |= feed.Child == i && (!onlyAwake || read.Systems[feed.Parent].Particles.PlaysOnAwake);
+			var (node, particles) = read.Systems[i];
+			if ( onlyAwake && !fed && !particles.PlaysOnAwake ) continue;
+			int on = read.Rig is null ? -1 : Array.IndexOf( read.Rig.Nodes, node.Index );
+			made[i] = writer.Write( root, node, particles, fed, on >= 0 ? rigged[on] : null );
 		}
-		foreach ( var (feeder, child, sub) in read.Fed ) EffectWriter.Feed( made[feeder], made[child], read.Systems[child].Particles, sub );
-		return root;
+		foreach ( var (feeder, child, sub) in read.Fed )
+		{
+			if ( made[feeder] is not null && made[child] is not null ) EffectWriter.Feed( made[feeder], made[child], read.Systems[child].Particles, sub );
+		}
+	}
+
+	static readonly Dictionary<string, UnityGameMount> live = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>
+	/// Gives an object drawing one of a game's prefabs what the prefab has that its model doesn't: the particle
+	/// systems that start by themselves when it is made. Returns what holds them, or null if it has none, or the
+	/// model isn't a prefab of a mounted game's.
+	/// </summary>
+	internal static GameObject AddParticles( GameObject on, Model model )
+	{
+		const string scheme = "mount://";
+		if ( Application.IsHeadless || !on.IsValid() || model is null || model.IsError || model.ResourcePath is not { } path ) return null;
+		if ( !path.StartsWith( scheme, StringComparison.OrdinalIgnoreCase ) || !path.EndsWith( ".vmdl", StringComparison.OrdinalIgnoreCase ) ) return null;
+		int slash = path.IndexOf( '/', scheme.Length );
+		if ( slash < 0 ) return null;
+
+		UnityGameMount mount;
+		lock ( live )
+		{
+			if ( !live.TryGetValue( path[scheme.Length..slash], out mount ) ) return null;
+		}
+		if ( !mount.prefabs.TryGetValue( path[(slash + 1)..^".vmdl".Length], out var prefab ) ) return null;
+		var read = mount.ReadEffect( prefab.Root );
+		if ( !read.Systems.Any( s => s.Particles.PlaysOnAwake ) ) return null;
+
+		var holder = new GameObject( on, true, "Particles" ) { Flags = GameObjectFlags.NotSaved, NetworkMode = NetworkMode.Never };
+		mount.AddSystems( holder, read, true );
+		return holder;
+	}
+
+	/// <summary>
+	/// The objects of a prefab's scripts move that particle systems sit on or under, to be made objects of.
+	/// Null if its scripts move none.
+	/// </summary>
+	EffectRig Rig( UnityHierarchy hierarchy, List<(UnityHierarchy.Node Node, UnityParticles Particles)> systems )
+	{
+		if ( systems.Count == 0 ) return null;
+		var found = new List<ScriptedMotion>();
+		ReadMotions( hierarchy, found );
+		found.RemoveAll( m => m.Target < 0 || m.Kind is not (UnityMotion.Kinds.Spin or UnityMotion.Kinds.Turn or UnityMotion.Kinds.Scale or UnityMotion.Kinds.Move) );
+		if ( found.Count == 0 ) return null;
+
+		var targets = found.Select( m => m.Target ).ToHashSet();
+		bool Moved( int index )
+		{
+			for ( ; index >= 0; index = hierarchy.Nodes[index].Parent ) if ( targets.Contains( index ) ) return true;
+			return false;
+		}
+
+		// Objects are listed parents first.
+		var needed = new SortedSet<int>();
+		foreach ( var (node, _) in systems )
+		{
+			if ( !Moved( node.Index ) ) continue;
+			for ( int index = node.Index; index >= 0 && needed.Add( index ); index = hierarchy.Nodes[index].Parent ) { }
+		}
+		if ( needed.Count == 0 ) return null;
+
+		var nodes = needed.ToArray();
+		var at = new Dictionary<int, int>();
+		for ( int i = 0; i < nodes.Length; i++ ) at[nodes[i]] = i;
+		Transform Place( UnityHierarchy.Node node ) => new( ToEngine( node.World.Translation ), ToEngine( node.WorldRotation ) );
+		var parents = new int[nodes.Length];
+		var names = new string[nodes.Length];
+		var rests = new Transform[nodes.Length];
+		for ( int i = 0; i < nodes.Length; i++ )
+		{
+			var node = hierarchy.Nodes[nodes[i]];
+			parents[i] = node.Parent >= 0 && at.TryGetValue( node.Parent, out int parent ) ? parent : -1;
+			names[i] = node.Name;
+			rests[i] = parents[i] >= 0 ? Place( hierarchy.Nodes[node.Parent] ).ToLocal( Place( node ) ) : Place( node );
+		}
+		var motions = found.Where( m => at.ContainsKey( m.Target ) ).Select( m => (EngineMotion( hierarchy, m, [] ), at[m.Target]) ).ToArray();
+		return new( nodes, parents, names, rests, motions );
 	}
 
 	/// <summary>
@@ -141,7 +254,8 @@ public abstract partial class UnityGameMount
 			}
 		}
 
-		lock ( effects ) return effects[root] = new( systems, fed, length );
+		var rig = Rig( hierarchy, systems );
+		lock ( effects ) return effects[root] = new( systems, fed, length, rig );
 	}
 
 	readonly Dictionary<(UnityAsset Mesh, UnityAsset Material), Model> particleMeshes = [];
@@ -328,13 +442,14 @@ public abstract partial class UnityGameMount
 
 		public static bool LeavesTrails( UnityParticles particles ) => particles.Trails is { } trails && trails.Material.ClassId == ClassId.Material;
 
-		public ParticleEffect Write( GameObject root, UnityHierarchy.Node node, UnityParticles particles, bool fed )
+		public ParticleEffect Write( GameObject root, UnityHierarchy.Node node, UnityParticles particles, bool fed, GameObject on = null )
 		{
+			// A system on an object the prefab's scripts move sits on what is made of that object, where it is.
 			var rotation = ToEngine( node.WorldRotation );
-			var host = new GameObject( root, true, node.Name )
+			var host = new GameObject( on ?? root, true, node.Name )
 			{
-				LocalPosition = Host.ToEngine( node.World.Translation ),
-				LocalRotation = rotation
+				LocalPosition = on is null ? Host.ToEngine( node.World.Translation ) : Vector3.Zero,
+				LocalRotation = on is null ? rotation : Rotation.Identity
 			};
 
 			// The objects made aren't scaled. What Unity scales a system by is put into its sizes and speeds instead.

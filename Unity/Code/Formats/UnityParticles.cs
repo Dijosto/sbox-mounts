@@ -214,6 +214,11 @@ internal sealed class UnityParticles
 
 	public float Duration, SimulationSpeed;
 	public bool Looping, Prewarm;
+
+	/// <summary>
+	/// Whether the system starts by itself when its object comes into being, or waits for a script to play it.
+	/// </summary>
+	public bool PlaysOnAwake = true;
 	public UnityMinMaxCurve StartDelay, StartLifetime, StartSpeed, StartSize, StartSizeY;
 	public UnityMinMaxCurve StartRotationX, StartRotationY, StartRotation, GravityModifier;
 	public UnityMinMaxGradient StartColor;
@@ -443,6 +448,7 @@ internal sealed class UnityParticles
 			SimulationSpeed = data.Float( "simulationSpeed" ),
 			Looping = data.Bool( "looping" ),
 			Prewarm = data.Bool( "prewarm" ),
+			PlaysOnAwake = !data.ContainsKey( "playOnAwake" ) || data.Bool( "playOnAwake" ),
 			StartDelay = UnityMinMaxCurve.Read( data.Struct( "startDelay" ) ),
 			Space = (Spaces)data.Int( "moveWithTransform" ),
 			ScalingMode = (Scaling)data.Int( "scalingMode" ),

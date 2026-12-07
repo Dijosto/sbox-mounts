@@ -139,19 +139,9 @@ public sealed class UnityMotion
 [Title( "Scripted Motion" ), Category( "Unity" ), Icon( "animation" )]
 public sealed class UnityMotionPlayer : Component
 {
-	sealed class Playing
-	{
-		public UnityMotion Motion;
-		public UnityCurve Curve;
-		public int[] Bones;
-		public float Rate, Start, Angle;
-		public int Frame = -1;
-		public float NextFrame;
-	}
-
 	SkinnedModelRenderer renderer;
 	Model played;
-	Playing[] playing = [];
+	PlayingMotion[] playing = [];
 
 	// Whether the model's materials play a colour from when the object was made, and need to be told the time.
 	bool clock;
@@ -173,6 +163,7 @@ public sealed class UnityMotionPlayer : Component
 		{
 			var still = on.AddComponent<ModelRenderer>();
 			still.Model = model;
+			UnityGameMount.AddParticles( on, model );
 			return still;
 		}
 		var renderer = on.AddComponent<SkinnedModelRenderer>();
@@ -185,10 +176,18 @@ public sealed class UnityMotionPlayer : Component
 	/// <summary>
 	/// Plays the motions of whatever model a renderer is given.
 	/// </summary>
-	public static void Follow( SkinnedModelRenderer renderer )
+	public static void Follow( SkinnedModelRenderer renderer, bool particles = true )
 	{
-		if ( renderer.IsValid() ) renderer.GameObject.GetOrAddComponent<UnityMotionPlayer>();
+		if ( renderer.IsValid() ) renderer.GameObject.GetOrAddComponent<UnityMotionPlayer>().ShowsParticles = particles;
 	}
+
+	/// <summary>
+	/// Whether the particle systems of the prefab the model is made of are shown with it, those that start by
+	/// themselves. Not for an effect, which makes all of its own.
+	/// </summary>
+	public bool ShowsParticles { get; set; } = true;
+
+	GameObject particles;
 
 	void Load()
 	{
@@ -197,10 +196,12 @@ public sealed class UnityMotionPlayer : Component
 		moved = [];
 		clock = false;
 		started = Time.Now;
+		if ( particles.IsValid() ) particles.Destroy();
+		particles = ShowsParticles ? UnityGameMount.AddParticles( GameObject, played ) : null;
 		if ( played is null || played.IsError || played.GetData<UnityMotions>() is not { Motions.Length: > 0 } data ) return;
 
 		var bones = played.Bones;
-		var list = new List<Playing>();
+		var list = new List<PlayingMotion>();
 		var touched = new SortedSet<int>();
 		foreach ( var motion in data.Motions )
 		{
@@ -211,18 +212,7 @@ public sealed class UnityMotionPlayer : Component
 			}
 			var found = motion.Bones.Select( name => bones.GetBone( name )?.Index ?? -1 ).ToArray();
 			if ( found.Length == 0 || found.Any( i => i < 0 ) ) continue;
-			float rate = Random.Shared.Float( MathF.Min( motion.SlowestRate, motion.FastestRate ), MathF.Max( motion.SlowestRate, motion.FastestRate ) );
-			var one = new Playing
-			{
-				Motion = motion,
-				Curve = motion.ReadCurve(),
-				Bones = found,
-				Rate = rate,
-				Start = motion.RandomStart ? Random.Shared.Float( 0, 1 ) : 0,
-				Angle = Random.Shared.Float( motion.LeastStart, MathF.Max( motion.LeastStart, motion.MostStart ) )
-			};
-			if ( motion.RandomStart && motion.Kind == UnityMotion.Kinds.Spin ) one.Angle += Random.Shared.Float( 0, 360 );
-			list.Add( one );
+			list.Add( new PlayingMotion( motion, found ) );
 			foreach ( int bone in found ) touched.Add( bone );
 		}
 
@@ -248,6 +238,16 @@ public sealed class UnityMotionPlayer : Component
 		played = null;
 	}
 
+	// A model given is taken up before the frame is drawn, so that what is made of it is made outside the drawing.
+	protected override void OnUpdate()
+	{
+		if ( renderer.IsValid() && !ReferenceEquals( renderer.Model, played ) && renderer.SceneModel is { } scene && scene.IsValid() )
+		{
+			renderer.ClearPhysicsBones();
+			Load();
+		}
+	}
+
 	protected override void OnPreRender()
 	{
 		if ( !renderer.IsValid() || renderer.SceneModel is not { } scene || !scene.IsValid() ) return;
@@ -261,7 +261,7 @@ public sealed class UnityMotionPlayer : Component
 		if ( moved.Length == 0 ) return;
 
 		foreach ( int bone in moved ) (shifts[bone], turns[bone], sizes[bone]) = (Vector3.Zero, Rotation.Identity, 1);
-		foreach ( var one in playing ) Apply( one, time );
+		foreach ( var one in playing ) one.Apply( time, shifts, turns, sizes );
 
 		// Each bone as animated, in the model's space; then moved, and carried by its parent as moved.
 		var all = renderer.Model.Bones.AllBones;
@@ -285,8 +285,89 @@ public sealed class UnityMotionPlayer : Component
 		return renderer.TryGetBoneTransformAnimation( bone, out var world ) ? model.ToLocal( world ) : bone.LocalTransform;
 	}
 
-	void Apply( Playing one, float time )
+	protected override void OnDisabled()
 	{
+		if ( renderer.IsValid() ) renderer.ClearPhysicsBones();
+		played = null;
+	}
+}
+
+/// <summary>
+/// Plays a game's scripted motions on objects of the scene rather than on a model's bones: the objects that hold
+/// particle systems are turned, moved and sized with the objects the scripts move, as the systems were in the game.
+/// </summary>
+public sealed class UnityRigPlayer : Component
+{
+	/// <summary>
+	/// The objects moved, parents first, and where each rests within its parent.
+	/// </summary>
+	internal GameObject[] Objects = [];
+	internal Transform[] Rests = [];
+
+	/// <summary>
+	/// Each motion, with the object it moves.
+	/// </summary>
+	internal (UnityMotion Motion, int Object)[] Motions = [];
+
+	PlayingMotion[] playing = [];
+	Vector3[] shifts = [];
+	Rotation[] turns = [];
+	float[] sizes = [];
+	float started;
+
+	protected override void OnEnabled()
+	{
+		started = Time.Now;
+		playing = Motions.Select( m => new PlayingMotion( m.Motion, [m.Object] ) ).ToArray();
+		shifts = new Vector3[Objects.Length];
+		turns = new Rotation[Objects.Length];
+		sizes = new float[Objects.Length];
+		Move();
+	}
+
+	protected override void OnUpdate() => Move();
+
+	void Move()
+	{
+		float time = Time.Now - started;
+		for ( int i = 0; i < Objects.Length; i++ ) (shifts[i], turns[i], sizes[i]) = (Vector3.Zero, Rotation.Identity, 1);
+		foreach ( var one in playing ) one.Apply( time, shifts, turns, sizes );
+		for ( int i = 0; i < Objects.Length; i++ )
+		{
+			if ( !Objects[i].IsValid() ) continue;
+			var rest = Rests[i];
+			Objects[i].LocalTransform = new Transform( rest.Position + shifts[i], rest.Rotation * turns[i], rest.Scale * MathF.Max( sizes[i], 0.0001f ) );
+		}
+	}
+}
+
+/// <summary>
+/// One motion as it plays: on which bones, or objects, at what rate and from where it starts. What it gives them
+/// each moment is added to what they are given: a shift, a turn and a size each.
+/// </summary>
+internal sealed class PlayingMotion
+{
+	public UnityMotion Motion;
+	public UnityCurve Curve;
+	public int[] Bones;
+	public float Rate, Start, Angle;
+	public int Frame = -1;
+	public float NextFrame;
+
+	public PlayingMotion( UnityMotion motion, int[] bones )
+	{
+		Motion = motion;
+		Curve = motion.ReadCurve();
+		Bones = bones;
+		Rate = Random.Shared.Float( MathF.Min( motion.SlowestRate, motion.FastestRate ), MathF.Max( motion.SlowestRate, motion.FastestRate ) );
+		Start = motion.RandomStart ? Random.Shared.Float( 0, 1 ) : 0;
+		Angle = Random.Shared.Float( motion.LeastStart, MathF.Max( motion.LeastStart, motion.MostStart ) );
+		if ( motion.RandomStart && motion.Kind == UnityMotion.Kinds.Spin ) Angle += Random.Shared.Float( 0, 360 );
+	}
+
+	public void Apply( float time, Vector3[] shifts, Rotation[] turns, float[] sizes )
+	{
+		var one = this;
 		var motion = one.Motion;
 		if ( motion.Kind == UnityMotion.Kinds.Spin )
 		{
@@ -296,7 +377,7 @@ public sealed class UnityMotionPlayer : Component
 
 		if ( motion.Kind == UnityMotion.Kinds.Frames )
 		{
-			Flip( one, time );
+			Flip( time, sizes );
 			return;
 		}
 
@@ -324,8 +405,9 @@ public sealed class UnityMotionPlayer : Component
 		if ( over && motion.End == UnityMotion.Ends.Hide ) sizes[bone] = 0;
 	}
 
-	void Flip( Playing one, float time )
+	void Flip( float time, float[] sizes )
 	{
+		var one = this;
 		var motion = one.Motion;
 		int count = one.Bones.Length;
 		float rate = MathF.Max( motion.Rate * one.Rate, 0.001f );
@@ -356,12 +438,6 @@ public sealed class UnityMotionPlayer : Component
 		{
 			if ( i != frame ) sizes[one.Bones[i]] = 0;
 		}
-	}
-
-	protected override void OnDisabled()
-	{
-		if ( renderer.IsValid() ) renderer.ClearPhysicsBones();
-		played = null;
 	}
 }
 
