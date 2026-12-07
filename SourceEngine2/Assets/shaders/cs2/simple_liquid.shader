@@ -67,7 +67,7 @@ public struct SimpleLiquid : ISurface
 		b.BackRadius = length( float3( local.xy, local.z * LiquidBackCylinderOrSphere ) );
 	}
 
-	float Fill( SurfaceInput<Varyings> i, float mask, float grazing, float roughness, out float waterline )
+	float Fill( SurfaceInput<Varyings> i, float mask, float grazing, inout float roughness, out float waterline )
 	{
 		float tilt = i.Varyings.Orientation;
 		float3 levels = lerp( LiquidLevelDownwardsMinMidMax, LiquidLevelSidewardsMinMidMax, saturate( tilt + 1 ) );
@@ -82,11 +82,15 @@ public struct SimpleLiquid : ISurface
 		float front = 1 - saturate( distance * sharpness * 0.25 );
 		float depth = 1.5 * LiquidBackOffset * pow( saturate( i.View.z ), 2 ) * (1 - grazing) * i.Varyings.BackRadius;
 		float back = 1 - saturate( (distance - depth) * sharpness * 0.125 );
+		// Only the visible liquid surface and the meniscus change the glass roughness.
+		float surface = saturate( (back - front) * 2 );
+		float rim = (1 - saturate( abs( distance - 0.09 ) * face * sharpness )) * face * WaterLineStrength;
+		roughness = lerp( lerp( roughness, saturate( LiquidRoughness ), surface ), 0.75, rim * 2 );
 		back *= 1 - saturate( distance / max( depth, 1e-5 ) ) * LiquidBackFade * 0.5;
 		return mask * saturate( waterline + front + back );
 	}
 
-	float2 MaterialLayers( SurfaceInput<Varyings> i, inout SurfaceOutput o )
+	float3 MaterialLayers( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		float4 color = i.Sample( ColorA, i.Varyings.Uv );
 		float3 packed = i.Sample( NormalA, i.Varyings.Uv ).rgb;
@@ -95,13 +99,13 @@ public struct SimpleLiquid : ISurface
 		float grazing = 1 - saturate( dot( i.View, o.Normal ) );
 		float edge = saturate( 2 * (grazing - FresnelGlassThickness) );
 		float waterline = 0;
-		float fill = NoLiquid ? 0 : Fill( i, mask, grazing, packed.b, waterline );
+		o.Roughness = packed.b;
+		float fill = NoLiquid ? 0 : Fill( i, mask, grazing, o.Roughness, waterline );
 		float3 tint = LiquidColor * LiquidBrightness * (1 - saturate( waterline ));
 		o.Albedo = color.rgb * lerp( 1, 0.2, edge * mask ) * lerp( 1, tint, fill );
 		o.Albedo *= 1 + BrightenEmptyArea * (mask - fill);
-		o.Roughness = lerp( packed.b, LiquidRoughness, fill );
 		o.Metalness = color.a;
-		return float2( mask, fill );
+		return float3( mask, fill, packed.b );
 	}
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
@@ -111,12 +115,12 @@ public struct SimpleLiquid : ISurface
 
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
 	{
-		float2 layers = MaterialLayers( i, o );
+		float3 layers = MaterialLayers( i, o );
 		o = lighting.ApplyDecals( o );
 		SurfaceLight lit = lighting.LightMaterial( o );
 		float eta = lerp( GlassRefraction, LiquidRefraction, layers.y );
 		float3 probeNormal = RefractionProbeNormal( i.View, o.Normal, eta );
-		float3 environment = lighting.Environment( probeNormal, saturate( o.Roughness * RefractRoughnessMultiplier ) );
+		float3 environment = lighting.Environment( probeNormal, saturate( layers.z * RefractRoughnessMultiplier ) );
 		float transmission = layers.x * lerp( CubeRefractTransparency, CubeRefractLiquidTransparency, layers.y );
 		float grazing = 1 - saturate( dot( i.View, o.Normal ) );
 		float3 tint = lerp( o.Albedo * lerp( 1.25, 0.75, grazing ), 1, saturate( transmission - 1 ) );
