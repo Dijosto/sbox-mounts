@@ -56,6 +56,11 @@ public abstract partial class UnityGameMount
 		/// a bone of its own under the object's. Less than zero for none.
 		/// </summary>
 		public int Piece { get; init; } = -1;
+
+		/// <summary>
+		/// The body group it is drawn in, when the model's clips switch it on and off: less than zero for none.
+		/// </summary>
+		public int Group { get; init; } = -1;
 	}
 
 	/// <summary>
@@ -138,12 +143,23 @@ public abstract partial class UnityGameMount
 		/// </summary>
 		public Model Write( string name, UnityHierarchy hierarchy, bool[] included = null, bool animate = true, bool solid = false, bool prop = false )
 		{
-			var parts = FindParts( hierarchy, included, out bool animated );
+			// What the clips switch on and off: the parts below are drawn, each set in a body group of its own.
+			allClips = animate ? AllClips( hierarchy, included ) : [];
+			switchClips = ReadSwitches( hierarchy, allClips );
+			var switchedOn = switchClips.SelectMany( c => c.On ).Where( s => Array.IndexOf( s.Value, true ) >= 0 ).Select( s => s.Key ).ToHashSet();
+
+			var parts = FindParts( hierarchy, included, out bool animated, switchedOn: switchedOn );
 			DropHidden( hierarchy, parts );
+			groups = [];
+			if ( switchClips.Count > 0 ) parts = Group( hierarchy, parts );
 
 			// A prefab the game keeps switched off until it wants it draws nothing as it is. It is shown as it
 			// would be switched on.
-			if ( parts.Count == 0 && included is null ) parts = FindParts( hierarchy, null, out animated, switchedOff: true );
+			if ( parts.Count == 0 && included is null )
+			{
+				parts = FindParts( hierarchy, null, out animated, switchedOff: true );
+				groups = [];
+			}
 			if ( parts.Count == 0 ) return null;
 
 			motions = animate ? Moving( hierarchy, parts, included ) : [];
@@ -153,6 +169,13 @@ public abstract partial class UnityGameMount
 			var bones = animated && animate ? AddBones( builder, hierarchy, parts ) : null;
 			if ( solid || prop ) (solidVertices, solidIndices) = ([], []);
 			(drawn, corners) = (null, []);
+
+			// Each group's first choice is how it rests, which is how the model is drawn until a clip switches it.
+			for ( int g = 0; g < groups.Count; g++ )
+			{
+				builder.AddMesh( null, GroupName( g ), 0 );
+				builder.AddMesh( null, GroupName( g ), 1 );
+			}
 			foreach ( var part in parts ) AddPart( builder, hierarchy, part, bones );
 			if ( bones is not null && drawn is { } box && bones.Count + 2 <= MaxBones )
 			{
@@ -166,13 +189,37 @@ public abstract partial class UnityGameMount
 			}
 			if ( bones is not null ) AddAnimations( builder, hierarchy, bones, included );
 			int[] carriers = bones is null ? [] : [.. Held.Where( boneNames.ContainsKey ).Order()];
-			if ( bones is not null && (motions.Count > 0 || carriers.Length > 0) )
+			// The objects holding particle systems that the clips switch, with the objects that switch each.
+			var switchedHeld = new List<(int Node, int[] Chain, bool Resting)>();
+			if ( switchClips.Count > 0 )
+			{
+				var switching = switchClips.SelectMany( c => c.On.Keys ).ToHashSet();
+				foreach ( int held in Held.Order() )
+				{
+					var chain = new List<int>();
+					for ( int index = held; index >= 0; index = hierarchy.Nodes[index].Parent ) if ( switching.Contains( index ) ) chain.Add( index );
+					if ( chain.Count > 0 ) switchedHeld.Add( (held, [.. chain], chain.All( n => hierarchy.Nodes[n].Active )) );
+				}
+			}
+
+			if ( bones is not null && (motions.Count > 0 || carriers.Length > 0 || groups.Count > 0 || switchedHeld.Count > 0) )
 			{
 				builder.WithData( new UnityMotions
 				{
 					Motions = [.. motions.Select( m => Motion( hierarchy, m ) ).Where( m => m is not null )],
 					CarrierNodes = carriers,
-					CarrierBones = [.. carriers.Select( i => boneNames[i] )]
+					CarrierBones = [.. carriers.Select( i => boneNames[i] )],
+					SwitchGroups = [.. Enumerable.Range( 0, groups.Count ).Select( GroupName )],
+					SwitchRest = [.. groups.Select( g => g.Resting )],
+					SwitchClips = [.. switchClips.Select( c => new UnitySwitchClip
+					{
+						Animation = c.Clip.Name,
+						Rate = c.Clip.FrameRate,
+						Timelines = [.. groups.Select( g => Timeline( hierarchy, c.On, g.Nodes, c.Clip.FrameCount ) )],
+						NodeTimelines = [.. switchedHeld.Select( h => Timeline( hierarchy, c.On, h.Chain, c.Clip.FrameCount ) )]
+					} )],
+					SwitchNodes = [.. switchedHeld.Select( h => h.Node )],
+					SwitchNodeRest = [.. switchedHeld.Select( h => h.Resting )]
 				} );
 			}
 			if ( prop ) AddHull( builder );
@@ -182,6 +229,89 @@ public abstract partial class UnityGameMount
 				builder.AddTraceMesh( solidVertices, solidIndices );
 			}
 			return builder.Create();
+		}
+
+		List<(UnityAnimation Clip, Dictionary<uint, int> Targets)> allClips = [];
+
+		// Each clip that switches objects on and off: each object's state at each of its frames.
+		List<(UnityAnimation Clip, Dictionary<int, bool[]> On)> switchClips = [];
+
+		// The sets of objects whose parts are switched together, and whether they are on as the prefab rests.
+		List<(int[] Nodes, bool Resting)> groups = [];
+
+		// Body group choices a model can have, two to a group.
+		const int MostGroups = 32;
+
+		static string GroupName( int group ) => $"switched{group}";
+
+		static List<(UnityAnimation Clip, Dictionary<int, bool[]> On)> ReadSwitches( UnityHierarchy hierarchy, List<(UnityAnimation Clip, Dictionary<uint, int> Targets)> clips )
+		{
+			var found = new List<(UnityAnimation, Dictionary<int, bool[]>)>();
+			foreach ( var (clip, targets) in clips )
+			{
+				var on = new Dictionary<int, bool[]>();
+				foreach ( var track in clip.Tracks )
+				{
+					if ( track.Property != UnityAnimation.Property.Active || !targets.TryGetValue( track.Path, out int node ) ) continue;
+					var frames = new bool[clip.FrameCount];
+					for ( int f = 0; f < frames.Length; f++ ) frames[f] = clip.Frame( f )[track.Curve] >= 0.5f;
+					on[node] = frames;
+				}
+				if ( on.Count > 0 ) found.Add( (clip, on) );
+			}
+			return found;
+		}
+
+		/// <summary>
+		/// Puts each part a clip switches on and off in the body group of the objects that switch it. A part
+		/// past as many groups as a model can have is drawn as it rests, or left out if it rests switched off.
+		/// </summary>
+		List<Part> Group( UnityHierarchy hierarchy, List<Part> parts )
+		{
+			var switched = switchClips.SelectMany( c => c.On.Keys ).ToHashSet();
+			var known = new Dictionary<string, int>();
+			var kept = new List<Part>( parts.Count );
+			foreach ( var part in parts )
+			{
+				var chain = new List<int>();
+				for ( int index = part.Node.Index; index >= 0; index = hierarchy.Nodes[index].Parent ) if ( switched.Contains( index ) ) chain.Add( index );
+				if ( chain.Count == 0 )
+				{
+					kept.Add( part );
+					continue;
+				}
+				chain.Sort();
+				bool rest = chain.All( n => hierarchy.Nodes[n].Active );
+				var key = string.Join( ",", chain );
+				if ( !known.TryGetValue( key, out int group ) )
+				{
+					if ( groups.Count >= MostGroups )
+					{
+						if ( rest ) kept.Add( part );
+						continue;
+					}
+					group = known[key] = groups.Count;
+					groups.Add( ([.. chain], rest) );
+				}
+				kept.Add( part with { Group = group } );
+			}
+			return kept;
+		}
+
+		/// <summary>
+		/// Whether a group is on at each of a clip's frames, as '1' or '0'; empty if the clip doesn't switch it.
+		/// </summary>
+		static string Timeline( UnityHierarchy hierarchy, Dictionary<int, bool[]> on, int[] nodes, int frames )
+		{
+			if ( !nodes.Any( on.ContainsKey ) ) return "";
+			var line = new char[frames];
+			for ( int f = 0; f < frames; f++ )
+			{
+				bool shown = true;
+				foreach ( int node in nodes ) shown &= on.TryGetValue( node, out var states ) ? states[Math.Min( f, states.Length - 1 )] : hierarchy.Nodes[node].Active;
+				line[f] = shown ? '1' : '0';
+			}
+			return new string( line );
 		}
 
 		/// <summary>
@@ -467,14 +597,14 @@ public abstract partial class UnityGameMount
 
 		public static bool DrawsSomething( UnityHierarchy hierarchy, bool[] included ) => FindParts( hierarchy, included, out _ ).Count > 0;
 
-		static List<Part> FindParts( UnityHierarchy hierarchy, bool[] included, out bool animated, bool switchedOff = false )
+		static List<Part> FindParts( UnityHierarchy hierarchy, bool[] included, out bool animated, bool switchedOff = false, HashSet<int> switchedOn = null )
 		{
 			var parts = new List<Part>();
 			var hidden = new bool[hierarchy.Nodes.Count];
 			animated = false;
 			foreach ( var node in hierarchy.Nodes )
 			{
-				hidden[node.Index] = !switchedOff && (!node.Active || (node.Parent >= 0 && hidden[node.Parent]));
+				hidden[node.Index] = !switchedOff && ((!node.Active && !(switchedOn?.Contains( node.Index ) ?? false)) || (node.Parent >= 0 && hidden[node.Parent]));
 				if ( hidden[node.Index] || (included is not null && !included[node.Index]) ) continue;
 
 				UnityAsset filter = default, renderer = default;
@@ -722,7 +852,8 @@ public abstract partial class UnityGameMount
 					mesh.CreateVertexBuffer<SkinVertex>( vertices.Length, vertices );
 				}
 				mesh.CreateIndexBuffer( indices.Length, indices );
-				builder.AddMesh( mesh );
+				if ( part.Group >= 0 ) builder.AddMesh( mesh, GroupName( part.Group ), groups[part.Group].Resting ? 0 : 1 );
+				else builder.AddMesh( mesh );
 
 				// Sprites are pictures laid over the ground, not something to stand on.
 				if ( solidVertices is null || sprite is not null ) continue;

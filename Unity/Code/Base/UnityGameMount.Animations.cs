@@ -1,6 +1,7 @@
 using Sandbox;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Unity.Formats;
 using Matrix4x4 = System.Numerics.Matrix4x4;
 using Quaternion = System.Numerics.Quaternion;
@@ -82,8 +83,18 @@ public abstract partial class UnityGameMount
 		/// </summary>
 		void AddAnimations( ModelBuilder builder, UnityHierarchy hierarchy, Dictionary<int, int> bones, bool[] included )
 		{
+			foreach ( var (clip, targets) in allClips ) AddAnimation( builder, hierarchy, bones, targets, clip );
+		}
+
+		/// <summary>
+		/// The clips of every animator in the hierarchy, each once, with the objects it plays them on by the
+		/// checksums of their paths.
+		/// </summary>
+		internal static List<(UnityAnimation Clip, Dictionary<uint, int> Targets)> AllClips( UnityHierarchy hierarchy, bool[] included )
+		{
 			var nodes = hierarchy.Nodes;
 			var added = new HashSet<UnityAsset>();
+			var found = new List<(UnityAnimation, Dictionary<uint, int>)>();
 			foreach ( var node in nodes )
 			{
 				if ( included is not null && !included[node.Index] ) continue;
@@ -115,9 +126,10 @@ public abstract partial class UnityGameMount
 						if ( !IsBelow( nodes, below, node.Index ) ) break;
 						targets = Targets( nodes, below );
 					}
-					foreach ( var clip in read ) AddAnimation( builder, hierarchy, bones, targets, clip );
+					foreach ( var clip in read ) found.Add( (clip, targets) );
 				}
 			}
+			return found;
 		}
 
 		/// <summary>
@@ -158,9 +170,9 @@ public abstract partial class UnityGameMount
 			// The bones in the order they were added: parents first.
 			var order = new int[bones.Count];
 			foreach ( var (node, bone) in bones ) order[bone] = node;
-			var frames = Sample( Host, hierarchy, order, targets, clip );
-
-			// A clip that moves none of the model's bones has nothing to show.
+			// A clip that moves none of the model's bones has nothing to show, unless it switches parts on and off.
+			bool switches = switchClips.Any( c => c.Clip == clip );
+			var frames = Sample( Host, hierarchy, order, targets, clip, switches );
 			if ( frames is null ) return;
 
 			// The two bones that mark the corners of what the model draws stay where they rest.
@@ -178,7 +190,7 @@ public abstract partial class UnityGameMount
 		/// A clip's frames for some of a hierarchy's objects, parents first: each one placed within the one above it,
 		/// or within what holds them all if it is the first, sized against how big it rests. Null if the clip moves none.
 		/// </summary>
-		internal static List<Transform[]> Sample( UnityGameMount Host, UnityHierarchy hierarchy, int[] order, Dictionary<uint, int> targets, UnityAnimation clip )
+		internal static List<Transform[]> Sample( UnityGameMount Host, UnityHierarchy hierarchy, int[] order, Dictionary<uint, int> targets, UnityAnimation clip, bool evenStill = false )
 		{
 			var nodes = hierarchy.Nodes;
 			var included = new HashSet<int>( order );
@@ -187,7 +199,7 @@ public abstract partial class UnityGameMount
 			{
 				if ( track.Property != UnityAnimation.Property.Active && targets.TryGetValue( track.Path, out int node ) && included.Contains( node ) ) tracks.Add( (node, track) );
 			}
-			if ( tracks.Count == 0 ) return null;
+			if ( tracks.Count == 0 && !evenStill ) return null;
 
 			var positions = new System.Numerics.Vector3[nodes.Count];
 			var rotations = new Quaternion[nodes.Count];

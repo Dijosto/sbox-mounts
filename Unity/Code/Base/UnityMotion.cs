@@ -21,6 +21,41 @@ public sealed class UnityMotions
 	/// </summary>
 	public int[] CarrierNodes { get; set; } = [];
 	public string[] CarrierBones { get; set; } = [];
+
+	/// <summary>
+	/// The body groups of parts the prefab's clips switch on and off, and whether each is on as the prefab rests:
+	/// a group's first choice is as it rests, its second the other way.
+	/// </summary>
+	public string[] SwitchGroups { get; set; } = [];
+	public bool[] SwitchRest { get; set; } = [];
+
+	/// <summary>
+	/// For each animation that switches parts, when each group is on.
+	/// </summary>
+	public UnitySwitchClip[] SwitchClips { get; set; } = [];
+
+	/// <summary>
+	/// The objects holding particle systems that the clips switch on and off, and whether each is on as the
+	/// prefab rests.
+	/// </summary>
+	public int[] SwitchNodes { get; set; } = [];
+	public bool[] SwitchNodeRest { get; set; } = [];
+}
+
+/// <summary>
+/// When an animation has each of a model's switched groups on: a '1' or '0' for each of its frames, or nothing
+/// for a group it leaves as it rests.
+/// </summary>
+public sealed class UnitySwitchClip
+{
+	public string Animation { get; set; }
+	public float Rate { get; set; } = 30;
+	public string[] Timelines { get; set; } = [];
+
+	/// <summary>
+	/// The same for each object holding particle systems that the clips switch.
+	/// </summary>
+	public string[] NodeTimelines { get; set; } = [];
 }
 
 /// <summary>
@@ -205,6 +240,10 @@ public sealed class UnityMotionPlayer : Component
 	readonly Dictionary<int, GameObject> given = [];
 	Dictionary<int, GameObject> made;
 	(GameObject Host, int Bone)[] carrying = [];
+
+	// The model's switched groups, and the choice each is at.
+	UnityMotions switchData;
+	int[] switchedTo = [];
 	bool[] isMoved = [];
 	bool posedOnce;
 
@@ -224,6 +263,8 @@ public sealed class UnityMotionPlayer : Component
 		playing = [];
 		moved = [];
 		carrying = [];
+		switchData = null;
+		switchedTo = [];
 		posedOnce = false;
 		clock = false;
 		started = Time.Now;
@@ -240,6 +281,8 @@ public sealed class UnityMotionPlayer : Component
 		}
 		carrying = [.. carried];
 		isMoved = new bool[played.Bones.AllBones.Count];
+		switchData = data.SwitchGroups.Length > 0 || data.SwitchNodes.Length > 0 ? data : null;
+		switchedTo = new int[data.SwitchGroups.Length];
 		if ( data.Motions.Length == 0 ) return;
 
 		var bones = played.Bones;
@@ -289,6 +332,42 @@ public sealed class UnityMotionPlayer : Component
 		{
 			renderer.ClearPhysicsBones();
 			Load();
+		}
+		Switch();
+	}
+
+	// The parts the playing animation has switched on, and the rest as the prefab rests.
+	void Switch()
+	{
+		if ( switchData is null ) return;
+		var name = renderer.Sequence.Name;
+		UnitySwitchClip clip = null;
+		foreach ( var one in switchData.SwitchClips )
+		{
+			if ( string.Equals( one.Animation, name, StringComparison.OrdinalIgnoreCase ) ) clip = one;
+		}
+		int frame = clip is null ? 0 : (int)(renderer.Sequence.Time * clip.Rate);
+		// The particle systems the clips switch: on as the clip has them, or as the prefab rests.
+		for ( int i = 0; i < switchData.SwitchNodes.Length; i++ )
+		{
+			int node = switchData.SwitchNodes[i];
+			if ( !given.TryGetValue( node, out var host ) && (made is null || !made.TryGetValue( node, out host )) ) continue;
+			bool on = switchData.SwitchNodeRest[i];
+			if ( clip is not null && i < clip.NodeTimelines.Length && clip.NodeTimelines[i] is { Length: > 0 } nodeLine ) on = nodeLine[Math.Clamp( frame, 0, nodeLine.Length - 1 )] == '1';
+			if ( host.IsValid() && host.Enabled != on ) host.Enabled = on;
+		}
+
+		for ( int g = 0; g < switchData.SwitchGroups.Length && g < switchedTo.Length; g++ )
+		{
+			int choice = 0;
+			if ( clip is not null && g < clip.Timelines.Length && clip.Timelines[g] is { Length: > 0 } line )
+			{
+				bool on = line[Math.Clamp( frame, 0, line.Length - 1 )] == '1';
+				choice = on == switchData.SwitchRest[g] ? 0 : 1;
+			}
+			if ( switchedTo[g] == choice ) continue;
+			switchedTo[g] = choice;
+			renderer.SetBodyGroup( switchData.SwitchGroups[g], choice );
 		}
 	}
 

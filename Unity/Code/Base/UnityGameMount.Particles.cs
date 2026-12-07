@@ -100,7 +100,7 @@ public abstract partial class UnityGameMount
 
 		// The systems on objects the model has bones for go where those bones are animated to.
 		var carried = CarriersOf( carrier );
-		var hosts = AddSystems( root, ReadEffect( prefab.Root ), false, carried );
+		var hosts = AddSystems( root, ReadEffect( prefab.Root ), false, carried, SwitchedBy( carrier ) );
 		if ( carried is not null ) player?.Carry( hosts );
 		return root;
 	}
@@ -108,13 +108,15 @@ public abstract partial class UnityGameMount
 	/// <summary>
 	/// The objects of a model's prefab that its bones carry particle systems for, or null if none.
 	/// </summary>
+	static HashSet<int> SwitchedBy( Model model ) => model is not null && model.GetData<UnityMotions>() is { SwitchNodes.Length: > 0 } data ? [.. data.SwitchNodes] : null;
+
 	static HashSet<int> CarriersOf( Model model ) => model is not null && model.GetData<UnityMotions>() is { CarrierNodes.Length: > 0 } data ? [.. data.CarrierNodes] : null;
 
 	/// <summary>
 	/// Makes a prefab's particle systems under an object: all of them, or only those that start by themselves
 	/// when the prefab is made, with the ones they feed. The systems on objects its scripts move are moved with them.
 	/// </summary>
-	Dictionary<int, GameObject> AddSystems( GameObject root, Effect read, bool onlyAwake, HashSet<int> carried = null )
+	Dictionary<int, GameObject> AddSystems( GameObject root, Effect read, bool onlyAwake, HashSet<int> carried = null, HashSet<int> modelSwitched = null )
 	{
 		// A model's bones carry the systems on objects they were made for; the others the prefab's scripts move
 		// are put on objects made to be moved as they are.
@@ -149,9 +151,11 @@ public abstract partial class UnityGameMount
 			var (node, particles) = read.Systems[i];
 			if ( onlyAwake && !fed && !particles.PlaysOnAwake ) continue;
 
-			// A model's own clips are chosen as the game wants, so what the first clip switches is left out of one.
+			// A model's clips are chosen as the game wants: its player switches the systems they switch. Without
+			// one, what the first clip switches is left out of what a model shows.
 			bool switched = i < read.Shown.Length && read.Shown[i] is not null;
-			if ( onlyAwake && switched ) continue;
+			bool byModel = modelSwitched is not null && modelSwitched.Contains( node.Index );
+			if ( onlyAwake && switched && !byModel ) continue;
 			int on = rigged is null || Carried( node.Index ) ? -1 : Array.IndexOf( read.Rig.Nodes, node.Index );
 			made[i] = writer.Write( root, node, particles, fed, on >= 0 ? rigged[on] : null );
 			hosts.TryAdd( node.Index, made[i].GameObject );
@@ -166,6 +170,7 @@ public abstract partial class UnityGameMount
 		for ( int i = 0; i < made.Length && i < read.Shown.Length; i++ )
 		{
 			if ( made[i] is null || read.Shown[i] is not { Length: > 0 } on ) continue;
+			if ( modelSwitched is not null && modelSwitched.Contains( read.Systems[i].Node.Index ) ) continue;
 			made[i].GameObject.Enabled = on[0];
 			switching.Add( (made[i].GameObject, on) );
 		}
@@ -210,9 +215,11 @@ public abstract partial class UnityGameMount
 		if ( !mount.prefabs.TryGetValue( path[(slash + 1)..^".vmdl".Length], out var prefab ) ) return null;
 		var read = mount.ReadEffect( prefab.Root );
 		if ( !read.Systems.Any( s => s.Particles.PlaysOnAwake ) ) return null;
+		var byModel = SwitchedBy( model );
+		if ( !read.Systems.Select( ( s, i ) => i >= read.Shown.Length || read.Shown[i] is null || (byModel?.Contains( s.Node.Index ) ?? false) ).Any( x => x ) ) return null;
 
 		var holder = new GameObject( on, true, "Particles" ) { Flags = GameObjectFlags.NotSaved, NetworkMode = NetworkMode.Never };
-		hosts = mount.AddSystems( holder, read, true, CarriersOf( model ) );
+		hosts = mount.AddSystems( holder, read, true, CarriersOf( model ), SwitchedBy( model ) );
 		return holder;
 	}
 
@@ -309,7 +316,23 @@ public abstract partial class UnityGameMount
 				switches[node] = on;
 			}
 		}
-		bool SwitchedOn( UnityHierarchy.Node node ) => node.Active || (switches.TryGetValue( node.Index, out var on ) && Array.IndexOf( on, true ) >= 0);
+
+		// Any of the prefab's clips may switch an object on: a model of it shows it as the clip it plays has it.
+		var switchedOn = new HashSet<int>();
+		foreach ( var (other, targets) in ModelWriter.AllClips( hierarchy, null ) )
+		{
+			foreach ( var track in other.Tracks )
+			{
+				if ( track.Property != UnityAnimation.Property.Active || !targets.TryGetValue( track.Path, out int node ) ) continue;
+				for ( int f = 0; f < other.FrameCount; f++ )
+				{
+					if ( other.Frame( f )[track.Curve] < 0.5f ) continue;
+					switchedOn.Add( node );
+					break;
+				}
+			}
+		}
+		bool SwitchedOn( UnityHierarchy.Node node ) => node.Active || switchedOn.Contains( node.Index );
 
 		foreach ( var node in hierarchy.Nodes )
 		{
@@ -353,15 +376,23 @@ public abstract partial class UnityGameMount
 		for ( int i = 0; i < systems.Count; i++ )
 		{
 			bool[] on = null;
+			bool off = false;
 			for ( int index = systems[i].Item1.Index; index >= 0; index = hierarchy.Nodes[index].Parent )
 			{
-				if ( !switches.TryGetValue( index, out var own ) ) continue;
+				if ( !switches.TryGetValue( index, out var own ) )
+				{
+					off |= !hierarchy.Nodes[index].Active;
+					continue;
+				}
 				on ??= Enumerable.Repeat( true, own.Length ).ToArray();
 				for ( int f = 0; f < on.Length; f++ ) on[f] &= own[f];
 			}
+
+			// Switched on only by a clip other than the first: off, unless a model plays that clip.
+			if ( off ) on = Enumerable.Repeat( false, Math.Max( on?.Length ?? 1, 1 ) ).ToArray();
 			shown[i] = on;
 			if ( on is null || systems[i].Item2.Looping ) continue;
-			length = MathF.Max( length, Array.IndexOf( on, true ) / clip.Value.Clip.FrameRate + systems[i].Item2.Length );
+			if ( clip is not null && Array.IndexOf( on, true ) >= 0 ) length = MathF.Max( length, Array.IndexOf( on, true ) / clip.Value.Clip.FrameRate + systems[i].Item2.Length );
 		}
 
 		var rig = Rig( hierarchy, systems );
