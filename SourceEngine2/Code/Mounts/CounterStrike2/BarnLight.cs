@@ -15,13 +15,18 @@ internal static class BarnLight
 		var softX = data.GetValue( "soft_x", 0.25f );
 		var softY = data.GetValue( "soft_y", 0.25f );
 		var range = data.GetValue( "range", 512f );
-		if ( size.x <= 0 || size.z <= 0 || range <= 0 || !size.x.AlmostEqual( size.y )
-			|| !softX.AlmostEqual( softY ) || data.GetValue<Vector2>( "shear" ) != Vector2.Zero
+		if ( size.x <= 0 || size.y <= 0 || size.z <= 0 || range <= 0
+			|| data.GetValue<Vector2>( "shear" ) != Vector2.Zero
 			|| data.GetValue<float>( "shape" ) != 1 ) return false;
+
+		var cookie = data.GetResource<Texture>( "lightcookie" );
+		if ( cookie is null && (!size.x.AlmostEqual( size.y ) || !softX.AlmostEqual( softY )) ) return false;
 
 		// The origin is the near plane of the beam. Brightness is exposure at 100 units past that plane.
 		float near = 1f / size.z;
-		float tangent = size.x * size.z;
+		// A projected cookie covers the rectangle, including the corners outside the inscribed cone.
+		float halfWidth = cookie is null ? size.x : new Vector2( size.x, size.y ).Length;
+		float tangent = halfWidth * size.z;
 		float outer = MathF.Atan( tangent );
 		float intensity = MathF.Pow( 2, data.GetValue<float>( "brightness" ) ) * data.GetValue( "brightnessscale", 1f );
 		entity.NetworkMode = NetworkMode.Never;
@@ -38,9 +43,27 @@ internal static class BarnLight
 		light.Contribution = (data.GetValue( "renderdiffuse", true ) ? Light.LightContribution.Diffuse : 0)
 			| (data.GetValue( "renderspecular", 1 ) == 1 ? Light.LightContribution.Specular : 0)
 			| (data.GetValue( "rendertransmissive", true ) ? Light.LightContribution.Transmissive : 0);
-		light.Cookie = data.GetResource<Texture>( "lightcookie" ) ?? CircularAperture( softX );
+		light.Cookie = cookie is null ? CircularAperture( softX )
+			: ProjectCookie( cookie, data.GetString( "lightcookie" ), new Vector2( halfWidth / size.x, halfWidth / size.y ) );
 		emitter.Enabled = true;
 		return true;
+	}
+
+	// Spotlights project a square texture. Fit the authored rectangle inside it once for each cookie and aspect.
+	static Texture ProjectCookie( Texture source, string path, Vector2 scale )
+	{
+		if ( !Graphics.IsAvailable ) return source;
+		var name = $"cs2/barn_cookie/{path}_{BitConverter.SingleToInt32Bits( scale.x ):x8}_{BitConverter.SingleToInt32Bits( scale.y ):x8}";
+		if ( Texture.Find( name ) is { } existing ) return existing;
+
+		var result = Texture.Create( source.Width, source.Height ).WithFormat( ImageFormat.RGBA8888 )
+			.WithUAVBinding().WithName( name ).Finish();
+		var shader = new ComputeShader( "shaders/cs2/barn_cookie.shader" );
+		shader.Attributes.Set( "Cookie", source );
+		shader.Attributes.Set( "Projected", result );
+		shader.Attributes.Set( "UvScale", scale );
+		shader.Dispatch( result.Width, result.Height, 1 );
+		return result;
 	}
 
 	// A barn aperture has unit transmission throughout its inner disc. Project its radial
