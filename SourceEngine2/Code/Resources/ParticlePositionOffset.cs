@@ -30,10 +30,11 @@ public sealed class ParticlePositionOffset : Component
 	protected override void OnEnabled() => Effect.OnParticleCreated += Initialize;
 	protected override void OnDisabled() => Effect.OnParticleCreated -= Initialize;
 
-	void Initialize( Particle particle )
+	void Initialize( Particle particle ) => Apply( particle, Offset, LocalSpace ? WorldRotation : Rotation.Identity );
+
+	internal static void Apply( Particle particle, ParticleVector3 range, Rotation rotation )
 	{
-		var offset = Offset.Evaluate( particle, 2731 );
-		if ( LocalSpace ) offset = WorldRotation * offset;
+		var offset = rotation * range.Evaluate( particle, 2731 );
 		particle.Position += offset;
 		particle.StartPosition += offset;
 	}

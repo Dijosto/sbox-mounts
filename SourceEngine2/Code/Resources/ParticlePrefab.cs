@@ -396,8 +396,8 @@ internal static class ParticlePrefab
 			effect.ApplyRotation = yaw.HasValue || roll.HasValue || spin;
 			effect.InitialYaw = yaw.GetValueOrDefault();
 			effect.InitialRoll = roll.GetValueOrDefault();
-			var ringEmitter = ring?.Create( go, move );
-			if ( positionOffset is { } offset )
+			var ringEmitter = ring?.Create( go, move, positionOffset, localOffset );
+			if ( ring is null && positionOffset is { } offset )
 			{
 				var initializer = go.AddComponent<ParticlePositionOffset>();
 				initializer.Offset = offset;
