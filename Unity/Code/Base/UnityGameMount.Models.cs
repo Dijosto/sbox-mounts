@@ -112,7 +112,9 @@ public abstract partial class UnityGameMount
 				hierarchy.Nodes[0].Position = default;
 				hierarchy.Place();
 			}
-			return new ModelWriter( Host ).Write( Path, hierarchy, prop: true );
+			// The objects holding particle systems get bones of their own, for the systems to go where they are moved.
+			var held = hierarchy.Nodes.Where( n => n.Components.Any( c => c.ClassId == ClassId.ParticleSystem ) ).Select( n => n.Index ).ToHashSet();
+			return new ModelWriter( Host ) { Held = held }.Write( Path, hierarchy, prop: true );
 		}
 	}
 
@@ -122,6 +124,12 @@ public abstract partial class UnityGameMount
 	/// </summary>
 	sealed partial class ModelWriter( UnityGameMount Host )
 	{
+		/// <summary>
+		/// Objects that hold something the model doesn't draw, particle systems: they get bones whenever the model
+		/// has any, and what moves them counts as a motion of the model.
+		/// </summary>
+		public HashSet<int> Held { get; init; } = [];
+
 		/// <summary>
 		/// Makes a model of the objects marked as included, or of them all. Returns null if they draw nothing.
 		/// A model that isn't animated has no bones: its meshes are left in their resting pose.
@@ -157,7 +165,16 @@ public abstract partial class UnityGameMount
 				}
 			}
 			if ( bones is not null ) AddAnimations( builder, hierarchy, bones, included );
-			if ( bones is not null && motions.Count > 0 ) builder.WithData( new UnityMotions { Motions = [.. motions.Select( m => Motion( hierarchy, m ) ).Where( m => m is not null )] } );
+			int[] carriers = bones is null ? [] : [.. Held.Where( boneNames.ContainsKey ).Order()];
+			if ( bones is not null && (motions.Count > 0 || carriers.Length > 0) )
+			{
+				builder.WithData( new UnityMotions
+				{
+					Motions = [.. motions.Select( m => Motion( hierarchy, m ) ).Where( m => m is not null )],
+					CarrierNodes = carriers,
+					CarrierBones = [.. carriers.Select( i => boneNames[i] )]
+				} );
+			}
 			if ( prop ) AddHull( builder );
 			else if ( solidIndices is { Count: > 0 } )
 			{
@@ -236,6 +253,10 @@ public abstract partial class UnityGameMount
 			foreach ( var part in parts )
 			{
 				for ( int index = part.Node.Index; index >= 0 && !drawnUnder[index]; index = hierarchy.Nodes[index].Parent ) drawnUnder[index] = true;
+			}
+			foreach ( int held in Held )
+			{
+				for ( int index = held; index >= 0 && !drawnUnder[index]; index = hierarchy.Nodes[index].Parent ) drawnUnder[index] = true;
 			}
 
 			var kept = new List<ScriptedMotion>();
@@ -540,6 +561,14 @@ public abstract partial class UnityGameMount
 			var pieces = new SortedSet<(int Node, int Piece)>();
 			foreach ( var part in parts ) if ( part.Piece >= 0 ) pieces.Add( (part.Node.Index, part.Piece) );
 			if ( needed.Count + pieces.Count > MaxBones ) return null;
+
+			// What holds particle systems, if there is room for it.
+			var withHeld = new SortedSet<int>( needed );
+			foreach ( int held in Held )
+			{
+				for ( int index = held; index >= 0 && withHeld.Add( index ); index = hierarchy.Nodes[index].Parent ) { }
+			}
+			if ( withHeld.Count + pieces.Count <= MaxBones ) needed = withHeld;
 
 			// Objects are listed parents first, so every bone's parent is added before it.
 			var bones = new Dictionary<int, int>( needed.Count );

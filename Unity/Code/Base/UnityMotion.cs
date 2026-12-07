@@ -14,6 +14,13 @@ namespace Unity.Base;
 public sealed class UnityMotions
 {
 	public UnityMotion[] Motions { get; set; } = [];
+
+	/// <summary>
+	/// The objects of the prefab that hold particle systems and have bones of their own, by their index among the
+	/// prefab's objects, and each one's bone: the systems go where the bones are animated and moved to.
+	/// </summary>
+	public int[] CarrierNodes { get; set; } = [];
+	public string[] CarrierBones { get; set; } = [];
 }
 
 /// <summary>
@@ -176,9 +183,13 @@ public sealed class UnityMotionPlayer : Component
 	/// <summary>
 	/// Plays the motions of whatever model a renderer is given.
 	/// </summary>
-	public static void Follow( SkinnedModelRenderer renderer, bool particles = true )
+	public static UnityMotionPlayer Follow( SkinnedModelRenderer renderer, bool particles = true )
 	{
-		if ( renderer.IsValid() ) renderer.GameObject.GetOrAddComponent<UnityMotionPlayer>().ShowsParticles = particles;
+		if ( !renderer.IsValid() ) return null;
+		var player = renderer.GameObject.GetOrAddComponent<UnityMotionPlayer>( false );
+		player.ShowsParticles = particles;
+		player.Enabled = true;
+		return player;
 	}
 
 	/// <summary>
@@ -189,16 +200,47 @@ public sealed class UnityMotionPlayer : Component
 
 	GameObject particles;
 
+	// What holds particle systems: given by an effect, or made for the model's prefab; and those of them the
+	// model's bones carry, each with its bone.
+	readonly Dictionary<int, GameObject> given = [];
+	Dictionary<int, GameObject> made;
+	(GameObject Host, int Bone)[] carrying = [];
+	bool[] isMoved = [];
+	bool posedOnce;
+
+	/// <summary>
+	/// Has the model's bones carry the objects holding its prefab's particle systems, by the index of each one's
+	/// object among the prefab's.
+	/// </summary>
+	internal void Carry( Dictionary<int, GameObject> hosts )
+	{
+		foreach ( var (node, host) in hosts ) given[node] = host;
+		played = null;
+	}
+
 	void Load()
 	{
 		played = renderer?.Model;
 		playing = [];
 		moved = [];
+		carrying = [];
+		posedOnce = false;
 		clock = false;
 		started = Time.Now;
 		if ( particles.IsValid() ) particles.Destroy();
-		particles = ShowsParticles ? UnityGameMount.AddParticles( GameObject, played ) : null;
-		if ( played is null || played.IsError || played.GetData<UnityMotions>() is not { Motions.Length: > 0 } data ) return;
+		made = null;
+		particles = ShowsParticles ? UnityGameMount.AddParticles( GameObject, played, out made ) : null;
+		if ( played is null || played.IsError || played.GetData<UnityMotions>() is not { } data ) return;
+
+		var carried = new List<(GameObject, int)>();
+		for ( int i = 0; i < data.CarrierNodes.Length && i < data.CarrierBones.Length; i++ )
+		{
+			if ( played.Bones.GetBone( data.CarrierBones[i] ) is not { } bone ) continue;
+			if ( given.TryGetValue( data.CarrierNodes[i], out var host ) || (made is not null && made.TryGetValue( data.CarrierNodes[i], out host )) ) carried.Add( (host, bone.Index) );
+		}
+		carrying = [.. carried];
+		isMoved = new bool[played.Bones.AllBones.Count];
+		if ( data.Motions.Length == 0 ) return;
 
 		var bones = played.Bones;
 		var list = new List<PlayingMotion>();
@@ -224,6 +266,7 @@ public sealed class UnityMotionPlayer : Component
 		}
 		playing = [.. list];
 		moved = [.. touched];
+		foreach ( int bone in moved ) isMoved[bone] = true;
 		posed = new Transform[all.Count];
 		shifts = new Vector3[all.Count];
 		turns = new Rotation[all.Count];
@@ -241,10 +284,29 @@ public sealed class UnityMotionPlayer : Component
 	// A model given is taken up before the frame is drawn, so that what is made of it is made outside the drawing.
 	protected override void OnUpdate()
 	{
-		if ( renderer.IsValid() && !ReferenceEquals( renderer.Model, played ) && renderer.SceneModel is { } scene && scene.IsValid() )
+		if ( !renderer.IsValid() || renderer.SceneModel is not { } scene || !scene.IsValid() ) return;
+		if ( !ReferenceEquals( renderer.Model, played ) )
 		{
 			renderer.ClearPhysicsBones();
 			Load();
+		}
+	}
+
+	// The particle systems go where their bones were put: by the scripts' motions, or by the animation. Where
+	// the animation puts a bone is known once the frame's animation is worked out.
+	void Carry( SceneModel scene )
+	{
+		if ( carrying.Length == 0 ) return;
+		var all = renderer.Model.Bones.AllBones;
+		var model = scene.Transform;
+		foreach ( var (host, bone) in carrying )
+		{
+			if ( !host.IsValid() || bone >= all.Count ) continue;
+			Transform world;
+			if ( posedOnce && isMoved[bone] ) world = model.ToWorld( posed[bone] );
+			else if ( !renderer.TryGetBoneTransformAnimation( all[bone], out world ) ) continue;
+			host.WorldPosition = world.Position;
+			host.WorldRotation = world.Rotation;
 		}
 	}
 
@@ -258,7 +320,11 @@ public sealed class UnityMotionPlayer : Component
 		}
 		float time = Time.Now - started;
 		if ( clock ) scene.Attributes.Set( "UnityTime", time );
-		if ( moved.Length == 0 ) return;
+		if ( moved.Length == 0 )
+		{
+			Carry( scene );
+			return;
+		}
 
 		foreach ( int bone in moved ) (shifts[bone], turns[bone], sizes[bone]) = (Vector3.Zero, Rotation.Identity, 1);
 		foreach ( var one in playing ) one.Apply( time, shifts, turns, sizes );
@@ -277,6 +343,8 @@ public sealed class UnityMotionPlayer : Component
 			posed[index] = bone.Parent is null ? local : above.ToWorld( local );
 			scene.SetBoneOverride( index, posed[index] );
 		}
+		posedOnce = true;
+		Carry( scene );
 	}
 
 	// Where a bone is put by what the model is animated to do, in the model's space.
@@ -309,6 +377,13 @@ public sealed class UnityRigPlayer : Component
 	/// </summary>
 	internal (UnityMotion Motion, int Object)[] Motions = [];
 
+	/// <summary>
+	/// The frames of a clip the objects play, if any: where each one is within its parent, frame by frame.
+	/// </summary>
+	internal List<Transform[]> Frames;
+	internal float FrameRate = 30;
+	internal bool Loops;
+
 	PlayingMotion[] playing = [];
 	Vector3[] shifts = [];
 	Rotation[] turns = [];
@@ -332,11 +407,51 @@ public sealed class UnityRigPlayer : Component
 		float time = Time.Now - started;
 		for ( int i = 0; i < Objects.Length; i++ ) (shifts[i], turns[i], sizes[i]) = (Vector3.Zero, Rotation.Identity, 1);
 		foreach ( var one in playing ) one.Apply( time, shifts, turns, sizes );
+		// Where the clip has each object now, between its two nearest frames.
+		Transform[] from = Rests, to = Rests;
+		float between = 0;
+		if ( Frames is { Count: > 0 } )
+		{
+			float at = time * FrameRate;
+			int count = Frames.Count;
+			if ( Loops && count > 1 ) at %= count - 1;
+			at = Math.Clamp( at, 0, count - 1 );
+			int first = (int)at;
+			from = Frames[first];
+			to = Frames[Math.Min( first + 1, count - 1 )];
+			between = at - first;
+		}
+
 		for ( int i = 0; i < Objects.Length; i++ )
 		{
 			if ( !Objects[i].IsValid() ) continue;
-			var rest = Rests[i];
+			var rest = global::Transform.Lerp( from[i], to[i], between, false );
 			Objects[i].LocalTransform = new Transform( rest.Position + shifts[i], rest.Rotation * turns[i], rest.Scale * MathF.Max( sizes[i], 0.0001f ) );
+		}
+	}
+}
+
+/// <summary>
+/// Switches objects on and off as a game's clip does, frame by frame from when it starts: the particle systems a
+/// prefab's animation shows only for part of it.
+/// </summary>
+public sealed class UnitySwitches : Component
+{
+	internal (GameObject Object, bool[] On)[] Switched = [];
+	internal float FrameRate = 30;
+	internal bool Loops;
+	float started;
+
+	protected override void OnEnabled() => started = Time.Now;
+
+	protected override void OnUpdate()
+	{
+		int frame = (int)((Time.Now - started) * FrameRate);
+		foreach ( var (target, on) in Switched )
+		{
+			if ( !target.IsValid() || on.Length == 0 ) continue;
+			bool shown = on[Loops ? frame % on.Length : Math.Min( frame, on.Length - 1 )];
+			if ( target.Enabled != shown ) target.Enabled = shown;
 		}
 	}
 }

@@ -21,14 +21,32 @@ public abstract partial class UnityGameMount
 	/// The particle systems of a prefab that are switched on and draw something, each with the object it is on,
 	/// and how long the ones that don't loop take to play out.
 	/// </summary>
-	sealed record Effect( List<(UnityHierarchy.Node Node, UnityParticles Particles)> Systems, List<(int Parent, int Child, UnityParticles.SubEmitter Sub)> Fed, float Length, EffectRig Rig );
+	sealed record Effect( List<(UnityHierarchy.Node Node, UnityParticles Particles)> Systems, List<(int Parent, int Child, UnityParticles.SubEmitter Sub)> Fed, float Length, EffectRig Rig )
+	{
+		/// <summary>
+		/// For each system its prefab's clip switches on and off, whether it is on at each of the clip's frames;
+		/// null for one that is always on.
+		/// </summary>
+		public bool[][] Shown { get; init; } = [];
+		public float ShownRate { get; init; } = 30;
+		public bool ShownLoops { get; init; }
+	}
 
 	/// <summary>
 	/// The objects of an effect that its scripts move with particle systems on or under them, parents first: each
 	/// one's object, the one above it among them, if any, and where it rests within that. The systems are put on
 	/// objects made of them, and the motions played on those.
 	/// </summary>
-	sealed record EffectRig( int[] Nodes, int[] Parents, string[] Names, Transform[] Rests, (UnityMotion Motion, int Object)[] Motions );
+	sealed record EffectRig( int[] Nodes, int[] Parents, string[] Names, Transform[] Rests, (UnityMotion Motion, int Object)[] Motions )
+	{
+		/// <summary>
+		/// For a prefab that draws nothing but particles, so has no model to animate: the frames of the clip its
+		/// animator plays, each object placed within the one above it, as the objects' places instead of their rests.
+		/// </summary>
+		public List<Transform[]> Frames { get; init; }
+		public float FrameRate { get; init; } = 30;
+		public bool Loops { get; init; }
+	}
 
 	/// <summary>
 	/// Makes one of the game's effects: the model of what its prefab draws, if it draws anything, and an object
@@ -58,6 +76,8 @@ public abstract partial class UnityGameMount
 	{
 		if ( !prefabs.TryGetValue( unityPath, out var prefab ) ) return null;
 		var root = new GameObject( parent, false, System.IO.Path.GetFileNameWithoutExtension( prefab.Path ) );
+		UnityMotionPlayer player = null;
+		Model carrier = null;
 
 		if ( IsModel( prefab.Path ) && Model.Load( $"mount://{Ident}/{prefab.Path}.vmdl" ) is { IsError: false } model )
 		{
@@ -68,7 +88,8 @@ public abstract partial class UnityGameMount
 				var renderer = drawn.AddComponent<SkinnedModelRenderer>();
 				renderer.Model = model;
 				renderer.UseAnimGraph = false;
-				UnityMotionPlayer.Follow( renderer, false );
+				player = UnityMotionPlayer.Follow( renderer, false );
+				carrier = model;
 				if ( model.AnimationCount > 0 )
 				{
 					renderer.Sequence.Name = model.GetAnimationName( 0 );
@@ -77,18 +98,29 @@ public abstract partial class UnityGameMount
 			}
 		}
 
-		AddSystems( root, ReadEffect( prefab.Root ), false );
+		// The systems on objects the model has bones for go where those bones are animated to.
+		var carried = CarriersOf( carrier );
+		var hosts = AddSystems( root, ReadEffect( prefab.Root ), false, carried );
+		if ( carried is not null ) player?.Carry( hosts );
 		return root;
 	}
+
+	/// <summary>
+	/// The objects of a model's prefab that its bones carry particle systems for, or null if none.
+	/// </summary>
+	static HashSet<int> CarriersOf( Model model ) => model is not null && model.GetData<UnityMotions>() is { CarrierNodes.Length: > 0 } data ? [.. data.CarrierNodes] : null;
 
 	/// <summary>
 	/// Makes a prefab's particle systems under an object: all of them, or only those that start by themselves
 	/// when the prefab is made, with the ones they feed. The systems on objects its scripts move are moved with them.
 	/// </summary>
-	void AddSystems( GameObject root, Effect read, bool onlyAwake )
+	Dictionary<int, GameObject> AddSystems( GameObject root, Effect read, bool onlyAwake, HashSet<int> carried = null )
 	{
+		// A model's bones carry the systems on objects they were made for; the others the prefab's scripts move
+		// are put on objects made to be moved as they are.
 		GameObject[] rigged = null;
-		if ( read.Rig is { } rig )
+		bool Carried( int node ) => carried is not null && carried.Contains( node );
+		if ( read.Rig is { } rig && read.Systems.Any( s => Array.IndexOf( rig.Nodes, s.Node.Index ) >= 0 && !Carried( s.Node.Index ) ) )
 		{
 			var holder = new GameObject( root, true, "Moved" );
 			rigged = new GameObject[rig.Nodes.Length];
@@ -100,25 +132,52 @@ public abstract partial class UnityGameMount
 			player.Objects = rigged;
 			player.Rests = rig.Rests;
 			player.Motions = rig.Motions;
+			player.Frames = rig.Frames;
+			player.FrameRate = rig.FrameRate;
+			player.Loops = rig.Loops;
 			player.Enabled = true;
 		}
 
 		// A system another feeds makes no particles of its own: it is given them where the other's are.
 		var writer = new EffectWriter( this );
 		var made = new ParticleEffect[read.Systems.Count];
+		var hosts = new Dictionary<int, GameObject>();
 		for ( int i = 0; i < made.Length; i++ )
 		{
 			bool fed = false;
 			foreach ( var feed in read.Fed ) fed |= feed.Child == i && (!onlyAwake || read.Systems[feed.Parent].Particles.PlaysOnAwake);
 			var (node, particles) = read.Systems[i];
 			if ( onlyAwake && !fed && !particles.PlaysOnAwake ) continue;
-			int on = read.Rig is null ? -1 : Array.IndexOf( read.Rig.Nodes, node.Index );
+
+			// A model's own clips are chosen as the game wants, so what the first clip switches is left out of one.
+			bool switched = i < read.Shown.Length && read.Shown[i] is not null;
+			if ( onlyAwake && switched ) continue;
+			int on = rigged is null || Carried( node.Index ) ? -1 : Array.IndexOf( read.Rig.Nodes, node.Index );
 			made[i] = writer.Write( root, node, particles, fed, on >= 0 ? rigged[on] : null );
+			hosts.TryAdd( node.Index, made[i].GameObject );
 		}
 		foreach ( var (feeder, child, sub) in read.Fed )
 		{
 			if ( made[feeder] is not null && made[child] is not null ) EffectWriter.Feed( made[feeder], made[child], read.Systems[child].Particles, sub );
 		}
+
+		// The systems the clip switches on start when it does, and stop when it switches them off.
+		var switching = new List<(GameObject, bool[])>();
+		for ( int i = 0; i < made.Length && i < read.Shown.Length; i++ )
+		{
+			if ( made[i] is null || read.Shown[i] is not { Length: > 0 } on ) continue;
+			made[i].GameObject.Enabled = on[0];
+			switching.Add( (made[i].GameObject, on) );
+		}
+		if ( switching.Count > 0 )
+		{
+			var switcher = root.AddComponent<UnitySwitches>( false );
+			switcher.Switched = [.. switching];
+			switcher.FrameRate = read.ShownRate;
+			switcher.Loops = read.ShownLoops;
+			switcher.Enabled = true;
+		}
+		return hosts;
 	}
 
 	static readonly Dictionary<string, UnityGameMount> live = new( StringComparer.OrdinalIgnoreCase );
@@ -128,8 +187,15 @@ public abstract partial class UnityGameMount
 	/// systems that start by themselves when it is made. Returns what holds them, or null if it has none, or the
 	/// model isn't a prefab of a mounted game's.
 	/// </summary>
-	internal static GameObject AddParticles( GameObject on, Model model )
+	internal static GameObject AddParticles( GameObject on, Model model ) => AddParticles( on, model, out _ );
+
+	/// <summary>
+	/// As <see cref="AddParticles(GameObject, Model)"/>, with what holds each system, by the index of its object
+	/// among the prefab's.
+	/// </summary>
+	internal static GameObject AddParticles( GameObject on, Model model, out Dictionary<int, GameObject> hosts )
 	{
+		hosts = null;
 		const string scheme = "mount://";
 		if ( Application.IsHeadless || !on.IsValid() || model is null || model.IsError || model.ResourcePath is not { } path ) return null;
 		if ( !path.StartsWith( scheme, StringComparison.OrdinalIgnoreCase ) || !path.EndsWith( ".vmdl", StringComparison.OrdinalIgnoreCase ) ) return null;
@@ -146,7 +212,7 @@ public abstract partial class UnityGameMount
 		if ( !read.Systems.Any( s => s.Particles.PlaysOnAwake ) ) return null;
 
 		var holder = new GameObject( on, true, "Particles" ) { Flags = GameObjectFlags.NotSaved, NetworkMode = NetworkMode.Never };
-		mount.AddSystems( holder, read, true );
+		hosts = mount.AddSystems( holder, read, true, CarriersOf( model ) );
 		return holder;
 	}
 
@@ -160,11 +226,15 @@ public abstract partial class UnityGameMount
 		var found = new List<ScriptedMotion>();
 		ReadMotions( hierarchy, found );
 		found.RemoveAll( m => m.Target < 0 || m.Kind is not (UnityMotion.Kinds.Spin or UnityMotion.Kinds.Turn or UnityMotion.Kinds.Scale or UnityMotion.Kinds.Move) );
-		if ( found.Count == 0 ) return null;
+
+		// A prefab with a model has its clips played by the model's bones; one of particles alone, by the objects made.
+		var clip = ModelWriter.DrawsSomething( hierarchy, null ) ? null : ModelWriter.FirstClip( hierarchy );
+		if ( found.Count == 0 && clip is null ) return null;
 
 		var targets = found.Select( m => m.Target ).ToHashSet();
 		bool Moved( int index )
 		{
+			if ( clip is not null ) return true;
 			for ( ; index >= 0; index = hierarchy.Nodes[index].Parent ) if ( targets.Contains( index ) ) return true;
 			return false;
 		}
@@ -193,7 +263,14 @@ public abstract partial class UnityGameMount
 			rests[i] = parents[i] >= 0 ? Place( hierarchy.Nodes[node.Parent] ).ToLocal( Place( node ) ) : Place( node );
 		}
 		var motions = found.Where( m => at.ContainsKey( m.Target ) ).Select( m => (EngineMotion( hierarchy, m, [] ), at[m.Target]) ).ToArray();
-		return new( nodes, parents, names, rests, motions );
+		var frames = clip is { } played ? ModelWriter.Sample( this, hierarchy, nodes, played.Targets, played.Clip ) : null;
+		if ( frames is null && motions.Length == 0 ) return null;
+		return new( nodes, parents, names, rests, motions )
+		{
+			Frames = frames,
+			FrameRate = clip?.Clip.FrameRate ?? 30,
+			Loops = clip?.Clip.Loops ?? false
+		};
 	}
 
 	/// <summary>
@@ -217,9 +294,26 @@ public abstract partial class UnityGameMount
 		var assets = new List<UnityAsset>();
 		var hidden = new bool[hierarchy.Nodes.Count];
 		float length = 0;
+
+		// What the prefab's clip switches on and off as it plays, frame by frame: an object switched off when the
+		// prefab is made may be switched on by it.
+		var clip = ModelWriter.FirstClip( hierarchy );
+		var switches = new Dictionary<int, bool[]>();
+		if ( clip is { } played )
+		{
+			foreach ( var track in played.Clip.Tracks )
+			{
+				if ( track.Property != UnityAnimation.Property.Active || !played.Targets.TryGetValue( track.Path, out int node ) ) continue;
+				var on = new bool[played.Clip.FrameCount];
+				for ( int f = 0; f < on.Length; f++ ) on[f] = played.Clip.Frame( f )[track.Curve] >= 0.5f;
+				switches[node] = on;
+			}
+		}
+		bool SwitchedOn( UnityHierarchy.Node node ) => node.Active || (switches.TryGetValue( node.Index, out var on ) && Array.IndexOf( on, true ) >= 0);
+
 		foreach ( var node in hierarchy.Nodes )
 		{
-			hidden[node.Index] = !node.Active || (node.Parent >= 0 && hidden[node.Parent]);
+			hidden[node.Index] = !SwitchedOn( node ) || (node.Parent >= 0 && hidden[node.Parent]);
 			if ( hidden[node.Index] ) continue;
 
 			UnityAsset system = default, renderer = default;
@@ -254,8 +348,29 @@ public abstract partial class UnityGameMount
 			}
 		}
 
+		// When each system is switched on, if the clip switches it: on only while it and everything above it are.
+		var shown = new bool[systems.Count][];
+		for ( int i = 0; i < systems.Count; i++ )
+		{
+			bool[] on = null;
+			for ( int index = systems[i].Item1.Index; index >= 0; index = hierarchy.Nodes[index].Parent )
+			{
+				if ( !switches.TryGetValue( index, out var own ) ) continue;
+				on ??= Enumerable.Repeat( true, own.Length ).ToArray();
+				for ( int f = 0; f < on.Length; f++ ) on[f] &= own[f];
+			}
+			shown[i] = on;
+			if ( on is null || systems[i].Item2.Looping ) continue;
+			length = MathF.Max( length, Array.IndexOf( on, true ) / clip.Value.Clip.FrameRate + systems[i].Item2.Length );
+		}
+
 		var rig = Rig( hierarchy, systems );
-		lock ( effects ) return effects[root] = new( systems, fed, length, rig );
+		lock ( effects ) return effects[root] = new( systems, fed, length, rig )
+		{
+			Shown = shown,
+			ShownRate = clip?.Clip.FrameRate ?? 30,
+			ShownLoops = clip?.Clip.Loops ?? false
+		};
 	}
 
 	readonly Dictionary<(UnityAsset Mesh, UnityAsset Material), Model> particleMeshes = [];

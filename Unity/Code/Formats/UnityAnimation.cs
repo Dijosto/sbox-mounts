@@ -16,7 +16,10 @@ internal sealed class UnityAnimation
 		Position,
 		Rotation,
 		Scale,
-		Euler
+		Euler,
+
+		/// <summary>Whether the object is switched on: one value, on from a half up.</summary>
+		Active
 	}
 
 	/// <summary>
@@ -38,7 +41,10 @@ internal sealed class UnityAnimation
 
 	public ReadOnlySpan<float> Frame( int frame ) => Samples.AsSpan( frame * CurveCount, CurveCount );
 
-	const int TransformClass = 4;
+	const int TransformClass = 4, GameObjectClass = 1;
+
+	// A property other than a transform's is known by the checksum of its name.
+	static readonly uint ActiveAttribute = PathHash( "m_IsActive" );
 
 	public static UnityAnimation Read( UnityAsset asset )
 	{
@@ -69,6 +75,8 @@ internal sealed class UnityAnimation
 			int size = !transform ? 1 : attribute == 2 ? 4 : 3;
 			if ( transform && curve + size <= animation.CurveCount )
 				tracks.Add( new( (uint)binding.Long( "path" ), (Property)(attribute - 1), binding.Int( "customType" ), curve ) );
+			else if ( binding.Int( "typeID" ) == GameObjectClass && attribute == ActiveAttribute && curve < animation.CurveCount )
+				tracks.Add( new( (uint)binding.Long( "path" ), Property.Active, 0, curve ) );
 			curve += size;
 		}
 		animation.Tracks = [.. tracks];

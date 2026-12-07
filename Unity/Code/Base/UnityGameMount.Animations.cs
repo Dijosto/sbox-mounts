@@ -155,18 +155,39 @@ public abstract partial class UnityGameMount
 
 		void AddAnimation( ModelBuilder builder, UnityHierarchy hierarchy, Dictionary<int, int> bones, Dictionary<uint, int> targets, UnityAnimation clip )
 		{
-			var nodes = hierarchy.Nodes;
-			var tracks = new List<(int Node, UnityAnimation.Track Track)>();
-			foreach ( var track in clip.Tracks )
-			{
-				if ( targets.TryGetValue( track.Path, out int node ) && bones.ContainsKey( node ) ) tracks.Add( (node, track) );
-			}
-			// A clip that moves none of the model's bones has nothing to show.
-			if ( tracks.Count == 0 ) return;
-
 			// The bones in the order they were added: parents first.
 			var order = new int[bones.Count];
 			foreach ( var (node, bone) in bones ) order[bone] = node;
+			var frames = Sample( Host, hierarchy, order, targets, clip );
+
+			// A clip that moves none of the model's bones has nothing to show.
+			if ( frames is null ) return;
+
+			// The two bones that mark the corners of what the model draws stay where they rest.
+			var animation = builder.AddAnimation( clip.Name, clip.FrameRate ).WithLooping( clip.Loops );
+			foreach ( var placed in frames )
+			{
+				var frame = new Transform[order.Length + corners.Length];
+				placed.CopyTo( frame, 0 );
+				corners.CopyTo( frame, order.Length );
+				animation.AddFrame( frame );
+			}
+		}
+
+		/// <summary>
+		/// A clip's frames for some of a hierarchy's objects, parents first: each one placed within the one above it,
+		/// or within what holds them all if it is the first, sized against how big it rests. Null if the clip moves none.
+		/// </summary>
+		internal static List<Transform[]> Sample( UnityGameMount Host, UnityHierarchy hierarchy, int[] order, Dictionary<uint, int> targets, UnityAnimation clip )
+		{
+			var nodes = hierarchy.Nodes;
+			var included = new HashSet<int>( order );
+			var tracks = new List<(int Node, UnityAnimation.Track Track)>();
+			foreach ( var track in clip.Tracks )
+			{
+				if ( track.Property != UnityAnimation.Property.Active && targets.TryGetValue( track.Path, out int node ) && included.Contains( node ) ) tracks.Add( (node, track) );
+			}
+			if ( tracks.Count == 0 ) return null;
 
 			var positions = new System.Numerics.Vector3[nodes.Count];
 			var rotations = new Quaternion[nodes.Count];
@@ -175,19 +196,21 @@ public abstract partial class UnityGameMount
 			var worldRotations = new Quaternion[nodes.Count];
 			var worldScales = new System.Numerics.Vector3[nodes.Count];
 			var restScales = new System.Numerics.Vector3[nodes.Count];
+			var restWorlds = new Matrix4x4[nodes.Count];
+			var restRotations = new Quaternion[nodes.Count];
 			foreach ( int node in order )
 			{
 				int parent = nodes[node].Parent;
 				restScales[node] = parent < 0 ? nodes[node].Scale : restScales[parent] * nodes[node].Scale;
 			}
 
+			// An object above the first is where it rests: the clip's paths may reach past what is sampled.
+			bool Sampled( int node ) => node >= 0 && included.Contains( node );
+
 			var enginePositions = new Vector3[nodes.Count];
 			var engineRotations = new Rotation[nodes.Count];
 			var engineScales = new Vector3[nodes.Count];
-			// The two bones that mark the corners of what the model draws stay where they rest.
-			var frame = new Transform[order.Length + corners.Length];
-			corners.CopyTo( frame, order.Length );
-			var animation = builder.AddAnimation( clip.Name, clip.FrameRate ).WithLooping( clip.Loops );
+			var frames = new List<Transform[]>( clip.FrameCount );
 			for ( int f = 0; f < clip.FrameCount; f++ )
 			{
 				foreach ( int node in order )
@@ -213,13 +236,24 @@ public abstract partial class UnityGameMount
 					}
 				}
 
+				var frame = new Transform[order.Length];
 				for ( int bone = 0; bone < order.Length; bone++ )
 				{
 					int node = order[bone], parent = nodes[node].Parent;
 					var local = Matrix4x4.CreateScale( scales[node] ) * Matrix4x4.CreateFromQuaternion( rotations[node] ) * Matrix4x4.CreateTranslation( positions[node] );
-					worlds[node] = parent < 0 ? local : local * worlds[parent];
-					worldRotations[node] = parent < 0 ? rotations[node] : Quaternion.Normalize( worldRotations[parent] * rotations[node] );
-					worldScales[node] = parent < 0 ? scales[node] : worldScales[parent] * scales[node];
+					if ( !Sampled( parent ) && parent >= 0 )
+					{
+						// Carried by an object left out, as it rests.
+						worlds[node] = local * nodes[parent].World;
+						worldRotations[node] = Quaternion.Normalize( nodes[parent].WorldRotation * rotations[node] );
+						worldScales[node] = restScales[node] / nodes[node].Scale * scales[node];
+					}
+					else
+					{
+						worlds[node] = parent < 0 ? local : local * worlds[parent];
+						worldRotations[node] = parent < 0 ? rotations[node] : Quaternion.Normalize( worldRotations[parent] * rotations[node] );
+						worldScales[node] = parent < 0 ? scales[node] : worldScales[parent] * scales[node];
+					}
 
 					// The meshes were built at the hierarchy's resting size, so a bone's scale is its size against that.
 					var grown = Grown( worldScales[node], restScales[node] );
@@ -228,7 +262,7 @@ public abstract partial class UnityGameMount
 					engineScales[node] = new Vector3( grown.Z, grown.X, grown.Y );
 
 					// A frame places each bone within its parent.
-					if ( parent < 0 )
+					if ( !Sampled( parent ) )
 					{
 						frame[bone] = new Transform( enginePositions[node], engineRotations[node] ) { Scale = engineScales[node] };
 						continue;
@@ -239,8 +273,43 @@ public abstract partial class UnityGameMount
 						Scale = engineScales[node] / engineScales[parent]
 					};
 				}
-				animation.AddFrame( frame );
+				frames.Add( frame );
 			}
+			return frames;
+		}
+
+		/// <summary>
+		/// The clip a prefab's first animator plays first, with its objects by the checksums of their paths, as a
+		/// model of it would play it. Null if it has none.
+		/// </summary>
+		internal static (UnityAnimation Clip, Dictionary<uint, int> Targets)? FirstClip( UnityHierarchy hierarchy )
+		{
+			var nodes = hierarchy.Nodes;
+			foreach ( var node in nodes )
+			{
+				foreach ( var component in node.Components )
+				{
+					if ( component.ClassId is not (ClassId.Animator or ClassId.Animation) ) continue;
+					var clips = FindClips( component );
+					if ( clips.Count == 0 )
+					{
+						foreach ( var script in node.Components )
+						{
+							if ( script.ClassId == ClassId.MonoBehaviour ) FindClips( script, script.Read(), clips, 0 );
+						}
+					}
+					if ( clips.Count == 0 ) continue;
+					var clip = UnityAnimation.Read( clips[0] );
+					var targets = Targets( nodes, node.Index );
+					for ( int below = node.Index + 1; below < nodes.Count && !Moves( clip, targets ); below++ )
+					{
+						if ( !IsBelow( nodes, below, node.Index ) ) break;
+						targets = Targets( nodes, below );
+					}
+					return (clip, targets);
+				}
+			}
+			return null;
 		}
 
 		static System.Numerics.Vector3 Grown( System.Numerics.Vector3 scale, System.Numerics.Vector3 rest )
