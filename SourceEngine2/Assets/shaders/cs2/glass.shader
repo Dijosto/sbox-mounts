@@ -1,9 +1,9 @@
 import sbox.surface.v1;
 #include "cubemap_fog.slangh"
 #include "sbox/classes/env_map.slangh"
-#include "refraction.slangh"
 
 static float clearGlassFraction;
+static float3 paneTransmission;
 
 public struct GlassVertex
 {
@@ -101,14 +101,60 @@ public struct GlassPanel : ISurface
 		if ( !VertexBreakAnimation && ( !PaintVertexColors || !any( paint.Color ) ) ) paint.Color = 1;
 	}
 
-	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<GlassVertex> i )
+	// Blend the radiance and its directional normalization with the same probe weights.
+	static float3 RefractedLight( SurfaceInput<GlassVertex> i, float3 ray, float roughness, float3 irradiance )
 	{
-		if ( !FogEnabled || !UsesMapCubemapFog() ) return shaded;
+		float3 radiance = 0;
+		float4 normalization = 0;
+		float coverage = 0.01;
+		ClusterRange range = Cluster::Query( ClusterItemType_EnvMap, i.ScreenPosition );
+		ClusterForEach( range )
+		{
+			uint index = range.Item;
+			float4x3 transform = EnvMapWorldToLocal( index );
+			float3 position = mul( float4( i.Position, 1 ), transform );
+			EnvMapBlend blend = EnvMapBlend::At( index, position );
+			if ( !blend.Reaches() ) continue;
+			float weight = smoothstep( 0, 1, blend.Coverage() ) * (1 - coverage);
+			float3 direction = normalize( mul( float4( ray, 0 ), transform ) );
+			float3 projected = CubeMapProjection( direction, position, index );
+			float3 sampleDir = lerp( projected, direction, roughness );
+			radiance += weight * SampleEnvironmentMapLevel( sampleDir, sqrt( roughness ), index, ClusterEnvMapTexture( index ) );
+			normalization += weight * EnvMapNormalizationSH( index );
+			coverage += weight;
+			if ( coverage > 0.99 ) break;
+		}
 
-		float transmission;
-		shaded = ApplyMapCubemapFog( shaded, i, false, clearGlassFraction, transmission );
-		// Fog also attenuates the light transmitted from behind the pane.
-		shaded.a = 1 - ( 1 - shaded.a ) * transmission;
+		float measured = dot( float4( ray, 1 ), normalization ) / coverage;
+		float target = dot( irradiance, float3( 0.2125, 0.7154, 0.0721 ) );
+		float ceiling = 1 + 31 * saturate( (roughness - 0.1) / 0.9 );
+		return (radiance / coverage) * (measured > 0 ? min( target / measured, ceiling ) : 1);
+	}
+
+	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<GlassVertex> i, L lighting, inout SurfaceOutput o )
+	{
+		Evaluate( i, o );
+		o = lighting.ApplyDecals( o );
+		SurfaceLight light = lighting.LightMaterial( o );
+		float3 color = light.Color( o );
+		if ( OpaqueCubemapRefraction != 0 )
+		{
+			float3 ray = refract( -i.View, o.Normal, 0.66 );
+			float roughness = lerp( RefractMinRoughness, 1, o.Roughness );
+			color += paneTransmission * RefractedLight( i, ray, roughness, light.IndirectDiffuse );
+		}
+		float4 shaded = float4( color, o.Opacity );
+		if ( FogEnabled && UsesMapCubemapFog() )
+		{
+			float transmission;
+			shaded = ApplyMapCubemapFog( shaded, i, false, clearGlassFraction, transmission );
+			shaded.a = 1 - ( 1 - shaded.a ) * transmission;
+		}
+		else if ( o.Fog && lighting.FogEnabled() )
+		{
+			shaded.rgb = lighting.Fog( shaded.rgb );
+			shaded.rgb = lighting.VolumetricFog( shaded.rgb );
+		}
 		return shaded;
 	}
 
@@ -138,16 +184,7 @@ public struct GlassPanel : ISurface
 		o.Albedo = dust.rgb * dustCoverage * (1 + transmission * pow( paneTint, 1.6 ));
 		o.Transmission = dust.rgb * (tint.a * dustCoverage * dustCoverage);
 		o.BackfaceTransmission = true;
-		if ( OpaqueCubemapRefraction != 0 )
-		{
-			float3 probeNormal = RefractionProbeNormal( i.View, o.Normal, 0.66 );
-			float roughness = lerp( RefractMinRoughness, 1, o.Roughness );
-			o.Emission += transmission * EnvMap::From( i.Position, i.ScreenPosition, probeNormal, roughness.xx );
-			o.Opacity = 1;
-		}
-		else
-		{
-			o.Opacity = 1 - dot( transmission, float3( 0.2125, 0.7154, 0.0721 ) );
-		}
+		paneTransmission = transmission;
+		o.Opacity = OpaqueCubemapRefraction != 0 ? 1 : 1 - dot( transmission, float3( 0.2125, 0.7154, 0.0721 ) );
 	}
 }
