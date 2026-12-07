@@ -1,6 +1,7 @@
 import sbox.surface.v1;
 
-[VertexLayout( VertexLayout.Common ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
+[VertexLayout( VertexLayout.Common ), ShaderFlagOf( "translucent", "Translucent != 0" ),
+	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct EnergyField : ISurface
 {
 	[Feature, Range( 0, 3 ), BlendMap( BlendMode.Opaque, BlendMode.Alpha, BlendMode.Premultiplied, BlendMode.Additive )] int Translucent;

@@ -1,6 +1,6 @@
 import sbox.surface.v1;
 
-[VertexLayout( VertexLayout.Common )]
+[VertexLayout( VertexLayout.Common ), ShaderFlagIf( "translucent", "Translucent" )]
 public struct Panorama : ISurface
 {
 	[Srgb, Opacity] Texture2D Color;

@@ -7,7 +7,7 @@ public struct HologramVaryings
 }
 
 [VertexLayout( VertexLayout.Common ), Translucent, NoDepthWrite, Blend( BlendMode.Additive ),
-	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
+	ShaderFlag( "NoZPrepass" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct WireframeHologram : ISurface
 {
 	typealias Varyings = HologramVaryings;

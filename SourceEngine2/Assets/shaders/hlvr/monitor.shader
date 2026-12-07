@@ -1,6 +1,6 @@
 import sbox.surface.v1;
 
-[VertexLayout( VertexLayout.Common )]
+[VertexLayout( VertexLayout.Common ), ShaderFlagIf( "translucent", "AdditiveBlendOverAlpha" )]
 public struct Monitor : ISurface
 {
 	[Srgb] Texture2D Color;

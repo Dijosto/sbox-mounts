@@ -1,6 +1,6 @@
 import sbox.surface.v1;
 
-[VertexLayout( VertexLayout.Common ), Blend( BlendMode.Premultiplied ), NoDepthWrite]
+[VertexLayout( VertexLayout.Common ), Blend( BlendMode.Premultiplied ), NoDepthWrite, ShaderFlag( "translucent" )]
 public struct ItemCounter : ISurface
 {
 	[Feature, ParameterKey( "Grid" )] bool UseGrid;

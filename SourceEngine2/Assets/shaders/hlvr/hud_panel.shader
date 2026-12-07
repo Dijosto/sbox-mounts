@@ -5,7 +5,8 @@ public struct PanelCoordinates
 	public float4 Planes : TEXCOORD4;
 }
 
-[VertexLayout( VertexLayout.Common ), Blend( BlendMode.Alpha ), NoDepthWrite]
+[VertexLayout( VertexLayout.Common ), Blend( BlendMode.Alpha ), NoDepthWrite,
+	ShaderFlag( "translucent" ), ShaderFlag( "NoZPrepass" )]
 public struct HudPanel : ISurface
 {
 	typealias Varyings = PanelCoordinates;

@@ -9,7 +9,8 @@ public struct XenPaint
 	public float3 GlowCenter : TEXCOORD6;
 }
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.VertexPaintTint ), ShaderFlag( "NeedsLightProbe" )]
+[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.VertexPaintTint ), ShaderFlag( "NeedsLightProbe" ),
+	ShaderFlagOf( "translucent", "Translucent" ), ShaderFlagOf( "alphatest", "AlphaTest" )]
 public struct XenFoliage : ISurface
 {
 	typealias Varyings = XenPaint;
