@@ -125,7 +125,7 @@ public abstract partial class UnityGameMount
 	Material CreateMadeUp( UnityAsset asset, UnityStruct data, UnityStruct properties, Dictionary<string, float> floats, string name )
 	{
 		string shader = ReadShaderState( asset.Resolve( data.Pointer( "m_Shader" ) ) ).Name;
-		bool beam = shader == "Shader Graphs/BeamLightMesh", ripples = shader == "Shader Graphs/WaterRipples", foam = shader == "Shader Graphs/ShoreFoam";
+		bool beam = shader is "Shader Graphs/BeamLightMesh" or "Shader Graphs/BeamLight", ripples = shader == "Shader Graphs/WaterRipples", foam = shader == "Shader Graphs/ShoreFoam";
 		bool lightning = shader is "DartlingLightning" or "Lightning";
 		if ( !beam && !ripples && !foam && !lightning ) return null;
 
@@ -146,8 +146,11 @@ public abstract partial class UnityGameMount
 		material.Set( "g_flAlphaRef", -1f );
 		if ( beam )
 		{
-			material.Set( "g_vGlowLight", Colour( "_Glow_Light", Color.White ) );
-			material.Set( "g_vGlowDark", Colour( "_Glow_Dark", Color.White ) );
+			// Its glow, in the two colours it names for it, or else in the colours of its tint; as bright as it says.
+			bool glows = colors.ContainsKey( "_Glow_Light" );
+			material.Set( "g_vGlowLight", Colour( glows ? "_Glow_Light" : "_Color", Color.White ) );
+			material.Set( "g_vGlowDark", Colour( glows ? "_Glow_Dark" : "_Color2", Color.White ) );
+			material.Set( "g_flBrightness", floats.GetValueOrDefault( "_ColorBrightness", 1 ) );
 			material.Set( "g_flBeamWidth", floats.GetValueOrDefault( "_Beam_Width", 0.14f ) );
 			material.Set( "g_flCentre", floats.GetValueOrDefault( "_CentreBrightness", 5 ) );
 			material.Set( "g_flScroll", colors.GetValueOrDefault( "_Speed", new Color( 0, 6, 0, 0 ) ).g );

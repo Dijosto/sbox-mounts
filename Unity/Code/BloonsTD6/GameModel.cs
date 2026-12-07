@@ -448,6 +448,11 @@ internal sealed class GameModel
 	public sealed record Tower( string Id, string Display, string Body, string[] Parts, string Aircraft, Flight Flies, Attack[] Attacks )
 	{
 		/// <summary>
+		/// Where each of <see cref="Parts"/> stands from the tower's middle, in the game's units: right, ahead and up.
+		/// </summary>
+		public Vector3[] PartsAt { get; init; } = [];
+
+		/// <summary>
 		/// What is shown and heard as it is put down, and as it is upgraded to this step: one of the sounds.
 		/// </summary>
 		public Effect? Placed { get; init; }
@@ -1045,6 +1050,7 @@ internal sealed class GameModel
 			("PerRoundCashBonusTowerModel", "PetRabbitMergeModel", -1),
 			("SlowBloonsZoneModel", "SniperAmmoSwapTowerBehaviorModel", -1),
 			("LineProjectileEmissionModel", "EziliSupportModel", -21),
+			("LineEffectModel", "MagusPerfectusGraveyardModel", -1),
 			("SpinModel", "ThrowMarkerOffsetModel", -7),
 			("AddBerserkerBrewToProjectileModel", "AddBehaviorToSingleBloonModel", 2),
 			("AddAcidicMixtureToProjectileModel", "AcidPoolModel", 1)
@@ -1329,6 +1335,7 @@ internal sealed class GameModel
 		{
 			var attacks = new List<Attack>();
 			var parts = new List<string>();
+			var offsets = new List<Vector3>();
 			var helpers = new List<Tower>();
 			var abilities = new List<Ability>();
 			var buffs = new List<Buff>();
@@ -1392,8 +1399,24 @@ internal sealed class GameModel
 					return F32( at - 8 );
 				} );
 				if ( held?.Known == "PathMovementFromScreenCenterModel" ) flies = new( false, F32( Fields( held, behaviour, 0, CircledSize ) ), 0 );
-				if ( held?.Known == "DisplayModel" && Shown( held, behaviour ) is { Length: > 0 } part && part != fields[i].Display && !parts.Contains( part ) ) parts.Add( part );
-				body ??= Aims( behaviour );
+				if ( held?.Known == "DisplayModel" && Shown( held, behaviour ) is { Length: > 0 } part && part != fields[i].Display && !parts.Contains( part ) )
+				{
+					parts.Add( part );
+					offsets.Add( Vector3.Zero );
+				}
+				// The first attack with a model of its own in the tower's middle turns that model to aim. The model of
+				// another attack is shown with it: Churchill riding in the turret of his tank to fire the machine gun,
+				// a Robo Monkey's other arm, the tentacles round a Mermonkey, each where its attack is.
+				if ( Aims( behaviour ) is { } aimed )
+				{
+					var off = AttackOffset( behaviour );
+					if ( body is null && off == Vector3.Zero ) body = aimed;
+					else if ( aimed != body && aimed != fields[i].Display && !parts.Contains( aimed ) )
+					{
+						parts.Add( aimed );
+						offsets.Add( off );
+					}
+				}
 				if ( held?.Known == "AbilityModel" && ReadAbility( held, behaviour, FamilyOf( name ) ) is { Useful: true } ability ) abilities.Add( ability );
 				if ( ReadBuff( held, behaviour, GameModel.FamilyOf( name ) ) is { } buff ) buffs.Add( buff );
 				if ( held?.Known == "DiscountZoneModel" && ReadDiscount( held, behaviour ) is { } discount ) discounts.Add( discount );
@@ -1423,7 +1446,7 @@ internal sealed class GameModel
 				// One that would stand off further than it reaches keeps to its tower's bloons, and goes right up to them.
 				else if ( drone.Flies is { Hovers: true, Reach: 0 } hovers && hovers.Stand >= reach ) helpers[h] = drone with { Flies = hovers with { Stand = 0, Reach = reach } };
 			}
-			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Circles = circles, Orbited = orbited, Placed = putDown, PlacedSounds = placedSounds, Upgraded = upgraded, UpgradedSounds = upgradedSounds };
+			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Circles = circles, Orbited = orbited, Placed = putDown, PlacedSounds = placedSounds, Upgraded = upgraded, UpgradedSounds = upgradedSounds, PartsAt = [.. offsets] };
 		}
 
 		delegate Buff ReadBuffOf( ref int at, string id, float radius, bool own, string[] only );
@@ -2491,6 +2514,19 @@ internal sealed class GameModel
 		const int AttackSize = 42, AirAttackSize = 4;
 
 		/// <summary>
+		/// Where an attack stands from the middle of its tower, in the game's units: right, ahead and up.
+		/// Its fields after its weapons, behaviours and range: what picks its targets, then these.
+		/// </summary>
+		Vector3 AttackOffset( int id )
+		{
+			var section = Holding( id );
+			if ( section?.Known is not ("AttackModel" or "AttackAirUnitModel") ) return Vector3.Zero;
+			int at = section.Body + AttackSize * (id - section.First);
+			var off = new Vector3( F32( at + 16 ), F32( at + 20 ), F32( at + 24 ) );
+			return float.IsFinite( off.x + off.y + off.z ) ? off : Vector3.Zero;
+		}
+
+		/// <summary>
 		/// The model an attack turns to aim, if it has one of its own apart from its tower's.
 		/// </summary>
 		string Aims( int id )
@@ -2544,6 +2580,14 @@ internal sealed class GameModel
 						if ( held?.Known == "EmissionsPerRoundFilterModel" ) perRound = I32( Fields( held, behaviour, 0, 4 ) );
 						if ( held?.Known == "SpinModel" ) spin = F32( Fields( held, behaviour, 0, 4 ) );
 						if ( held?.Known == "EjectEffectModel" ) fired ??= EffectOf( I32( Fields( held, behaviour, 0, 16 ) ) );
+						// The beam a line is drawn as, when the line has none of its own: its picture, how long that is in
+						// the game's units, the effects at its end and its start, then flags.
+						else if ( held?.Known == "LineEffectModel" && let.Kind == Emit.Line && let.Beam is null )
+						{
+							int line = Fields( held, behaviour, 0, 32 );
+							if ( AssetPath( I32( line ) ) is { Length: > 0 } beam )
+								let = let with { Beam = beam, BeamLength = F32( line + 4 ), BeamFor = rate, AtEnd = let.AtEnd ?? EffectOf( I32( line + 8 ) ), AtStart = let.AtStart ?? EffectOf( I32( line + 12 ) ) };
+						}
 						// Five sounds, five more for another kind of projectile, and which kinds those are.
 						else if ( held?.Known == "CreateSoundOnProjectileCreatedModel" && sounds.Length == 0 ) sounds = SoundsAt( Uneven( held, behaviour, 0, ( ref int next ) =>
 						{

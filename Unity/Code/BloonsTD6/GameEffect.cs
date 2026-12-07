@@ -18,6 +18,46 @@ internal sealed class GameEffect : Component
 	float lasts;
 	TimeSince shown;
 
+	// What is held: one of each kind for each thing that shows it, moved along while it is shown again.
+	static readonly System.Collections.Generic.Dictionary<(System.Guid, string), GameEffect> held = [];
+	(System.Guid, string)? holding;
+	Vector3 size;
+
+	/// <summary>
+	/// Holds an effect one thing shows over and over, as a beam's end or a beam itself: the one it already
+	/// shows is moved there and kept on for the time again, rather than another started. A beam is drawn
+	/// from one place to the other, so many times its own length; anything else stands at the far place.
+	/// </summary>
+	public static void Hold( System.Guid owner, string guid, Vector3 from, Vector3 to, float lifespan, float scale, bool drawn )
+	{
+		var key = (owner, (drawn ? "drawn " : "shown ") + guid);
+		if ( !held.TryGetValue( key, out var timed ) || !timed.IsValid() )
+		{
+			if ( Make( guid, null ) is not { } effect ) return;
+			timed = effect.AddComponent<GameEffect>();
+			timed.size = effect.WorldScale * (!drawn && scale > 0 ? scale : 1);
+			timed.holding = key;
+			held[key] = timed;
+		}
+		var go = timed.GameObject;
+		var facing = (to - from).IsNearZeroLength ? go.WorldRotation : Rotation.LookAt( to - from );
+		if ( drawn )
+		{
+			// The picture lies about its middle.
+			go.WorldPosition = (from + to) / 2;
+			go.WorldScale = timed.size * new Vector3( scale, 1, 1 );
+		}
+		else go.WorldPosition = to;
+		go.WorldRotation = facing;
+		timed.lasts = lifespan > 0 ? lifespan : Unsaid;
+		timed.shown = 0;
+	}
+
+	protected override void OnDestroy()
+	{
+		if ( holding is { } key && held.TryGetValue( key, out var now ) && now == this ) held.Remove( key );
+	}
+
 	/// <summary>
 	/// Shows the effect the game's data names by a GUID, for a time, or for as long as it plays if none is given.
 	/// </summary>
@@ -33,22 +73,6 @@ internal sealed class GameEffect : Component
 		float own = BloonsTD6Mount.Mounted.EffectLength( BloonsTD6Mount.AssetOf( guid ) );
 		var timed = effect.AddComponent<GameEffect>();
 		timed.lasts = lifespan > 0 ? lifespan : own > 0 ? own : Unsaid;
-		timed.shown = 0;
-	}
-
-	/// <summary>
-	/// Draws a picture the game's data names by a GUID from one place towards another, so many times its
-	/// own length, for a time. A beam is drawn so every moment it is on: none is held back.
-	/// </summary>
-	public static void Draw( string guid, Vector3 from, Vector3 to, float lifespan, float stretch )
-	{
-		if ( Make( guid, null ) is not { } effect ) return;
-		// The picture lies about its middle.
-		effect.WorldPosition = (from + to) / 2;
-		effect.WorldRotation = Rotation.LookAt( to - from );
-		effect.WorldScale = effect.WorldScale * new Vector3( stretch, 1, 1 );
-		var timed = effect.AddComponent<GameEffect>();
-		timed.lasts = lifespan > 0 ? lifespan : Unsaid;
 		timed.shown = 0;
 	}
 

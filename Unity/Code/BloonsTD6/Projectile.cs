@@ -226,13 +226,30 @@ public sealed class Projectile : Component
 				else pierce++;
 			}
 		}
-		if ( line.Beam is not null ) Drawn( line.Beam, from, to, line.BeamFor, line.BeamLength > 0 ? length / (line.BeamLength * BloonsTD6Mount.Scale) : 1 );
-		if ( line.AtStart is { } start ) Shown( start.Asset, from, Rotation.LookAt( along ), start.Lifespan, start.Scale );
-		if ( line.AtEnd is { } end ) Shown( end.Asset, to, Rotation.LookAt( along ), end.Lifespan, end.Scale );
+		// A line fired again and again is one beam held on while it fires, its ends with it: the game keeps them
+		// shown as long as the line is, however long their own effects say.
+		var owner = thrower.IsValid() ? thrower.Id : Guid.Empty;
+		float on = line.BeamFor > 0 ? line.BeamFor * Overlap : 0;
+		if ( line.Beam is not null ) Held( owner, line.Beam, from, to, on, line.BeamLength > 0 ? length / (line.BeamLength * BloonsTD6Mount.Scale) : 1, true );
+		if ( line.AtStart is { } start )
+		{
+			if ( start.Lifespan >= Lasting ) Held( owner, start.Asset, to, from, on, start.Scale, false );
+			else Shown( start.Asset, from, Rotation.LookAt( along ), start.Lifespan, start.Scale );
+		}
+		if ( line.AtEnd is { } end )
+		{
+			if ( end.Lifespan >= Lasting ) Held( owner, end.Asset, from, to, on, end.Scale, false );
+			else Shown( end.Asset, to, Rotation.LookAt( along ), end.Lifespan, end.Scale );
+		}
 	}
 
+	// An effect said to last this long lasts as long as what shows it; a held beam stays on a little past the
+	// time it is drawn for, so one firing again on time is never seen to go out.
+	const float Lasting = 1000, Overlap = 1.5f;
+
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
-	static void Drawn( string picture, Vector3 from, Vector3 to, float lifespan, float stretch ) => GameEffect.Draw( picture, from, to, lifespan, stretch );
+	static void Held( Guid owner, string effect, Vector3 from, Vector3 to, float lifespan, float scale, bool drawn ) => GameEffect.Hold( owner, effect, from, to, lifespan, scale, drawn );
+
 
 	/// <summary>
 	/// Lightning that has landed jumps on to the nearest bloon it hasn't hit, as often as it can.

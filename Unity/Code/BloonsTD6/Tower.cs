@@ -442,7 +442,12 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		}
 		still = null;
 		if ( Guise is null && BloonsTD6Mount.BodyOf( tower ) != tower.Display ) still = Wear( tower.Display, 0 );
-		foreach ( var part in tower.Parts ) Wear( part, 0 );
+		for ( int i = 0; i < tower.Parts.Length; i++ )
+		{
+			// Right, ahead and up, as where it throws from is.
+			var off = i < tower.PartsAt.Length ? tower.PartsAt[i] : Vector3.Zero;
+			Wear( tower.Parts[i], 0, new Vector3( off.y, off.x, off.z ) * BloonsTD6Mount.Scale );
+		}
 		aircraft = Wear( tower.Aircraft, Flies * BloonsTD6Mount.Scale );
 		Keep( tower );
 		// What it is picked up and stands by takes in what it stands on, or it would sink into the ground by that much.
@@ -680,7 +685,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// Shows another of the game's models with the tower: one that moves by itself, or an effect that plays
 	/// for as long as the tower stands.
 	/// </summary>
-	GameObject Wear( string guid, float height )
+	GameObject Wear( string guid, float height, Vector3 offset = default )
 	{
 		GameObject part = null;
 		if ( BloonsTD6Mount.ModelOf( guid ) is { } path && Model.Load( path ) is { IsError: false } model )
@@ -699,7 +704,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		}
 		else part = GameEffect.Make( guid, GameObject );
 		if ( part is null ) return null;
-		part.LocalPosition = Vector3.Up * height;
+		part.LocalPosition = Vector3.Up * height + offset;
 		if ( part.GetComponent<SkinnedModelRenderer>() is { Model: { } worn } && Companion.Lift( worn ) is > 0 and var lift )
 		{
 			part.LocalPosition += Vector3.Up * lift;

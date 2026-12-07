@@ -60,6 +60,8 @@ float3 g_vGlowLight < Default3( 1.0, 0.94, 0.5 ); >;
 float3 g_vGlowDark < Default3( 1.0, 0.54, 0.0 ); >;
 float g_flBeamWidth < Default( 0.14 ); >;
 float g_flCentre < Default( 5.0 ); >;
+// How bright its glow is.
+float g_flBrightness < Default( 1.0 ); >;
 float g_flScroll < Default( 6.0 ); >;
 // Which way the strip's picture runs: 0 along V, 1 along U.
 float g_flAlongU < Default( 0.0 ); >;
@@ -82,7 +84,7 @@ float Noise( float2 p )
 	glow *= glow;
 	float core = saturate( 1.0 - across / max( g_flBeamWidth * 2.0, 0.02 ) );
 	core *= core;
-	float3 color = lerp( g_vGlowDark, g_vGlowLight, glow ) * glow * ( 0.7 + 0.6 * streak ) + core * g_flCentre * lerp( g_vGlowLight, float3( 1, 1, 1 ), 0.6 );
+	float3 color = lerp( g_vGlowDark, g_vGlowLight, glow ) * glow * g_flBrightness * ( 0.7 + 0.6 * streak ) + core * g_flCentre * lerp( g_vGlowLight, float3( 1, 1, 1 ), 0.6 );
 
 	FinalCombinerInput_t surface = PS_CommonProcessing( i );
 	surface.vDiffuseColor = 0;
