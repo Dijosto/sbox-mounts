@@ -143,8 +143,73 @@ public abstract partial class UnityGameMount
 		/// </summary>
 		public Model Write( string name, UnityHierarchy hierarchy, bool[] included = null, bool animate = true, bool solid = false, bool prop = false )
 		{
-			// What the clips switch on and off: the parts below are drawn, each set in a body group of its own.
 			allClips = animate ? AllClips( hierarchy, included ) : [];
+
+			// A creature rests as it stands idle, not as its rig was drawn: what it holds is in its hands, and its
+			// ragdoll goes limp from there. Its animations place every bone themselves, so they play the same.
+			var rested = prop && IsCreature( hierarchy, hierarchy.Nodes.Select( n => n.Index ) ) ? PoseIdle( hierarchy ) : null;
+			try
+			{
+				return WriteAt( name, hierarchy, included, animate, solid, prop );
+			}
+			finally
+			{
+				if ( rested is not null )
+				{
+					foreach ( var (node, position, rotation, scale) in rested ) (node.Position, node.Rotation, node.Scale) = (position, rotation, scale);
+					hierarchy.Place();
+				}
+			}
+		}
+
+		/// <summary>
+		/// A rig with a head and limbs.
+		/// </summary>
+		static bool IsCreature( UnityHierarchy hierarchy, IEnumerable<int> nodes )
+		{
+			var named = nodes.Select( n => hierarchy.Nodes[n].Name.ToLowerInvariant() ).ToList();
+			return named.Any( n => n.Contains( "head" ) ) && named.Any( n => Limbs.Any( n.Contains ) );
+		}
+
+		/// <summary>
+		/// Sets the hierarchy as the first frame of its idle clip has it, and gives back how it was.
+		/// </summary>
+		List<(UnityHierarchy.Node Node, System.Numerics.Vector3 Position, System.Numerics.Quaternion Rotation, System.Numerics.Vector3 Scale)> PoseIdle( UnityHierarchy hierarchy )
+		{
+			var idle = allClips.FirstOrDefault( c => Has( c.Clip.Name, "idle" ) && !Has( c.Clip.Name, "attack" ) );
+			if ( idle.Clip is null ) idle = allClips.FirstOrDefault( c => Has( c.Clip.Name, "idle" ) );
+			if ( idle.Clip is not { FrameCount: > 0 } clip ) return null;
+
+			var was = new List<(UnityHierarchy.Node, System.Numerics.Vector3, System.Numerics.Quaternion, System.Numerics.Vector3)>();
+			var moved = new HashSet<int>();
+			var values = clip.Frame( 0 );
+			foreach ( var track in clip.Tracks )
+			{
+				if ( track.Property == UnityAnimation.Property.Active || !idle.Targets.TryGetValue( track.Path, out int index ) ) continue;
+				var node = hierarchy.Nodes[index];
+				if ( moved.Add( index ) ) was.Add( (node, node.Position, node.Rotation, node.Scale) );
+				var value = values.Slice( track.Curve, track.Property == UnityAnimation.Property.Rotation ? 4 : 3 );
+				switch ( track.Property )
+				{
+					case UnityAnimation.Property.Position: node.Position = new( value[0], value[1], value[2] ); break;
+					case UnityAnimation.Property.Scale: node.Scale = new( value[0], value[1], value[2] ); break;
+					case UnityAnimation.Property.Rotation:
+						var rotation = new System.Numerics.Quaternion( value[0], value[1], value[2], value[3] );
+						if ( rotation.LengthSquared() > 0 ) node.Rotation = System.Numerics.Quaternion.Normalize( rotation );
+						break;
+					case UnityAnimation.Property.Euler: node.Rotation = FromEuler( value, track.RotationOrder ); break;
+				}
+			}
+			if ( was.Count == 0 ) return null;
+			hierarchy.Place();
+			return was;
+		}
+
+		static bool Has( string text, string part ) => text.Contains( part, StringComparison.OrdinalIgnoreCase );
+
+		Model WriteAt( string name, UnityHierarchy hierarchy, bool[] included, bool animate, bool solid, bool prop )
+		{
+			// What the clips switch on and off: the parts below are drawn, each set in a body group of its own.
 			switchClips = ReadSwitches( hierarchy, allClips );
 			var switchedOn = switchClips.SelectMany( c => c.On ).Where( s => Array.IndexOf( s.Value, true ) >= 0 ).Select( s => s.Key ).ToHashSet();
 
@@ -429,7 +494,40 @@ public abstract partial class UnityGameMount
 		const int MostBodies = 24, FewestBodies = 4;
 		// The engine makes no hull with more than about forty-five corners: a body's is made around fewer points.
 		const int MostBodyHullPoints = 40;
-		const float JointSwing = 45, JointTwist = 25;
+		/// <summary>
+		/// Which part of a creature a bone is, by its name.
+		/// </summary>
+		static string Kind( string bone )
+		{
+			var name = bone.ToLowerInvariant();
+			if ( name.Contains( "head" ) || name.Contains( "neck" ) ) return "head";
+			if ( name.Contains( "hand" ) || name.Contains( "finger" ) || name.Contains( "wrist" ) ) return "hand";
+			if ( name.Contains( "foot" ) || name.Contains( "toe" ) || name.Contains( "ankle" ) ) return "foot";
+			if ( name.Contains( "calf" ) || name.Contains( "knee" ) || name.Contains( "shin" ) || name.Contains( "thigh" ) || name.Contains( "leg" ) || name.Contains( "hip" ) ) return "leg";
+			if ( name.Contains( "arm" ) || name.Contains( "elbow" ) || name.Contains( "shoulder" ) || name.Contains( "clavicle" ) ) return "arm";
+			if ( name.Contains( "spine" ) || name.Contains( "chest" ) || name.Contains( "pelvis" ) || name.Contains( "root" ) || name.Contains( "belly" ) ) return "body";
+			if ( name.Contains( "tail" ) ) return "tail";
+			return null;
+		}
+
+		/// <summary>
+		/// How far a joint swings and twists, by the part it moves: a back bends little, a shoulder much, a knee
+		/// or elbow barely twists.
+		/// </summary>
+		static (float Swing, float Twist) Bend( string bone )
+		{
+			var name = bone.ToLowerInvariant();
+			if ( name.Contains( "calf" ) || name.Contains( "knee" ) || name.Contains( "shin" ) || name.Contains( "elbow" ) || name.Contains( "forearm" ) || (name.Contains( "arm" ) && !name.Contains( "upper" ) && !name.Contains( "shoulder" )) ) return (50, 8);
+			return Kind( bone ) switch
+			{
+				"body" => (20, 10),
+				"head" => (35, 30),
+				"arm" or "leg" => (70, 30),
+				"hand" or "foot" => (35, 15),
+				"tail" => (40, 20),
+				_ => (45, 25)
+			};
+		}
 
 		/// <summary>
 		/// A skinned prop limp as a ragdoll: a body around the vertices each of its larger bones moves, the
@@ -441,8 +539,7 @@ public abstract partial class UnityGameMount
 			if ( ragdollPoints is not { Count: > 0 } || bones is null ) return false;
 
 			// Only a creature goes limp: a rig with a head and limbs. A machine's moving parts stay as they are.
-			var named = bones.Keys.Select( n => hierarchy.Nodes[n].Name.ToLowerInvariant() ).ToList();
-			if ( !named.Any( n => n.Contains( "head" ) ) || !named.Any( n => Limbs.Any( n.Contains ) ) ) return false;
+			if ( !IsCreature( hierarchy, bones.Keys ) ) return false;
 
 			// Each bone's object, parent bone and place at rest. A piece's bone is its object's.
 			int count = bones.Count;
@@ -496,6 +593,7 @@ public abstract partial class UnityGameMount
 			if ( body is null || body.Count( x => x ) < FewestBodies ) return false;
 
 			// Bodies are added parents first; joints know them by that order.
+			HitboxSetBuilder hitboxes = null;
 			var index = new int[count];
 			int bodies = 0;
 			for ( int b = 0; b < count; b++ )
@@ -510,6 +608,11 @@ public abstract partial class UnityGameMount
 					added.AddBox( Vector3.Max( bounds.Size, ThinnestHull ) / 2, new Transform( bounds.Center ) );
 				else added.AddHull( hull );
 				index[b] = bodies++;
+
+				// What is hit is told by the part of the body it is on.
+				var kind = Kind( hierarchy.Nodes[nodeOf[b]].Name );
+				var hitbox = (hitboxes ??= builder.AddHitboxSet()).AddBox( boneNames[nodeOf[b]], boneNames[nodeOf[b]], bounds );
+				if ( kind is not null ) hitbox.AddTag( kind );
 			}
 
 			// Each body hangs from the nearest above it, at its own bone, free to swing as far as a limb would.
@@ -520,9 +623,10 @@ public abstract partial class UnityGameMount
 				int above = parentOf[b];
 				while ( above >= 0 && index[above] < 0 ) above = parentOf[above];
 				if ( above < 0 ) above = first;
+				var (swing, twist) = Bend( hierarchy.Nodes[nodeOf[b]].Name );
 				builder.AddBallJoint( index[above], index[b], rest[above].ToLocal( rest[b] ), rest[b].ToLocal( rest[b] ) )
-					.WithSwingLimit( JointSwing )
-					.WithTwistLimit( -JointTwist, JointTwist );
+					.WithSwingLimit( swing )
+					.WithTwistLimit( -twist, twist );
 			}
 			return true;
 		}
