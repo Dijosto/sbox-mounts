@@ -16,10 +16,14 @@ struct SpritePixel
 	float4 colorUv : TEXCOORD1;
 	float2 blends : TEXCOORD2;
 	float4 tint : COLOR0;
+	float3 worldPosition : TEXCOORD3;
 };
 
+float4 EmitterDistanceFade < Attribute( "EmitterDistanceFade" ); >;
+float3 EmitterPosition < Attribute( "EmitterPosition" ); >;
 float4 LayerParameters < Attribute( "LayerParameters" ); >;
 float4 SheetInfo < Attribute( "SheetInfo" ); >;
+bool SnapToFrame < Attribute( "SnapToFrame" ); >;
 float FeatherDistance < Attribute( "FeatherDistance" ); >;
 Texture2D SpriteSheet < Attribute( "SpriteSheet" ); SrgbRead( true ); >;
 Texture2D ParticleSceneDepth < Attribute( "ParticleSceneDepth" ); SrgbRead( false ); >;
@@ -46,14 +50,30 @@ float4 FrameUvs( float sequence, float time, float zoom, float2 uv, out float bl
 SpritePixel MainVs( SpriteVertex v )
 {
 	SpritePixel o;
-	o.position = Position3WsToPs( v.position + Vector3VsToWs( float3( v.offset.xy, 0 ) ) );
-	o.alphaUv = FrameUvs( v.uv.z, v.uv.w, 1, v.uv.xy, o.blends.x );
-	o.colorUv = FrameUvs( v.offset.z, v.uv.w * LayerParameters.x, LayerParameters.y, v.uv.xy, o.blends.y );
+	o.worldPosition = v.position + Vector3VsToWs( float3( v.offset.xy, 0 ) );
+	o.position = Position3WsToPs( o.worldPosition );
 	o.tint = v.tint;
+	if ( EmitterDistanceFade.y > 0 )
+	{
+		Sheet::Blended( SheetInfo, v.uv.z, v.uv.w, v.uv.xy, o.alphaUv.xy, o.alphaUv.zw, o.blends.x );
+		if ( SnapToFrame ) o.blends.x = 0;
+		o.colorUv = o.alphaUv;
+		o.blends.y = o.blends.x;
+		float t = saturate( (distance( g_vCameraPositionWs, EmitterPosition ) - EmitterDistanceFade.x) / (EmitterDistanceFade.y - EmitterDistanceFade.x) );
+		o.tint.a *= lerp( EmitterDistanceFade.z, EmitterDistanceFade.w, t );
+		if ( o.tint.a == 0 ) o.position = float4( 0, 0, 0, 1 );
+	}
+	else
+	{
+		o.alphaUv = FrameUvs( v.uv.z, v.uv.w, 1, v.uv.xy, o.blends.x );
+		o.colorUv = FrameUvs( v.offset.z, v.uv.w * LayerParameters.x, LayerParameters.y, v.uv.xy, o.blends.y );
+	}
 	if ( LayerParameters.w > LayerParameters.z )
 	{
 		float ratio = v.offset.w / max( distance( v.position, g_vCameraPositionWs ), 1e-6 );
-		o.tint *= saturate( (LayerParameters.w - ratio) / (LayerParameters.w - LayerParameters.z) );
+		float fade = saturate( (LayerParameters.w - ratio) / (LayerParameters.w - LayerParameters.z) );
+		if ( EmitterDistanceFade.y == 0 ) o.tint *= fade;
+		else if ( g_matViewToProjection[3].w == 0 ) o.tint.a *= fade;
 	}
 	return o;
 }
@@ -67,13 +87,17 @@ RenderState( DstBlend, INV_SRC_ALPHA );
 [shader("pixel")]
 float4 MainPs( SpritePixel i ) : SV_Target0
 {
-	float alpha = lerp( SpriteSheet.Sample( g_sBilinearClamp, i.alphaUv.xy ).a,
-		SpriteSheet.Sample( g_sBilinearClamp, i.alphaUv.zw ).a, i.blends.x );
-	float3 rgb = lerp( SpriteSheet.Sample( g_sBilinearClamp, i.colorUv.xy ).rgb,
+	float4 sample = lerp( SpriteSheet.Sample( g_sBilinearClamp, i.alphaUv.xy ),
+		SpriteSheet.Sample( g_sBilinearClamp, i.alphaUv.zw ), i.blends.x );
+	float alpha = sample.a;
+	float3 rgb = sample.rgb;
+	if ( EmitterDistanceFade.y == 0 ) rgb = lerp( SpriteSheet.Sample( g_sBilinearClamp, i.colorUv.xy ).rgb,
 		SpriteSheet.Sample( g_sBilinearClamp, i.colorUv.zw ).rgb, i.blends.y );
 	float depth = ParticleSceneDepth.Load( int3( i.position.xy, 0 ) ).r;
 	if ( depth > i.position.z ) discard;
 	float separation = Depth::Linearize( Depth::Normalize( depth ), i.position.xy ) - Depth::Linearize( Depth::Normalize( i.position.z ), i.position.xy );
 	if ( FeatherDistance > 0 ) alpha *= saturate( separation / FeatherDistance );
-	return float4( rgb, alpha ) * i.tint;
+	float4 color = float4( rgb, alpha ) * i.tint;
+	if ( EmitterDistanceFade.y > 0 ) color.rgb = Fog::Apply( i.worldPosition, i.position.xy, color.rgb );
+	return color;
 }

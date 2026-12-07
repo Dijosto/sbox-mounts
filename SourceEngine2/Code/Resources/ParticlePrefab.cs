@@ -31,7 +31,8 @@ internal static class ParticlePrefab
 		float layerZoom = 1, layerRate = 1;
 		int secondMin = 0, secondMax = 0;
 		float spriteAlpha = 1, centerY = 0, feather = 0;
-		RangedFloat sizeFade = default;
+		RangedFloat sizeFade = default, distanceFade = default;
+		Vector2 distanceAlpha = default;
 		float? animationRate = null;
 		bool fitToLife = false;
 		bool snapToFrame = false;
@@ -121,6 +122,18 @@ internal static class ParticlePrefab
 				case null: additive = renderer.GetValueOrDefault( "m_bAdditive" ) is true; break;
 				default: return null;
 			}
+		}
+
+		if ( !trail && !layered && !additive && refraction is null && texture is not null && renderers is [Dictionary<string, object> cardRenderer]
+			&& cardRenderer.GetValueOrDefault( "m_nOrientationType" ) is null or "PARTICLE_ORIENTATION_SCREEN_ALIGNED"
+			&& ParticleLiteral.Scalar( cardRenderer.GetValueOrDefault( "m_flDiffuseAmount" ), out var diffuse ) && diffuse == 0
+			&& ParticleLiteral.Scalar( cardRenderer.GetValueOrDefault( "m_flSelfIllumAmount" ), out var selfIllum ) && selfIllum == 1
+			&& cardRenderer.GetValueOrDefault( "VisibilityInputs" ) is Dictionary<string, object> visibility
+			&& LayeredParticleSprite.ReadDistanceFade( visibility, out var range, out distanceAlpha ) )
+		{
+			distanceFade = range;
+			if ( cardRenderer.GetValueOrDefault( "m_nFeatheringMode" ) is "PARTICLE_DEPTH_FEATHERING_ON_OPTIONAL"
+				&& !ParticleLiteral.Scalar( cardRenderer.GetValueOrDefault( "m_flFeatheringMaxDist" ) ?? 15, out feather ) ) return null;
 		}
 
 		var emitters = Operators( root, "m_Emitters" );
@@ -548,7 +561,7 @@ internal static class ParticlePrefab
 				card.RadiusScale = spriteScale;
 				return;
 			}
-			if ( layered )
+			if ( layered || distanceFade.Max > 0 )
 			{
 				var card = go.AddComponent<LayeredParticleSprite>();
 				card.TextureSheet = $"mount://{ident}/{texture}";
@@ -557,6 +570,8 @@ internal static class ParticlePrefab
 				card.LayerRate = layerRate == 0 ? 1 : layerRate;
 				card.LayerZoom = Math.Max( 1, layerZoom );
 				card.SizeFade = sizeFade;
+				card.DistanceFade = distanceFade;
+				card.DistanceAlpha = distanceAlpha;
 				card.FeatherDistance = feather;
 				card.RadiusScale = spriteScale;
 				card.AlphaScale = 1;
