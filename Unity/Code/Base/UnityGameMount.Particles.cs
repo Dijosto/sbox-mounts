@@ -1,4 +1,5 @@
 using Sandbox;
+using Unity.Base;
 using Sandbox.Mounting;
 using Sandbox.Resources;
 using System;
@@ -59,6 +60,7 @@ public abstract partial class UnityGameMount
 				var renderer = drawn.AddComponent<SkinnedModelRenderer>();
 				renderer.Model = model;
 				renderer.UseAnimGraph = false;
+				UnityMotionPlayer.Follow( renderer );
 				if ( model.AnimationCount > 0 )
 				{
 					renderer.Sequence.Name = model.GetAnimationName( 0 );

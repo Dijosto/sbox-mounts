@@ -1,4 +1,5 @@
 using Sandbox;
+using Unity.Base;
 using Sandbox.Mounting;
 using System;
 
@@ -49,8 +50,8 @@ internal sealed class BloonPrefab( BloonKind kind ) : EntityPrefab( kind.Title, 
 	protected override void Build( GameObject root, Model model )
 	{
 		root.Tags.Add( "npc" );
-		var renderer = new GameObject( root, true, "Model" ).AddComponent<ModelRenderer>();
-		renderer.Model = model;
+		// A blimp is given the model of each stage of its damage as it takes it.
+		var renderer = UnityMotionPlayer.Draw( new GameObject( root, true, "Model" ), model, kind.Stock.Has( BloonKind.BlimpTag ) );
 
 		// A bloon's picture is as wide as the bloon; a blimp is as wide as its body is across.
 		var size = model.Bounds.Size;
@@ -84,6 +85,7 @@ internal sealed class MonkeyPrefab( MonkeyKind kind, string model, string flown 
 		var renderer = new GameObject( root, true, "Model" ).AddComponent<SkinnedModelRenderer>();
 		renderer.Model = model;
 		renderer.UseAnimGraph = false;
+		UnityMotionPlayer.Follow( renderer );
 
 		var bounds = model.Bounds;
 		var collider = root.AddComponent<BoxCollider>();
@@ -104,6 +106,7 @@ internal sealed class MonkeyPrefab( MonkeyKind kind, string model, string flown 
 		var shown = pictured.AddComponent<SkinnedModelRenderer>();
 		shown.Model = aircraft;
 		shown.UseAnimGraph = false;
+		UnityMotionPlayer.Follow( shown );
 	}
 }
 
@@ -151,8 +154,7 @@ internal sealed class ItemPrefab( ItemPrefab.Item item ) : EntityPrefab( item.Ti
 
 	protected override void Build( GameObject root, Model model )
 	{
-		var renderer = new GameObject( root, true, "Model" ).AddComponent<ModelRenderer>();
-		renderer.Model = model;
+		var renderer = UnityMotionPlayer.Draw( new GameObject( root, true, "Model" ), model );
 		item.Build( root, renderer );
 	}
 }

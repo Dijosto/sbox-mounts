@@ -1,4 +1,5 @@
 using Sandbox;
+using Unity.Base;
 using Sandbox.Npcs;
 using System;
 using System.Collections.Generic;
@@ -353,7 +354,7 @@ public sealed class Projectile : Component
 			// Most are pictures lying flat, pointing the way they fly. One drawn upright is turned to the camera.
 			picture = new GameObject( GameObject, true, "Model" );
 			picture.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
-			picture.AddComponent<ModelRenderer>().Model = drawn;
+			UnityMotionPlayer.Draw( picture, drawn );
 			if ( drawn.Bounds.Size.x < Upright ) picture.AddComponent<FaceCamera>();
 		}
 		else picture = GameEffect.Make( Art, GameObject );

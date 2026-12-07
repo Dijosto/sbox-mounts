@@ -1,4 +1,5 @@
 using Sandbox;
+using Unity.Base;
 using System;
 using System.Linq;
 
@@ -55,6 +56,7 @@ public sealed class Companion : Component
 		var renderer = drawn.AddComponent<SkinnedModelRenderer>();
 		renderer.Model = model;
 		renderer.UseAnimGraph = false;
+		UnityMotionPlayer.Follow( renderer );
 
 		var collider = stood.AddComponent<BoxCollider>();
 		collider.Center = bounds.Center + Vector3.Up * lift;

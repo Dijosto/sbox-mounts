@@ -2,6 +2,7 @@ using Sandbox;
 using Sandbox.Mounting;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Unity.Formats;
 using Matrix4x4 = System.Numerics.Matrix4x4;
 
@@ -49,6 +50,12 @@ public abstract partial class UnityGameMount
 		public int FirstSubMesh { get; init; }
 		public int SubMeshCount { get; init; }
 		public bool Merged => SubMeshCount > 0;
+
+		/// <summary>
+		/// Which of its object's pieces this is, when a script shows the pieces one at a time: each is drawn on
+		/// a bone of its own under the object's. Less than zero for none.
+		/// </summary>
+		public int Piece { get; init; } = -1;
 	}
 
 	/// <summary>
@@ -91,6 +98,9 @@ public abstract partial class UnityGameMount
 			if ( parts.Count == 0 && included is null ) parts = FindParts( hierarchy, null, out animated, switchedOff: true );
 			if ( parts.Count == 0 ) return null;
 
+			motions = animate ? Moving( hierarchy, parts, included ) : [];
+			animated |= motions.Count > 0;
+
 			var builder = Model.Builder.WithName( name );
 			var bones = animated && animate ? AddBones( builder, hierarchy, parts ) : null;
 			if ( solid || prop ) (solidVertices, solidIndices) = ([], []);
@@ -107,6 +117,7 @@ public abstract partial class UnityGameMount
 				}
 			}
 			if ( bones is not null ) AddAnimations( builder, hierarchy, bones, included );
+			if ( bones is not null && motions.Count > 0 ) builder.WithData( new UnityMotions { Motions = [.. motions.Select( m => Motion( hierarchy, m ) ).Where( m => m is not null )] } );
 			if ( prop ) AddHull( builder );
 			else if ( solidIndices is { Count: > 0 } )
 			{
@@ -160,6 +171,104 @@ public abstract partial class UnityGameMount
 		}
 
 		List<Vector3> solidVertices;
+
+		// What the game's scripts move in the model being made, and the bones its objects and pieces became.
+		List<ScriptedMotion> motions = [];
+		Dictionary<int, string> boneNames = [];
+		Dictionary<(int Node, int Piece), int> pieceBones = [];
+
+		/// <summary>
+		/// The motions the game's scripts give what the model draws. A part a script shows one piece at a time,
+		/// or now and then, is split into pieces that each get a bone.
+		/// </summary>
+		List<ScriptedMotion> Moving( UnityHierarchy hierarchy, List<Part> parts, bool[] included )
+		{
+			var found = new List<ScriptedMotion>();
+			Host.ReadMotions( hierarchy, found );
+			if ( found.Count == 0 ) return found;
+
+			// A motion counts only if something drawn moves with it.
+			var drawnUnder = new bool[hierarchy.Nodes.Count];
+			foreach ( var part in parts )
+			{
+				for ( int index = part.Node.Index; index >= 0 && !drawnUnder[index]; index = hierarchy.Nodes[index].Parent ) drawnUnder[index] = true;
+			}
+
+			var kept = new List<ScriptedMotion>();
+			foreach ( var motion in found )
+			{
+				if ( motion.Target < 0 || !drawnUnder[motion.Target] || (included is not null && !included[motion.Target]) ) continue;
+				if ( motion.Kind == UnityMotion.Kinds.Frames )
+				{
+					int at = parts.FindIndex( p => p.Node.Index == motion.Target && p.Piece < 0 && !p.Skinned && (!motion.Renderer.IsValid || p.Renderer.Equals( motion.Renderer )) );
+					if ( at < 0 || motion.Frames.Length == 0 ) continue;
+					var shown = parts[at];
+					parts.RemoveAt( at );
+					for ( int i = 0; i < motion.Frames.Length; i++ ) parts.Insert( at + i, shown with { Mesh = motion.Frames[i], BuiltIn = null, Piece = i } );
+				}
+				else if ( motion.Kind == UnityMotion.Kinds.Blink )
+				{
+					int at = parts.FindIndex( p => p.Renderer.Equals( motion.Renderer ) && p.Piece < 0 && !p.Skinned );
+					if ( at < 0 ) continue;
+					parts[at] = parts[at] with { Piece = 0 };
+					motion.Target = parts[at].Node.Index;
+				}
+				kept.Add( motion );
+			}
+			return kept;
+		}
+
+		/// <summary>
+		/// A motion as the model carries it: on its bones, turned and moved in the engine's terms.
+		/// </summary>
+		UnityMotion Motion( UnityHierarchy hierarchy, ScriptedMotion motion )
+		{
+			var node = hierarchy.Nodes[motion.Target];
+			string[] bones;
+			if ( motion.Kind is UnityMotion.Kinds.Frames or UnityMotion.Kinds.Blink )
+			{
+				int count = motion.Kind == UnityMotion.Kinds.Frames ? motion.Frames.Length : 1;
+				bones = new string[count];
+				for ( int i = 0; i < count; i++ )
+				{
+					if ( !pieceBones.ContainsKey( (node.Index, i) ) || !boneNames.TryGetValue( node.Index, out var name ) ) return null;
+					bones[i] = $"{name}~{i}";
+				}
+			}
+			else if ( boneNames.TryGetValue( node.Index, out var name ) ) bones = [name];
+			else return null;
+
+			// Turning one way about an axis in Unity's space is turning about the mirrored axis in the engine's.
+			var axis = motion.Axis.LengthSquared() > 0 ? -ToEngineDirection( System.Numerics.Vector3.Normalize( motion.Axis ) ) : Vector3.Up;
+
+			// An offset is in the parent's space, as big as the parent is; a bone's space has no size.
+			var parentWorld = node.Parent >= 0 ? hierarchy.Nodes[node.Parent].World : System.Numerics.Matrix4x4.Identity;
+			var parentTurn = node.Parent >= 0 ? ToEngine( hierarchy.Nodes[node.Parent].WorldRotation ) : Rotation.Identity;
+			Vector3 Offset( System.Numerics.Vector3 offset ) => parentTurn.Inverse * Host.ToEngine( System.Numerics.Vector3.TransformNormal( offset, parentWorld ) );
+
+			var scale = node.Scale;
+			return new UnityMotion
+			{
+				Kind = motion.Kind,
+				Bones = bones,
+				Duration = motion.Duration,
+				Curve = UnityMotion.WriteCurve( motion.Curve ),
+				Loop = motion.Loop,
+				End = motion.End,
+				FastestRate = motion.FastestRate,
+				SlowestRate = motion.SlowestRate,
+				RandomStart = motion.RandomStart,
+				Axis = axis,
+				Degrees = motion.Degrees,
+				LeastStart = motion.LeastStart,
+				MostStart = motion.MostStart,
+				From = Offset( motion.From ),
+				To = Offset( motion.To ),
+				MadeSize = (MathF.Abs( scale.X ) + MathF.Abs( scale.Y ) + MathF.Abs( scale.Z )) / 3,
+				Rate = motion.Rate,
+				RandomFrames = motion.RandomFrames
+			};
+		}
 
 		// The engine takes how big an animated model is from where its bones are, and doesn't draw one it
 		// takes to be out of sight: a model whose meshes reach well past its bones, or whose bones are all
@@ -370,7 +479,10 @@ public abstract partial class UnityGameMount
 				}
 				if ( loose ) Need( part.Node.Index );
 			}
-			if ( needed.Count > MaxBones ) return null;
+			foreach ( var motion in motions ) Need( motion.Target );
+			var pieces = new SortedSet<(int Node, int Piece)>();
+			foreach ( var part in parts ) if ( part.Piece >= 0 ) pieces.Add( (part.Node.Index, part.Piece) );
+			if ( needed.Count + pieces.Count > MaxBones ) return null;
 
 			// Objects are listed parents first, so every bone's parent is added before it.
 			var bones = new Dictionary<int, int>( needed.Count );
@@ -386,6 +498,17 @@ public abstract partial class UnityGameMount
 				bones[index] = bones.Count;
 				builder.AddBone( name, Host.ToEngine( node.World.Translation ), ToEngine( node.WorldRotation ), node.Parent >= 0 ? names[node.Parent] : null );
 			}
+
+			// A piece shown one at a time hangs from its object, where the object is.
+			pieceBones = [];
+			foreach ( var (index, piece) in pieces )
+			{
+				var node = hierarchy.Nodes[index];
+				var name = $"{names[index]}~{piece}";
+				pieceBones[(index, piece)] = bones.Count + pieceBones.Count;
+				builder.AddBone( name, Host.ToEngine( node.World.Translation ), ToEngine( node.WorldRotation ), names[index] );
+			}
+			boneNames = names;
 			return bones;
 		}
 
@@ -449,7 +572,7 @@ public abstract partial class UnityGameMount
 				normals[v] = ToEngineDirection( normal ).Normal;
 			}
 
-			int rigidBone = bones is null ? -1 : bones.GetValueOrDefault( part.Node.Index );
+			int rigidBone = bones is null ? -1 : part.Piece >= 0 && pieceBones.TryGetValue( (part.Node.Index, part.Piece), out int own ) ? own : bones.GetValueOrDefault( part.Node.Index );
 			int firstSubMesh = part.Merged ? part.FirstSubMesh : 0;
 			int lastSubMesh = part.Merged ? Math.Min( part.FirstSubMesh + part.SubMeshCount, source.SubMeshes.Length ) : source.SubMeshes.Length;
 			for ( int s = firstSubMesh; s < lastSubMesh; s++ )

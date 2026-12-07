@@ -1,0 +1,385 @@
+using Sandbox;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Unity.Formats;
+
+namespace Unity.Base;
+
+/// <summary>
+/// The motions a game's own scripts give the objects of a model: a propeller that spins, a part that bobs,
+/// a mesh swapped for the next as a flipbook. A model carries them as its data, each on a bone.
+/// </summary>
+[Sandbox.ModelEditor.GameData( "unity_motions" )]
+public sealed class UnityMotions
+{
+	public UnityMotion[] Motions { get; set; } = [];
+}
+
+/// <summary>
+/// One motion a script gives a bone: in turns, along a curve over and over, or once.
+/// </summary>
+public sealed class UnityMotion
+{
+	public enum Kinds
+	{
+		/// <summary>Turns at a steady rate, in degrees a second.</summary>
+		Spin,
+		/// <summary>Turns by the curve, so many degrees for each unit of it.</summary>
+		Turn,
+		/// <summary>Is as big as the curve says, against how big it was made.</summary>
+		Scale,
+		/// <summary>Moves from one offset to another along the curve.</summary>
+		Move,
+		/// <summary>Shows one of its bones at a time, so many a second.</summary>
+		Frames,
+		/// <summary>Is shown only while the curve is at one or more.</summary>
+		Blink
+	}
+
+	/// <summary>
+	/// What a motion that plays once does when it is over.
+	/// </summary>
+	public enum Ends
+	{
+		Stay,
+		Hide,
+		Restart
+	}
+
+	public Kinds Kind { get; set; }
+
+	/// <summary>
+	/// The bone moved, or one bone for each frame.
+	/// </summary>
+	public string[] Bones { get; set; } = [];
+
+	/// <summary>
+	/// How long the curve takes to run, in seconds.
+	/// </summary>
+	public float Duration { get; set; } = 1;
+
+	/// <summary>
+	/// The curve's keys, four numbers each: time, value, and the slopes it is entered and left at.
+	/// </summary>
+	public float[] Curve { get; set; } = [];
+
+	public bool Loop { get; set; } = true;
+	public Ends End { get; set; }
+
+	/// <summary>
+	/// How much faster than its duration it runs: a number picked between these two.
+	/// </summary>
+	public float FastestRate { get; set; } = 1;
+	public float SlowestRate { get; set; } = 1;
+
+	/// <summary>
+	/// Whether each copy starts at a point picked at random.
+	/// </summary>
+	public bool RandomStart { get; set; }
+
+	/// <summary>
+	/// The axis turned about, in the bone's own space, and how many degrees it turns: a second, or for each
+	/// unit of the curve. Starts turned by between these two angles.
+	/// </summary>
+	public Vector3 Axis { get; set; }
+	public float Degrees { get; set; }
+	public float LeastStart { get; set; }
+	public float MostStart { get; set; }
+
+	/// <summary>
+	/// The offsets moved between, in the space of the bone above.
+	/// </summary>
+	public Vector3 From { get; set; }
+	public Vector3 To { get; set; }
+
+	/// <summary>
+	/// How big the bone was made, which a scale the curve gives is taken against.
+	/// </summary>
+	public float MadeSize { get; set; } = 1;
+
+	/// <summary>
+	/// Frames shown a second, and whether each is picked at random.
+	/// </summary>
+	public float Rate { get; set; }
+	public bool RandomFrames { get; set; }
+
+	internal UnityCurve ReadCurve()
+	{
+		var curve = new UnityCurve { Keys = new UnityCurve.Key[Curve.Length / 4] };
+		for ( int i = 0; i < curve.Keys.Length; i++ ) curve.Keys[i] = new( Curve[i * 4], Curve[i * 4 + 1], Curve[i * 4 + 2], Curve[i * 4 + 3] );
+		return curve;
+	}
+
+	internal static float[] WriteCurve( UnityCurve curve )
+	{
+		var keys = new float[curve.Keys.Length * 4];
+		for ( int i = 0; i < curve.Keys.Length; i++ )
+		{
+			var key = curve.Keys[i];
+			(keys[i * 4], keys[i * 4 + 1], keys[i * 4 + 2], keys[i * 4 + 3]) = (key.Time, key.Value, Finite( key.InSlope ), Finite( key.OutSlope ));
+		}
+		return keys;
+	}
+
+	// The engine keeps a model's data as text, which has no endless numbers: a slope that steep holds the
+	// key's value, as an endless one does.
+	const float Steepest = 1e9f;
+	static float Finite( float slope ) => float.IsNaN( slope ) ? 0 : Math.Clamp( slope, -Steepest, Steepest );
+}
+
+/// <summary>
+/// Plays the motions a model's own scripts gave its objects, on top of what it is animated to do.
+/// </summary>
+[Title( "Scripted Motion" ), Category( "Unity" ), Icon( "animation" )]
+public sealed class UnityMotionPlayer : Component
+{
+	sealed class Playing
+	{
+		public UnityMotion Motion;
+		public UnityCurve Curve;
+		public int[] Bones;
+		public float Rate, Start, Angle;
+		public int Frame = -1;
+		public float NextFrame;
+	}
+
+	SkinnedModelRenderer renderer;
+	Model played;
+	Playing[] playing = [];
+
+	// Every bone a motion moves or carries, parents first, and what each is given this frame.
+	int[] moved = [];
+	Transform[] posed = [];
+	Vector3[] shifts = [];
+	Rotation[] turns = [];
+	float[] sizes = [];
+
+	/// <summary>
+	/// Draws a model on an object: one whose scripts move it gets what plays their motions. One that may be
+	/// given other models later can be made ready for them whatever this one does.
+	/// </summary>
+	public static ModelRenderer Draw( GameObject on, Model model, bool ready = false )
+	{
+		if ( !ready && (model is null || model.BoneCount == 0 || !model.HasData<UnityMotions>()) )
+		{
+			var still = on.AddComponent<ModelRenderer>();
+			still.Model = model;
+			return still;
+		}
+		var renderer = on.AddComponent<SkinnedModelRenderer>();
+		renderer.Model = model;
+		renderer.UseAnimGraph = false;
+		on.GetOrAddComponent<UnityMotionPlayer>();
+		return renderer;
+	}
+
+	/// <summary>
+	/// Plays the motions of whatever model a renderer is given.
+	/// </summary>
+	public static void Follow( SkinnedModelRenderer renderer )
+	{
+		if ( renderer.IsValid() ) renderer.GameObject.GetOrAddComponent<UnityMotionPlayer>();
+	}
+
+	void Load()
+	{
+		played = renderer?.Model;
+		playing = [];
+		moved = [];
+		if ( played is null || played.IsError || played.GetData<UnityMotions>() is not { Motions.Length: > 0 } data ) return;
+
+		var bones = played.Bones;
+		var list = new List<Playing>();
+		var touched = new SortedSet<int>();
+		foreach ( var motion in data.Motions )
+		{
+			var found = motion.Bones.Select( name => bones.GetBone( name )?.Index ?? -1 ).ToArray();
+			if ( found.Length == 0 || found.Any( i => i < 0 ) ) continue;
+			float rate = Random.Shared.Float( MathF.Min( motion.SlowestRate, motion.FastestRate ), MathF.Max( motion.SlowestRate, motion.FastestRate ) );
+			var one = new Playing
+			{
+				Motion = motion,
+				Curve = motion.ReadCurve(),
+				Bones = found,
+				Rate = rate,
+				Start = motion.RandomStart ? Random.Shared.Float( 0, 1 ) : 0,
+				Angle = Random.Shared.Float( motion.LeastStart, MathF.Max( motion.LeastStart, motion.MostStart ) )
+			};
+			if ( motion.RandomStart && motion.Kind == UnityMotion.Kinds.Spin ) one.Angle += Random.Shared.Float( 0, 360 );
+			list.Add( one );
+			foreach ( int bone in found ) touched.Add( bone );
+		}
+
+		// A bone carries everything below it.
+		var all = bones.AllBones;
+		for ( int i = 0; i < all.Count; i++ )
+		{
+			if ( all[i].Parent is { } parent && touched.Contains( parent.Index ) ) touched.Add( i );
+		}
+		playing = [.. list];
+		moved = [.. touched];
+		posed = new Transform[all.Count];
+		shifts = new Vector3[all.Count];
+		turns = new Rotation[all.Count];
+		sizes = new float[all.Count];
+		started = Time.Now;
+	}
+
+	float started;
+
+	protected override void OnEnabled()
+	{
+		renderer = GetComponent<SkinnedModelRenderer>();
+		played = null;
+	}
+
+	protected override void OnPreRender()
+	{
+		if ( !renderer.IsValid() || renderer.SceneModel is not { } scene || !scene.IsValid() ) return;
+		if ( !ReferenceEquals( renderer.Model, played ) )
+		{
+			renderer.ClearPhysicsBones();
+			Load();
+		}
+		if ( moved.Length == 0 ) return;
+
+		foreach ( int bone in moved ) (shifts[bone], turns[bone], sizes[bone]) = (Vector3.Zero, Rotation.Identity, 1);
+		float time = Time.Now - started;
+		foreach ( var one in playing ) Apply( one, time );
+
+		// Each bone as animated, in the model's space; then moved, and carried by its parent as moved.
+		var all = renderer.Model.Bones.AllBones;
+		var model = scene.Transform;
+		foreach ( int index in moved )
+		{
+			var bone = all[index];
+			var animated = Animated( model, bone );
+			Transform parentAnimated = bone.Parent is { } parent ? Animated( model, parent ) : global::Transform.Zero;
+			var local = bone.Parent is null ? animated : parentAnimated.ToLocal( animated );
+			local = new Transform( local.Position + shifts[index], local.Rotation * turns[index], local.Scale * sizes[index] );
+			var above = bone.Parent is { } carrier ? (Array.IndexOf( moved, carrier.Index ) >= 0 ? posed[carrier.Index] : parentAnimated) : global::Transform.Zero;
+			posed[index] = bone.Parent is null ? local : above.ToWorld( local );
+			scene.SetBoneOverride( index, posed[index] );
+		}
+	}
+
+	// Where a bone is put by what the model is animated to do, in the model's space.
+	Transform Animated( Transform model, BoneCollection.Bone bone )
+	{
+		return renderer.TryGetBoneTransformAnimation( bone, out var world ) ? model.ToLocal( world ) : bone.LocalTransform;
+	}
+
+	void Apply( Playing one, float time )
+	{
+		var motion = one.Motion;
+		if ( motion.Kind == UnityMotion.Kinds.Spin )
+		{
+			turns[one.Bones[0]] *= Rotation.FromAxis( motion.Axis, one.Angle + time * motion.Degrees * one.Rate );
+			return;
+		}
+
+		if ( motion.Kind == UnityMotion.Kinds.Frames )
+		{
+			Flip( one, time );
+			return;
+		}
+
+		float through = one.Start + time * one.Rate / MathF.Max( motion.Duration, 0.001f );
+		bool over = !motion.Loop && through >= 1;
+		if ( motion.Loop || (over && motion.End == UnityMotion.Ends.Restart) ) through -= MathF.Floor( through );
+		else through = MathF.Min( through, 1 );
+		float value = one.Curve.Evaluate( through );
+		int bone = one.Bones[0];
+		switch ( motion.Kind )
+		{
+			case UnityMotion.Kinds.Turn:
+				turns[bone] *= Rotation.FromAxis( motion.Axis, value * motion.Degrees );
+				break;
+			case UnityMotion.Kinds.Scale:
+				sizes[bone] *= value / MathF.Max( motion.MadeSize, 0.0001f );
+				break;
+			case UnityMotion.Kinds.Move:
+				shifts[bone] += Vector3.Lerp( motion.From, motion.To, value, false );
+				break;
+			case UnityMotion.Kinds.Blink:
+				if ( value < 1 ) sizes[bone] = 0;
+				break;
+		}
+		if ( over && motion.End == UnityMotion.Ends.Hide ) sizes[bone] = 0;
+	}
+
+	void Flip( Playing one, float time )
+	{
+		var motion = one.Motion;
+		int count = one.Bones.Length;
+		float rate = MathF.Max( motion.Rate * one.Rate, 0.001f );
+		int frame;
+		if ( motion.RandomFrames )
+		{
+			if ( one.Frame < 0 || time >= one.NextFrame )
+			{
+				one.Frame = Random.Shared.Int( 0, count - 1 );
+				one.NextFrame = time + 1 / rate;
+			}
+			frame = one.Frame;
+		}
+		else
+		{
+			int first = motion.RandomStart ? (int)(one.Start * count) : 0;
+			int step = (int)(time * rate) + first;
+			if ( motion.Loop ) frame = step % count;
+			else if ( step < count ) frame = step;
+			else frame = motion.End switch
+			{
+				UnityMotion.Ends.Hide => -1,
+				UnityMotion.Ends.Restart => 0,
+				_ => count - 1
+			};
+		}
+		for ( int i = 0; i < count; i++ )
+		{
+			if ( i != frame ) sizes[one.Bones[i]] = 0;
+		}
+	}
+
+	protected override void OnDisabled()
+	{
+		if ( renderer.IsValid() ) renderer.ClearPhysicsBones();
+		played = null;
+	}
+}
+
+/// <summary>
+/// A motion one of a game's scripts gives an object, as the mount reads it, before it is put on the model's bones.
+/// Rotations and offsets are in Unity's terms, in the object's own space and its parent's.
+/// </summary>
+internal sealed class ScriptedMotion
+{
+	public UnityMotion.Kinds Kind;
+
+	/// <summary>
+	/// The object moved: its index in the hierarchy.
+	/// </summary>
+	public int Target;
+
+	/// <summary>
+	/// For a blink, the renderer shown and hidden; for frames, the renderer whose mesh or sprite is swapped,
+	/// and what it is swapped between.
+	/// </summary>
+	public UnityAsset Renderer;
+	public UnityAsset[] Frames = [];
+
+	public UnityCurve Curve = new();
+	public float Duration = 1;
+	public bool Loop = true;
+	public UnityMotion.Ends End;
+	public float FastestRate = 1, SlowestRate = 1;
+	public bool RandomStart;
+
+	public System.Numerics.Vector3 Axis;
+	public float Degrees, LeastStart, MostStart;
+	public System.Numerics.Vector3 From, To;
+	public float Rate;
+	public bool RandomFrames;
+}

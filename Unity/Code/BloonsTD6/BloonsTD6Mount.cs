@@ -10,7 +10,7 @@ namespace Unity.BloonsTD6;
 /// <summary>
 /// Bloons TD 6
 /// </summary>
-public sealed class BloonsTD6Mount : UnityGameMount
+public sealed partial class BloonsTD6Mount : UnityGameMount
 {
 	internal const string MountIdent = "btd6";
 

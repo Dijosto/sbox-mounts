@@ -1,4 +1,5 @@
 using Sandbox;
+using Unity.Base;
 using System;
 using System.Linq;
 
@@ -72,7 +73,7 @@ public sealed class Collectable : Component, Component.ITriggerListener
 			{
 				picture = new GameObject( GameObject, true, "Model" );
 				picture.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
-				picture.AddComponent<ModelRenderer>().Model = drawn;
+				UnityMotionPlayer.Draw( picture, drawn );
 				picture.AddComponent<FaceCamera>();
 				// It lies on the ground, not half in it.
 				picture.LocalPosition = Vector3.Up * (MathF.Max( drawn.Bounds.Size.x, MathF.Max( drawn.Bounds.Size.y, drawn.Bounds.Size.z ) ) / 2);

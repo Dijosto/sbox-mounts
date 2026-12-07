@@ -1,4 +1,5 @@
 using Sandbox;
+using Unity.Base;
 using Sandbox.Npcs;
 using System;
 using System.Collections.Generic;
@@ -533,6 +534,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		helper.Body = helper.Shown.AddComponent<SkinnedModelRenderer>();
 		helper.Body.Model = model;
 		helper.Body.UseAnimGraph = false;
+		UnityMotionPlayer.Follow( helper.Body );
 		helper.Throws = model.Bounds.Mins.z + model.Bounds.Size.z * ThrowFrom;
 		var names = Enumerable.Range( 0, model.AnimationCount ).Select( model.GetAnimationName ).ToArray();
 		helper.Attack = names.FirstOrDefault( n => Has( n, "Attack" ) && !Has( n, "Idle" ) );
@@ -637,7 +639,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			{
 				var one = new GameObject( GameObject, true, "Orbit" );
 				one.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
-				if ( BloonsTD6Mount.ModelOf( made.Thrown.Display ) is { } path && Model.Load( path ) is { IsError: false } drawn ) one.AddComponent<ModelRenderer>().Model = drawn;
+				if ( BloonsTD6Mount.ModelOf( made.Thrown.Display ) is { } path && Model.Load( path ) is { IsError: false } drawn ) UnityMotionPlayer.Draw( one, drawn );
 				else GameEffect.Make( made.Thrown.Display, one );
 				orbiting.Add( one );
 			}
@@ -688,6 +690,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			var body = part.AddComponent<SkinnedModelRenderer>();
 			body.Model = model;
 			body.UseAnimGraph = false;
+			UnityMotionPlayer.Follow( body );
 			if ( model.AnimationCount > 0 )
 			{
 				body.Sequence.Name = Resting( model ) ?? model.GetAnimationName( 0 );

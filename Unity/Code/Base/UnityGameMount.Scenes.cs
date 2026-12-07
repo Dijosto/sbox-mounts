@@ -1,4 +1,5 @@
 using Sandbox;
+using Unity.Base;
 using Sandbox.Mounting;
 using System;
 using System.Collections.Generic;
@@ -111,6 +112,7 @@ public abstract partial class UnityGameMount
 			}
 			var renderer = placed.AddComponent<SkinnedModelRenderer>();
 			renderer.Model = loaded;
+			UnityMotionPlayer.Follow( renderer );
 			if ( loaded.AnimationCount == 0 ) return renderer;
 			renderer.UseAnimGraph = false;
 			renderer.Sequence.Name = loaded.GetAnimationName( 0 );
@@ -179,12 +181,18 @@ public abstract partial class UnityGameMount
 				still = new bool[nodes.Count];
 				animated = [];
 
+				// An object one of the game's scripts moves is animated as well.
+				var motions = new List<ScriptedMotion>();
+				Host.ReadMotions( read, motions );
+				var moved = new HashSet<int>();
+				foreach ( var motion in motions ) if ( motion.Target >= 0 ) moved.Add( motion.Target );
+
 				// Objects are listed parents first, so each one's parent is already sorted.
 				var owners = new bool[nodes.Count][];
 				foreach ( var node in nodes )
 				{
 					var owner = node.Parent >= 0 ? owners[node.Parent] : null;
-					if ( owner is null && node.Components.Exists( c => c.ClassId is ClassId.Animator or ClassId.Animation ) )
+					if ( owner is null && (moved.Contains( node.Index ) || node.Components.Exists( c => c.ClassId is ClassId.Animator or ClassId.Animation )) )
 						animated[node.GameObject.PathId] = owner = new bool[nodes.Count];
 					owners[node.Index] = owner;
 					(owner ?? still)[node.Index] = true;

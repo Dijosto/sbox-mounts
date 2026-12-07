@@ -135,6 +135,12 @@ public abstract partial class UnityGameMount : BaseGameMount
 	/// </summary>
 	private protected virtual string[] ShownBriefly => [];
 
+	/// <summary>
+	/// Adds the motions the game's scripts give the objects of a hierarchy: spinning, bobbing, swapping a mesh
+	/// for the next. A model plays them on its bones.
+	/// </summary>
+	private protected virtual void ReadMotions( UnityHierarchy hierarchy, List<ScriptedMotion> motions ) { }
+
 	private protected virtual void MountEntities( MountContext context ) { }
 
 	/// <summary>
