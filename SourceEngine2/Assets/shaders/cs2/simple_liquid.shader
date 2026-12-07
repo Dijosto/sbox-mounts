@@ -13,6 +13,21 @@ public struct BottleVertex
 	float3 LiquidTint;
 }
 
+struct LiquidLayer
+{
+	float Fill;
+	float3 Tint;
+	float3 RefractionNormal;
+	float Refraction;
+}
+
+struct BottleBubbles
+{
+	float Coverage;
+	float2 Bend;
+	float3 Color;
+}
+
 [VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" )]
 public struct SimpleLiquid : ISurface
 {
@@ -42,6 +57,17 @@ public struct SimpleLiquid : ISurface
 	float LiquidWobbleSpeed = 1;
 	float LiquidWobbleWavelength = 1;
 	float TestAgitation = 0.3;
+	float BubbleScale = 0.6;
+	float BubbleSpaceScale = 0.75;
+	float BubblesMinimum = 0.15;
+	float BubblesMaximum = 0.65;
+	float BubbleDepthFalloff = 1.5;
+	float BubbleStrength = 5;
+	float BubbleSpeed = 1;
+	float BubbleOpacity;
+	[Color] float3 BubbleColorInner;
+	[Color] float3 BubbleColorOuter = 1;
+	float LiquidSurfaceRefraction = 0.8;
 	float LiquidBackOffset = 6;
 	float LiquidBackFade;
 	float LiquidBackCylinderOrSphere;
@@ -91,15 +117,19 @@ public struct SimpleLiquid : ISurface
 		b.BackRadius = length( float3( local.xy, local.z * LiquidBackCylinderOrSphere ) );
 	}
 
-	float WobbleHeight( float3 fromCenter, float3 up, float tilt, float normalUp, float grazing, float agitation, float time )
+	float2 LiquidPlane( float3 fromCenter, float3 up )
 	{
-		float strength = agitation * agitation + 0.01;
-		float orientation = lerp( 0.5, 1, abs( tilt ) );
 		float2 down = Vector3WsToVs( -up ).xy;
 		down *= rsqrt( max( dot( down, down ), 1e-12 ) );
 		float2 position = Vector3WsToVs( fromCenter ).xy;
-		float2 uv = float2( dot( position, float2( down.y, -down.x ) ), dot( position, down ) )
-			* (LiquidWobbleWavelength * orientation * lerp( 0.2, 0.6, strength ));
+		return float2( dot( position, float2( down.y, -down.x ) ), dot( position, down ) );
+	}
+
+	float WobbleHeight( float2 plane, float tilt, float normalUp, float grazing, float agitation, float time )
+	{
+		float strength = agitation * agitation + 0.01;
+		float orientation = lerp( 0.5, 1, abs( tilt ) );
+		float2 uv = plane * (LiquidWobbleWavelength * orientation * lerp( 0.2, 0.6, strength ));
 		float phase = 3 * time * floor( LiquidWobbleSpeed * 200 );
 
 		float4 waves = uv.x * float4( -1.24211, 2.8211, -3.24211, 3.74211 )
@@ -113,7 +143,38 @@ public struct SimpleLiquid : ISurface
 		return crest * LiquidWobbleScale * strength * strength * orientation * 15 * (1.5 - grazing) - strength * 0.25;
 	}
 
-	float Fill( SurfaceInput<Varyings> i, float mask, float grazing, float3 normal, inout float roughness, out float waterline )
+	void AddBubble( float2 uv, float radius, float edge, float3 inner, float3 outer, inout BottleBubbles bubbles )
+	{
+		float2 cell = (frac( uv ) * 2 - 1) / max( radius, 0.001 );
+		float radial = length( cell );
+		float alpha = saturate( edge * (1 - radial) );
+		bubbles.Coverage += alpha;
+		bubbles.Bend += cell * (radial * radial * alpha);
+		bubbles.Color += lerp( inner, outer, radial * radial * radial ) * alpha;
+	}
+
+	BottleBubbles ReadBubbles( float2 plane, float3 packed, float radius, float wobble, float time )
+	{
+		BottleBubbles bubbles = {};
+		if ( radius <= 0 ) return bubbles;
+		float2 p = plane * BubbleSpaceScale + (packed.xy - 0.5) * 0.25;
+		p.y += 0.4 * wobble * radius;
+		float2 drift = float2( sin( p.y ) * 0.25 + sin( p.y * 23.1984 ) * 0.02,
+			sin( p.x * 1.294 ) * 0.25 + sin( p.x * 18.1984 ) * 0.04 );
+		float edge = 4 * (1 - packed.z);
+		float3 inner = SrgbGammaToLinear( BubbleColorInner );
+		float3 outer = SrgbGammaToLinear( BubbleColorOuter );
+		time *= BubbleSpeed;
+		AddBubble( ((p + float2( 0.2 - drift.x, 0.356 + drift.y )) * 0.6 + float2( 0.1, 1 ) * (time * 0.25)) * 1.74, radius, edge, inner, outer, bubbles );
+		AddBubble( ((p + float2( -0.2 + drift.x, -0.56 - drift.y )) * 0.55 + float2( -0.1, 1 ) * (time * 0.3)) * 2.74, radius, edge, inner, outer, bubbles );
+		AddBubble( ((p + float2( 0.35, 0.6 ) - drift * 0.5) * 0.5 + float2( 0.13, 1 ) * (time * 0.35)) * 4.74, radius, edge, inner, outer, bubbles );
+		AddBubble( ((p + float2( -0.42, -0.76 ) + drift * 0.5) * 0.45 + float2( -0.14, 1 ) * (time * 0.4)) * 5.34, radius, edge, inner, outer, bubbles );
+		bubbles.Coverage *= radius;
+		bubbles.Bend *= radius;
+		return bubbles;
+	}
+
+	LiquidLayer Fill( SurfaceInput<Varyings> i, float mask, float grazing, float3 packed, float3 normal, inout float roughness )
 	{
 		float3 up = LiquidUp( i.VertexTint.a );
 		float tilt = dot( normalize( i.Varyings.BottleUp ), up );
@@ -125,13 +186,21 @@ public struct SimpleLiquid : ISurface
 		float viewUp = dot( i.View, up );
 		float normalUp = length( normal * up );
 		float time = frac( (i.Time + tint.r) / 200 ) * 200;
-		height += WobbleHeight( i.Varyings.FromCenter, up, tilt, normalUp, grazing, UseTestValues ? TestAgitation : tint.b, time );
+		float agitation = UseTestValues ? TestAgitation : tint.b;
+		float2 plane = LiquidPlane( i.Varyings.FromCenter, up );
+		float wobble = WobbleHeight( plane, tilt, normalUp, grazing, agitation, time );
+		height += wobble;
 		float meniscus = (grazing * lerp( 0.25, 1, normalUp ) + 0.8 * pow( grazing, 5 )) * SurfaceTension;
 		float tiltOffset = min( 0.3, saturate( 1 - abs( up.z ) ) ) * (grazing - 0.2) * 1.5;
-		float distance = dot( i.Varyings.FromCenter, up ) - height - meniscus + 0.05 * abs( viewUp ) - tiltOffset;
+		float distance = dot( i.Varyings.FromCenter, up ) - height - meniscus;
+		float radius = 1.5 * BubbleScale * lerp( BubblesMinimum, BubblesMaximum, pow( agitation, 9 ) + tint.g * 0.25 )
+			/ (1 + abs( distance * BubbleDepthFalloff ));
+		float bubbleTime = time * (0.015 * floor( LiquidWobbleSpeed * 200 ));
+		BottleBubbles bubbles = ReadBubbles( plane, packed, radius, wobble, bubbleTime );
+		distance += 0.05 * abs( viewUp ) - tiltOffset - 0.025 * bubbles.Coverage;
 		float sharpness = LiquidSharpness * mask * lerp( 1, 0.2, pow( roughness, 1.5 ) );
 		float face = (1 - grazing) * (1 - grazing);
-		waterline = (1 - saturate( abs( distance - 0.05 ) * face * sharpness )) * face * WaterLineStrength;
+		float waterline = (1 - saturate( abs( distance - 0.05 ) * face * sharpness )) * face * WaterLineStrength;
 		float front = 1 - saturate( distance * sharpness * 0.25 );
 		float depth = 1.5 * LiquidBackOffset * pow( saturate( viewUp ), 2 ) * (1 - grazing) * i.Varyings.BackRadius;
 		float back = 1 - saturate( (distance - depth) * sharpness * 0.125 );
@@ -139,11 +208,25 @@ public struct SimpleLiquid : ISurface
 		float surface = saturate( (back - front) * 2 );
 		float rim = (1 - saturate( abs( distance - 0.09 ) * face * sharpness )) * face * WaterLineStrength;
 		roughness = lerp( lerp( roughness, saturate( LiquidRoughness ), surface ), 0.75, rim * 2 );
-		back *= 1 - saturate( distance / max( depth, 1e-5 ) ) * LiquidBackFade * 0.5;
-		return mask * saturate( waterline + front + back );
+		float backFade = 1 - saturate( saturate( distance / max( depth, 1e-5 ) ) * LiquidBackFade * 0.5 );
+		back *= backFade;
+		float coverage = saturate( waterline + front + back );
+		float interfaceMask = saturate( (back - front) * mask );
+		float2 bend = bubbles.Bend * (front * BubbleStrength);
+		float3 glassNormal = normalize( lerp( normal, i.View, -0.3 ) + i.CameraDirection * bend.y + cross( i.CameraDirection, -i.View ) * bend.x );
+		float3 surfaceNormal = normalize( up + float3( wobble * 0.5, 0, 0 ) );
+		float weight = saturate( 1 - 0.5 * (saturate( distance ) - saturate( distance - depth )) )
+			* coverage * interfaceMask * (0.25 + backFade * (2.0 / 3));
+		LiquidLayer layer;
+		layer.Fill = coverage * mask;
+		layer.Tint = i.Varyings.LiquidTint * (1 - saturate( waterline ))
+			* lerp( 1, bubbles.Color * 4, saturate( BubbleOpacity * bubbles.Coverage * front ) );
+		layer.RefractionNormal = lerp( normal, normalize( lerp( glassNormal, surfaceNormal, weight ) ), 0.75 * coverage );
+		layer.Refraction = lerp( lerp( GlassRefraction, LiquidRefraction, coverage ), LiquidSurfaceRefraction, interfaceMask );
+		return layer;
 	}
 
-	float3 MaterialLayers( SurfaceInput<Varyings> i, inout SurfaceOutput o )
+	float3 MaterialLayers( SurfaceInput<Varyings> i, inout SurfaceOutput o, out LiquidLayer layer )
 	{
 		float4 color = i.Sample( ColorA, i.Varyings.Uv );
 		float3 packed = i.Sample( NormalA, i.Varyings.Uv ).rgb;
@@ -151,11 +234,13 @@ public struct SimpleLiquid : ISurface
 		o.Normal = i.NormalFromHemiOctahedron( packed.rg );
 		float grazing = 1 - saturate( dot( i.View, o.Normal ) );
 		float edge = saturate( 2 * (grazing - FresnelGlassThickness) );
-		float waterline = 0;
 		o.Roughness = packed.b;
-		float fill = NoLiquid ? 0 : Fill( i, mask, grazing, o.Normal, o.Roughness, waterline );
-		float3 tint = i.Varyings.LiquidTint * (1 - saturate( waterline ));
-		o.Albedo = color.rgb * lerp( 1, 0.2, edge * mask ) * lerp( 1, tint, fill );
+		layer = {};
+		layer.RefractionNormal = o.Normal;
+		layer.Refraction = GlassRefraction;
+		if ( !NoLiquid ) layer = Fill( i, mask, grazing, packed, o.Normal, o.Roughness );
+		float fill = layer.Fill;
+		o.Albedo = color.rgb * lerp( 1, 0.2, edge * mask ) * lerp( 1, layer.Tint, fill );
 		o.Albedo *= 1 + BrightenEmptyArea * (mask - fill);
 		o.Metalness = color.a;
 		return float3( mask, fill, packed.b );
@@ -163,16 +248,17 @@ public struct SimpleLiquid : ISurface
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
-		MaterialLayers( i, o );
+		LiquidLayer layer;
+		MaterialLayers( i, o, layer );
 	}
 
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
 	{
-		float3 layers = MaterialLayers( i, o );
+		LiquidLayer layer;
+		float3 layers = MaterialLayers( i, o, layer );
 		o = lighting.ApplyDecals( o );
 		SurfaceLight lit = lighting.LightMaterial( o );
-		float eta = lerp( GlassRefraction, LiquidRefraction, layers.y );
-		float3 probeNormal = RefractionProbeNormal( i.View, o.Normal, eta );
+		float3 probeNormal = RefractionProbeNormal( i.View, NoLiquid ? o.Normal : layer.RefractionNormal, layer.Refraction );
 		float3 environment = lighting.Environment( probeNormal, saturate( layers.z * RefractRoughnessMultiplier ) );
 		float transmission = layers.x * lerp( CubeRefractTransparency, CubeRefractLiquidTransparency, layers.y );
 		float grazing = 1 - saturate( dot( i.View, o.Normal ) );
