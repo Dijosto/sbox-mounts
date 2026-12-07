@@ -2,6 +2,7 @@ using Sandbox;
 using Sandbox.Npcs;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Unity.BloonsTD6;
 
@@ -272,11 +273,41 @@ public sealed class Bloon : BaseNpc
 		(Track, Distance) = (nearest, at);
 	}
 
+	// How far below a bloon there must be ground for it to be seen, and how often that is looked for.
+	const float Beneath = 2000, LookEvery = 0.15f;
+	List<Renderer> offGround;
+	TimeUntil lookDown;
+
+	/// <summary>
+	/// A track runs on past the map's ground, as the game's do past the edge of the screen: a bloon there is out
+	/// of sight, in the sky beside the map, until it comes onto the ground or over water. It is only hidden.
+	/// </summary>
+	void ShowOverGround()
+	{
+		if ( lookDown > 0 ) return;
+		lookDown = LookEvery;
+		var top = WorldPosition + Vector3.Up * Radius;
+		var below = WorldPosition + Vector3.Down * Beneath;
+		bool over = Scene.Trace.Ray( top, below ).WithoutTags( "npc", "player", "projectile" ).IgnoreGameObjectHierarchy( GameObject ).Run().Hit
+			|| Scene.Trace.Ray( top, below ).HitTriggersOnly().WithTag( "water" ).Run().Hit;
+		if ( !over && offGround is null )
+		{
+			offGround = GetComponentsInChildren<Renderer>().Where( r => r.Enabled ).ToList();
+			foreach ( var renderer in offGround ) renderer.Enabled = false;
+		}
+		else if ( over && offGround is not null )
+		{
+			foreach ( var renderer in offGround ) if ( renderer.IsValid() ) renderer.Enabled = true;
+			offGround = null;
+		}
+	}
+
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
 		Worn();
 		if ( !GameObject.IsValid() || Stats is null || !Art.IsValid() ) return;
+		ShowOverGround();
 
 		int state = MaxHealth > 0 ? Math.Clamp( (int)((1 - Health / MaxHealth) * (DamageStates + 1)), 0, DamageStates ) : 0;
 		string showing = $"{Stats.Id}/{state}";
