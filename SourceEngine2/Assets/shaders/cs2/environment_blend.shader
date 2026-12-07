@@ -42,6 +42,7 @@ public struct EnvironmentBlend : ISurface
 	float ParallaxStrength2 = 1;
 	float ParallaxStrength3 = 1;
 
+	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature] bool Wetness;
 	Texture2D RainRipples;
 	float WetnessStrength = 1;

@@ -22,6 +22,7 @@ public struct EnvironmentSurface : ISurface
 {
 	typealias Varyings = EnvironmentPaint;
 
+	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature] bool Wetness;
 	Texture2D RainRipples;
 	float WetnessStrength = 1;
