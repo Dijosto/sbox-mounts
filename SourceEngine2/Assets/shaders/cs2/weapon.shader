@@ -8,6 +8,8 @@ public struct Weapon : ISurface
 	Texture2D Normal;
 	[ParameterKey( "Metalness" ), Srgb( false )] Texture2D RoughnessMetalness;
 	Texture2D AmbientOcclusion;
+	Texture2D TintMask;
+	[Feature, ParameterKey( "TintMask" )] bool UseTintMask;
 	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature] bool DontFlipBackfaceNormals;
 	[Feature] bool DoNotCastShadows;
@@ -31,7 +33,9 @@ public struct Weapon : ISurface
 			+ TexCoordCenter + TexCoordOffset + i.Time * TexCoordScrollSpeed;
 		float4 color = i.Sample( Color, uv );
 		float2 packed = i.Sample( RoughnessMetalness, uv ).rg;
-		o.Albedo = color.rgb * SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount );
+		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount );
+		float tintWeight = UseTintMask ? i.Sample( TintMask, uv ).r : 1.0;
+		o.Albedo = color.rgb * lerp( 1.0, tint, tintWeight );
 		o.Normal = i.NormalFromHemiOctahedron( i.Sample( Normal, uv ).rg );
 		if ( DontFlipBackfaceNormals && !i.FrontFace ) o.Normal = reflect( o.Normal, i.Normal );
 		o.Roughness = packed.r;
