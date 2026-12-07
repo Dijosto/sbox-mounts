@@ -5,9 +5,17 @@ import sbox.surface.v1;
 SamplerState WrapUBorderV < Filter( ANISOTROPIC ); MaxAniso( 8 ); AddressU( WRAP ); AddressV( BORDER ); >;
 SamplerState MirrorUClampV < Filter( ANISOTROPIC ); MaxAniso( 8 ); AddressU( MIRROR ); AddressV( CLAMP ); >;
 
+public struct VertexLitUvs
+{
+	public float2 Primary;
+	public float2 Normal;
+}
+
 [VertexLayout( VertexLayout.Common ), Stream( Stream.SecondaryUv ), DepthBias( 250, 0.5 ), ShaderFlag( "NeedsLightProbe" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct VertexLitGeneric : ISurface
 {
+	typealias Varyings = VertexLitUvs;
+
 	[Feature] bool DoNotCastShadows;
 	[Feature, ParameterKey( "DepthBias" ), DepthBias] bool DepthBiasEnabled;
 	[Srgb, Opacity] Texture2D Color;
@@ -83,13 +91,23 @@ public struct VertexLitGeneric : ISurface
 		return ForceUv2 || ( UseDecal && useSecondary ) ? secondary : primary;
 	}
 
-	public float4 Shade<L : ISurfaceLighting>( SurfaceInput i, L lighting, inout SurfaceOutput o )
+	public void Vertex( inout WorldVertexInput v, inout VertexLitUvs uv )
+	{
+		uv.Primary = RotateTextureUv( v.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation )
+			+ TexCoordCenter + TexCoordOffset + v.Time * TexCoordScrollSpeed;
+		float2 scaled = ( v.Uv - NormalTexCoordCenter ) * NormalTexCoordScale;
+		uv.Normal = RotateTextureUv( scaled, NormalTexCoordRotation ) + NormalTexCoordCenter + NormalTexCoordOffset;
+		// The secondary transform's second row adds the rotated X pivot contribution.
+		uv.Normal.y += 2.0 * sin( radians( NormalTexCoordRotation ) ) * NormalTexCoordScale.x * NormalTexCoordCenter.x;
+	}
+
+	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<VertexLitUvs> i, L lighting, inout SurfaceOutput o )
 	{
 		Evaluate( i, o );
 		return ShadeSpecular( i, lighting, o, SpecularDirect, SpecularIndirect );
 	}
 
-	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
+	public void Evaluate( SurfaceInput<VertexLitUvs> i, inout SurfaceOutput o )
 	{
 		if ( TextureAddressModeU == 2 && TextureAddressModeV == 2 )
 			EvaluateMaterial( i, o, ClampSampler );
@@ -101,24 +119,19 @@ public struct VertexLitGeneric : ISurface
 			EvaluateMaterial( i, o, g_MaterialFiltering );
 	}
 
-	void EvaluateMaterial( SurfaceInput i, inout SurfaceOutput o, SamplerState filtering )
+	void EvaluateMaterial( SurfaceInput<VertexLitUvs> i, inout SurfaceOutput o, SamplerState filtering )
 	{
-		float2 uv = RotateTextureUv( i.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation )
-			+ TexCoordCenter + TexCoordOffset + frac( i.Time * TexCoordScrollSpeed );
+		float2 uv = i.Varyings.Primary;
 		float4 color = i.Sample( Color, uv, filtering );
 		float3 tint = NoTint ? 1.0 : SrgbGammaToLinear( ColorTint ) * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount );
 		float tintWeight = UseTintMask ? i.Sample( TintMask, ChooseUv( uv, i.Uv2, SecondaryTint ), filtering ).r : 1.0;
 		o.Albedo = color.rgb * lerp( 1.0, tint, tintWeight );
 
-		float2 scaled = ( i.Uv - NormalTexCoordCenter ) * NormalTexCoordScale;
-		float2 normalUv = RotateTextureUv( scaled, NormalTexCoordRotation ) + NormalTexCoordCenter + NormalTexCoordOffset;
-		// The secondary transform's second row adds the rotated X pivot contribution.
-		normalUv.y += 2.0 * sin( radians( NormalTexCoordRotation ) ) * NormalTexCoordScale.x * NormalTexCoordCenter.x;
-		float3 packed = i.Sample( Normal, normalUv, filtering ).rgb;
+		float3 packed = i.Sample( Normal, i.Varyings.Normal, filtering ).rgb;
 		o.Normal = normalize( lerp( i.Normal, i.NormalFromHemiOctahedron( packed.rg ), ScaleNormalMap ? NormalMapScaleFactor : BumpStrength ) );
 		o.Roughness = packed.b;
 		o.Fog = FogEnabled;
-	o.Specular = SpecularDirect || SpecularIndirect;
+		o.Specular = SpecularDirect || SpecularIndirect;
 		o.Metalness = i.Sample( MetalnessMap, uv, filtering ).g;
 		float ao = i.Sample( AmbientOcclusion, ChooseUv( i.Uv, i.Uv2, SecondaryAo ), filtering ).r;
 		o.AmbientOcclusion = AmbientOcclusionScale > 0 ? min( lerp( 1.0, 2.0 * ao, AmbientOcclusionScale ), 1.0 ) : ao;
