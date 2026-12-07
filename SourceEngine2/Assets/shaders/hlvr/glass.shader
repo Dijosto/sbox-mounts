@@ -1,7 +1,8 @@
 import sbox.surface.v1;
 
 [VertexLayout( VertexLayout.Common ), Translucent, NoDepthWrite, Blend( BlendMode.Premultiplied ),
-	ShaderFlag( "translucent" ), ShaderFlag( "bWantsFBCopyTexture" )]
+	ShaderFlag( "translucent" ), ShaderFlag( "bWantsFBCopyTexture" ),
+	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" ), ShaderFlagOf( "renderbackfaces", "RenderBackfaces" )]
 public struct Glass : ISurface
 {
 	[Srgb, Opacity] Texture2D Color;
@@ -10,6 +11,8 @@ public struct Glass : ISurface
 	Texture2D AmbientOcclusion;
 	[Engine( EngineResource.FrameBufferCopy )] Texture2D Background;
 	[Sampler( Filter.Trilinear, Address.Clamp )] SamplerState ScreenSampler;
+	[Feature] bool DoNotCastShadows;
+	[Feature, TwoSided] bool RenderBackfaces;
 	float OpacityScale = 1;
 	float Metalness;
 	float EdgeColorFalloff = 3;
