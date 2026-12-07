@@ -56,6 +56,11 @@ internal static class ParticlePrefab
 				configureRenderer += configure;
 			}
 		}
+		else if ( ident == "cs2" && renderers is [Dictionary<string, object> projected] && projected.GetValueOrDefault( "_class" ) is "C_OP_RenderProjected" )
+		{
+			configureRenderer = CounterStrike2.ProjectedParticle.Read( projected );
+			if ( configureRenderer is null ) return null;
+		}
 		else if ( renderers is [Dictionary<string, object> light] && light.GetValueOrDefault( "_class" ) is "C_OP_RenderStandardLight" )
 		{
 			configureRenderer = ParticlePointLight.Read( light );
