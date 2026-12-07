@@ -5,7 +5,7 @@ public struct TarpVaryings
 	public float3 Wind;
 }
 
-[VertexLayout( VertexLayout.Common ), ShaderFlag( "NeedsLightProbe" )]
+[VertexLayout( VertexLayout.Common ), ShaderFlag( "NeedsLightProbe" ), ShaderFlag( "AnimatesVertices" )]
 public struct Tarp : ISurface
 {
 	typealias Varyings = TarpVaryings;

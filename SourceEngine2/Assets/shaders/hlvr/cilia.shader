@@ -6,7 +6,7 @@ public struct CiliaVaryings
 	public float3 Center : TEXCOORD6;
 }
 
-[VertexLayout( VertexLayout.Common ), ShaderFlag( "NeedsLightProbe" )]
+[VertexLayout( VertexLayout.Common ), ShaderFlag( "NeedsLightProbe" ), ShaderFlag( "AnimatesVertices" )]
 public struct Cilia : ISurface
 {
 	typealias Varyings = CiliaVaryings;
