@@ -43,6 +43,7 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 	{
 		"vr_standard.vfx" or "vr_complex.vfx" => "shaders/standard.shader",
 		"vr_black_unlit.vfx" => "shaders/cs2/black_unlit.shader",
+		"vr_tarps.vfx" => "shaders/hlvr/tarp.shader",
 		"vr_cilia.vfx" => "shaders/hlvr/cilia.shader",
 		"vr_xen_foliage.vfx" => "shaders/hlvr/xen_foliage.shader",
 		"vr_skin.vfx" => "shaders/hlvr/skin.shader",
