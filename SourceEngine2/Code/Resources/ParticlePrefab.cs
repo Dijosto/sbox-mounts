@@ -27,7 +27,8 @@ internal static class ParticlePrefab
 		float spriteScale = 1;
 		float? refraction = null;
 		float spriteAlpha = 1, centerY = 0, feather = 0;
-		float? lifetimeAnimationRate = null;
+		float? animationRate = null;
+		bool fitToLife = false;
 		bool snapToFrame = false;
 		if ( ident == "cs2" && renderers.FirstOrDefault() is Dictionary<string, object> firstRenderer
 			&& firstRenderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true )
@@ -58,12 +59,15 @@ internal static class ParticlePrefab
 			else return null;
 			if ( !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flOverbrightFactor" ) ?? 1, out brightness ) ) return null;
 			if ( !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out spriteScale ) ) return null;
-			if ( renderer.GetValueOrDefault( "m_nAnimationType" ) is "ANIMATION_TYPE_FIT_LIFETIME" )
+			var animation = renderer.GetValueOrDefault( "m_nAnimationType" );
+			if ( animation is "ANIMATION_TYPE_FIT_LIFETIME" || (animation is null or "ANIMATION_TYPE_FIXED_RATE"
+				&& renderer.GetValueOrDefault( "m_bAnimateInFPS" ) is not true) )
 			{
 				if ( renderer.GetValueOrDefault( "m_bAnimateInFPS" ) is true
 					|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flAnimationRate" ) ?? 0.1f, out var rate )
 					|| !float.IsFinite( rate ) || rate < 0 ) return null;
-				lifetimeAnimationRate = rate;
+				animationRate = rate;
+				fitToLife = animation is "ANIMATION_TYPE_FIT_LIFETIME" && Number( root, "m_nBehaviorVersion", 0 ) >= 10;
 				snapToFrame = renderer.GetValueOrDefault( "m_bBlendFramesSeq0" ) is false;
 			}
 			switch ( renderer.GetValueOrDefault( "m_nOutputBlendMode" ) )
@@ -271,6 +275,7 @@ internal static class ParticlePrefab
 		{
 			sprite = GameResource.Load<Sprite>( $"mount://{ident}/{texture}/static.sprite" );
 			if ( sprite is null ) return null;
+			if ( sprite.GetAnimation( 0 )?.Frames.FirstOrDefault()?.Texture?.HasAnimatedSequences != true ) animationRate = null;
 		}
 		return Build( ident, path, children, go =>
 		{
@@ -299,11 +304,10 @@ internal static class ParticlePrefab
 				initializer.SpatialFrequency = noise.Space;
 				initializer.TemporalFrequency = noise.Time;
 			}
-			if ( lifetimeAnimationRate is { } rate )
+			if ( animationRate is { } rate )
 			{
 				effect.SheetSequence = true;
 				effect.SnapToFrame = snapToFrame;
-				bool fitToLife = Number( root, "m_nBehaviorVersion", 0 ) >= 10;
 				effect.SequenceTime = fitToLife ? new ParticleFloat( 0, rate ) { Evaluation = ParticleFloat.EvaluationType.Life } : 0f;
 				effect.SequenceSpeed = fitToLife ? 0f : rate;
 				if ( sequence is { } ids ) effect.SequenceId = ParticleSequence.SeededId( ids.Min, ids.Max, sequenceChoices );
