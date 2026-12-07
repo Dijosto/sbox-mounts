@@ -18,11 +18,14 @@ public struct Multiblend : ISurface
 	[Feature, ParameterKey( "Specular" )] bool HasSpecular;
 	[Feature, ParameterKey( "TintMask" )] bool HasTintMask;
 	Texture2D TintMasks;
+	Texture2D ParallaxMask;
 	float SpecularIntensity = 1;
 
 	[Srgb] Texture2D Color0;
 	Texture2D Normal0;
 	Texture2D Specular0;
+	[Feature, ParameterKey( "ParallaxMapOn_0" )] bool Parallax0;
+	float ParallaxStrength0 = 0.1;
 	float TexCoordScale0 = 1;
 	float TexCoordRotate0;
 	float2 TexCoordOffset0;
@@ -33,6 +36,8 @@ public struct Multiblend : ISurface
 	[Srgb] Texture2D Color1;
 	Texture2D Normal1;
 	Texture2D Specular1;
+	[Feature, ParameterKey( "ParallaxMapOn_1" )] bool Parallax1;
+	float ParallaxStrength1 = 0.1;
 	float TexCoordScale1 = 1;
 	float TexCoordRotate1;
 	float2 TexCoordOffset1;
@@ -43,6 +48,8 @@ public struct Multiblend : ISurface
 	[Srgb] Texture2D Color2;
 	Texture2D Normal2;
 	Texture2D Specular2;
+	[Feature, ParameterKey( "ParallaxMapOn_2" )] bool Parallax2;
+	float ParallaxStrength2 = 0.1;
 	float TexCoordScale2 = 1;
 	float TexCoordRotate2;
 	float2 TexCoordOffset2;
@@ -53,6 +60,8 @@ public struct Multiblend : ISurface
 	[Srgb] Texture2D Color3;
 	Texture2D Normal3;
 	Texture2D Specular3;
+	[Feature, ParameterKey( "ParallaxMapOn_3" )] bool Parallax3;
+	float ParallaxStrength3 = 0.1;
 	float TexCoordScale3 = 1;
 	float TexCoordRotate3;
 	float2 TexCoordOffset3;
@@ -83,17 +92,60 @@ public struct Multiblend : ISurface
 		return i.SampleGrad( texture, Rotate( uv - 0.5, axis ) + 0.5 + offset, Rotate( dx, axis ), Rotate( dy, axis ) );
 	}
 
-	float4 SampleLayer( SurfaceInput<Varyings> i, MaterialTexture2D texture, float2 axis, float2 offset )
+	struct LayerOffsets
 	{
-		if ( !WorldspaceUvs ) return SamplePlane( i, texture, i.Uv, i.UvDdx, i.UvDdy, axis, offset );
+		float2 top;
+		float2 sideX;
+		float2 sideY;
+	}
+
+	LayerOffsets ProjectLayer( SurfaceInput<Varyings> i, float2 axis, float2 offset, int channel, float strength )
+	{
+		LayerOffsets layer;
+		layer.top = layer.sideX = layer.sideY = offset;
+		if ( strength == 0 ) return layer;
+
+		float3 ray = -i.View * strength;
+		if ( !WorldspaceUvs )
+		{
+			float height = SamplePlane( i, ParallaxMask, i.Uv, i.UvDdx, i.UvDdy, axis, offset )[channel];
+			layer.top += Rotate( float2( dot( ray, i.TangentU ), dot( ray, i.TangentV ) ) * height, axis );
+			return layer;
+		}
+
 		float3 uv = i.Varyings.WorldUv;
 		float3 dx = i.VaryingsDdx.WorldUv;
 		float3 dy = i.VaryingsDdy.WorldUv;
 		float2 blend = saturate( i.Varyings.Projection * 2 );
-		if ( blend.y == 1 ) return SamplePlane( i, texture, uv.xy, dx.xy, dy.xy, axis, offset );
-		float4 sides = SamplePlane( i, texture, float2( -uv.y, uv.z ), float2( -dx.y, dx.z ), float2( -dy.y, dy.z ), axis, offset );
-		if ( blend.x > 0 ) sides = lerp( sides, SamplePlane( i, texture, uv.xz, dx.xz, dy.xz, axis, offset ), blend.x );
-		return blend.y > 0 ? lerp( sides, SamplePlane( i, texture, uv.xy, dx.xy, dy.xy, axis, offset ), blend.y ) : sides;
+		if ( blend.y > 0 )
+		{
+			float height = SamplePlane( i, ParallaxMask, uv.xy, dx.xy, dy.xy, axis, offset )[channel];
+			layer.top += Rotate( float2( ray.x, -ray.y ) * height, axis );
+		}
+		if ( blend.y < 1 && blend.x < 1 )
+		{
+			float height = SamplePlane( i, ParallaxMask, float2( -uv.y, uv.z ), float2( -dx.y, dx.z ), float2( -dy.y, dy.z ), axis, offset )[channel];
+			layer.sideX += Rotate( float2( ray.y, -ray.z ) * height, axis );
+		}
+		if ( blend.y < 1 && blend.x > 0 )
+		{
+			float height = SamplePlane( i, ParallaxMask, uv.xz, dx.xz, dy.xz, axis, offset )[channel];
+			layer.sideY += Rotate( float2( ray.x, -ray.z ) * height, axis );
+		}
+		return layer;
+	}
+
+	float4 SampleLayer( SurfaceInput<Varyings> i, MaterialTexture2D texture, float2 axis, LayerOffsets offset )
+	{
+		if ( !WorldspaceUvs ) return SamplePlane( i, texture, i.Uv, i.UvDdx, i.UvDdy, axis, offset.top );
+		float3 uv = i.Varyings.WorldUv;
+		float3 dx = i.VaryingsDdx.WorldUv;
+		float3 dy = i.VaryingsDdy.WorldUv;
+		float2 blend = saturate( i.Varyings.Projection * 2 );
+		if ( blend.y == 1 ) return SamplePlane( i, texture, uv.xy, dx.xy, dy.xy, axis, offset.top );
+		float4 sides = SamplePlane( i, texture, float2( -uv.y, uv.z ), float2( -dx.y, dx.z ), float2( -dy.y, dy.z ), axis, offset.sideX );
+		if ( blend.x > 0 ) sides = lerp( sides, SamplePlane( i, texture, uv.xz, dx.xz, dy.xz, axis, offset.sideY ), blend.x );
+		return blend.y > 0 ? lerp( sides, SamplePlane( i, texture, uv.xy, dx.xy, dy.xy, axis, offset.top ), blend.y ) : sides;
 	}
 
 	float2 LayerAxis( float scale, float angle )
@@ -106,16 +158,16 @@ public struct Multiblend : ISurface
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		float2 axis0 = LayerAxis( TexCoordScale0, TexCoordRotate0 );
-		float2 offset0 = TexCoordOffset0 + i.Time * TexCoordScroll0;
+		LayerOffsets offset0 = ProjectLayer( i, axis0, TexCoordOffset0 + i.Time * TexCoordScroll0, 0, Parallax0 ? ParallaxStrength0 : 0 );
 		float4 color0 = SampleLayer( i, Color0, axis0, offset0 );
 		float2 axis1 = LayerAxis( TexCoordScale1, TexCoordRotate1 );
-		float2 offset1 = TexCoordOffset1 + i.Time * TexCoordScroll1;
+		LayerOffsets offset1 = ProjectLayer( i, axis1, TexCoordOffset1 + i.Time * TexCoordScroll1, 1, Parallax1 ? ParallaxStrength1 : 0 );
 		float4 color1 = SampleLayer( i, Color1, axis1, offset1 );
 		float2 axis2 = LayerAxis( TexCoordScale2, TexCoordRotate2 );
-		float2 offset2 = TexCoordOffset2 + i.Time * TexCoordScroll2;
+		LayerOffsets offset2 = ProjectLayer( i, axis2, TexCoordOffset2 + i.Time * TexCoordScroll2, 2, Parallax2 ? ParallaxStrength2 : 0 );
 		float4 color2 = SampleLayer( i, Color2, axis2, offset2 );
 		float2 axis3 = LayerAxis( TexCoordScale3, TexCoordRotate3 );
-		float2 offset3 = TexCoordOffset3 + i.Time * TexCoordScroll3;
+		LayerOffsets offset3 = ProjectLayer( i, axis3, TexCoordOffset3 + i.Time * TexCoordScroll3, 3, Parallax3 ? ParallaxStrength3 : 0 );
 		float4 color3 = SampleLayer( i, Color3, axis3, offset3 );
 
 		float3 heights = float3( color1.a, color2.a, color3.a );
