@@ -1,0 +1,48 @@
+import sbox.surface.v1;
+
+[VertexLayout( VertexLayout.Common ), Translucent, NoDepthWrite, Blend( BlendMode.Premultiplied ),
+	ShaderFlag( "translucent" ), ShaderFlag( "bWantsFBCopyTexture" )]
+public struct Glass : ISurface
+{
+	[Srgb, Opacity] Texture2D Color;
+	[Srgb] Texture2D TintColor;
+	Texture2D Normal;
+	Texture2D AmbientOcclusion;
+	[Engine( EngineResource.FrameBufferCopy )] Texture2D Background;
+	[Sampler( Filter.Trilinear, Address.Clamp )] SamplerState ScreenSampler;
+	float OpacityScale = 1;
+	float Metalness;
+	float EdgeColorFalloff = 3;
+	float EdgeColorThickness = 0.1;
+	float EdgeColorMaxOpacity = 0.5;
+	[Color] float3 EdgeColor;
+	float EmissiveEdgeColorFalloff = 3;
+	float EmissiveEdgeColorThickness = 0.1;
+	[Color] float3 EmissiveColor;
+	[Color] float3 EmissiveEdgeColor;
+	float EmissiveStrength = 0.5;
+
+	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
+	{
+		float4 color = i.Sample( Color, i.Uv );
+		float3 normal = i.Sample( Normal, i.Uv ).rgb;
+		o.Normal = i.NormalFromHemiOctahedron( normal.rg );
+		o.Roughness = normal.b;
+		o.Metalness = Metalness;
+		o.AmbientOcclusion = i.Sample( AmbientOcclusion, i.Uv ).r;
+
+		float opacity = saturate( color.a * OpacityScale * i.VertexTint.a );
+		float facing = dot( i.View, o.Normal );
+		float edge = pow( saturate( 1 - facing + EdgeColorThickness ), EdgeColorFalloff );
+		float3 transmission = i.Sample( TintColor, i.Uv ).rgb * ( 1 - opacity );
+		transmission *= lerp( 1.0, EdgeColor, edge * EdgeColorMaxOpacity * ( 1 - opacity ) );
+		transmission = lerp( 1.0, transmission, i.VertexTint.a );
+		float common = min( transmission.x, min( transmission.y, transmission.z ) );
+		o.Opacity = 1 - common;
+		o.Albedo = color.rgb * i.VertexTint.rgb * opacity * i.VertexTint.a;
+		float emissiveEdge = pow( saturate( 1 - facing + EmissiveEdgeColorThickness ), EmissiveEdgeColorFalloff );
+		o.Emission = lerp( EmissiveColor, EmissiveEdgeColor, emissiveEdge ) * EmissiveStrength * i.VertexTint.a;
+		if ( any( transmission > common ) )
+			o.Emission += Background.SampleLevel( ScreenSampler, i.ScreenUv * i.FrameBufferUvScale, 0 ).rgb * ( transmission - common );
+	}
+}

@@ -70,7 +70,7 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 		"vr_simple_markable.vfx" => "shaders/hlvr/simple_markable.shader",
 		"vr_simple.vfx" => "shaders/hlvr/simple.shader",
 		"vr_simple_liquid.vfx" => "shaders/cs2/simple_liquid.shader",
-		"vr_glass.vfx" => "shaders/glass.shader",
+		"vr_glass.vfx" => "shaders/hlvr/glass.shader",
 		"vr_glass_markable.vfx" => "shaders/hlvr/markable_glass.shader",
 		_ => base.ResolveShader( shader )
 	};
