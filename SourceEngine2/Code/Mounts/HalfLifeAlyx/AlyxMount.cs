@@ -44,7 +44,10 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 
 	protected override void ConfigureMaterial( Sandbox.Material material )
 	{
-		if ( material.ShaderName == "shaders/standard.shader" && material.GetFeature( "F_TEXTURE_ANIMATION" ) != 0 )
+		if ( material.ShaderName != "shaders/standard.shader" ) return;
+		if ( material.GetFeature( "F_FOLIAGE_ANIMATION" ) == 4 )
+			material.Shader = Sandbox.Shader.Load( "shaders/hlvr/frond.shader" );
+		else if ( material.GetFeature( "F_TEXTURE_ANIMATION" ) != 0 )
 			material.Shader = Sandbox.Shader.Load( "shaders/cs2/complex_surface.shader" );
 	}
 
