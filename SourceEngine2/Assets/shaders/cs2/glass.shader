@@ -8,6 +8,7 @@ static float3 paneTransmission;
 public struct GlassVertex
 {
 	public float4 Color : COLOR0;
+	public float HasColor : HAS_COLOR0;
 	public float4 Shard : TEXCOORD4;
 }
 
@@ -98,7 +99,7 @@ public struct GlassPanel : ISurface
 	public void Vertex( inout WorldVertexInput v, inout GlassVertex paint )
 	{
 		if ( VertexBreakAnimation && BreakTime > 0 ) AnimateShard( v, paint.Shard );
-		if ( !VertexBreakAnimation && ( !PaintVertexColors || !any( paint.Color ) ) ) paint.Color = 1;
+		if ( !VertexBreakAnimation && ( !PaintVertexColors || paint.HasColor == 0 ) ) paint.Color = 1;
 	}
 
 	// Blend the radiance and its directional normalization with the same probe weights.

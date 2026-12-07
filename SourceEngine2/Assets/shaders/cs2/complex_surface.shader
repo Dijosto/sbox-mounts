@@ -10,6 +10,7 @@ public struct ComplexUvs
 {
 	public float2 Primary;
 	public float4 Tint : COLOR0;
+	public float HasColor : HAS_COLOR0;
 }
 
 [VertexLayout( VertexLayout.Standard ), Stream( Stream.SecondaryUv ), StreamWhen( Stream.Color, PaintVertexColors ),
@@ -104,7 +105,7 @@ public struct ComplexSurface : ISurface
 
 	public void Vertex( inout WorldVertexInput v, inout Varyings values )
 	{
-		if ( !PaintVertexColors || !any( values.Tint ) ) values.Tint = 1;
+		if ( !PaintVertexColors || values.HasColor == 0 ) values.Tint = 1;
 		float2 uv = RotateTextureUv( v.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation ) + TexCoordCenter + TexCoordOffset;
 		if ( TextureAnimation )
 			uv = AnimatedTextureUv( uv, AnimationGrid, NumAnimationCells, TextureAnimationMode, AnimationFrame, v.Time + AnimationTimeOffset, AnimationTimePerFrame );

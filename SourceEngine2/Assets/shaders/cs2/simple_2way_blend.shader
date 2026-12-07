@@ -9,6 +9,7 @@ public struct BlendPaint
 	public float2 Primary;
 	public float4 Weights : TEXCOORD4;
 	public float4 Tint : COLOR0;
+	public float HasColor : HAS_COLOR0;
 }
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), StreamWhen( Stream.Color, PaintVertexColors ), ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" )]
@@ -42,7 +43,7 @@ public struct Cs2SimpleTwoWayBlend : ISurface
 		paint.Primary = RotateTextureUv( v.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation )
 			+ TexCoordCenter + TexCoordOffset + TexCoordScrollSpeed * v.Time;
 		paint.Weights.a = max( paint.Weights.a, 0.1 );
-		if ( !PaintVertexColors || !any( paint.Tint ) ) paint.Tint = 1;
+		if ( !PaintVertexColors || paint.HasColor == 0 ) paint.Tint = 1;
 	}
 
 	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<BlendPaint> i )

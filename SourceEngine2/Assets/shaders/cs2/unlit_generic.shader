@@ -6,6 +6,7 @@ public struct UnlitPaint
 {
 	public float2 Primary;
 	public float4 Color : COLOR0;
+	public float HasColor : HAS_COLOR0;
 }
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.Color ), ShaderFlagOf( "NoZPrepass", "DisableZPrepass" )]
@@ -49,7 +50,7 @@ public struct UnlitGeneric : ISurface
 
 	public void Vertex( inout WorldVertexInput v, inout Varyings paint )
 	{
-		if ( !any( paint.Color ) ) paint.Color = 1;
+		if ( paint.HasColor == 0 ) paint.Color = 1;
 		float2 uv = RotateTextureUv( v.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation ) + TexCoordCenter + TexCoordOffset;
 		if ( TextureAnimation )
 			uv = AnimatedTextureUv( uv, AnimationGrid, NumAnimationCells, TextureAnimationMode, AnimationFrame, v.Time + AnimationTimeOffset, AnimationTimePerFrame );

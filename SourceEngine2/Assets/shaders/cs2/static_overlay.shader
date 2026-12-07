@@ -6,6 +6,7 @@ public struct OverlayPaint
 {
 	public float2 Primary;
 	public float4 Tint : COLOR0;
+	public float HasColor : HAS_COLOR0;
 }
 
 [VertexLayout( VertexLayout.Standard ), StreamWhen( Stream.Color, PaintVertexColors ), NoDepthWrite, DepthBias( 250, 0.5 ),
@@ -69,7 +70,7 @@ public struct StaticOverlay : ISurface
 
 	public void Vertex( inout WorldVertexInput v, inout OverlayPaint paint )
 	{
-		if ( !PaintVertexColors || !any( paint.Tint ) ) paint.Tint = 1;
+		if ( !PaintVertexColors || paint.HasColor == 0 ) paint.Tint = 1;
 		float2 uv = RotateTextureUv( ( v.Uv - TexCoordCenter ) * TexCoordScale, TexCoordRotation )
 			+ TexCoordCenter + TexCoordOffset;
 		if ( TextureAnimation )

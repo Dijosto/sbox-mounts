@@ -6,6 +6,7 @@ public struct SimplePaint
 {
 	public float2 Primary;
 	public float4 Tint : COLOR0;
+	public float HasColor : HAS_COLOR0;
 }
 
 [VertexLayout( VertexLayout.Standard ), StreamWhen( Stream.Color, PaintVertexColors ), ShaderFlag( "NeedsLightProbe" )]
@@ -33,7 +34,7 @@ public struct SimpleSurface : ISurface
 	{
 		paint.Primary = RotateTextureUv( v.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation )
 			+ TexCoordCenter + TexCoordOffset + TexCoordScrollSpeed * v.Time;
-		if ( !PaintVertexColors || !any( paint.Tint ) ) paint.Tint = 1;
+		if ( !PaintVertexColors || paint.HasColor == 0 ) paint.Tint = 1;
 	}
 
 	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<SimplePaint> i )
