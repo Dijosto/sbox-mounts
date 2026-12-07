@@ -12,8 +12,10 @@ internal static class StaticParticleCable
 	{
 		var materialPath = data.GetString( "effect_name" ) switch
 		{
+			"particles/entity/path_particle_cable_default.vpcf" or
 			"particles/entity/path_particle_cable_static.vpcf" => "materials/cable/csgo_placeholder_cable.vmat",
 			"particles/entity/path_particle_cable_static_translucent.vpcf" => "materials/cable/csgo_placeholder_cable_translucent.vmat",
+			"particles/entity/path_particle_cable_tintable.vpcf" => "materials/cable/csgo_cable_tintable.vmat",
 			_ => null
 		};
 		if ( materialPath is null || !data.GetValue( "start_active", true ) ) return null;

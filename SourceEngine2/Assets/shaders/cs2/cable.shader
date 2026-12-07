@@ -18,6 +18,8 @@ public struct Cable : ISurface
 	[Srgb, Opacity] Texture2D Color;
 	Texture2D Normal;
 	Texture2D AmbientOcclusion;
+	Texture2D TintMask;
+	[Feature, ParameterKey( "TintMask" )] bool UseTintMask;
 	[ParameterKey( "Metalness" )] Texture2D MetalnessMap;
 	bool FogEnabled = true;
 
@@ -39,7 +41,8 @@ public struct Cable : ISurface
 	{
 		float4 color = i.Sample( Color, i.Uv );
 		float3 packed = i.Sample( Normal, i.Uv ).rgb;
-		o.Albedo = color.rgb * i.VertexTint.rgb;
+		float tintWeight = UseTintMask ? i.Sample( TintMask, i.Uv ).r : 1;
+		o.Albedo = color.rgb * lerp( 1.0, i.VertexTint.rgb, tintWeight );
 		o.Normal = i.NormalFromHemiOctahedron( packed.rg );
 		o.Roughness = packed.b;
 		o.Metalness = Translucent ? i.Sample( MetalnessMap, i.Uv ).g : color.a;
