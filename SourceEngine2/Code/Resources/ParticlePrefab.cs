@@ -27,6 +27,7 @@ internal static class ParticlePrefab
 		float spriteScale = 1;
 		float? refraction = null;
 		bool layered = false;
+		bool trail = false;
 		float layerZoom = 1, layerRate = 1;
 		int secondMin = 0, secondMax = 0;
 		float spriteAlpha = 1, centerY = 0, feather = 0;
@@ -45,8 +46,9 @@ internal static class ParticlePrefab
 		}
 		else if ( renderers.Length > 0 )
 		{
-			if ( renderers is not [Dictionary<string, object> renderer] || renderer.GetValueOrDefault( "_class" ) as string != "C_OP_RenderSprites"
+			if ( renderers is not [Dictionary<string, object> renderer] || renderer.GetValueOrDefault( "_class" ) is not ("C_OP_RenderSprites" or "C_OP_RenderTrails")
 				|| renderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true ) return null;
+			trail = renderer.GetValueOrDefault( "_class" ) is "C_OP_RenderTrails";
 			if ( renderer.GetValueOrDefault( "m_bRefract" ) is true )
 			{
 				if ( ident != "cs2" || renderer.GetValueOrDefault( "m_nOrientationType" ) is not (null or "PARTICLE_ORIENTATION_SCREEN_ALIGNED")
@@ -66,7 +68,18 @@ internal static class ParticlePrefab
 					|| !float.IsFinite( start ) || !float.IsFinite( end ) || start < 0 || end <= start ) return null;
 				sizeFade = new( start, end );
 			}
-			if ( SpriteTexture( renderer ) is { } spritePath ) texture = spritePath;
+			if ( trail )
+			{
+				// VelocityStretch places V=1 at the head, matching a Source trail with its V axis flipped.
+				if ( renderer.Keys.Any( key => key is not ("_class" or "m_vecTexturesInput") )
+					|| renderer.GetValueOrDefault( "m_vecTexturesInput" ) is not object[] { Length: 1 } layers
+					|| layers[0] is not Dictionary<string, object> layer || layer.Count != 2
+					|| layer.GetValueOrDefault( "m_hTexture" ) is not string pathToTexture
+					|| layer.GetValueOrDefault( "m_TextureControls" ) is not Dictionary<string, object> controls || controls.Count != 1
+					|| !ParticleLiteral.Scalar( controls.GetValueOrDefault( "m_flFinalTextureScaleV" ), out var vScale ) || vScale != -1 ) return null;
+				texture = pathToTexture;
+			}
+			else if ( SpriteTexture( renderer ) is { } spritePath ) texture = spritePath;
 			else if ( refraction is null && renderer.GetValueOrDefault( "m_vecTexturesInput" ) is object[] { Length: 2 } layers
 				&& layers[0] is Dictionary<string, object> alphaLayer && layers[1] is Dictionary<string, object> rgbLayer
 				&& alphaLayer.Count == 2 && alphaLayer.GetValueOrDefault( "m_nTextureChannels" ) is "SPRITECARD_TEXTURE_CHANNEL_MIX_A"
@@ -237,7 +250,7 @@ internal static class ParticlePrefab
 					randomColor = low == high ? low : new ParticleGradient { Type = ParticleGradient.ValueType.Range,
 						Evaluation = ParticleGradient.EvaluationType.Particle, ConstantA = low, ConstantB = high };
 					break;
-				case "C_INIT_RandomSecondSequence" when layered && entry.Keys.All( key => key is "_class" or "m_nSequenceMin" or "m_nSequenceMax" ):
+				case "C_INIT_RandomSecondSequence" when (layered || trail) && entry.Keys.All( key => key is "_class" or "m_nSequenceMin" or "m_nSequenceMax" ):
 					secondMin = Convert.ToInt32( entry.GetValueOrDefault( "m_nSequenceMin" ) );
 					secondMax = Convert.ToInt32( entry.GetValueOrDefault( "m_nSequenceMax" ) );
 					if ( secondMin < 0 || secondMax < secondMin || secondMax > 255 ) return null;
@@ -306,6 +319,7 @@ internal static class ParticlePrefab
 		{
 			sprite = GameResource.Load<Sprite>( $"mount://{ident}/{texture}/static.sprite" );
 			if ( sprite is null ) return null;
+			if ( trail && sprite.GetAnimation( 0 )?.Frames.FirstOrDefault()?.Texture?.SequenceCount > 0 ) return null;
 			if ( sprite.GetAnimation( 0 )?.Frames.FirstOrDefault()?.Texture?.HasAnimatedSequences != true ) animationRate = null;
 		}
 		return Build( ident, path, children, go =>
@@ -452,6 +466,7 @@ internal static class ParticlePrefab
 			if ( sprite is null ) return;
 			var draw = go.AddComponent<ParticleSpriteRenderer>();
 			draw.Sprite = sprite;
+			draw.VelocityStretch = trail;
 			draw.Scale = spriteScale;
 			draw.ApparentSizeFade = sizeFade;
 			draw.Additive = additive;
