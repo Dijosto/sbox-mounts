@@ -63,6 +63,40 @@ public abstract partial class UnityGameMount
 	}
 
 	readonly Dictionary<UnityAsset, Material> paintedMaterials = [];
+	readonly Dictionary<(Material, string), Material> changedMaterials = [];
+
+	/// <summary>
+	/// A copy of a material that one of the game's scripts changes as it plays: its picture slides across it,
+	/// or its colour moves between two. A script that colours a sprite sets its colour outright.
+	/// </summary>
+	internal Material ChangeMaterial( Material material, MaterialChange change )
+	{
+		var key = (material, change.Key);
+		lock ( changedMaterials )
+		{
+			if ( changedMaterials.TryGetValue( key, out var made ) ) return made;
+		}
+
+		var copy = material.CreateCopy( $"{material.Name}/changed{changedMaterials.Count}" );
+		if ( change.Scroll != default ) copy.Set( "g_vTexCoordScrollSpeed", change.Scroll );
+		if ( change.Pulses )
+		{
+			copy.SetFeature( "F_UNITY_PULSE", 1 );
+			copy.Set( "g_vColorTint", Vector3.One );
+			copy.Set( "g_flTintOpacity", 1f );
+			copy.Set( "g_vPulseFrom", new Vector4( change.First.r, change.First.g, change.First.b, change.First.a ) );
+			copy.Set( "g_vPulseTo", new Vector4( change.Last.r, change.Last.g, change.Last.b, change.Last.a ) );
+			copy.Set( "g_flPulseLength", change.Length );
+			copy.Set( "g_flPulseLoops", change.Loops ? 1f : 0f );
+			for ( int i = 0; i < MaterialChange.PointCount / 4; i++ )
+				copy.Set( $"g_vPulse{i}", new Vector4( change.Points[i * 4], change.Points[i * 4 + 1], change.Points[i * 4 + 2], change.Points[i * 4 + 3] ) );
+		}
+		lock ( changedMaterials )
+		{
+			if ( changedMaterials.TryGetValue( key, out var made ) ) return made;
+			return changedMaterials[key] = copy;
+		}
+	}
 
 	/// <summary>
 	/// Whether a material has no picture to colour its surface with: a mesh with colours of its own is drawn in those.

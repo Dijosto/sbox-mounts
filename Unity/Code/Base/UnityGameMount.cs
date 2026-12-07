@@ -262,6 +262,7 @@ public abstract partial class UnityGameMount : BaseGameMount
 		lock ( materials ) materials.Clear();
 		lock ( shaderStates ) shaderStates.Clear();
 		lock ( spriteMaterials ) spriteMaterials.Clear();
+		lock ( changedMaterials ) changedMaterials.Clear();
 		lock ( effects ) effects.Clear();
 		lock ( sheets ) sheets.Clear();
 		lock ( sprites )

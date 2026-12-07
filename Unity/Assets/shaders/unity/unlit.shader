@@ -7,6 +7,7 @@ Mode( Depth, S_MODE_DEPTH );
 #include "sbox/features.slangh"
 Feature( F_TRANSLUCENT, 0..1, "Blending" );
 Feature( F_UNITY_ADDITIVE, 0..1, "Blending" );
+Feature( F_UNITY_PULSE, 0..1, "Animation" );
 
 StaticCombo( S_TRANSLUCENT, F_TRANSLUCENT, Sys( ALL ) );
 #define MATERIAL_CONTROLLED_BACKFACES 1
@@ -42,6 +43,7 @@ struct PS_INPUT
 
 #if ( PROGRAM == VFX_PROGRAM_PS )
 StaticCombo( S_UNITY_ADDITIVE, F_UNITY_ADDITIVE, Sys( ALL ) );
+StaticCombo( S_UNITY_PULSE, F_UNITY_PULSE, Sys( ALL ) );
 #if S_TRANSLUCENT
 	// Unity's own blends: over what is behind, or added to it.
 	#define BLEND_MODE_ALREADY_SET
@@ -58,12 +60,45 @@ Texture2D g_tColor < Channel( RGBA, Box( TextureColor ), Srgb ); OutputFormat( B
 float g_flTintOpacity < Default( 1.0 ); >;
 float g_flAlphaRef < Default( -1.0 ); >;
 
+#if S_UNITY_PULSE
+// A colour a script moves between two along a curve: 32 points through its run, four to a setting. The run
+// is timed from when the object was made, which it gives as an attribute of its own.
+float4 g_vPulseFrom < Default4( 1.0, 1.0, 1.0, 1.0 ); >;
+float4 g_vPulseTo < Default4( 1.0, 1.0, 1.0, 1.0 ); >;
+float g_flPulseLength < Default( 1.0 ); >;
+float g_flPulseLoops < Default( 1.0 ); >;
+float4 g_vPulse0; float4 g_vPulse1; float4 g_vPulse2; float4 g_vPulse3;
+float4 g_vPulse4; float4 g_vPulse5; float4 g_vPulse6; float4 g_vPulse7;
+float g_flUnityTime < Attribute( "UnityTime" ); Default( 0.0 ); >;
+
+float PulsePoint( int index )
+{
+	float4 points[8] = { g_vPulse0, g_vPulse1, g_vPulse2, g_vPulse3, g_vPulse4, g_vPulse5, g_vPulse6, g_vPulse7 };
+	return points[index / 4][index % 4];
+}
+
+float4 Pulse()
+{
+	float through = g_flUnityTime / max( g_flPulseLength, 0.0001 );
+	through = g_flPulseLoops > 0.5 ? frac( through ) : saturate( through );
+	float at = through * 31.0;
+	int below = min( (int)floor( at ), 30 );
+	float value = lerp( PulsePoint( below ), PulsePoint( below + 1 ), at - below );
+	return lerp( g_vPulseFrom, g_vPulseTo, saturate( value ) );
+}
+#endif
+
 [shader( "pixel" )] PS_OUTPUT MainPs( PS_INPUT i )
 {
 	float4 color = Tex2DS( g_tColor, g_sAniso, i.vTextureCoords.xy );
 	FinalCombinerInput_t surface = PS_CommonProcessing( i );
 	surface.vDiffuseColor = 0;
 	surface.vSpecularColor = 0;
+#if S_UNITY_PULSE
+	float4 pulse = Pulse();
+	color.rgb *= SrgbGammaToLinear( pulse.rgb );
+	color.a *= pulse.a;
+#endif
 	surface.vEmissive = color.rgb * i.vVertexColor.rgb;
 	surface.flOpacity = color.a * g_flTintOpacity;
 	if ( surface.flOpacity <= g_flAlphaRef ) discard;

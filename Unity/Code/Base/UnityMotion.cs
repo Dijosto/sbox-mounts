@@ -34,7 +34,12 @@ public sealed class UnityMotion
 		/// <summary>Shows one of its bones at a time, so many a second.</summary>
 		Frames,
 		/// <summary>Is shown only while the curve is at one or more.</summary>
-		Blink
+		Blink,
+		/// <summary>Is coloured between two colours along the curve, which its material plays: on no bone, it only
+		/// needs the time since the object was made.</summary>
+		Colour,
+		/// <summary>Has its picture slide across it. Its material does this alone, so a model carries no such motion.</summary>
+		Scroll
 	}
 
 	/// <summary>
@@ -148,6 +153,9 @@ public sealed class UnityMotionPlayer : Component
 	Model played;
 	Playing[] playing = [];
 
+	// Whether the model's materials play a colour from when the object was made, and need to be told the time.
+	bool clock;
+
 	// Every bone a motion moves or carries, parents first, and what each is given this frame.
 	int[] moved = [];
 	Transform[] posed = [];
@@ -187,6 +195,8 @@ public sealed class UnityMotionPlayer : Component
 		played = renderer?.Model;
 		playing = [];
 		moved = [];
+		clock = false;
+		started = Time.Now;
 		if ( played is null || played.IsError || played.GetData<UnityMotions>() is not { Motions.Length: > 0 } data ) return;
 
 		var bones = played.Bones;
@@ -194,6 +204,11 @@ public sealed class UnityMotionPlayer : Component
 		var touched = new SortedSet<int>();
 		foreach ( var motion in data.Motions )
 		{
+			if ( motion.Kind == UnityMotion.Kinds.Colour )
+			{
+				clock = true;
+				continue;
+			}
 			var found = motion.Bones.Select( name => bones.GetBone( name )?.Index ?? -1 ).ToArray();
 			if ( found.Length == 0 || found.Any( i => i < 0 ) ) continue;
 			float rate = Random.Shared.Float( MathF.Min( motion.SlowestRate, motion.FastestRate ), MathF.Max( motion.SlowestRate, motion.FastestRate ) );
@@ -223,7 +238,6 @@ public sealed class UnityMotionPlayer : Component
 		shifts = new Vector3[all.Count];
 		turns = new Rotation[all.Count];
 		sizes = new float[all.Count];
-		started = Time.Now;
 	}
 
 	float started;
@@ -242,10 +256,11 @@ public sealed class UnityMotionPlayer : Component
 			renderer.ClearPhysicsBones();
 			Load();
 		}
+		float time = Time.Now - started;
+		if ( clock ) scene.Attributes.Set( "UnityTime", time );
 		if ( moved.Length == 0 ) return;
 
 		foreach ( int bone in moved ) (shifts[bone], turns[bone], sizes[bone]) = (Vector3.Zero, Rotation.Identity, 1);
-		float time = Time.Now - started;
 		foreach ( var one in playing ) Apply( one, time );
 
 		// Each bone as animated, in the model's space; then moved, and carried by its parent as moved.
@@ -382,4 +397,23 @@ internal sealed class ScriptedMotion
 	public System.Numerics.Vector3 From, To;
 	public float Rate;
 	public bool RandomFrames;
+
+	/// <summary>
+	/// The colours a part is coloured between, and how fast a picture slides across it, a second, in Unity's terms.
+	/// </summary>
+	public Color FirstColour = Color.White, LastColour = Color.White;
+	public System.Numerics.Vector2 Scroll;
+}
+
+/// <summary>
+/// What a script makes of a part's material: a picture that slides, or a colour that changes along a curve.
+/// </summary>
+internal sealed record MaterialChange( Vector2 Scroll, bool Pulses, Color First, Color Last, float[] Points, float Length, bool Loops )
+{
+	/// <summary>
+	/// How many points of the curve the material keeps.
+	/// </summary>
+	public const int PointCount = 32;
+
+	public string Key => $"{Scroll}|{Pulses}|{First}|{Last}|{Length}|{Loops}|{string.Join( ",", Points ?? [] )}";
 }

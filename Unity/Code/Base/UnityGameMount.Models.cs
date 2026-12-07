@@ -177,6 +177,9 @@ public abstract partial class UnityGameMount
 		Dictionary<int, string> boneNames = [];
 		Dictionary<(int Node, int Piece), int> pieceBones = [];
 
+		// The renderers whose materials a script changes, and how.
+		Dictionary<UnityAsset, MaterialChange> changed = [];
+
 		/// <summary>
 		/// The motions the game's scripts give what the model draws. A part a script shows one piece at a time,
 		/// or now and then, is split into pieces that each get a bone.
@@ -184,6 +187,7 @@ public abstract partial class UnityGameMount
 		List<ScriptedMotion> Moving( UnityHierarchy hierarchy, List<Part> parts, bool[] included )
 		{
 			var found = new List<ScriptedMotion>();
+			changed = [];
 			Host.ReadMotions( hierarchy, found );
 			if ( found.Count == 0 ) return found;
 
@@ -206,6 +210,10 @@ public abstract partial class UnityGameMount
 					parts.RemoveAt( at );
 					for ( int i = 0; i < motion.Frames.Length; i++ ) parts.Insert( at + i, shown with { Mesh = motion.Frames[i], BuiltIn = null, Piece = i } );
 				}
+				else if ( motion.Kind is UnityMotion.Kinds.Colour or UnityMotion.Kinds.Scroll )
+				{
+					if ( !Change( hierarchy, parts, motion ) || motion.Kind == UnityMotion.Kinds.Scroll ) continue;
+				}
 				else if ( motion.Kind == UnityMotion.Kinds.Blink )
 				{
 					int at = parts.FindIndex( p => p.Renderer.Equals( motion.Renderer ) && p.Piece < 0 && !p.Skinned );
@@ -219,13 +227,51 @@ public abstract partial class UnityGameMount
 		}
 
 		/// <summary>
+		/// Notes how a script changes the materials of the parts it is given: the renderer it names, or what its
+		/// object draws, or failing that what is drawn below it. False if it is given none.
+		/// </summary>
+		bool Change( UnityHierarchy hierarchy, List<Part> parts, ScriptedMotion motion )
+		{
+			var given = parts.FindAll( p => motion.Renderer.IsValid ? p.Renderer.Equals( motion.Renderer ) : p.Node.Index == motion.Target );
+			if ( given.Count == 0 && !motion.Renderer.IsValid )
+			{
+				given = parts.FindAll( p =>
+				{
+					for ( int index = p.Node.Index; index >= 0; index = hierarchy.Nodes[index].Parent )
+						if ( index == motion.Target ) return true;
+					return false;
+				} );
+			}
+			if ( given.Count == 0 ) return false;
+
+			foreach ( var part in given )
+			{
+				var before = changed.GetValueOrDefault( part.Renderer );
+				if ( motion.Kind == UnityMotion.Kinds.Scroll )
+				{
+					// The engine's pictures are the other way up, so sliding up is sliding down.
+					var scroll = new Vector2( motion.Scroll.X, -motion.Scroll.Y );
+					changed[part.Renderer] = before is null ? new MaterialChange( scroll, false, Color.White, Color.White, null, 1, true ) : before with { Scroll = scroll };
+					continue;
+				}
+				var points = new float[MaterialChange.PointCount];
+				for ( int i = 0; i < points.Length; i++ ) points[i] = motion.Curve.Evaluate( i / (points.Length - 1f) );
+				float length = motion.Duration / MathF.Max( motion.FastestRate, 0.0001f );
+				var pulse = new MaterialChange( before?.Scroll ?? default, true, motion.FirstColour, motion.LastColour, points, length, motion.Loop );
+				changed[part.Renderer] = pulse;
+			}
+			return true;
+		}
+
+		/// <summary>
 		/// A motion as the model carries it: on its bones, turned and moved in the engine's terms.
 		/// </summary>
 		UnityMotion Motion( UnityHierarchy hierarchy, ScriptedMotion motion )
 		{
 			var node = hierarchy.Nodes[motion.Target];
 			string[] bones;
-			if ( motion.Kind is UnityMotion.Kinds.Frames or UnityMotion.Kinds.Blink )
+			if ( motion.Kind == UnityMotion.Kinds.Colour ) bones = [];
+			else if ( motion.Kind is UnityMotion.Kinds.Frames or UnityMotion.Kinds.Blink )
 			{
 				int count = motion.Kind == UnityMotion.Kinds.Frames ? motion.Frames.Length : 1;
 				bones = new string[count];
@@ -607,6 +653,7 @@ public abstract partial class UnityGameMount
 				var material = sprite is not null ? Host.LoadSpriteMaterial( sprite.Texture, part.Renderer.Resolve( pointer ), renderer.Rgba( "m_Color" ) )
 					: painted ? Host.LoadPaintedMaterial( part.Renderer.Resolve( pointer ) )
 					: Host.LoadMaterial( part.Renderer.Resolve( pointer ) );
+				if ( changed.TryGetValue( part.Renderer, out var change ) ) material = Host.ChangeMaterial( material, change );
 				Color32 Paint( int vertex ) => painted ? (Color32)new Color( source.Colors[vertex].x, source.Colors[vertex].y, source.Colors[vertex].z, 1 ) : Color32.White;
 				drawn = drawn is { } so ? so.AddBBox( bounds ) : bounds;
 				var mesh = new Mesh( material ) { Bounds = bounds };

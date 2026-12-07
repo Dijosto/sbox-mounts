@@ -91,6 +91,30 @@ public sealed partial class BloonsTD6Mount
 				return motion.Renderer.IsValid ? motion : null;
 			}
 
+			case "CustomColorAnimator":
+			{
+				var motion = Animated( hierarchy, node, component, script, UnityMotion.Kinds.Colour );
+				if ( motion is null ) return null;
+				motion.FirstColour = script.Rgba( "color1" );
+				motion.LastColour = script.Rgba( "color2" );
+				return motion;
+			}
+
+			case "ScrollTexture":
+			{
+				// The picture slides one way, or the other where it is flipped.
+				float rate = script.Float( "rate" );
+				bool across = script.Bool( "horizontal" );
+				float sign = across ? (script.Bool( "flipUVX" ) ? -1 : 1) : (script.Bool( "flipUVY" ) ? -1 : 1);
+				return new ScriptedMotion
+				{
+					Kind = UnityMotion.Kinds.Scroll,
+					Target = node.Index,
+					Renderer = node.Components.Find( c => c.ClassId is ClassId.MeshRenderer or ClassId.SkinnedMeshRenderer or ClassId.SpriteRenderer ),
+					Scroll = across ? new( rate * sign, 0 ) : new( 0, rate * sign )
+				};
+			}
+
 			case "CustomMeshFrameAnimator":
 				return Flipped( node, component, script, ClassId.MeshRenderer, "meshRenderer" );
 
