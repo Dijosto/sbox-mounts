@@ -12,7 +12,7 @@ public struct GlassVertex
 }
 
 [VertexLayout( VertexLayout.Common ), StreamWhen( Stream.Color, PaintVertexColors ), StreamWhen( Stream.VertexPaintBlend, VertexBreakAnimation ), ShaderFlagOf( "translucent", "OpaqueCubemapRefraction == 0" ),
-	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
+	ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct GlassPanel : ISurface
 {
 	typealias Varyings = GlassVertex;
