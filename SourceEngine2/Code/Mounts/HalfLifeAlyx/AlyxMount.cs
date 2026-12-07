@@ -65,6 +65,7 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 		"vr_bloody_simple.vfx" => "shaders/hlvr/bloody_simple.shader",
 		"vr_energy_field.vfx" => "shaders/hlvr/energy_field.shader",
 		"vr_wireframe_hologram.vfx" => "shaders/hlvr/wireframe_hologram.shader",
+		"vr_hud_panel.vfx" => "shaders/hlvr/hud_panel.shader",
 		"vr_item_counter.vfx" => "shaders/hlvr/item_counter.shader",
 		"vr_monitor.vfx" => "shaders/hlvr/monitor.shader",
 		"vr_panorama.vfx" => "shaders/hlvr/panorama.shader",
