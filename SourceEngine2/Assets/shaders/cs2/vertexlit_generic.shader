@@ -124,7 +124,8 @@ public struct VertexLitGeneric : ISurface
 		float2 uv = i.Varyings.Primary;
 		float4 color = i.Sample( Color, uv, filtering );
 		float3 tint = NoTint ? 1.0 : SrgbGammaToLinear( ColorTint ) * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount );
-		float tintWeight = UseTintMask ? i.Sample( TintMask, ChooseUv( uv, i.Uv2, SecondaryTint ), filtering ).r : 1.0;
+		float2 tintUv = UseDecal && SecondaryTint ? i.Uv2 : uv;
+		float tintWeight = UseTintMask ? i.Sample( TintMask, tintUv, filtering ).r : 1.0;
 		o.Albedo = color.rgb * lerp( 1.0, tint, tintWeight );
 
 		float3 packed = i.Sample( Normal, i.Varyings.Normal, filtering ).rgb;
