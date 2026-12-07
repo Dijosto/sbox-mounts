@@ -11,6 +11,23 @@ public sealed class ParticleLightTint : Component
 	[RequireComponent] public ParticleEffect Effect { get; set; }
 	[Property] public float Amount { get; set; }
 
+	public enum BlendMode { Replace, Overlay, Darken, Lighten, Multiply }
+	[Property] public BlendMode Mode { get; set; }
+
+	internal static bool TryReadMode( object value, out BlendMode mode )
+	{
+		mode = value?.ToString() switch
+		{
+			null or "0" or "PARTICLEBLEND_DEFAULT" => BlendMode.Replace,
+			"1" or "PARTICLEBLEND_OVERLAY" => BlendMode.Overlay,
+			"2" or "PARTICLEBLEND_DARKEN" => BlendMode.Darken,
+			"3" or "PARTICLEBLEND_LIGHTEN" => BlendMode.Lighten,
+			"4" or "PARTICLEBLEND_MULTIPLY" => BlendMode.Multiply,
+			_ => (BlendMode)(-1)
+		};
+		return (int)mode >= 0;
+	}
+
 	Vector3? sampledPosition;
 	Task<Color> sample;
 	readonly Dictionary<Particle, Task<Color>> pending = new();
@@ -52,7 +69,21 @@ public sealed class ParticleLightTint : Component
 	void Apply( Particle particle, Color light )
 	{
 		var brightness = Effect.Brightness.Evaluate( particle, 4626 );
-		particle.Color = Color.Lerp( particle.Color, light, Amount ) * Effect.Tint * new Color( brightness, 1 );
+		var color = particle.Color;
+		float Channel( float baseValue, float tint )
+		{
+			float blended = Mode switch
+			{
+				BlendMode.Overlay => tint < 0.5f ? 2 * baseValue * tint : 1 - 2 * (1 - baseValue) * (1 - tint),
+				BlendMode.Darken => MathF.Min( baseValue, tint ),
+				BlendMode.Lighten => MathF.Max( baseValue, tint ),
+				BlendMode.Multiply => baseValue * tint,
+				_ => tint
+			};
+			return MathF.Min( 1, float.Lerp( baseValue, blended, Amount ) );
+		}
+		particle.Color = new Color( Channel( color.r, light.r ), Channel( color.g, light.g ), Channel( color.b, light.b ), color.a )
+			* Effect.Tint * new Color( brightness, 1 );
 	}
 
 	void Forget( Particle particle ) => pending.Remove( particle );
