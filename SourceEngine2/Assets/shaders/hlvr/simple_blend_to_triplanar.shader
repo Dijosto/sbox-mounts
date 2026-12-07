@@ -1,5 +1,8 @@
 import sbox.surface.v1;
 
+static float3 membraneWrapColor;
+static float4 membraneWrapParameters;
+
 public struct LayerPaint
 {
 	public float4 Blend : TEXCOORD4;
@@ -27,6 +30,9 @@ public struct SimpleBlendToTriplanar : ISurface
 	float3 XenWorldSpaceMotionScale = 1;
 	[Color] float3 XenGlowColor;
 	float XenGlowPower = 1;
+	float DiffuseWrap = 1;
+	float DiffuseExponent = 1;
+	[Color] float3 DiffuseWrapColor = float3( 1, 0.5, 0.3 );
 	float XenGlowRadius = 24;
 	float XenGlowUserBrightness;
 	[Feature] bool MaskUsesTriplanarBlending;
@@ -103,6 +109,12 @@ public struct SimpleBlendToTriplanar : ISurface
 		o.Metalness = lerp( MetalnessA, MetalnessB, blend );
 		o.Opacity = pow( i.VertexTint.a, FadeExponent );
 		o.Fog = FogEnabled;
+		if ( XenFoliage )
+		{
+			float scale = rcp( 1 + DiffuseWrap );
+			membraneWrapParameters = float4( DiffuseWrap, DiffuseExponent, scale, (1 + DiffuseExponent) * 0.5 * scale );
+			membraneWrapColor = (1 - blend) * DiffuseWrapColor * o.Albedo * (1 - o.Metalness);
+		}
 		if ( XenFoliage && XenGlowUserBrightness > 0 && XenGlowRadius > 0 )
 		{
 			float3 center = i.Varyings.GlowCenter;
@@ -112,5 +124,14 @@ public struct SimpleBlendToTriplanar : ISurface
 			float emission = lerp( i.SampleGrad( EmissiveMask, uv, dx, dy ).g, glowMask, blend );
 			o.Emission = SrgbGammaToLinear( XenGlowColor ) * (emission * pow( falloff, 8 ) * pulse * XenGlowPower * XenGlowUserBrightness);
 		}
+	}
+
+	public float3 Light( SurfaceOutput o, SurfaceInput<Varyings> i, LightSample light )
+	{
+		if ( !XenFoliage ) return 0;
+		float cosine = dot( o.Normal, light.Direction );
+		float4 wrap = membraneWrapParameters;
+		float wrapped = pow( max( 0, (cosine + wrap.x) * wrap.z ), wrap.y ) * wrap.w;
+		return membraneWrapColor * (wrapped - saturate( cosine )) * light.Color * (light.Attenuation * light.Visibility);
 	}
 }
