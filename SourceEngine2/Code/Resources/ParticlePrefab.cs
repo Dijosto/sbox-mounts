@@ -119,7 +119,23 @@ internal static class ParticlePrefab
 		}
 
 		var emitters = Operators( root, "m_Emitters" );
-		if ( emitters is not [Dictionary<string, object> emitter] ) return null;
+		float openingBurst = 0;
+		Dictionary<string, object> emitter;
+		switch ( emitters )
+		{
+			case [Dictionary<string, object> single]:
+				emitter = single;
+				break;
+			case [Dictionary<string, object> burst, Dictionary<string, object> continuous]
+				when burst.GetValueOrDefault( "_class" ) is "C_OP_InstantaneousEmitter"
+				&& continuous.GetValueOrDefault( "_class" ) is "C_OP_ContinuousEmitter":
+				if ( burst.Keys.Any( key => key is not ("_class" or "m_nParticlesToEmit") )
+					|| !ParticleLiteral.Scalar( burst.GetValueOrDefault( "m_nParticlesToEmit" ) ?? 100, out openingBurst )
+					|| !float.IsFinite( openingBurst ) || openingBurst < 0 ) return null;
+				emitter = continuous;
+				break;
+			default: return null;
+		}
 		bool instantaneous = emitter.GetValueOrDefault( "_class" ) as string == "C_OP_InstantaneousEmitter";
 		if ( !instantaneous && emitter.GetValueOrDefault( "_class" ) as string != "C_OP_ContinuousEmitter" ) return null;
 		string amountField = instantaneous ? "m_nParticlesToEmit" : "m_flEmitRate";
@@ -470,7 +486,7 @@ internal static class ParticlePrefab
 			if ( source is ParticleBoxEmitter box ) box.Size = Vector3.Zero;
 			source.Loop = false;
 			source.Duration = instantaneous || emissionDuration > 0 ? emissionDuration : float.MaxValue;
-			source.Burst = initial + (instantaneous ? emission : 0);
+			source.Burst = initial + (instantaneous ? emission : openingBurst);
 			source.Rate = instantaneous ? 0 : emission;
 			waterSprite?.Invoke( go );
 			if ( refraction is { } strength )
