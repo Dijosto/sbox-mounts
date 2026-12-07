@@ -219,6 +219,10 @@ public abstract class Tower : BaseNpc, Component.IPressable
 
 		// The tower it is kept by, the beast of another handler it has joined, and the strength others have
 		// given it by joining it.
+		// Where it waits about its tower while there is nothing for it to go for, and when it next moves.
+		public Vector3 Waits;
+		public TimeUntil Shifts;
+
 		public Tower Of;
 		public Helper LentTo;
 		public int Given;
@@ -708,7 +712,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			else if ( Networking.IsHost && helper.Stats.Flies is { } roams && i < Kept.Count )
 			{
 				var (kept, faced) = (Kept[i], Faced[i]);
-				Fly( roams, ref kept, ref faced, ref helper.Round );
+				Fly( roams, ref kept, ref faced, ref helper.Round, helper, i );
 				(Kept[i], Faced[i]) = (kept, faced);
 			}
 			if ( !helper.Shown.IsValid() || helper.Free ) continue;
@@ -732,7 +736,12 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// furthest along, as near as it stands off, or back to its tower when there is none. What keeps to its
 	/// tower goes only for bloons no further from it than it reaches.
 	/// </summary>
-	void Fly( GameModel.Flight flight, ref Vector3 flown, ref Rotation heading, ref float round )
+	// How far out of its tower something kept in the air waits, as a share of how far it goes for bloons, and
+	// in the game's units where it goes any distance; how long it waits at a place, at the least and the
+	// most; and how far apart those that go for one bloon keep, in the game's units.
+	const float WaitsOut = 0.5f, WaitsWithin = 25, WaitsLeast = 1, WaitsMost = 3, KeepsApart = 8;
+
+	void Fly( GameModel.Flight flight, ref Vector3 flown, ref Rotation heading, ref float round, Helper kept = null, int index = 0 )
 	{
 		float speed = flight.Speed * BloonsTD6Mount.Scale * (fasterFor ? 1 : flownFaster);
 		if ( !flight.Hovers )
@@ -755,10 +764,23 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			if ( target is null || bloon.Travelled > target.Travelled ) target = bloon;
 		}
 		var goal = target is null ? Vector3.Zero : (target.WorldPosition - WorldPosition).WithZ( 0 );
+		if ( kept is not null )
+		{
+			// Those a tower keeps don't sit on one another: they wait at places of their own about it, moving
+			// now and then, and come at a bloon from different sides.
+			if ( kept.Shifts )
+			{
+				kept.Shifts = Game.Random.Float( WaitsLeast, WaitsMost );
+				float within = (flight.Reach > 0 ? flight.Reach * WaitsOut : WaitsWithin) * BloonsTD6Mount.Scale;
+				kept.Waits = Rotation.FromYaw( Game.Random.Float( 0, 360 ) ).Forward * (within * MathF.Sqrt( Game.Random.Float( 0.1f, 1 ) ));
+			}
+			goal = target is null ? kept.Waits : goal + Rotation.FromYaw( 360f * index / Math.Max( helpers.Count, 1 ) ).Forward * (KeepsApart * BloonsTD6Mount.Scale);
+		}
 		var to = goal - flown;
 		float left = to.Length - (target is null ? 0 : flight.Stand * BloonsTD6Mount.Scale);
 		if ( left > Near * BloonsTD6Mount.Scale ) flown += to.Normal * MathF.Min( speed * Time.Delta, left );
-		if ( target is not null && !to.IsNearZeroLength ) heading = Rotation.LookAt( to );
+		if ( (target is not null || kept is not null) && to.Length > Near * BloonsTD6Mount.Scale ) heading = Rotation.LookAt( to );
+		else if ( target is not null && kept is not null ) heading = Rotation.LookAt( (target.WorldPosition - WorldPosition).WithZ( 0 ) - flown );
 	}
 
 	protected override void Think()
