@@ -27,6 +27,7 @@ internal static class ParticlePrefab
 		float spriteScale = 1;
 		float? refraction = null;
 		float spriteAlpha = 1, centerY = 0, feather = 0;
+		RangedFloat sizeFade = default;
 		float? animationRate = null;
 		bool fitToLife = false;
 		bool snapToFrame = false;
@@ -54,6 +55,13 @@ internal static class ParticlePrefab
 					|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flCenterYOffset" ) ?? 0, out centerY )
 					|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flAlphaScale" ) ?? 1, out spriteAlpha ) ) return null;
 				refraction = strength;
+			}
+			if ( renderer.ContainsKey( "m_flStartFadeSize" ) || renderer.ContainsKey( "m_flEndFadeSize" ) )
+			{
+				if ( !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flStartFadeSize" ) ?? 1e8f, out var start )
+					|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flEndFadeSize" ) ?? 2e8f, out var end )
+					|| !float.IsFinite( start ) || !float.IsFinite( end ) || start < 0 || end <= start ) return null;
+				sizeFade = new( start, end );
 			}
 			if ( SpriteTexture( renderer ) is { } spritePath ) texture = spritePath;
 			else return null;
@@ -408,6 +416,7 @@ internal static class ParticlePrefab
 			var draw = go.AddComponent<ParticleSpriteRenderer>();
 			draw.Sprite = sprite;
 			draw.Scale = spriteScale;
+			draw.ApparentSizeFade = sizeFade;
 			draw.Additive = additive;
 		} );
 	}
