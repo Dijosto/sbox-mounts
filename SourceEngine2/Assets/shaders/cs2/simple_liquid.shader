@@ -55,13 +55,18 @@ public struct SimpleLiquid : ISurface
 	float CubeRefractBrightness = 1;
 	float RefractRoughnessMultiplier = 1;
 
+	float3 LiquidUp()
+	{
+		return UseTestValues ? -normalize( TestGravityDir ) : float3( 0, 0, 1 );
+	}
+
 	public void Vertex( inout WorldVertexInput v, inout Varyings b )
 	{
 		b.Uv = RotateTextureUv( v.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation )
 			+ TexCoordCenter + TexCoordOffset + v.Time * TexCoordScrollSpeed;
 		if ( !NoLiquid )
 			b.LiquidTint = AdjustHueSaturation( SrgbGammaToLinear( LiquidColor ), LiquidColorHueShift, 1 ) * LiquidBrightness;
-		float3 up = UseTestValues ? -normalize( TestGravityDir ) : float3( 0, 0, 1 );
+		float3 up = LiquidUp();
 		float3 bitangent = cross( v.ObjectNormal, v.ObjectTangent.xyz ) * v.ObjectTangent.w;
 		float3 bottleUp = v.TangentU * v.ObjectTangent.z + v.TangentV * bitangent.z + v.Normal * v.ObjectNormal.z;
 		b.Orientation = dot( bottleUp, up );
@@ -72,20 +77,23 @@ public struct SimpleLiquid : ISurface
 		b.BackRadius = length( float3( local.xy, local.z * LiquidBackCylinderOrSphere ) );
 	}
 
-	float Fill( SurfaceInput<Varyings> i, float mask, float grazing, inout float roughness, out float waterline )
+	float Fill( SurfaceInput<Varyings> i, float mask, float grazing, float3 normal, inout float roughness, out float waterline )
 	{
 		float tilt = i.Varyings.Orientation;
 		float3 levels = lerp( LiquidLevelDownwardsMinMidMax, LiquidLevelSidewardsMinMidMax, saturate( tilt + 1 ) );
 		levels = lerp( levels, LiquidLevelUpwardsMinMidMax, saturate( tilt ) );
 		float fill = LiquidLevelHeight * lerp( 1 - LiquidLevelHeightDelta, 1, i.VertexTint.r );
 		float height = lerp( lerp( levels.x, levels.y, saturate( 2 * fill ) ), levels.z, saturate( 2 * fill - 1 ) );
-		float meniscus = (grazing * lerp( 0.25, 1, abs( i.Normal.z ) ) + 0.8 * pow( grazing, 5 )) * SurfaceTension;
-		float distance = i.Varyings.Height - height - meniscus;
+		float3 up = LiquidUp();
+		float viewUp = dot( i.View, up );
+		float meniscus = (grazing * lerp( 0.25, 1, length( normal * up ) ) + 0.8 * pow( grazing, 5 )) * SurfaceTension;
+		float tiltOffset = min( 0.3, saturate( 1 - abs( up.z ) ) ) * (grazing - 0.2) * 1.5;
+		float distance = i.Varyings.Height - height - meniscus + 0.05 * abs( viewUp ) - tiltOffset;
 		float sharpness = LiquidSharpness * mask * lerp( 1, 0.2, pow( roughness, 1.5 ) );
 		float face = (1 - grazing) * (1 - grazing);
 		waterline = (1 - saturate( abs( distance - 0.05 ) * face * sharpness )) * face * WaterLineStrength;
 		float front = 1 - saturate( distance * sharpness * 0.25 );
-		float depth = 1.5 * LiquidBackOffset * pow( saturate( i.View.z ), 2 ) * (1 - grazing) * i.Varyings.BackRadius;
+		float depth = 1.5 * LiquidBackOffset * pow( saturate( viewUp ), 2 ) * (1 - grazing) * i.Varyings.BackRadius;
 		float back = 1 - saturate( (distance - depth) * sharpness * 0.125 );
 		// Only the visible liquid surface and the meniscus change the glass roughness.
 		float surface = saturate( (back - front) * 2 );
@@ -105,7 +113,7 @@ public struct SimpleLiquid : ISurface
 		float edge = saturate( 2 * (grazing - FresnelGlassThickness) );
 		float waterline = 0;
 		o.Roughness = packed.b;
-		float fill = NoLiquid ? 0 : Fill( i, mask, grazing, o.Roughness, waterline );
+		float fill = NoLiquid ? 0 : Fill( i, mask, grazing, o.Normal, o.Roughness, waterline );
 		float3 tint = i.Varyings.LiquidTint * (1 - saturate( waterline ));
 		o.Albedo = color.rgb * lerp( 1, 0.2, edge * mask ) * lerp( 1, tint, fill );
 		o.Albedo *= 1 + BrightenEmptyArea * (mask - fill);
