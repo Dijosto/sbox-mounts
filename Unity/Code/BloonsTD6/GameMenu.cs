@@ -205,7 +205,11 @@ public sealed class GameMenu : PanelComponent
 	const float Button = 276, BarGap = 80;
 
 	// Where cash starts and how wide its text may be; how far down the round's label and count are.
-	const float CashAt = 640, CashWide = 480, LabelTop = 69, CountTop = 131;
+	const float CashAt = 640, CashWide = 480;
+
+	// The round's count is on the line of the lives and cash, whose text the game puts 40 below the top of
+	// their 180-tall groups; its label sits over it as before.
+	const float CountTop = (BarTall - 180) / 2 + 40, LabelTop = CountTop - 62;
 	const string LeftHud = "MainHudLeftAlign.prefab", RightHud = "MainHudRightAlign.prefab", Buttons = "RightPanel.prefab";
 
 	UnityCanvas.Element LayRounds( UnityCanvas made )
