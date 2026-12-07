@@ -77,7 +77,7 @@ public struct LightmappedGeneric : ISurface
 	float BlendSoftness = 0.5;
 	float LayerBorderOffset;
 	float LayerBorderSoftness = 0.5;
-	float LayerBorderStrength;
+	float LayerBorderStrength = 0.5;
 	float BevelBlendWidth = 4;
 	float BevelBlendSharpness = 2;
 	float BevelBlendStrength;

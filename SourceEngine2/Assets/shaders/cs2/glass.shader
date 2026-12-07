@@ -20,7 +20,7 @@ public struct GlassPanel : ISurface
 	float BreakTime;
 	float3 BreakShotPosition;
 	float BreakShotSize = 100;
-	float BreakBounceFloor;
+	float BreakBounceFloor = 64;
 	[Attribute( "$ent_renderbounds" )] float3 EntityRenderBounds;
 	[Srgb] Texture2D GlassDust;
 	[Srgb] Texture2D GlassTintColor;

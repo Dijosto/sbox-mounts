@@ -29,7 +29,7 @@ public struct Character : ISurface
 	[Color] float3 ColorTint = 1;
 	float ModelTintAmount = 1;
 	float3 SheenTintColor = 1;
-	float SheenScale = 1;
+	float SheenScale = 0.667;
 	float IridescentStrength = 0.75;
 	float IridescentHueShift = 0.5;
 	float IridescentFresnelStrength = 2;

@@ -37,10 +37,10 @@ public struct SimpleLiquid : ISurface
 	float LiquidBackCylinderOrSphere;
 	float SurfaceTension = 0.5;
 	float WaterLineStrength = 0.5;
-	float3 LiquidColor = 1;
+	float3 LiquidColor = float3( 0.6, 0.4, 0.1 );
 	float LiquidBrightness = 1;
 	float LiquidRoughness = 0.3;
-	float BrightenEmptyArea;
+	float BrightenEmptyArea = 3;
 	float MaskMinimum;
 	float MaskMaximum = 1;
 	float FresnelGlassThickness = 0.4;
