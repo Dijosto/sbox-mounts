@@ -8,7 +8,7 @@ public struct BlendPaint
 	public float4 Weights : TEXCOORD4;
 }
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), DepthBias( 250, 0.5 ), ShaderFlag( "SupportsLightmapping" ), ShaderFlagIf( "overlay", "Overlay" )]
+[VertexLayout( VertexLayout.Common ), StreamWhen( Stream.VertexPaintBlend, Layers ), DepthBias( 250, 0.5 ), ShaderFlag( "SupportsLightmapping" ), ShaderFlagIf( "overlay", "Overlay" )]
 public struct LightmappedGeneric : ISurface
 {
 	typealias Varyings = BlendPaint;
