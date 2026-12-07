@@ -168,5 +168,6 @@ internal readonly record struct UnityAsset( UnityFile File, long PathId )
 	/// <summary>
 	/// A name that is unique across the game's content.
 	/// </summary>
-	public string Key => $"{File.Name}/{PathId}";
+	/// None for no asset: a material may have no texture, and draws its tint alone.
+	public string Key => File is null ? "none" : $"{File.Name}/{PathId}";
 }

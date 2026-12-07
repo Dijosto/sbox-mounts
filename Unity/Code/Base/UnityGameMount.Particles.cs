@@ -504,7 +504,7 @@ public abstract partial class UnityGameMount
 		/// </summary>
 		static ParticleFloat Float( UnityMinMaxCurve value, float scale = 1, float offset = 0 ) => value.Mode switch
 		{
-			UnityMinMaxCurve.Modes.TwoConstants => new ParticleFloat( value.MinScalar * scale + offset, value.Scalar * scale + offset ),
+			UnityMinMaxCurve.Modes.TwoConstants => new ParticleFloat( Finite( value.MinScalar * scale + offset ), Finite( value.Scalar * scale + offset ) ),
 			UnityMinMaxCurve.Modes.Curve => new ParticleFloat
 			{
 				Type = ParticleFloat.ValueType.Curve,
@@ -518,8 +518,14 @@ public abstract partial class UnityGameMount
 				CurveA = ToCurve( value.MinCurve, value.Scalar * scale, offset ),
 				CurveB = ToCurve( value.MaxCurve, value.Scalar * scale, offset )
 			},
-			_ => value.Scalar * scale + offset
+			_ => Finite( value.Scalar * scale + offset )
 		};
+
+		// Unity lets a setting be infinite, as a particle that lives until its system is gone; the engine keeps
+		// its settings as numbers that must be finite, so that is as long as any game runs.
+		const float Forever = 1_000_000;
+
+		static float Finite( float value ) => float.IsNaN( value ) ? 0 : Math.Clamp( value, -Forever, Forever );
 
 		/// <summary>
 		/// A setting Unity reads along the system's duration as each particle is born. The engine reads these along
