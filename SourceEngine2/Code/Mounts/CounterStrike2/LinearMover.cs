@@ -1,4 +1,5 @@
 using Sandbox;
+using SourceEngine2;
 using System;
 using System.Linq;
 
@@ -58,7 +59,7 @@ public sealed class LinearMover : MovementTarget, IMapInput
 
 		LocalPosition = end;
 		destination = null;
-		MapSpawnOutputs.Fire( this, end == open ? fullyOpen : fullyClosed );
+		MapOutputs.Fire( this, end == open ? fullyOpen : fullyClosed );
 	}
 
 	void IMapInput.Accept( MapLoader.EntityOutput output )

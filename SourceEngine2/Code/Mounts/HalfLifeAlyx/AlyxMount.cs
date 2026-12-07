@@ -22,7 +22,13 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 
 	protected override bool CreateMapObject( Sandbox.GameObject go, Sandbox.MapLoader.ObjectEntry entity )
 	{
-		if ( entity.TypeName != "func_combine_barrier" ) return false;
+		switch ( entity.TypeName )
+		{
+			case "logic_relay": return MapRelay.Create( go, entity );
+			case "point_render_attr_curve": return RenderAttributeCurve.Create( go, entity );
+			case "func_combine_barrier": break;
+			default: return false;
+		}
 		var model = entity.GetResource<Sandbox.Model>( "model" );
 		if ( model is null || model.IsError ) return false;
 

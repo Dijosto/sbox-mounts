@@ -1,4 +1,5 @@
 using Sandbox;
+using SourceEngine2;
 
 namespace CounterStrike2;
 
