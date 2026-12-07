@@ -3,6 +3,7 @@ import sbox.surface.v1;
 #include "surface_layers.slangh"
 #include "environment_occlusion.slangh"
 #include "environment_color.slangh"
+#include "environment_height_trace.slangh"
 
 float2 MapWetness < Attribute( "CS2MapWetness" ); Default2( 1, 0 ); >;
 
@@ -44,6 +45,8 @@ public struct EnvironmentSurface : ISurface
 
 	[Srgb, Opacity] Texture2D Color1;
 	Texture2D Height1;
+	[Feature] bool ParallaxOcclusion;
+	float ParallaxStrength1 = 1;
 	Texture2D Normal1;
 	[Feature] bool DetailNormal;
 	Texture2D NormalDetail1;
@@ -100,6 +103,17 @@ public struct EnvironmentSurface : ISurface
 		float2 uv = RotateTextureUv( baseUv * TexCoordScale1 - TexCoordCenter1, TexCoordRotation1 )
 			+ TexCoordCenter1 + TexCoordOffset1;
 		float4 gradient = LayerGradient( i, UVSet1, TexCoordScale1, TexCoordRotation1 );
+		float2 displacement = 0;
+		if ( ParallaxOcclusion && UVSet1 != 0 && ParallaxStrength1 != 0 )
+		{
+			float3 dx = ddx( i.PositionFromOrigin ), dy = ddy( i.PositionFromOrigin );
+			float2 ray = ParallaxRay( dx, dy, i.Normal, i.View );
+			float mip = max( 2.0, Height1.Get().CalculateLevelOfDetail( g_MaterialFiltering, uv ) );
+			float height = TraceLayerHeight( Height1, uv, gradient, ray, length( cross( dx, dy ) ), mip,
+				MaterialReference ? HeightMapZeroPoint1 : 0.5, ParallaxStrength1 * ( MaterialReference ? HeightMapScale1 : 1 ) );
+			displacement = ray * height;
+			uv += gradient.xy * displacement.x + gradient.zw * displacement.y;
+		}
 		float4 color = i.SampleGrad( Color1, uv, gradient.xy, gradient.zw );
 		float3 normal = i.SampleGrad( Normal1, uv, gradient.xy, gradient.zw ).rgb;
 

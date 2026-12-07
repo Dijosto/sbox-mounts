@@ -1,62 +1,12 @@
-// Screen-space derivatives keep the authored height in world units across UV scales.
-static float TraceLayerHeight( MaterialTexture2D texture, float2 uv, float4 gradient, float2 ray,
-	float pixelArea, float mip, float zero, float scale )
-{
-	float uvArea = abs( gradient.x * gradient.w - gradient.y * gradient.z );
-	float amplitude = scale * 3 * clamp( sqrt( pixelArea / max( uvArea, 1e-20 ) ) / 128, 0.125, 8 );
-	float bottom = min( -zero * amplitude, (1 - zero) * amplitude );
-	float top = bottom + abs( amplitude );
-	float pixels = abs( amplitude ) * length( ray );
-	if ( pixels < 0.5 ) return 0;
-
-	float2 slope = gradient.xy * ray.x + gradient.zw * ray.y;
-	int steps = int( clamp( ceil( pixels / 32 ) * 4, 12, 16 ) );
-	float2 upper = float2( top, 0 );
-	for ( int step = 0; step < steps; ++step )
-	{
-		float h = top - step * (top - bottom) / steps;
-		float error = h - (texture.Get().SampleLevel( g_MaterialFiltering, uv + h * slope, mip ).r - zero) * amplitude;
-		if ( error > 0 )
-		{
-			upper = float2( h, error );
-			continue;
-		}
-
-		float2 lower = float2( h, error );
-		int previousSide = 0;
-		for ( int refine = 0; refine < 2; ++refine )
-		{
-			h = lerp( upper.x, lower.x, upper.y / max( upper.y - lower.y, 1e-6 ) );
-			error = h - (texture.Get().SampleLevel( g_MaterialFiltering, uv + h * slope, mip ).r - zero) * amplitude;
-			if ( error > 0 )
-			{
-				upper = float2( h, error );
-				if ( previousSide == 1 ) lower.y *= 0.5;
-				previousSide = 1;
-			}
-			else
-			{
-				lower = float2( h, error );
-				if ( previousSide == -1 ) upper.y *= 0.5;
-				previousSide = -1;
-			}
-		}
-		return lerp( upper.x, lower.x, upper.y / max( upper.y - lower.y, 1e-6 ) );
-	}
-	return bottom;
-}
+#include "environment_height_trace.slangh"
 
 void ApplyParallax( SurfaceInput<Varyings> i, float2 paint, inout float2 uv1, inout float2 uv2, inout float2 uv3, float4 g1, float4 g2, float4 g3, out float3 worldSlope, out float3 layerHeights )
 {
 	worldSlope = 0;
 	layerHeights = 0;
 	float3 dx = ddx( i.PositionFromOrigin ), dy = ddy( i.PositionFromOrigin );
-	float3 x = cross( dy, i.Normal ), y = cross( i.Normal, dx );
-	float det = dot( dx, x );
-	if ( abs( det ) < 1e-12 ) return;
-	float facing = dot( i.Normal, i.View );
-	float3 tangent = i.View - i.Normal * facing;
-	float2 ray = float2( dot( tangent, x ), dot( tangent, y ) ) / (det * max( facing, 0.3 ));
+	float2 ray = ParallaxRay( dx, dy, i.Normal, i.View );
+	if ( !any( ray ) ) return;
 	float area = length( cross( dx, dy ) );
 
 	// The coarsest height mip selects contributing layers before the finer height traces.
