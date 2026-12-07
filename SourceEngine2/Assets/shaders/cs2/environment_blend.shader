@@ -368,6 +368,14 @@ public struct EnvironmentBlend : ISurface
 		return lerp( first, SamplePlane( i, texture, p.second, scale ), p.blend );
 	}
 
+	// Height filtering follows the parallax-shifted UV. Color and normal maps retain the original footprint.
+	float4 SampleHeight( SurfaceInput<Varyings> i, MaterialTexture2D texture, float2 uv, int uvSet, float2 scale, Projection p, float4 gradient )
+	{
+		if ( ParallaxOcclusion && uvSet != 0 && !kSampleWithGradients && !i.Gradients )
+			return i.Sample( texture, uv );
+		return SampleLayer( i, texture, uv, uvSet, scale, p, gradient );
+	}
+
 	static float3 PlaneNormal( float2 packed, int axis )
 	{
 		float2 xy = float2( packed.x + packed.y - 1.00392163, packed.x - packed.y );
@@ -644,8 +652,8 @@ public struct EnvironmentBlend : ISurface
 		float4 g3 = LayerGradient( i, UVSet3, TexCoordScale3, TexCoordRotation3 );
 		float3 worldSlope = 0, layerHeights = 0;
 		if ( ParallaxOcclusion ) ApplyParallax( i, paintedLayers, uv1, uv2, uv3, g1, g2, g3, worldSlope, layerHeights );
-		float4 h1 = SampleLayer( i, Height1, uv1, UVSet1, TexCoordScale1, projection, g1 );
-		float4 h2 = SampleLayer( i, Height2, uv2, UVSet2, TexCoordScale2, projection, g2 );
+		float4 h1 = SampleHeight( i, Height1, uv1, UVSet1, TexCoordScale1, projection, g1 );
+		float4 h2 = SampleHeight( i, Height2, uv2, UVSet2, TexCoordScale2, projection, g2 );
 		float3 layerWeights = normalize( float3( saturate( 1 - paintedLayers.x - paintedLayers.y ), paintedLayers ) );
 		float baseAdjustment = layerWeights.x * MipSoftness( Height1, uv1, h1.r * HeightMapScale1 );
 		float adjustment2 = baseAdjustment + layerWeights.y * MipSoftness( Height2, uv2, h2.r * HeightMapScale2 );
@@ -718,7 +726,7 @@ public struct EnvironmentBlend : ISurface
 			float3( AOCombine2, RoughnessCombine2, MetalnessCombine2 ), float3( AOReplace2, RoughnessReplace2, MetalnessReplace2 ) );
 		if ( ThirdLayer )
 		{
-			float4 h3 = SampleLayer( i, Height3, uv3, UVSet3, TexCoordScale3, projection, g3 );
+			float4 h3 = SampleHeight( i, Height3, uv3, UVSet3, TexCoordScale3, projection, g3 );
 			float layer3 = paintedLayers.y;
 			if ( DirectionalLayer3 )
 				layer3 *= FacingMask( FacingDirection3, lerp( i.Normal, normal, FacingDirectionMaskNormalMapStrength3 ), FacingDirectionMaskSpread3, FacingDirectionMaskSoftness3 );
