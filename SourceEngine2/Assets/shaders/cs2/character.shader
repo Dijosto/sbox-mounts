@@ -2,9 +2,17 @@ import sbox.surface.v1;
 #include "color_adjustment.slangh"
 #include "surface_layers.slangh"
 
+public struct CharacterUv
+{
+	public float2 Primary;
+	public float2 Detail;
+}
+
 [VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct Character : ISurface
 {
+	typealias Varyings = CharacterUv;
+
 	[Srgb, Opacity] Texture2D Color;
 	[Srgb( false )] Texture2D Normal;
 	[ParameterKey( "Metalness" ), Srgb( false )] Texture2D MetalnessSheen;
@@ -61,9 +69,18 @@ public struct Character : ISurface
 		return saturate( AdjustHueSaturation( color, hue, saturation ) );
 	}
 
-	float3 ReadMaterial( SurfaceInput i, inout SurfaceOutput o )
+	public void Vertex( inout WorldVertexInput v, inout CharacterUv uv )
 	{
-		float2 uv = RotateTextureUv( i.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation ) + TexCoordCenter + TexCoordOffset + i.Time * TexCoordScrollSpeed;
+		uv.Primary = RotateTextureUv( v.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation ) + TexCoordCenter + TexCoordOffset + v.Time * TexCoordScrollSpeed;
+		if ( EnableAdjustments )
+			uv.Detail = RotateTextureUv( uv.Primary - 0.5, DetailTexCoordRotation ) * DetailTexCoordScale + 0.5 + DetailTexCoordOffset;
+	}
+
+	float3 ReadMaterial( SurfaceInput<Varyings> i, inout SurfaceOutput o )
+	{
+		float2 uv = i.Varyings.Primary;
+		i.UvDdx = i.VaryingsDdx.Primary;
+		i.UvDdy = i.VaryingsDdy.Primary;
 		float4 color = i.Sample( Color, uv );
 		float4 normal = i.Sample( Normal, uv );
 		float2 finish = i.Sample( MetalnessSheen, uv ).gb;
@@ -83,8 +100,10 @@ public struct Character : ISurface
 			float weight = MaskRoughnessAdjustmentsByTintMask ? mask : 1;
 			o.Roughness = saturate( lerp( 0.5, o.Roughness, lerp( 1, TextureRoughnessContrast, weight ) ) * lerp( 1, TextureRoughnessBrightness, weight ) );
 			o.Albedo = lerp( o.Albedo, AdjustColor( o.Albedo, Contrast, Brightness, HueShift, Saturation ), mask );
-			float2 detailUv = RotateTextureUv( i.Uv * DetailTexCoordScale, DetailTexCoordRotation ) + DetailTexCoordOffset;
-			float3 detail = AdjustColor( i.Sample( Detail, detailUv ).rgb, DetailContrast, DetailBrightness, DetailHueShift, DetailSaturation );
+			SurfaceInput<Varyings> detailInput = i;
+			detailInput.UvDdx = i.VaryingsDdx.Detail;
+			detailInput.UvDdy = i.VaryingsDdy.Detail;
+			float3 detail = AdjustColor( detailInput.Sample( Detail, i.Varyings.Detail ).rgb, DetailContrast, DetailBrightness, DetailHueShift, DetailSaturation );
 			float amount = DetailBlendFactor * (MaskDetailTextureByTintMask == 1 ? mask : MaskDetailTextureByTintMask == 2 ? 1 - mask : 1);
 			o.Albedo = lerp( o.Albedo, DetailBlendMode == 1 ? detail : o.Albedo * detail, amount );
 		}
@@ -101,9 +120,9 @@ public struct Character : ISurface
 		return specular;
 	}
 
-	public void Evaluate( SurfaceInput i, inout SurfaceOutput o ) { ReadMaterial( i, o ); }
+	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o ) { ReadMaterial( i, o ); }
 
-	public float4 Shade<L : ISurfaceLighting>( SurfaceInput i, L lighting, inout SurfaceOutput o )
+	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
 	{
 		float3 specular = ReadMaterial( i, o );
 		o = lighting.ApplyDecals( o );
