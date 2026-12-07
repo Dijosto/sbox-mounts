@@ -14,11 +14,22 @@ internal static class ParticlePrefab
 
 		var renderers = Operators( root, "m_Renderers" );
 		var children = Operators( root, "m_Children" );
+		int groupId = Convert.ToInt32( root.GetValueOrDefault( "m_nGroupID" ) );
+		(int Group, int Count)? selection = null;
+		var preEmission = Operators( root, "m_PreEmissionOperators" );
+		if ( preEmission is [Dictionary<string, object> choose] && choose.GetValueOrDefault( "_class" ) is "C_OP_ChooseRandomChildrenInGroup" )
+		{
+			if ( choose.GetValueOrDefault( "m_bRunOnce" ) is not true
+				|| choose.Keys.Any( k => k is not ("_class" or "m_bRunOnce" or "m_nChildGroupID" or "m_flNumberOfChildren") )
+				|| !ParticleLiteral.Scalar( choose.GetValueOrDefault( "m_flNumberOfChildren" ) ?? 1, out var count )
+				|| count < 0 || count >= int.MaxValue || count != MathF.Truncate( count ) ) return null;
+			selection = (Convert.ToInt32( choose.GetValueOrDefault( "m_nChildGroupID" ) ?? 1 ), (int)count);
+		}
 		if ( renderers.Length == 0 && children.Length > 0 && Operators( root, "m_Emitters" ).Length == 0
 			&& Operators( root, "m_Initializers" ).Length == 0 && Operators( root, "m_Operators" ).Length == 0
-			&& Operators( root, "m_PreEmissionOperators" ).Length == 0 && Operators( root, "m_ForceGenerators" ).Length == 0
+			&& (preEmission.Length == 0 || selection.HasValue) && Operators( root, "m_ForceGenerators" ).Length == 0
 			&& Operators( root, "m_Constraints" ).Length == 0 )
-			return Build( ident, path, children, null );
+			return Build( ident, path, children, groupId, selection, null );
 
 		string texture = null;
 		Action<GameObject> configureRenderer = null;
@@ -269,8 +280,7 @@ internal static class ParticlePrefab
 		if ( Operators( root, "m_Constraints" ).Length != 0 ) return null;
 		float? stopTime = null;
 		bool destroyOnStop = false;
-		var preEmission = Operators( root, "m_PreEmissionOperators" );
-		if ( preEmission.Length > 0 )
+		if ( preEmission.Length > 0 && selection is null )
 		{
 			if ( preEmission is not [Dictionary<string, object> stop] || stop.GetValueOrDefault( "_class" ) is not "C_OP_StopAfterCPDuration"
 				|| stop.Keys.Any( k => k is not ("_class" or "m_flDuration" or "m_bDestroyImmediately" or "m_bPlayEndCap") )
@@ -425,7 +435,7 @@ internal static class ParticlePrefab
 			if ( trail && sprite.GetAnimation( 0 )?.Frames.FirstOrDefault()?.Texture?.SequenceCount > 0 ) return null;
 			if ( sprite.GetAnimation( 0 )?.Frames.FirstOrDefault()?.Texture?.HasAnimatedSequences != true ) animationRate = null;
 		}
-		return Build( ident, path, children, go =>
+		return Build( ident, path, children, groupId, selection, go =>
 		{
 			var effect = go.AddComponent<ParticleEffect>();
 			if ( stopTime is { } limit )
@@ -599,7 +609,7 @@ internal static class ParticlePrefab
 
 	[ThreadStatic] static HashSet<string> loadingParents;
 
-	static PrefabFile Build( string ident, string path, object[] children, Action<GameObject> configure )
+	static PrefabFile Build( string ident, string path, object[] children, int groupId, (int Group, int Count)? selection, Action<GameObject> configure )
 	{
 		PrefabFile[] prefabs = [];
 		if ( children.Length > 0 )
@@ -625,12 +635,27 @@ internal static class ParticlePrefab
 		}
 
 		var builder = new PrefabBuilder().WithName( path );
+		const string groupKey = "ParticleGroupId";
+		if ( groupId != 0 ) builder.WithMetadata( groupKey, groupId.ToString() );
+		var selectedGroup = selection?.Group.ToString();
 		using ( builder.Scope() )
 		{
 			var root = new GameObject( false, path[(path.LastIndexOf( '/' ) + 1)..] );
 			configure?.Invoke( root );
+			List<PrefabFile> candidates = null;
 			foreach ( var prefab in prefabs )
-				GameObject.Clone( prefab, Transform.Zero, root );
+			{
+				if ( selectedGroup is not null && prefab.GetMetadata( groupKey, "0" ) == selectedGroup )
+					(candidates ??= []).Add( prefab );
+				else
+					GameObject.Clone( prefab, Transform.Zero, root );
+			}
+			if ( candidates is not null )
+			{
+				var picker = root.AddComponent<ParticleChildSelection>();
+				picker.Candidates = candidates.ToArray();
+				picker.Count = selection.Value.Count;
+			}
 			root.Enabled = true;
 		}
 		return builder.Create();
