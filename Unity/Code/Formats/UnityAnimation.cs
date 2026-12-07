@@ -41,6 +41,13 @@ internal sealed class UnityAnimation
 
 	public ReadOnlySpan<float> Frame( int frame ) => Samples.AsSpan( frame * CurveCount, CurveCount );
 
+	/// <summary>
+	/// A function the clip calls on its object's scripts when it reaches a frame, with the text given it.
+	/// </summary>
+	public readonly record struct Event( int Frame, string Function, string Data );
+
+	public Event[] Events = [];
+
 	const int TransformClass = 4, GameObjectClass = 1;
 
 	// A property other than a transform's is known by the checksum of its name.
@@ -83,6 +90,16 @@ internal sealed class UnityAnimation
 
 		float start = muscle.Float( "m_StartTime" ), stop = muscle.Float( "m_StopTime" );
 		animation.FrameCount = Math.Max( (int)MathF.Round( (stop - start) * animation.FrameRate ) + 1, 1 );
+
+		var events = new List<Event>();
+		foreach ( var item in data.Array( "m_Events" ) )
+		{
+			if ( item is not UnityStruct called ) continue;
+			int frame = Math.Clamp( (int)MathF.Round( (called.Float( "time" ) - start) * animation.FrameRate ), 0, animation.FrameCount - 1 );
+			events.Add( new( frame, called.String( "functionName" ), called.String( "data" ) ) );
+		}
+		events.Sort( ( a, b ) => a.Frame.CompareTo( b.Frame ) );
+		animation.Events = [.. events];
 		animation.Samples = new float[animation.FrameCount * animation.CurveCount];
 
 		SampleStreamed( animation, streamed.Array<uint>( "data" ), streamedCount, start );

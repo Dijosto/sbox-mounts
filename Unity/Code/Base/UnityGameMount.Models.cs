@@ -244,7 +244,7 @@ public abstract partial class UnityGameMount
 
 		static string GroupName( int group ) => $"switched{group}";
 
-		static List<(UnityAnimation Clip, Dictionary<int, bool[]> On)> ReadSwitches( UnityHierarchy hierarchy, List<(UnityAnimation Clip, Dictionary<uint, int> Targets)> clips )
+		internal static List<(UnityAnimation Clip, Dictionary<int, bool[]> On)> ReadSwitches( UnityHierarchy hierarchy, List<(UnityAnimation Clip, Dictionary<uint, int> Targets)> clips )
 		{
 			var found = new List<(UnityAnimation, Dictionary<int, bool[]>)>();
 			foreach ( var (clip, targets) in clips )
@@ -257,9 +257,37 @@ public abstract partial class UnityGameMount
 					for ( int f = 0; f < frames.Length; f++ ) frames[f] = clip.Frame( f )[track.Curve] >= 0.5f;
 					on[node] = frames;
 				}
+
+				// The game's scripts switch objects below the animated one by name when the clip calls them to.
+				foreach ( var called in clip.Events )
+				{
+					bool enable = called.Function == "EnableObject";
+					if ( !enable && called.Function != "DisableObject" || string.IsNullOrEmpty( called.Data ) ) continue;
+					int node = Named( hierarchy, targets.Values, called.Data );
+					if ( node < 0 ) continue;
+					if ( !on.TryGetValue( node, out var frames ) )
+					{
+						frames = new bool[clip.FrameCount];
+						Array.Fill( frames, hierarchy.Nodes[node].Active );
+						on[node] = frames;
+					}
+					for ( int f = called.Frame; f < frames.Length; f++ ) frames[f] = enable;
+				}
 				if ( on.Count > 0 ) found.Add( (clip, on) );
 			}
 			return found;
+		}
+
+		static int Named( UnityHierarchy hierarchy, IEnumerable<int> nodes, string name )
+		{
+			int loose = -1;
+			foreach ( int node in nodes.Order() )
+			{
+				var own = hierarchy.Nodes[node].Name;
+				if ( own == name ) return node;
+				if ( loose < 0 && string.Equals( own, name, StringComparison.OrdinalIgnoreCase ) ) loose = node;
+			}
+			return loose;
 		}
 
 		/// <summary>

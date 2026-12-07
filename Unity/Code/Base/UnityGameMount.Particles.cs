@@ -305,33 +305,11 @@ public abstract partial class UnityGameMount
 		// What the prefab's clip switches on and off as it plays, frame by frame: an object switched off when the
 		// prefab is made may be switched on by it.
 		var clip = ModelWriter.FirstClip( hierarchy );
-		var switches = new Dictionary<int, bool[]>();
-		if ( clip is { } played )
-		{
-			foreach ( var track in played.Clip.Tracks )
-			{
-				if ( track.Property != UnityAnimation.Property.Active || !played.Targets.TryGetValue( track.Path, out int node ) ) continue;
-				var on = new bool[played.Clip.FrameCount];
-				for ( int f = 0; f < on.Length; f++ ) on[f] = played.Clip.Frame( f )[track.Curve] >= 0.5f;
-				switches[node] = on;
-			}
-		}
+		var allSwitches = ModelWriter.ReadSwitches( hierarchy, ModelWriter.AllClips( hierarchy, null ) );
+		var switches = clip is { } played ? allSwitches.FirstOrDefault( c => c.Clip == played.Clip ).On ?? [] : [];
 
 		// Any of the prefab's clips may switch an object on: a model of it shows it as the clip it plays has it.
-		var switchedOn = new HashSet<int>();
-		foreach ( var (other, targets) in ModelWriter.AllClips( hierarchy, null ) )
-		{
-			foreach ( var track in other.Tracks )
-			{
-				if ( track.Property != UnityAnimation.Property.Active || !targets.TryGetValue( track.Path, out int node ) ) continue;
-				for ( int f = 0; f < other.FrameCount; f++ )
-				{
-					if ( other.Frame( f )[track.Curve] < 0.5f ) continue;
-					switchedOn.Add( node );
-					break;
-				}
-			}
-		}
+		var switchedOn = allSwitches.SelectMany( c => c.On ).Where( o => Array.IndexOf( o.Value, true ) >= 0 ).Select( o => o.Key ).ToHashSet();
 		bool SwitchedOn( UnityHierarchy.Node node ) => node.Active || switchedOn.Contains( node.Index );
 
 		foreach ( var node in hierarchy.Nodes )
