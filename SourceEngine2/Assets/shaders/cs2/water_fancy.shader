@@ -31,7 +31,7 @@ public struct FancyWater : ISurface
 	[Srgb] Texture2D Debris;
 	Texture2D DebrisNormal;
 	TextureCube LowEndCubeMap;
-	[Attribute( "CS2LowQualityWater" )] bool LowQualityWater;
+	[Attribute( "WaterDetailLevel" )] int WaterDetailLevel = 2;
 	[Engine( EngineResource.FrameBufferCopy )] Texture2D Background;
 	[Attribute( "BlueNoise" )] Texture2D BlueNoise;
 	[Attribute( "CS2WaterEffects" )] Texture2D WaterEffects;
@@ -497,7 +497,7 @@ public struct FancyWater : ISurface
 			float3 reflectionNormal = lighting.ViewToWorld( normalize( viewNormal * float3( 1, 2, 2 ) ) );
 			float reflectionRoughness = lerp( max( 0.01, o.Roughness ), 1, clamp( layers.DistanceEffect, 0, 0.35 ) );
 			float3 reflection;
-			if ( LowQualityWater )
+			if ( WaterDetailLevel == 0 )
 			{
 				float3 direction = reflect( -i.View, o.Normal );
 				float mip = 6 * sqrt( reflectionRoughness );
