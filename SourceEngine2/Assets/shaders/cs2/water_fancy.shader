@@ -83,6 +83,7 @@ public struct FancyWater : ISurface
 	float Glossiness = 0.75;
 	float Reflectance = 0.2;
 	float DebrisReflectance = 0.1;
+	float DebrisOilyness = 0.1;
 	float FoamMin;
 	float FoamMax = 1;
 	float FoamScale = 1;
@@ -444,6 +445,7 @@ public struct FancyWater : ISurface
 			bank = Background.SampleLevel( ClampSampler, i.ScreenUv * i.FrameBufferUvScale, 0 ).rgb;
 			bias = -0.03 * clamp( dot( bank, float3( 0.2125, 0.7154, 0.0721 ) ), 0, 0.4 );
 		}
+		float sceneDepth = i.Skybox ? 1 : max( 0, dot( i.ScenePosition - i.Position, i.CameraDirection ) ) * 0.01 + bias;
 		float3 receiver = i.ScenePosition;
 		float3 refracted = 0;
 		float projectedSilt = 0;
@@ -499,8 +501,12 @@ public struct FancyWater : ISurface
 				}
 				reflection = lerp( reflection, screen.rgb * SSRBrightness, saturate( screen.a ) );
 			}
-			float baseReflectance = lerp( Reflectance, DebrisReflectance, layers.DebrisMask );
 			float grazing = pow( 1 - facing, FresnelExponent );
+			float oil = saturate( layers.Submergence * 20 ) * DebrisOilyness
+				* saturate( 1 - sceneDepth * i.View.z * 5 ) / (1 + distance( i.Camera, i.Position ) * 0.005);
+			float hue = frac( grazing * 20 + (layers.Debris.a - 0.5) * 8 + i.Time * 0.1 );
+			reflection *= lerp( float3( 1 ), HsvToRgb( float3( hue, 1, 0.75 ) ), oil );
+			float baseReflectance = lerp( Reflectance, DebrisReflectance, layers.DebrisMask );
 			float visibility = 1 - saturate( layers.Foam + layers.DebrisMask ) * 0.75 - layers.Foam * 2;
 			color = lerp( light.Color( o ), reflection, saturate( lerp( baseReflectance, 1, grazing ) * visibility * 1.5 ) );
 		}
@@ -515,7 +521,6 @@ public struct FancyWater : ISurface
 		}
 		if ( !i.Skybox )
 		{
-			float sceneDepth = max( 0, dot( i.ScenePosition - i.Position, i.CameraDirection ) ) * 0.01 + bias;
 			float coverage = saturate( EdgeHardness * waterDepth + layers.Foam + 2 * layers.Debris.a - 1.5 );
 			float darkening = saturate( sceneDepth * i.View.z * 60 ) / (1 + distance( i.Camera, i.Position ) * 0.002);
 			color = lerp( bank * lerp( 1, 0.6, darkening ), color, coverage );
