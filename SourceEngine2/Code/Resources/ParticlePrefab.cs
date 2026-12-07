@@ -237,10 +237,13 @@ internal static class ParticlePrefab
 		}
 		if ( move && positionNoise is not null ) return null;
 		Vector3 frequency = default, noiseScale = default;
-		float radialPull = 0;
+		float radialPull = 0, twistAmount = 0;
+		Vector3 twistAxis = default;
+		bool localTwist = false;
 		var forces = Operators( root, "m_ForceGenerators" );
 		if ( forces.Length > 0 && (!move || forces is not [Dictionary<string, object> forceGenerator]
-			|| (!ParticleForces.ReadRadialPull( forceGenerator, out radialPull ) && !ParticleForces.ReadNoise( forceGenerator, out frequency, out noiseScale ))) ) return null;
+			|| (!ParticleForces.ReadRadialPull( forceGenerator, out radialPull ) && !ParticleForces.ReadNoise( forceGenerator, out frequency, out noiseScale )
+				&& !ParticleForces.ReadTwist( forceGenerator, out twistAxis, out twistAmount, out localTwist ))) ) return null;
 		if ( Operators( root, "m_Constraints" ).Length != 0 ) return null;
 		float? stopTime = null;
 		bool destroyOnStop = false;
@@ -487,7 +490,7 @@ internal static class ParticlePrefab
 			effect.Alpha = alpha;
 			effect.Brightness = brightness;
 			effect.InitialScale = diameter;
-			bool applyForces = maxSpeed >= 0 || noiseScale != Vector3.Zero || radialPull != 0;
+			bool applyForces = maxSpeed >= 0 || noiseScale != Vector3.Zero || radialPull != 0 || twistAmount != 0;
 			effect.Force = !applyForces && gravity != Vector3.Zero;
 			effect.ForceDirection = gravity;
 			effect.ForceSpace = ParticleEffect.SimulationSpace.World;
@@ -496,6 +499,9 @@ internal static class ParticlePrefab
 				var movement = go.AddComponent<ParticleForces>();
 				movement.Gravity = gravity;
 				movement.RadialPull = radialPull;
+				movement.TwistAxis = twistAxis;
+				movement.TwistAmount = twistAmount;
+				movement.LocalTwistAxis = localTwist;
 				movement.Drag = Math.Clamp( drag, 0, 1 );
 				movement.Frequency = frequency;
 				movement.Scale = noiseScale;

@@ -12,6 +12,9 @@ public sealed class ParticleForces : Component
 	[RequireComponent] public ParticleEffect Effect { get; set; }
 	[Property] public Vector3 Gravity { get; set; }
 	[Property] public float RadialPull { get; set; }
+	[Property] public Vector3 TwistAxis { get; set; }
+	[Property] public float TwistAmount { get; set; }
+	[Property] public bool LocalTwistAxis { get; set; }
 	[Property] public float Drag { get; set; }
 	[Property] public Vector3 Frequency { get; set; }
 	[Property] public Vector3 Scale { get; set; }
@@ -40,7 +43,19 @@ public sealed class ParticleForces : Component
 			&& ParticleLiteral.Scalar( op.GetValueOrDefault( "m_fForceAmount" ) ?? 100, out amount ) && float.IsFinite( amount );
 	}
 
-	Vector3 origin;
+	internal static bool ReadTwist( Dictionary<string, object> op, out Vector3 axis, out float amount, out bool local )
+	{
+		axis = Vector3.Up;
+		amount = 0;
+		local = op.GetValueOrDefault( "m_bLocalSpace" ) is true;
+		return op.GetValueOrDefault( "_class" ) is "C_OP_TwistAroundAxis"
+			&& op.Keys.All( key => key is "_class" or "m_TwistAxis" or "m_fForceAmount" or "m_bLocalSpace" or "m_nControlPointNumber" )
+			&& Convert.ToInt32( op.GetValueOrDefault( "m_nControlPointNumber" ) ) == 0
+			&& (!op.TryGetValue( "m_TwistAxis", out var direction ) || ParticleLiteral.Vector( direction, out axis ))
+			&& ParticleLiteral.Scalar( op.GetValueOrDefault( "m_fForceAmount" ) ?? 0, out amount ) && float.IsFinite( amount );
+	}
+
+	Vector3 origin, twistAxis;
 	float step, retention;
 	protected override void OnEnabled()
 	{
@@ -55,7 +70,8 @@ public sealed class ParticleForces : Component
 	void Prepare( float dt )
 	{
 		step = dt;
-		if ( RadialPull != 0 ) origin = WorldPosition;
+		if ( RadialPull != 0 || TwistAmount != 0 ) origin = WorldPosition;
+		if ( TwistAmount != 0 ) twistAxis = (LocalTwistAxis ? WorldRotation * TwistAxis : TwistAxis).Normal;
 		retention = MathF.Pow( 1 - Drag, 30 * dt );
 	}
 
@@ -63,6 +79,18 @@ public sealed class ParticleForces : Component
 	{
 		var acceleration = Gravity;
 		if ( RadialPull != 0 ) acceleration += (origin - particle.Position).Normal * RadialPull;
+		if ( TwistAmount != 0 )
+		{
+			const float epsilon = 1.1920929e-7f;
+			var offset = particle.Position - origin;
+			if ( offset.LengthSquared > epsilon )
+			{
+				var direction = offset.Normal;
+				float alignment = 1 - Vector3.Dot( direction, twistAxis );
+				if ( alignment * alignment > epsilon )
+					acceleration += Vector3.Cross( direction, twistAxis ) * TwistAmount;
+			}
+		}
 		if ( Scale != Vector3.Zero ) acceleration += Sample( particle.Position * Frequency ) * Scale;
 		var velocity = particle.Velocity * retention + acceleration * (step * particle.TimeScale);
 		particle.Velocity = MaximumSpeed >= 0 ? velocity.ClampLength( MaximumSpeed ) : velocity;
