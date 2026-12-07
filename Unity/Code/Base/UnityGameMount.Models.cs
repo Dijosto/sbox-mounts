@@ -168,6 +168,7 @@ public abstract partial class UnityGameMount
 			var builder = Model.Builder.WithName( name );
 			var bones = animated && animate ? AddBones( builder, hierarchy, parts ) : null;
 			if ( solid || prop ) (solidVertices, solidIndices) = ([], []);
+			ragdollPoints = prop && bones is not null ? [] : null;
 			(drawn, corners) = (null, []);
 
 			// Each group's first choice is how it rests, which is how the model is drawn until a clip switches it.
@@ -222,7 +223,8 @@ public abstract partial class UnityGameMount
 					SwitchNodeRest = [.. switchedHeld.Select( h => h.Resting )]
 				} );
 			}
-			if ( prop ) AddHull( builder );
+			if ( prop && !AddRagdoll( builder, hierarchy, bones ) ) AddHull( builder );
+			else if ( prop ) { }
 			else if ( solidIndices is { Count: > 0 } )
 			{
 				builder.AddCollisionMesh( solidVertices, solidIndices );
@@ -386,6 +388,144 @@ public abstract partial class UnityGameMount
 		}
 
 		List<Vector3> solidVertices;
+
+		// A skinned prop's vertices with the bone that moves each most, to build its ragdoll from.
+		List<(Vector3 Position, int Bone)> ragdollPoints;
+
+		/// <summary>
+		/// The points a body's hull is made around: the farthest out each way, then others spread through the rest.
+		/// </summary>
+		static Vector3[] HullPoints( List<Vector3> points )
+		{
+			if ( points.Count <= MostBodyHullPoints ) return [.. points];
+			var chosen = new HashSet<int>();
+			for ( int x = -1; x <= 1; x++ )
+			for ( int y = -1; y <= 1; y++ )
+			for ( int z = -1; z <= 1; z++ )
+			{
+				if ( x == 0 && y == 0 && z == 0 ) continue;
+				var way = new Vector3( x, y, z );
+				int best = 0;
+				for ( int i = 1; i < points.Count; i++ ) if ( Vector3.Dot( points[i], way ) > Vector3.Dot( points[best], way ) ) best = i;
+				chosen.Add( best );
+			}
+			int left = MostBodyHullPoints - chosen.Count;
+			for ( int i = 0; i < left; i++ ) chosen.Add( (int)((long)i * points.Count / left) );
+			return [.. chosen.Take( MostBodyHullPoints ).Select( i => points[i] )];
+		}
+
+		static readonly string[] Limbs = ["arm", "hand", "leg", "thigh", "calf", "foot", "shoulder", "wing", "fin"];
+
+		static int Strongest( UnityMesh mesh, int index, int[] skinBones )
+		{
+			int best = 0;
+			for ( int d = 1; d < 4; d++ ) if ( mesh.BoneWeights[index * 4 + d] > mesh.BoneWeights[index * 4 + best] ) best = d;
+			return skinBones[mesh.BoneIndices[index * 4 + best]];
+		}
+
+		// A bone is a body of its own when it moves this many vertices, over this share of the model's size.
+		const int FewestBodyVertices = 12;
+		const float SmallestBodyShare = 0.1f;
+		const int MostBodies = 24, FewestBodies = 4;
+		// The engine makes no hull with more than about forty-five corners: a body's is made around fewer points.
+		const int MostBodyHullPoints = 40;
+		const float JointSwing = 45, JointTwist = 25;
+
+		/// <summary>
+		/// A skinned prop limp as a ragdoll: a body around the vertices each of its larger bones moves, the
+		/// smaller bones' vertices given to the bone above them, each body jointed to the nearest above it.
+		/// The game has no ragdolls of its own, so they are made from how the skin is weighted.
+		/// </summary>
+		bool AddRagdoll( ModelBuilder builder, UnityHierarchy hierarchy, Dictionary<int, int> bones )
+		{
+			if ( ragdollPoints is not { Count: > 0 } || bones is null ) return false;
+
+			// Only a creature goes limp: a rig with a head and limbs. A machine's moving parts stay as they are.
+			var named = bones.Keys.Select( n => hierarchy.Nodes[n].Name.ToLowerInvariant() ).ToList();
+			if ( !named.Any( n => n.Contains( "head" ) ) || !named.Any( n => Limbs.Any( n.Contains ) ) ) return false;
+
+			// Each bone's object, parent bone and place at rest. A piece's bone is its object's.
+			int count = bones.Count;
+			var nodeOf = new int[count];
+			foreach ( var (node, bone) in bones ) nodeOf[bone] = node;
+			var parentOf = new int[count];
+			var rest = new Transform[count];
+			for ( int b = 0; b < count; b++ )
+			{
+				var node = hierarchy.Nodes[nodeOf[b]];
+				parentOf[b] = node.Parent >= 0 && bones.TryGetValue( node.Parent, out int up ) ? up : -1;
+				rest[b] = new Transform( Host.ToEngine( node.World.Translation ), ToEngine( node.WorldRotation ) );
+			}
+			var pieceOwner = pieceBones.ToDictionary( p => p.Value, p => bones.GetValueOrDefault( p.Key.Node ) );
+
+			var points = Enumerable.Range( 0, count ).Select( _ => new List<Vector3>() ).ToArray();
+			var all = BBox.FromPositionAndSize( ragdollPoints[0].Position );
+			foreach ( var (position, bone) in ragdollPoints )
+			{
+				int owner = bone < count ? bone : pieceOwner.GetValueOrDefault( bone );
+				points[owner].Add( position );
+				all = all.AddPoint( position );
+			}
+			float size = MathF.Max( all.Size.x, MathF.Max( all.Size.y, all.Size.z ) );
+
+			// From the tips in: a bone too small to be a body gives its vertices to its parent.
+			bool[] body = null;
+			for ( float share = SmallestBodyShare; share < 1; share *= 1.5f )
+			{
+				var held = points.Select( p => new List<Vector3>( p ) ).ToArray();
+				body = new bool[count];
+				for ( int b = count - 1; b >= 0; b-- )
+				{
+					if ( held[b].Count == 0 ) continue;
+					var extent = BBox.FromPoints( held[b] ).Size;
+					bool large = held[b].Count >= FewestBodyVertices && MathF.Max( extent.x, MathF.Max( extent.y, extent.z ) ) >= size * share;
+					if ( large || parentOf[b] < 0 ) body[b] = true;
+					else
+					{
+						held[parentOf[b]].AddRange( held[b] );
+						held[b].Clear();
+					}
+				}
+				if ( body.Count( x => x ) <= MostBodies )
+				{
+					points = held;
+					break;
+				}
+				body = null;
+			}
+			if ( body is null || body.Count( x => x ) < FewestBodies ) return false;
+
+			// Bodies are added parents first; joints know them by that order.
+			var index = new int[count];
+			int bodies = 0;
+			for ( int b = 0; b < count; b++ )
+			{
+				index[b] = -1;
+				if ( !body[b] ) continue;
+				var local = points[b].Select( p => rest[b].PointToLocal( p ) ).ToList();
+				var hull = HullPoints( local );
+				var bounds = BBox.FromPoints( local );
+				var added = builder.AddBody( boneName: boneNames[nodeOf[b]] ).SetBindPose( rest[b] );
+				if ( hull.Length < 4 || MathF.Min( bounds.Size.x, MathF.Min( bounds.Size.y, bounds.Size.z ) ) < ThinnestHull )
+					added.AddBox( Vector3.Max( bounds.Size, ThinnestHull ) / 2, new Transform( bounds.Center ) );
+				else added.AddHull( hull );
+				index[b] = bodies++;
+			}
+
+			// Each body hangs from the nearest above it, at its own bone, free to swing as far as a limb would.
+			int first = Array.FindIndex( index, i => i >= 0 );
+			for ( int b = 0; b < count; b++ )
+			{
+				if ( index[b] < 0 || b == first ) continue;
+				int above = parentOf[b];
+				while ( above >= 0 && index[above] < 0 ) above = parentOf[above];
+				if ( above < 0 ) above = first;
+				builder.AddBallJoint( index[above], index[b], rest[above].ToLocal( rest[b] ), rest[b].ToLocal( rest[b] ) )
+					.WithSwingLimit( JointSwing )
+					.WithTwistLimit( -JointTwist, JointTwist );
+			}
+			return true;
+		}
 
 		// What the game's scripts move in the model being made, and the bones its objects and pieces became.
 		List<ScriptedMotion> motions = [];
@@ -875,7 +1015,11 @@ public abstract partial class UnityGameMount
 							vertices[i].Bones = new( (byte)rigidBone, 0, 0, 0 );
 							vertices[i].Weights = new( 255, 0, 0, 0 );
 						}
-						else SetWeights( ref vertices[i], source, vertex, skinBones );
+						else
+						{
+							SetWeights( ref vertices[i], source, vertex, skinBones );
+							ragdollPoints?.Add( (vertices[i].Position, Strongest( source, vertex, skinBones )) );
+						}
 					}
 					mesh.CreateVertexBuffer<SkinVertex>( vertices.Length, vertices );
 				}
