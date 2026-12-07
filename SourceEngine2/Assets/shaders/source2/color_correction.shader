@@ -30,16 +30,14 @@ struct PixelInput
 
 Texture2D ColorBuffer < Attribute( "ColorBuffer" ); SrgbRead( true ); >;
 Texture3D g_tGradingVolume < SrgbRead( false ); >;
+float2 GradingUvTransform;
 float Blend < Attribute( "blend" ); Default( 1 ); >;
 
 [shader( "pixel" )] float4 MainPs( PixelInput i ) : SV_Target0
 {
 	float4 source = ColorBuffer.SampleLevel( g_sBilinearClamp, i.Uv, 0 );
-	uint width, height, depth;
-	g_tGradingVolume.GetDimensions( width, height, depth );
-	float3 dims = float3( width, height, depth );
 	float3 displayColor = SrgbLinearToGamma( source.rgb );
-	float3 uvw = (saturate( displayColor ) * (dims - 1) + 0.5) / dims;
+	float3 uvw = saturate( displayColor ) * GradingUvTransform.x + GradingUvTransform.y;
 	float3 graded = g_tGradingVolume.SampleLevel( g_sBilinearClamp, uvw, 0 ).rgb;
 	return float4( SrgbGammaToLinear( lerp( displayColor, graded, Blend ) ), source.a );
 }

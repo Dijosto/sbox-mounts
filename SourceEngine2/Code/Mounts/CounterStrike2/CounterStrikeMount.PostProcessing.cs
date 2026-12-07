@@ -16,7 +16,11 @@ public sealed partial class CounterStrikeMount
 		if ( grade is not { IsError: false } ) return null;
 
 		var material = Sandbox.Material.Create( profilePath + "/color_correction.vmat", "shaders/source2/color_correction.shader" );
-		material?.Set( "g_tGradingVolume", grade );
+		if ( material is null ) return null;
+
+		float texel = 1.0f / grade.Width;
+		material.Set( "GradingUvTransform", new Vector2( 1 - texel, 0.5f * texel ) );
+		material.Set( "g_tGradingVolume", grade );
 		return material;
 	}
 
