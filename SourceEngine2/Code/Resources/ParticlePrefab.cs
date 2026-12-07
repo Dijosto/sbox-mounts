@@ -26,6 +26,9 @@ internal static class ParticlePrefab
 		float brightness = 1;
 		float spriteScale = 1;
 		float? refraction = null;
+		bool layered = false;
+		float layerZoom = 1, layerRate = 1;
+		int secondMin = 0, secondMax = 0;
 		float spriteAlpha = 1, centerY = 0, feather = 0;
 		RangedFloat sizeFade = default;
 		float? animationRate = null;
@@ -64,6 +67,21 @@ internal static class ParticlePrefab
 				sizeFade = new( start, end );
 			}
 			if ( SpriteTexture( renderer ) is { } spritePath ) texture = spritePath;
+			else if ( refraction is null && renderer.GetValueOrDefault( "m_vecTexturesInput" ) is object[] { Length: 2 } layers
+				&& layers[0] is Dictionary<string, object> alphaLayer && layers[1] is Dictionary<string, object> rgbLayer
+				&& alphaLayer.Count == 2 && alphaLayer.GetValueOrDefault( "m_nTextureChannels" ) is "SPRITECARD_TEXTURE_CHANNEL_MIX_A"
+				&& alphaLayer.GetValueOrDefault( "m_hTexture" ) is string sheet && Equals( rgbLayer.GetValueOrDefault( "m_hTexture" ), sheet )
+				&& rgbLayer.Count == 3 && rgbLayer.GetValueOrDefault( "m_nTextureChannels" ) is "SPRITECARD_TEXTURE_CHANNEL_MIX_RGB"
+				&& rgbLayer.GetValueOrDefault( "m_TextureControls" ) is Dictionary<string, object> controls
+				&& controls.Keys.All( k => k is "m_flZoomScale" or "m_flFinalTextureUVRotation" )
+				&& ParticleLiteral.Scalar( controls.GetValueOrDefault( "m_flZoomScale" ) ?? 1, out layerZoom )
+				&& ParticleLiteral.Scalar( controls.GetValueOrDefault( "m_flFinalTextureUVRotation" ) ?? 0, out layerRate ) )
+			{
+				texture = sheet;
+				layered = true;
+				if ( renderer.GetValueOrDefault( "m_nFeatheringMode" ) is "PARTICLE_DEPTH_FEATHERING_ON_OPTIONAL"
+					&& !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flFeatheringMaxDist" ) ?? 15, out feather ) ) return null;
+			}
 			else return null;
 			if ( !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flOverbrightFactor" ) ?? 1, out brightness ) ) return null;
 			if ( !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out spriteScale ) ) return null;
@@ -219,6 +237,11 @@ internal static class ParticlePrefab
 					randomColor = low == high ? low : new ParticleGradient { Type = ParticleGradient.ValueType.Range,
 						Evaluation = ParticleGradient.EvaluationType.Particle, ConstantA = low, ConstantB = high };
 					break;
+				case "C_INIT_RandomSecondSequence" when layered && entry.Keys.All( key => key is "_class" or "m_nSequenceMin" or "m_nSequenceMax" ):
+					secondMin = Convert.ToInt32( entry.GetValueOrDefault( "m_nSequenceMin" ) );
+					secondMax = Convert.ToInt32( entry.GetValueOrDefault( "m_nSequenceMax" ) );
+					if ( secondMin < 0 || secondMax < secondMin || secondMax > 255 ) return null;
+					break;
 				case "C_INIT_RandomSequence" when sequence is null && entry.Keys.All( key => key is "_class" or "m_nSequenceMin" or "m_nSequenceMax" or "m_WeightedList" ):
 					int first = Convert.ToInt32( entry.GetValueOrDefault( "m_nSequenceMin" ) );
 					int last = Convert.ToInt32( entry.GetValueOrDefault( "m_nSequenceMax" ) );
@@ -279,7 +302,7 @@ internal static class ParticlePrefab
 		}
 
 		Sprite sprite = null;
-		if ( texture is not null && refraction is null )
+		if ( texture is not null && refraction is null && !layered )
 		{
 			sprite = GameResource.Load<Sprite>( $"mount://{ident}/{texture}/static.sprite" );
 			if ( sprite is null ) return null;
@@ -410,6 +433,20 @@ internal static class ParticlePrefab
 				card.CenterY = centerY;
 				card.FeatherDistance = feather;
 				card.RadiusScale = spriteScale;
+				return;
+			}
+			if ( layered )
+			{
+				var card = go.AddComponent<LayeredParticleSprite>();
+				card.TextureSheet = $"mount://{ident}/{texture}";
+				card.SequenceMin = secondMin;
+				card.SequenceMax = secondMax;
+				card.LayerRate = layerRate == 0 ? 1 : layerRate;
+				card.LayerZoom = Math.Max( 1, layerZoom );
+				card.SizeFade = sizeFade;
+				card.FeatherDistance = feather;
+				card.RadiusScale = spriteScale;
+				card.AlphaScale = 1;
 				return;
 			}
 			if ( sprite is null ) return;
