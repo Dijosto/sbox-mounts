@@ -16,6 +16,7 @@ public struct BottleVertex
 struct LiquidLayer
 {
 	float Fill;
+	float InnerGlow;
 	float3 Tint;
 	float3 Normal;
 	float Roughness;
@@ -80,6 +81,8 @@ public struct SimpleLiquid : ISurface
 	float LiquidColorHueShift;
 	[Color] float3 LiquidColor = float3( 0.6, 0.4, 0.1 );
 	float LiquidBrightness = 1;
+	float LiquidInnerGlow = 0.1;
+	float LiquidEmissiveStrength;
 	float LiquidRoughness = 0.3;
 	float LiquidSpecularStrength = 1;
 	float LiquidSurfaceSpecularStrength = 1;
@@ -226,6 +229,8 @@ public struct SimpleLiquid : ISurface
 			* coverage * interfaceMask * (0.25 + backFade * (2.0 / 3));
 		LiquidLayer layer;
 		layer.Fill = coverage;
+		float depthBelowSurface = max( -distance - meniscus - tiltOffset, 0 );
+		layer.InnerGlow = LiquidInnerGlow * LiquidBrightness * face * (1 - grazing) / (1 + depthBelowSurface);
 		layer.Tint = i.Varyings.LiquidTint * (1 - saturate( waterline ))
 			* lerp( 1, bubbles.Color * 4, saturate( BubbleOpacity * bubbles.Coverage * front ) );
 		layer.Normal = normalize( lerp( glassNormal, surfaceNormal, weight ) );
@@ -253,6 +258,8 @@ public struct SimpleLiquid : ISurface
 		layer.GlassColor = color.rgb;
 		float fill = layer.Fill * mask;
 		o.Albedo = color.rgb * lerp( 1, 0.2, edge * mask ) * lerp( 1, layer.Tint, fill );
+		o.Albedo += layer.Tint * (fill * layer.InnerGlow);
+		o.Emission += layer.Tint * (fill * LiquidEmissiveStrength);
 		o.Albedo *= 1 + BrightenEmptyArea * (mask - fill);
 		o.Metalness = color.a;
 		return float3( mask, layer.Fill, packed.b );
