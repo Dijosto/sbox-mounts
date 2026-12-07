@@ -1,5 +1,7 @@
 import sbox.surface.v1;
 #include "cubemap_fog.slangh"
+#include "sbox/classes/env_map.slangh"
+#include "refraction.slangh"
 
 static float clearGlassFraction;
 
@@ -9,12 +11,14 @@ public struct GlassVertex
 	public float4 Shard : TEXCOORD4;
 }
 
-[VertexLayout( VertexLayout.Common ), StreamWhen( Stream.Color, PaintVertexColors ), StreamWhen( Stream.VertexPaintBlend, VertexBreakAnimation ), Translucent, NoDepthWrite, ShaderFlag( "translucent" ),
-	Blend( BlendMode.Premultiplied ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
+[VertexLayout( VertexLayout.Common ), StreamWhen( Stream.Color, PaintVertexColors ), StreamWhen( Stream.VertexPaintBlend, VertexBreakAnimation ), ShaderFlagOf( "translucent", "OpaqueCubemapRefraction == 0" ),
+	ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
 public struct GlassPanel : ISurface
 {
 	typealias Varyings = GlassVertex;
 
+	[Feature, Range( 0, 1 ), BlendMap( BlendMode.Premultiplied, BlendMode.Opaque )] int OpaqueCubemapRefraction;
+	float RefractMinRoughness;
 	[Feature] bool PaintVertexColors;
 	[Feature] bool VertexBreakAnimation;
 	float BreakTime;
@@ -134,6 +138,16 @@ public struct GlassPanel : ISurface
 		o.Albedo = dust.rgb * dustCoverage * (1 + transmission * pow( paneTint, 1.6 ));
 		o.Transmission = dust.rgb * (tint.a * dustCoverage * dustCoverage);
 		o.BackfaceTransmission = true;
-		o.Opacity = 1 - dot( transmission, float3( 0.2125, 0.7154, 0.0721 ) );
+		if ( OpaqueCubemapRefraction != 0 )
+		{
+			float3 probeNormal = RefractionProbeNormal( i.View, o.Normal, 0.66 );
+			float roughness = lerp( RefractMinRoughness, 1, o.Roughness );
+			o.Emission += transmission * EnvMap::From( i.Position, i.ScreenPosition, probeNormal, roughness.xx );
+			o.Opacity = 1;
+		}
+		else
+		{
+			o.Opacity = 1 - dot( transmission, float3( 0.2125, 0.7154, 0.0721 ) );
+		}
 	}
 }

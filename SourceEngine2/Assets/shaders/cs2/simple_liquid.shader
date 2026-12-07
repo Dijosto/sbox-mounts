@@ -1,5 +1,6 @@
 import sbox.surface.v1;
 #include "surface_layers.slangh"
+#include "refraction.slangh"
 
 public struct BottleVertex
 {
@@ -114,16 +115,7 @@ public struct SimpleLiquid : ISurface
 		o = lighting.ApplyDecals( o );
 		SurfaceLight lit = lighting.LightMaterial( o );
 		float eta = lerp( GlassRefraction, LiquidRefraction, layers.y );
-		float3 ray = refract( -i.View, o.Normal, eta );
-		// Environment samples a reflected direction. Its halfway vector selects the refracted ray.
-		float3 halfway = ray + i.View;
-		float lengthSq = dot( halfway, halfway );
-		float3 probeNormal = o.Normal;
-		if ( dot( ray, ray ) > 0 )
-		{
-			float3 axis = abs( i.View.z ) < 0.9 ? float3( 0, 0, 1 ) : float3( 0, 1, 0 );
-			probeNormal = lengthSq > 1e-8 ? halfway * rsqrt( lengthSq ) : normalize( cross( i.View, axis ) );
-		}
+		float3 probeNormal = RefractionProbeNormal( i.View, o.Normal, eta );
 		float3 environment = lighting.Environment( probeNormal, saturate( o.Roughness * RefractRoughnessMultiplier ) );
 		float transmission = layers.x * lerp( CubeRefractTransparency, CubeRefractLiquidTransparency, layers.y );
 		float grazing = 1 - saturate( dot( i.View, o.Normal ) );
