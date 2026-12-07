@@ -160,6 +160,7 @@ public struct FancyWater : ISurface
 		float waveBias = -clamp( distanceEffect, 0, 0.5 );
 		float2 scale = max( WaveScale, 0.001 );
 		float angle = WaterInitialDirection;
+		float height = 0;
 		float2 normal = 0, phase = 0, displacement = 0;
 		for ( int n = 0; n < WaveIterations; n++ )
 		{
@@ -169,27 +170,32 @@ public struct FancyWater : ISurface
 			float2 uv = scroll + (baseUv + 3 * displacement + phase) / scale;
 			float3 wave = WavesNormalHeight.SampleBias( WaveSampler, uv, waveBias ).rgb - 0.5;
 			float2 strength = min( 1, scale.yx / scale ) * weight * 0.2;
-			displacement += viewSlope * wave.b * weight * length( scale ) * 0.01 * WavesHeightOffset * amplitude;
+			float heightWeight = weight * length( scale ) * 0.01;
+			displacement += viewSlope * wave.b * heightWeight * WavesHeightOffset * amplitude;
 			float2 shift = wave.rg * strength * WavesSharpness * WavesPhaseOffset;
 			phase += shift * scale;
 			float2 displacedUv = scroll + (baseUv + 3 * displacement + phase) / scale;
-			normal += (WavesNormalHeight.SampleBias( WaveSampler, displacedUv, waveBias ).rg - 0.5) * strength;
+			float3 displacedWave = WavesNormalHeight.SampleBias( WaveSampler, displacedUv, waveBias ).rgb - 0.5;
+			normal += displacedWave.rg * strength;
+			height += displacedWave.b * heightWeight;
 			scale = max( scale * WavesPhaseOffset, 0.001 );
 			angle += 3.5 / (n + 1);
 		}
 
-		float foamAmount = i.Skybox ? 0 : saturate( lerp( FoamMin, FoamMax, paint.g ) );
-		float paintedFoam = foamAmount;
+		float paintedFoam = i.Skybox ? 0 : max( 0, lerp( FoamMin, FoamMax, paint.g ) );
+		float surfaceHeight = height * amplitude * 60 + effects.r * WaterEffectsRippleStrength * 12;
+		float foamAmount = paintedFoam * (1 + surfaceHeight * 0.008);
 		float silt = 0;
 		float fogStrength = WaterFogStrength;
 		if ( InteractionEffects && WaterEffectsActive && i.FrontFace )
 		{
 			float disturbance = saturate( (effects.g + effects.b) * WaterEffectDisturbanceStrength * 0.5 );
-			foamAmount = saturate( foamAmount * (1 - disturbance) + effects.g * WaterEffectFoamStrength );
+			foamAmount = foamAmount * (1 - disturbance) + effects.g * WaterEffectFoamStrength;
 			silt = effects.b;
 			if ( Refraction ) fogStrength += 2 * silt * WaterEffectSiltStrength;
 		}
 		float sceneDepth = max( 0, dot( i.ScenePosition - i.Position, i.CameraDirection ) ) * 0.01;
+		foamAmount = saturate( foamAmount );
 		float motion = saturate( (sceneDepth - 0.02) * 10 );
 		float2 foamUv = i.Position.xy / max( FoamScale, 0.001 );
 		float2 wobble = phase * (FoamWobble * 0.05 * (1 - paintedFoam)) - siltOffset / max( FoamScale, 0.001 );
