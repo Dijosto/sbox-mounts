@@ -8,13 +8,15 @@ public struct UnlitPaint
 	public float4 Color : COLOR0;
 }
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.Color )]
+[VertexLayout( VertexLayout.Common ), Stream( Stream.Color ), ShaderFlagOf( "NoZPrepass", "DisableZPrepass" )]
 public struct UnlitGeneric : ISurface
 {
 	typealias Varyings = UnlitPaint;
 
 	[Feature, Range( 0, 6 ), BlendMap( BlendMode.Opaque, BlendMode.Alpha, BlendMode.Opaque, BlendMode.Mod2x, BlendMode.Additive, BlendMode.Multiply, BlendMode.ModulateAdd ), AlphaTestMap( false, false, true )] int BlendMode;
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
+	[Feature, NoDepthTest] bool DisableZBuffering;
+	[Feature] bool DisableZPrepass;
 	[Feature, ParameterKey( "Twotexture" )] bool TwoTexture;
 	[Feature] bool VertexColor;
 	[Srgb, Opacity, ParameterKey( "Color" )] Texture2D BaseColor;
