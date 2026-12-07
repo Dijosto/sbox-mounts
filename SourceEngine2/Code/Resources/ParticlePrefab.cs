@@ -355,6 +355,16 @@ internal static class ParticlePrefab
 						default: return null;
 					}
 					break;
+				case "C_INIT_RandomRotation" when roll is null && Number( entry, "m_nFieldOutput", 4 ) == 4
+					&& Number( entry, "m_flRotationRandExponent", 1 ) == 1 && entry.GetValueOrDefault( "m_bRandomlyFlipDirection" ) is not true
+					&& entry.Keys.All( key => key is "_class" or "m_nFieldOutput" or "m_flRotationRandExponent" or "m_bRandomlyFlipDirection"
+						or "m_flDegrees" or "m_flDegreesMin" or "m_flDegreesMax" ):
+					float offsetDegrees = Number( entry, "m_flDegrees", 0 );
+					float minDegrees = offsetDegrees + Number( entry, "m_flDegreesMin", 0 );
+					float maxDegrees = offsetDegrees + Number( entry, "m_flDegreesMax", 360 );
+					if ( !float.IsFinite( minDegrees ) || !float.IsFinite( maxDegrees ) || minDegrees > maxDegrees ) return null;
+					roll = minDegrees == maxDegrees ? (ParticleFloat)minDegrees : new ParticleFloat( minDegrees, maxDegrees );
+					break;
 				case "C_INIT_RandomAlpha":
 					alpha = new( Number( entry, "m_nAlphaMin", 0 ) / 255, Number( entry, "m_nAlphaMax", 255 ) / 255 );
 					break;
