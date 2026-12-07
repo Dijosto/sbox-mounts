@@ -75,6 +75,7 @@ public struct FancyWater : ISurface
 	float FoamScale = 1;
 	float FoamWobble = 1;
 	float WaterEffectFoamStrength = 1;
+	float WaterEffectCausticStrength = 1;
 	float WaterEffectSiltStrength = 1;
 	float WaterEffectsRippleStrength = 1;
 	float WaterEffectDisturbanceStrength = 1;
@@ -253,7 +254,7 @@ public struct FancyWater : ISurface
 		return pow( max( background, 0 ), 1.1 ) * UnderwaterDarkening;
 	}
 
-	float3 CausticLight( SurfaceInput<Varyings> i, float3 receiver, float3 background )
+	float3 CausticLight<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, float3 receiver, float3 background )
 	{
 		float3 normal = cross( ddy( receiver ), ddx( receiver ) );
 		normal *= rsqrt( max( dot( normal, normal ), 1e-12 ) );
@@ -300,6 +301,16 @@ public struct FancyWater : ISurface
 				scale = max( scale * WavesPhaseOffset, 0.001 );
 				angle += 3.5 / (n + 1);
 			}
+		}
+		if ( InteractionEffects && WaterEffectsActive && i.FrontFace )
+		{
+			float4 clip = lighting.ProjectPosition( surface + float3( warp * (60 * intensity), 0 ) );
+			float2 uv = clip.xy / clip.w * float2( 0.5, -0.5 ) + 0.5;
+			float2 edge = uv * (1 - uv);
+			float2 effects = ReadWaterEffects( uv ).rg * saturate( edge.x * edge.y * 40 );
+			float ripple = effects.r + effects.r / (fwidth( effects.r ) * 1000 + 0.5);
+			intensity += (4 * saturate( ripple ) - 0.15 * saturate( -ripple )) * WaterEffectCausticStrength;
+			intensity *= 1 - saturate( effects.g * 0.4 );
 		}
 		float fringe = clamp( ddx( intensity ) * 200, -1, 1 ) * saturate( 1 - intensity * 3 );
 		float3 pattern = intensity * (1 + float3( 1.25, -0.25, -1 ) * fringe);
@@ -402,7 +413,7 @@ public struct FancyWater : ISurface
 			receiver = lighting.ScenePosition( i.ViewportOffset + min( uv * i.ViewportSize, i.ViewportSize - 1 ) );
 			float3 refracted = RefractedColor( uv * i.FrameBufferUvScale );
 			o.Emission = refracted * transmission;
-			if ( Caustics ) o.Emission *= 1 + CausticLight( i, receiver, refracted );
+			if ( Caustics ) o.Emission *= 1 + CausticLight( i, lighting, receiver, refracted );
 		}
 		o = lighting.ApplyDecals( o );
 		SurfaceLight light = lighting.LightMaterial( o );
