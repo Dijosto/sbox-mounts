@@ -148,7 +148,8 @@ internal static class ParticlePrefab
 		Vector3 gravity = default;
 		ParticleFloat? radiusScale = null;
 		Curve? alphaScale = null;
-		float? simpleFade = null;
+		float? simpleFade = null, simpleFadeIn = null;
+		bool simpleFadeInLast = false;
 		Vector2 alphaLimits = default;
 		Dictionary<string, object> fadeIn = null, fadeOut = null;
 		bool fadeInLast = false;
@@ -158,14 +159,21 @@ internal static class ParticlePrefab
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
 				case "C_OP_Decay": decay = true; break;
-				case "C_OP_SetFloat" when simpleFade is null && alphaScale is null && fadeIn is null && fadeOut is null:
+				case "C_OP_SetFloat" when simpleFadeIn is null && simpleFade is null && alphaScale is null && fadeIn is null && fadeOut is null:
 					if ( !ParticleAlphaCurve.TryRead( entry, out var curve, out alphaLimits ) ) return null;
 					alphaScale = curve;
 					break;
-				case "C_OP_FadeIn" when fadeIn is null && alphaScale is null:
+				case "C_OP_FadeIn" when simpleFadeIn is null && fadeIn is null && alphaScale is null:
 					if ( entry.Keys.Any( key => key is not ("_class" or "m_flFadeInTimeMin" or "m_flFadeInTimeMax" or "m_bProportional") ) ) return null;
 					fadeIn = entry;
 					fadeInLast = fadeOut is not null;
+					break;
+				case "C_OP_FadeInSimple" when simpleFadeIn is null && fadeIn is null && fadeOut is null && alphaScale is null:
+					if ( entry.Keys.Any( key => key is not ("_class" or "m_flFadeInTime" or "m_nFieldOutput") )
+						|| Number( entry, "m_nFieldOutput", 7 ) != 7 ) return null;
+					simpleFadeIn = Number( entry, "m_flFadeInTime", 0.25f );
+					if ( !float.IsFinite( simpleFadeIn.Value ) ) return null;
+					simpleFadeInLast = simpleFade is not null;
 					break;
 				case "C_OP_FadeOutSimple" when simpleFade is null && fadeIn is null && fadeOut is null && alphaScale is null:
 					if ( entry.Keys.Any( key => key is not ("_class" or "m_flFadeOutTime" or "m_nFieldOutput") )
@@ -173,7 +181,7 @@ internal static class ParticlePrefab
 					simpleFade = Number( entry, "m_flFadeOutTime", 0.25f );
 					if ( !float.IsFinite( simpleFade.Value ) ) return null;
 					break;
-				case "C_OP_FadeOut" when simpleFade is null && fadeOut is null && alphaScale is null:
+				case "C_OP_FadeOut" when simpleFadeIn is null && simpleFade is null && fadeOut is null && alphaScale is null:
 					if ( entry.Keys.Any( key => key is not ("_class" or "m_flFadeOutTimeMin" or "m_flFadeOutTimeMax" or "m_bEaseInAndOut" or "m_bProportional") ) ) return null;
 					fadeOut = entry;
 					break;
@@ -376,8 +384,14 @@ internal static class ParticlePrefab
 				tint.Amount = tintAmount;
 				tint.Mode = tintMode;
 			}
-			effect.ApplyAlpha = simpleFade is null && fadeIn is null && fadeOut is null && alphaScale is null;
-			if ( simpleFade is { } duration ) go.AddComponent<ParticleSimpleFade>().Duration = duration;
+			effect.ApplyAlpha = simpleFadeIn is null && simpleFade is null && fadeIn is null && fadeOut is null && alphaScale is null;
+			if ( simpleFade.HasValue || simpleFadeIn.HasValue )
+			{
+				var fade = go.AddComponent<ParticleSimpleFade>();
+				fade.Duration = simpleFade.GetValueOrDefault();
+				fade.FadeInDuration = simpleFadeIn.GetValueOrDefault();
+				fade.FadeInLast = simpleFadeInLast;
+			}
 			if ( alphaScale is { } scale )
 			{
 				var controller = go.AddComponent<ParticleAlphaCurve>();
