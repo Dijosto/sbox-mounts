@@ -209,7 +209,19 @@ internal static class ParticlePrefab
 		var forces = Operators( root, "m_ForceGenerators" );
 		if ( forces.Length > 0 && (!move || forces is not [Dictionary<string, object> forceGenerator]
 			|| (!ParticleForces.ReadRadialPull( forceGenerator, out radialPull ) && !ParticleForces.ReadNoise( forceGenerator, out frequency, out noiseScale ))) ) return null;
-		if ( Operators( root, "m_Constraints" ).Length != 0 || Operators( root, "m_PreEmissionOperators" ).Length != 0 ) return null;
+		if ( Operators( root, "m_Constraints" ).Length != 0 ) return null;
+		float? stopTime = null;
+		bool destroyOnStop = false;
+		var preEmission = Operators( root, "m_PreEmissionOperators" );
+		if ( preEmission.Length > 0 )
+		{
+			if ( preEmission is not [Dictionary<string, object> stop] || stop.GetValueOrDefault( "_class" ) is not "C_OP_StopAfterCPDuration"
+				|| stop.Keys.Any( k => k is not ("_class" or "m_flDuration" or "m_bDestroyImmediately" or "m_bPlayEndCap") )
+				|| !ParticleLiteral.Scalar( stop.GetValueOrDefault( "m_flDuration" ) ?? 1, out var timeLimit )
+				|| !float.IsFinite( timeLimit ) ) return null;
+			stopTime = timeLimit;
+			destroyOnStop = stop.GetValueOrDefault( "m_bDestroyImmediately" ) is true;
+		}
 
 		ParticleFloat alpha = 1;
 		ParticleGradient? randomColor = null;
@@ -336,6 +348,12 @@ internal static class ParticlePrefab
 		return Build( ident, path, children, go =>
 		{
 			var effect = go.AddComponent<ParticleEffect>();
+			if ( stopTime is { } limit )
+			{
+				var stop = go.AddComponent<ParticleEmissionStop>();
+				stop.Duration = limit;
+				stop.DestroyParticles = destroyOnStop;
+			}
 			effect.MaxParticles = (int)Number( root, "m_nMaxParticles", 1000 );
 			effect.Lifetime = decay ? lifetime : float.MaxValue;
 			effect.ApplyRotation = yaw.HasValue || roll.HasValue || spin;
