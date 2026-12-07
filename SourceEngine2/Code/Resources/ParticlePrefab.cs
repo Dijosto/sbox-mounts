@@ -14,6 +14,7 @@ internal static class ParticlePrefab
 
 		var renderers = Operators( root, "m_Renderers" );
 		var children = root.GetValueOrDefault( "m_Children" ) as object[] ?? [];
+		float initial = Number( root, "m_nInitialParticles", 0 );
 		int groupId = Convert.ToInt32( root.GetValueOrDefault( "m_nGroupID" ) );
 		(int Group, int Count)? selection = null;
 		var preEmission = Operators( root, "m_PreEmissionOperators" );
@@ -25,7 +26,7 @@ internal static class ParticlePrefab
 				|| count < 0 || count >= int.MaxValue || count != MathF.Truncate( count ) ) return null;
 			selection = (Convert.ToInt32( choose.GetValueOrDefault( "m_nChildGroupID" ) ?? 1 ), (int)count);
 		}
-		if ( renderers.Length == 0 && children.Length > 0 && Operators( root, "m_Emitters" ).Length == 0
+		if ( initial == 0 && renderers.Length == 0 && children.Length > 0 && Operators( root, "m_Emitters" ).Length == 0
 			&& Operators( root, "m_Initializers" ).Length == 0 && Operators( root, "m_Operators" ).Length == 0
 			&& (preEmission.Length == 0 || selection.HasValue) && Operators( root, "m_ForceGenerators" ).Length == 0
 			&& Operators( root, "m_Constraints" ).Length == 0 )
@@ -157,6 +158,9 @@ internal static class ParticlePrefab
 		Dictionary<string, object> emitter;
 		switch ( emitters )
 		{
+			case [] when initial > 0:
+				emitter = null;
+				break;
 			case [Dictionary<string, object> single]:
 				emitter = single;
 				break;
@@ -170,14 +174,14 @@ internal static class ParticlePrefab
 				break;
 			default: return null;
 		}
-		bool instantaneous = emitter.GetValueOrDefault( "_class" ) as string == "C_OP_InstantaneousEmitter";
+		bool instantaneous = emitter is null || emitter.GetValueOrDefault( "_class" ) as string == "C_OP_InstantaneousEmitter";
 		if ( !instantaneous && emitter.GetValueOrDefault( "_class" ) as string != "C_OP_ContinuousEmitter" ) return null;
 		string amountField = instantaneous ? "m_nParticlesToEmit" : "m_flEmitRate";
-		if ( instantaneous && emitter.Keys.Any( key => key != "_class" && key != amountField ) ) return null;
+		if ( instantaneous && emitter is not null && emitter.Keys.Any( key => key != "_class" && key != amountField ) ) return null;
 		float emissionDuration = 0;
 		if ( !instantaneous && (!ParticleLiteral.Scalar( emitter.GetValueOrDefault( "m_flEmissionDuration" ) ?? 0, out emissionDuration )
 			|| !float.IsFinite( emissionDuration ) || emissionDuration < 0) ) return null;
-		var amount = emitter.GetValueOrDefault( amountField );
+		var amount = emitter is null ? 0 : emitter.GetValueOrDefault( amountField );
 		Vector4? tiers = null;
 		float emission;
 		if ( amount is Dictionary<string, object> input && input.GetValueOrDefault( "m_nType" ) is "PF_TYPE_PARTICLE_DETAIL_LEVEL" )
@@ -322,6 +326,21 @@ internal static class ParticlePrefab
 			if ( op is not Dictionary<string, object> entry ) return null;
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
+				case "C_INIT_RandomLifeTime" when entry.Keys.All( key => key is "_class" or "m_fLifetimeMin" or "m_fLifetimeMax" or "m_fLifetimeRandExponent" ):
+					float minLife = Number( entry, "m_fLifetimeMin", 0 );
+					float maxLife = Number( entry, "m_fLifetimeMax", 0 );
+					float exponent = Number( entry, "m_fLifetimeRandExponent", 1 );
+					if ( minLife == maxLife ) lifetime = minLife;
+					else if ( exponent == 1 ) lifetime = new ParticleFloat( minLife, maxLife );
+					else if ( exponent is 2 or 3 )
+					{
+						// A single cubic Hermite segment exactly represents either power.
+						float slope = exponent * (maxLife - minLife);
+						lifetime = new ParticleFloat { Type = ParticleFloat.ValueType.Curve, Evaluation = ParticleFloat.EvaluationType.Seed,
+							CurveA = new Curve( new Curve.Frame( 0, minLife ), new Curve.Frame( 1, maxLife, -slope, slope ) ) };
+					}
+					else return null;
+					break;
 				case "C_INIT_InitFloat" when entry.Keys.All( key => key is "_class" or "m_InputValue" or "m_nOutputField" ):
 					int field = Convert.ToInt32( entry.GetValueOrDefault( "m_nOutputField" ) ?? 3 );
 					if ( entry.GetValueOrDefault( "m_InputValue" ) is not Dictionary<string, object> scalar
@@ -400,7 +419,7 @@ internal static class ParticlePrefab
 					ring = ParticleRingWave.Definition.Read( entry );
 					if ( ring is null ) return null;
 					break;
-				case "C_INIT_CreateWithinSphereTransform" when sphere is null && ring is null && groundTraceLength is null:
+				case "C_INIT_CreateWithinSphere" or "C_INIT_CreateWithinSphereTransform" when sphere is null && ring is null && groundTraceLength is null:
 					sphere = ParticleSphere.Read( entry );
 					if ( sphere is null ) return null;
 					break;
@@ -560,7 +579,6 @@ internal static class ParticlePrefab
 			}
 			else if ( drag > 0 ) go.AddComponent<ParticleDrag>().Drag = Math.Min( drag, 1 );
 			if ( radiusScale.HasValue ) effect.Scale = radiusScale.Value;
-			float initial = Number( root, "m_nInitialParticles", 0 );
 			if ( tiers is { } levels )
 			{
 				var detail = go.AddComponent<ParticleEmissionDetail>();
