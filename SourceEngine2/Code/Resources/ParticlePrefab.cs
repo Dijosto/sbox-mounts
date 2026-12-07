@@ -21,7 +21,7 @@ internal static class ParticlePrefab
 			return Build( ident, path, children, null );
 
 		string texture = null;
-		Action<GameObject> waterSprite = null;
+		Action<GameObject> configureRenderer = null;
 		bool additive = false;
 		float brightness = 1;
 		float spriteScale = 1;
@@ -41,8 +41,13 @@ internal static class ParticlePrefab
 			foreach ( var item in renderers )
 			{
 				if ( item is not Dictionary<string, object> renderer || !CounterStrike2.WaterFoamSprite.TryConfigure( renderer, out var configure ) ) return null;
-				waterSprite += configure;
+				configureRenderer += configure;
 			}
+		}
+		else if ( renderers is [Dictionary<string, object> light] && light.GetValueOrDefault( "_class" ) is "C_OP_RenderStandardLight" )
+		{
+			configureRenderer = ParticlePointLight.Read( light );
+			if ( configureRenderer is null ) return null;
 		}
 		else if ( renderers.Length > 0 )
 		{
@@ -494,7 +499,7 @@ internal static class ParticlePrefab
 			source.Duration = instantaneous || emissionDuration > 0 ? emissionDuration : float.MaxValue;
 			source.Burst = initial + (instantaneous ? emission : openingBurst);
 			source.Rate = instantaneous ? 0 : emission;
-			waterSprite?.Invoke( go );
+			configureRenderer?.Invoke( go );
 			if ( refraction is { } strength )
 			{
 				var card = go.AddComponent<RefractiveParticleSprite>();
