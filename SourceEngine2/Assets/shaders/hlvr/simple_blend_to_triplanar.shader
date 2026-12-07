@@ -4,9 +4,12 @@ public struct LayerPaint
 {
 	public float4 Blend : TEXCOORD4;
 	public float4 Edge : TEXCOORD5;
+	public float4 Color : COLOR0;
+	public float3 GlowCenter : TEXCOORD6;
+	public float3 ProjectionOffset;
 }
 
-[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.VertexPaintTint ),
+[VertexLayout( VertexLayout.Common ), Stream( Stream.VertexPaintBlend ), Stream( Stream.VertexPaintTint ), StreamWhen( Stream.Color, XenFoliage ),
 	ShaderFlag( "SupportsLightmapping" ), ShaderFlag( "NeedsLightProbe" )]
 public struct SimpleBlendToTriplanar : ISurface
 {
@@ -18,6 +21,14 @@ public struct SimpleBlendToTriplanar : ISurface
 	Texture2D NormalB;
 	Texture2D Mask;
 	Texture2D TriplanarMask;
+	Texture2D EmissiveMask;
+	[Feature] bool XenFoliage;
+	float XenMovementScale = 1;
+	float3 XenWorldSpaceMotionScale = 1;
+	[Color] float3 XenGlowColor;
+	float XenGlowPower = 1;
+	float XenGlowRadius = 24;
+	float XenGlowUserBrightness;
 	[Feature] bool MaskUsesTriplanarBlending;
 	float TriplanarScale = 1;
 	float2 TexCoordScale = 1;
@@ -30,11 +41,20 @@ public struct SimpleBlendToTriplanar : ISurface
 
 	public void Vertex( inout WorldVertexInput v, inout LayerPaint paint )
 	{
+		if ( XenFoliage )
+		{
+			paint.GlowCenter += v.ObjectOrigin - v.Camera;
+			float slow = sin( dot( v.Position, float3( 0.31, 0.23, 0.13 ) ) + v.Time );
+			float fast = sin( dot( v.Position, float3( 0.51, 0.93, 0.73 ) ) + v.Time * 16 );
+			// The membrane moves its projected texture coordinates while its silhouette stays fixed.
+			paint.ProjectionOffset = v.Normal * XenWorldSpaceMotionScale * XenMovementScale
+				* (0.75 + 0.25 * slow + 0.00625 * fast) * (4 * saturate( 6 * paint.Color.r ));
+		}
 		paint.Edge.x = max( 0.5 * paint.Edge.x, 0.1 );
 	}
 
 	void Project( SurfaceInput<LayerPaint> i, float2 uv, float2 dx, float2 dy, float weight, float3 axisU, float3 axisV,
-		inout float4 color, inout float3 normal, inout float roughness, inout float mask )
+		inout float4 color, inout float3 normal, inout float roughness, inout float mask, inout float glowMask )
 	{
 		if ( weight <= 0 ) return;
 		color += weight * i.SampleGrad( ColorB, uv, dx, dy );
@@ -43,7 +63,9 @@ public struct SimpleBlendToTriplanar : ISurface
 		float3 detail = normalize( float3( xy, 1.0 - abs( xy.x ) - abs( xy.y ) ) );
 		normal += weight * ( detail.x * axisU + detail.y * axisV );
 		roughness += weight * packed.b;
-		if ( MaskUsesTriplanarBlending )
+		if ( XenFoliage && XenGlowUserBrightness > 0 )
+			glowMask += weight * i.SampleGrad( EmissiveMask, uv, dx, dy ).a;
+		if ( MaskUsesTriplanarBlending || XenFoliage )
 			mask += weight * i.SampleGrad( TriplanarMask, uv, dx, dy ).r;
 	}
 
@@ -51,18 +73,24 @@ public struct SimpleBlendToTriplanar : ISurface
 	{
 		float2 uv = i.Uv * TexCoordScale + TexCoordOffset + i.Time * TexCoordScrollSpeed;
 		float2 dx = i.UvDdx * TexCoordScale, dy = i.UvDdy * TexCoordScale;
-		float3 pos = i.Position / TriplanarScale;
+		float3 pos = (i.Position + ( XenFoliage ? i.Varyings.ProjectionOffset : 0 )) / TriplanarScale;
 		float3 px = ddx( i.PositionFromOrigin ) / TriplanarScale, py = ddy( i.PositionFromOrigin ) / TriplanarScale;
+		if ( XenFoliage )
+		{
+			px += i.VaryingsDdx.ProjectionOffset / TriplanarScale;
+			py += i.VaryingsDdy.ProjectionOffset / TriplanarScale;
+		}
 		float3 weights = pow( abs( i.Normal ), 16.0 );
 		weights /= dot( weights, float3( 1, 1, 1 ) );
 
 		float4 projectedColor = 0;
 		float3 projectedNormal = i.Normal;
 		float projectedRoughness = 0;
-		float mask = MaskUsesTriplanarBlending ? 0 : i.SampleGrad( Mask, uv, dx, dy ).r;
-		Project( i, -pos.yz, -px.yz, -py.yz, weights.x, float3( -1, 0, 0 ), float3( 0, 0, 1 ), projectedColor, projectedNormal, projectedRoughness, mask );
-		Project( i, pos.xz, px.xz, py.xz, weights.y, float3( 1, 0, 0 ), float3( 0, 0, -1 ), projectedColor, projectedNormal, projectedRoughness, mask );
-		Project( i, pos.xy, px.xy, py.xy, weights.z, float3( 1, 0, 0 ), float3( 0, -1, 0 ), projectedColor, projectedNormal, projectedRoughness, mask );
+		float glowMask = 0;
+		float mask = MaskUsesTriplanarBlending || XenFoliage ? 0 : i.SampleGrad( Mask, uv, dx, dy ).r;
+		Project( i, -pos.yz, -px.yz, -py.yz, weights.x, float3( -1, 0, 0 ), float3( 0, 0, 1 ), projectedColor, projectedNormal, projectedRoughness, mask, glowMask );
+		Project( i, pos.xz, px.xz, py.xz, weights.y, float3( 1, 0, 0 ), float3( 0, 0, -1 ), projectedColor, projectedNormal, projectedRoughness, mask, glowMask );
+		Project( i, pos.xy, px.xy, py.xy, weights.z, float3( 1, 0, 0 ), float3( 0, -1, 0 ), projectedColor, projectedNormal, projectedRoughness, mask, glowMask );
 
 		float edge = i.Varyings.Edge.x;
 		float blend = smoothstep( saturate( mask - edge ), saturate( mask + edge ), i.Varyings.Blend.x );
@@ -75,5 +103,14 @@ public struct SimpleBlendToTriplanar : ISurface
 		o.Metalness = lerp( MetalnessA, MetalnessB, blend );
 		o.Opacity = pow( i.VertexTint.a, FadeExponent );
 		o.Fog = FogEnabled;
+		if ( XenFoliage && XenGlowUserBrightness > 0 && XenGlowRadius > 0 )
+		{
+			float3 center = i.Varyings.GlowCenter;
+			float3 offset = center - i.View * dot( center, i.View );
+			float falloff = saturate( 1 - dot( offset, offset ) / (XenGlowRadius * XenGlowRadius) );
+			float pulse = 0.15 + 0.05 * sin( i.Time * 2 );
+			float emission = lerp( i.SampleGrad( EmissiveMask, uv, dx, dy ).g, glowMask, blend );
+			o.Emission = SrgbGammaToLinear( XenGlowColor ) * (emission * pow( falloff, 8 ) * pulse * XenGlowPower * XenGlowUserBrightness);
+		}
 	}
 }
