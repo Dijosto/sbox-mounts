@@ -1,7 +1,7 @@
 import sbox.surface.v1;
 
 [VertexLayout( VertexLayout.Common ), Translucent, Blend( BlendMode.Alpha ),
-	ShaderFlag( "bWantsFBCopyTexture" ), ShaderFlagOf( "renderbackfaces", "RenderBackfaces" )]
+	ShaderFlag( "translucent" ), ShaderFlag( "bWantsFBCopyTexture" ), ShaderFlagOf( "renderbackfaces", "RenderBackfaces" )]
 public struct Refract : ISurface
 {
 	Texture2D Normal;
