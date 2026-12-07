@@ -251,6 +251,7 @@ internal static class ParticlePrefab
 		ParticleSequence.Choice[] sequenceChoices = null;
 		ParticleFloat rollSpeed = 0;
 		ParticleSphere sphere = null;
+		ParticleRingWave.Definition ring = null;
 		ParticleVector3? positionOffset = null;
 		bool localOffset = false;
 		(Vector3 Min, Vector3 Max)? localVelocity = null;
@@ -321,7 +322,11 @@ internal static class ParticlePrefab
 					if ( !ParticlePositionOffset.TryRead( entry, out var offset, out localOffset ) ) return null;
 					positionOffset = offset;
 					break;
-				case "C_INIT_CreateWithinSphereTransform" when sphere is null:
+				case "C_INIT_RingWave" when sphere is null && ring is null && positionOffset is null:
+					ring = ParticleRingWave.Definition.Read( entry );
+					if ( ring is null ) return null;
+					break;
+				case "C_INIT_CreateWithinSphereTransform" when sphere is null && ring is null:
 					sphere = ParticleSphere.Read( entry );
 					if ( sphere is null ) return null;
 					break;
@@ -375,6 +380,7 @@ internal static class ParticlePrefab
 			effect.ApplyRotation = yaw.HasValue || roll.HasValue || spin;
 			effect.InitialYaw = yaw.GetValueOrDefault();
 			effect.InitialRoll = roll.GetValueOrDefault();
+			var ringEmitter = ring?.Create( go, move );
 			if ( positionOffset is { } offset )
 			{
 				var initializer = go.AddComponent<ParticlePositionOffset>();
@@ -482,7 +488,7 @@ internal static class ParticlePrefab
 				detail.IsBurst = instantaneous;
 				detail.Amounts = instantaneous ? levels + new Vector4( initial, initial, initial, initial ) : levels;
 			}
-			var source = sphere?.Create( go, move ) ?? go.AddComponent<ParticleBoxEmitter>();
+			var source = (ParticleEmitter)ringEmitter ?? sphere?.Create( go, move ) ?? go.AddComponent<ParticleBoxEmitter>();
 			if ( source is ParticleBoxEmitter box ) box.Size = Vector3.Zero;
 			source.Loop = false;
 			source.Duration = instantaneous || emissionDuration > 0 ? emissionDuration : float.MaxValue;
