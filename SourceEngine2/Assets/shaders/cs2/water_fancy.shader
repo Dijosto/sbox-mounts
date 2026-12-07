@@ -241,10 +241,12 @@ public struct FancyWater : ISurface
 		o.SpecularScale = Reflectance / 0.04;
 
 		float3 decay = exp( (WaterDecayColor - 1) * WaterDecayStrength * depth );
-		float fog = 1 - exp( -depth * fogStrength );
-		float3 body = SrgbGammaToLinear( WaterFogColor ) * decay;
+		float3 foamColor = SrgbGammaToLinear( FoamColor ) * (1 + 0.5 * foam);
+		float fog = 1 - exp( -depth * fogStrength ) + (foamAmount - (noise.x * 0.5 + 0.5) * 0.25) * 0.1;
+		float3 body = lerp( SrgbGammaToLinear( WaterFogColor ), foamColor, foamAmount * 0.1 )
+			* lerp( decay, 1, saturate( fogStrength * 0.04 ) );
 		float3 debrisColor = debris.rgb * SrgbGammaToLinear( DebrisTint ) * (0.5 + 0.5 * debrisMask);
-		o.Albedo = lerp( lerp( body * (fog * WaterFogShadowStrength), SrgbGammaToLinear( FoamColor ) * (1 + 0.5 * foam), foam ), debrisColor, saturate( debrisCoverage - submergence ) );
+		o.Albedo = lerp( lerp( body * (fog * WaterFogShadowStrength), foamColor, foam ), debrisColor, saturate( debrisCoverage - submergence ) );
 		float indirectWeight = fog * saturate( 1 - saturate( debrisCoverage + foam ) + submergence ) * (1 - WaterFogShadowStrength);
 		probeFog = body * (4 * indirectWeight);
 		o.Albedo *= 1 - indirectWeight;
