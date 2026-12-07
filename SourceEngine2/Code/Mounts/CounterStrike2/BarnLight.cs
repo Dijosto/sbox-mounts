@@ -14,18 +14,19 @@ internal static class BarnLight
 		var size = data.GetValue<Vector3>( "size_params" );
 		var softX = data.GetValue( "soft_x", 0.25f );
 		var softY = data.GetValue( "soft_y", 0.25f );
+		var shape = data.GetValue<float>( "shape" );
 		var range = data.GetValue( "range", 512f );
 		if ( size.x <= 0 || size.y <= 0 || size.z <= 0 || range <= 0
 			|| data.GetValue<Vector2>( "shear" ) != Vector2.Zero
-			|| data.GetValue<float>( "shape" ) != 1 ) return false;
+			|| shape is not (0 or 1) ) return false;
 
 		var cookie = data.GetResource<Texture>( "lightcookie" );
-		if ( cookie is null && (!size.x.AlmostEqual( size.y ) || !softX.AlmostEqual( softY )) ) return false;
+		if ( shape == 1 && cookie is null && (!size.x.AlmostEqual( size.y ) || !softX.AlmostEqual( softY )) ) return false;
 
 		// The origin is the near plane of the beam. Brightness is exposure at 100 units past that plane.
 		float near = 1f / size.z;
 		// A projected cookie covers the rectangle, including the corners outside the inscribed cone.
-		float halfWidth = cookie is null ? size.x : new Vector2( size.x, size.y ).Length;
+		float halfWidth = cookie is null && shape == 1 ? size.x : new Vector2( size.x, size.y ).Length;
 		float tangent = halfWidth * size.z;
 		float outer = MathF.Atan( tangent );
 		float intensity = MathF.Pow( 2, data.GetValue<float>( "brightness" ) ) * data.GetValue( "brightnessscale", 1f );
@@ -43,23 +44,28 @@ internal static class BarnLight
 		light.Contribution = (data.GetValue( "renderdiffuse", true ) ? Light.LightContribution.Diffuse : 0)
 			| (data.GetValue( "renderspecular", 1 ) == 1 ? Light.LightContribution.Specular : 0)
 			| (data.GetValue( "rendertransmissive", true ) ? Light.LightContribution.Transmissive : 0);
-		light.Cookie = cookie is null ? CircularAperture( softX )
-			: ProjectCookie( cookie, data.GetString( "lightcookie" ), new Vector2( halfWidth / size.x, halfWidth / size.y ) );
+		var scale = new Vector2( halfWidth / size.x, halfWidth / size.y );
+		light.Cookie = cookie is null && shape == 1 ? CircularAperture( softX )
+			: ProjectCookie( cookie, data.GetString( "lightcookie" ), scale, new Vector2( softX, softY ) );
 		emitter.Enabled = true;
 		return true;
 	}
 
-	// Spotlights project a square texture. Fit the authored rectangle inside it once for each cookie and aspect.
-	static Texture ProjectCookie( Texture source, string path, Vector2 scale )
+	// Fit the rectangular beam inside the square projection used by an engine spotlight.
+	static Texture ProjectCookie( Texture source, string path, Vector2 scale, Vector2 softness )
 	{
-		if ( !Graphics.IsAvailable ) return source;
+		if ( !Graphics.IsAvailable ) return source ?? Texture.White;
+		bool procedural = source is null;
+		if ( procedural ) path = $"aperture/{BitConverter.SingleToInt32Bits( softness.x ):x8}_{BitConverter.SingleToInt32Bits( softness.y ):x8}";
 		var name = $"cs2/barn_cookie/{path}_{BitConverter.SingleToInt32Bits( scale.x ):x8}_{BitConverter.SingleToInt32Bits( scale.y ):x8}";
 		if ( Texture.Find( name ) is { } existing ) return existing;
 
-		var result = Texture.Create( source.Width, source.Height ).WithFormat( ImageFormat.RGBA8888 )
+		var result = Texture.Create( source?.Width ?? 256, source?.Height ?? 256 ).WithFormat( ImageFormat.RGBA8888 )
 			.WithUAVBinding().WithName( name ).Finish();
 		var shader = new ComputeShader( "shaders/cs2/barn_cookie.shader" );
-		shader.Attributes.Set( "Cookie", source );
+		shader.Attributes.Set( "Cookie", source ?? Texture.White );
+		shader.Attributes.Set( "Procedural", procedural ? 1 : 0 );
+		shader.Attributes.Set( "Softness", softness );
 		shader.Attributes.Set( "Projected", result );
 		shader.Attributes.Set( "UvScale", scale );
 		shader.Dispatch( result.Width, result.Height, 1 );
