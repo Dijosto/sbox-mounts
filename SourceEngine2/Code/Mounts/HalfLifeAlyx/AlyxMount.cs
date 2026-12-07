@@ -46,7 +46,9 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 	{
 		if ( material.ShaderName != "shaders/standard.shader" ) return;
 		var foliage = material.GetFeature( "F_FOLIAGE_ANIMATION" );
-		if ( foliage == 4 || (foliage == 0 && material.GetFeature( "F_FOLIAGE_UV_ANIMATION" ) != 0) )
+		if ( foliage is 1 or 3 )
+			material.Shader = Sandbox.Shader.Load( "shaders/hlvr/branch.shader" );
+		else if ( foliage == 4 || (foliage == 0 && material.GetFeature( "F_FOLIAGE_UV_ANIMATION" ) != 0) )
 			material.Shader = Sandbox.Shader.Load( "shaders/hlvr/frond.shader" );
 		else if ( material.GetFeature( "F_TEXTURE_ANIMATION" ) != 0 )
 			material.Shader = Sandbox.Shader.Load( "shaders/cs2/complex_surface.shader" );
