@@ -243,7 +243,12 @@ public struct Foliage : ISurface
 		else if ( TextureAddressModeU == 4 && TextureAddressModeV == 0 )
 		{
 			// Mirror once reflects negative U, then samples the edge beyond either end.
-			i.Uv.x = abs( i.Uv.x );
+			if ( i.Uv.x < 0 )
+			{
+				i.Uv.x = -i.Uv.x;
+				i.UvDdx.x = -i.UvDdx.x;
+				i.UvDdy.x = -i.UvDdy.x;
+			}
 			EvaluateFoliage( i, o, ClampUWrapV );
 		}
 		else
