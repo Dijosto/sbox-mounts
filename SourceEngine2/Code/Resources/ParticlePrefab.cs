@@ -124,6 +124,9 @@ internal static class ParticlePrefab
 		if ( !instantaneous && emitter.GetValueOrDefault( "_class" ) as string != "C_OP_ContinuousEmitter" ) return null;
 		string amountField = instantaneous ? "m_nParticlesToEmit" : "m_flEmitRate";
 		if ( instantaneous && emitter.Keys.Any( key => key != "_class" && key != amountField ) ) return null;
+		float emissionDuration = 0;
+		if ( !instantaneous && (!ParticleLiteral.Scalar( emitter.GetValueOrDefault( "m_flEmissionDuration" ) ?? 0, out emissionDuration )
+			|| !float.IsFinite( emissionDuration ) || emissionDuration < 0) ) return null;
 		var amount = emitter.GetValueOrDefault( amountField );
 		Vector4? tiers = null;
 		float emission;
@@ -434,7 +437,7 @@ internal static class ParticlePrefab
 			var source = sphere?.Create( go, move ) ?? go.AddComponent<ParticleBoxEmitter>();
 			if ( source is ParticleBoxEmitter box ) box.Size = Vector3.Zero;
 			source.Loop = false;
-			source.Duration = instantaneous ? 0 : float.MaxValue;
+			source.Duration = instantaneous || emissionDuration > 0 ? emissionDuration : float.MaxValue;
 			source.Burst = initial + (instantaneous ? emission : 0);
 			source.Rate = instantaneous ? 0 : emission;
 			waterSprite?.Invoke( go );
