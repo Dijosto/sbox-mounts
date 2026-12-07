@@ -171,6 +171,7 @@ internal static class ParticlePrefab
 		ParticleVector3? positionOffset = null;
 		bool localOffset = false;
 		(Vector3 Min, Vector3 Max)? localVelocity = null;
+		(Vector3 Min, Vector3 Max, float Space, float Time)? velocityNoise = null;
 		float speedMin = 0, speedMax = 0;
 		foreach ( var op in Operators( root, "m_Initializers" ) )
 		{
@@ -235,6 +236,16 @@ internal static class ParticlePrefab
 					sphere = ParticleSphere.Read( entry );
 					if ( sphere is null ) return null;
 					break;
+				case "C_INIT_InitialVelocityNoise" when velocityNoise is null:
+					if ( entry.Keys.Any( k => k is not ("_class" or "m_vecOutputMin" or "m_vecOutputMax" or "m_flNoiseScaleLoc" or "m_flNoiseScale") ) ) return null;
+					var lowVelocity = Vector3.Zero;
+					var highVelocity = Vector3.One;
+					if ( entry.TryGetValue( "m_vecOutputMin", out var lowInput ) && !ParticleLiteral.Vector( lowInput, out lowVelocity )
+						|| entry.TryGetValue( "m_vecOutputMax", out var highInput ) && !ParticleLiteral.Vector( highInput, out highVelocity )
+						|| !ParticleLiteral.Scalar( entry.GetValueOrDefault( "m_flNoiseScaleLoc" ) ?? 0.01f, out var space )
+						|| !ParticleLiteral.Scalar( entry.GetValueOrDefault( "m_flNoiseScale" ) ?? 1f, out var time ) ) return null;
+					velocityNoise = (lowVelocity, highVelocity, space, time);
+					break;
 				case "C_INIT_VelocityRandom" when localVelocity is null:
 					Vector3 min = default, max = default;
 					foreach ( var (key, parameter) in entry )
@@ -277,6 +288,14 @@ internal static class ParticlePrefab
 			{
 				effect.StartVelocity = speedMin == speedMax ? speedMin : new ParticleFloat( speedMin, speedMax );
 				ParticleLocalVelocity.Add( go, velocity.Min, velocity.Max );
+			}
+			if ( move && velocityNoise is { } noise )
+			{
+				var initializer = go.AddComponent<ParticleVelocityNoise>();
+				initializer.Minimum = noise.Min;
+				initializer.Maximum = noise.Max;
+				initializer.SpatialFrequency = noise.Space;
+				initializer.TemporalFrequency = noise.Time;
 			}
 			if ( lifetimeAnimationRate is { } rate )
 			{
