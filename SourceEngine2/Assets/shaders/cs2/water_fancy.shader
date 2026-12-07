@@ -38,6 +38,9 @@ public struct FancyWater : ISurface
 	[Attribute( "CS2WaterEffectsActive" )] bool WaterEffectsActive;
 	[Sampler( Filter.Bilinear, Address.Clamp )] SamplerState ClampSampler;
 	[Feature] bool Refraction;
+	[Feature] bool BlurRefraction;
+	float RefractSampleOffset = 2;
+	float RefractChromaticSeparation = 0.5;
 	[Feature] bool Caustics;
 	[Feature] bool InteractionEffects;
 	[Sampler( Filter.Trilinear, Address.Wrap )] SamplerState WaveSampler;
@@ -294,9 +297,25 @@ public struct FancyWater : ISurface
 		return probeFog;
 	}
 
-	float3 RefractedColor( float2 uv )
+	float3 RefractedColor( SurfaceInput<Varyings> i, float2 uv, float depth )
 	{
-		float3 background = Background.SampleLevel( ClampSampler, uv, 0 ).rgb;
+		float2 scale = i.FrameBufferUvScale;
+		float3 background = Background.SampleLevel( ClampSampler, uv * scale, 0 ).rgb;
+		if ( BlurRefraction )
+		{
+			float2 stepUv = (uv - i.ScreenUv) * (RefractSampleOffset * depth);
+			float radius = depth * 0.001;
+			float2 offsets[4] = { float2( 0, radius ), float2( 0, -radius ), float2( radius, 0 ), float2( -radius, 0 ) };
+			float3 weights[4] = { float3( 0, 0, 3 ), float3( 0, 3, 0 ), float3( 2, 2, 0 ), float3( 2, 0, 0 ) };
+			background *= lerp( 1, float3( 1, 0, 2 ), RefractChromaticSeparation );
+			[unroll] for ( int tap = 0; tap < 4; tap++ )
+			{
+				float2 sampleUv = saturate( uv + stepUv * (tap + 1) + offsets[tap] );
+				background += Background.SampleLevel( ClampSampler, sampleUv * scale, 0 ).rgb
+					* lerp( 1, weights[tap], RefractChromaticSeparation );
+			}
+			background *= 0.2;
+		}
 		return pow( max( background, 0 ), 1.1 ) * UnderwaterDarkening;
 	}
 
@@ -418,7 +437,7 @@ public struct FancyWater : ISurface
 		float2 noise = WaveNoise( i.ScreenPosition.xy );
 		WaterLayers layers = EvaluateWater( i, o, WaterEffectsAtSurface( i ), 0, 0, 0, noise );
 		float depth = max( 0, dot( i.ScenePosition - i.Position, i.CameraDirection ) ) * 0.01;
-		float3 refracted = Refraction ? RefractedColor( layers.RefractionUv * i.FrameBufferUvScale ) : 0;
+		float3 refracted = Refraction ? RefractedColor( i, layers.RefractionUv, depth ) : 0;
 		ApplyWaterFog( o, layers, min( WaterMaxDepth, depth ), noise.x, refracted, 0 );
 	}
 
@@ -460,7 +479,8 @@ public struct FancyWater : ISurface
 				uv = lerp( i.ScreenUv, uv, saturate( candidateDepth * 10 ) );
 			}
 			receiver = lighting.ScenePosition( i.ViewportOffset + min( uv * i.ViewportSize, i.ViewportSize - 1 ) );
-			refracted = RefractedColor( uv * i.FrameBufferUvScale );
+			float receiverDepth = max( 0, dot( receiver - i.Position, i.CameraDirection ) ) * 0.01 + bias;
+			refracted = RefractedColor( i, uv, receiverDepth );
 			if ( Caustics ) refracted *= 1 + CausticLight( i, lighting, receiver, refracted, projectedSilt );
 		}
 		float waterDepth = min( WaterMaxDepth, max( 0, dot( receiver - i.Position, i.CameraDirection ) ) * 0.01 + bias );
