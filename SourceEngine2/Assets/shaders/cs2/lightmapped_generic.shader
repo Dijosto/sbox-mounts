@@ -120,7 +120,7 @@ public struct LightmappedGeneric : ISurface
 				if ( FancyBlending > 1 )
 				{
 					float edge = LayerWeight( saturate( paint - LayerBorderOffset ), mask, LayerBorderSoftness );
-					color.rgb *= lerp( 1.0, LayerBorderTint, ( 1.0 - abs( 2.0 * edge - 1.0 ) ) * LayerBorderStrength );
+					color.rgb *= lerp( 1.0, SrgbGammaToLinear( LayerBorderTint ), ( 1.0 - abs( 2.0 * edge - 1.0 ) ) * LayerBorderStrength );
 					float profile = LayerWeight( paint, mask, BlendSoftness * BevelBlendWidth );
 					float3 displaced = i.PositionFromOrigin + i.Normal * ( profile * BevelBlendStrength );
 					float3 face = cross( ddx_fine( displaced ), ddy_fine( displaced ) );
