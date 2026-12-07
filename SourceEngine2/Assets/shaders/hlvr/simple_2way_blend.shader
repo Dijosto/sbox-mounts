@@ -23,8 +23,10 @@ public struct SimpleTwoWayBlend : ISurface
 	[Feature, TwoSided] bool RenderBackfaces;
 	[Color] float3 ColorTint = 1;
 	float ModelTintAmount = 1;
+	float FadeExponent = 1;
 	float2 TexCoordScale = 1;
 	float2 TexCoordOffset;
+	float2 TexCoordScrollSpeed;
 	float2 TexCoordScale2 = 1;
 	float MetalnessA;
 	float MetalnessB;
@@ -37,7 +39,7 @@ public struct SimpleTwoWayBlend : ISurface
 
 	public void Evaluate( SurfaceInput<LayerPaint> i, inout SurfaceOutput o )
 	{
-		float2 uvA = i.Uv * TexCoordScale + TexCoordOffset;
+		float2 uvA = i.Uv * TexCoordScale + TexCoordOffset + i.Time * TexCoordScrollSpeed;
 		float2 uvB = uvA * TexCoordScale2;
 		float2 dxA = i.UvDdx * TexCoordScale, dyA = i.UvDdy * TexCoordScale;
 		float2 dxB = dxA * TexCoordScale2, dyB = dyA * TexCoordScale2;
@@ -52,6 +54,7 @@ public struct SimpleTwoWayBlend : ISurface
 		float3 normal = lerp( i.SampleGrad( NormalA, uvA, dxA, dyA ).rgb, i.SampleGrad( NormalB, uvB, dxB, dyB ).rgb, weight );
 		o.Normal = i.NormalFromHemiOctahedron( normal.rg );
 		o.Roughness = normal.b;
+		o.Opacity = pow( i.VertexTint.a, FadeExponent );
 		o.Metalness = lerp( MetalnessA, MetalnessB, weight );
 		o.AmbientOcclusion = EnableAmbientOcclusion ? lerp( a.a, b.a, weight ) : 1.0;
 	}
