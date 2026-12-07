@@ -138,6 +138,8 @@ public sealed class ThingPrefabLoader( WadStack stack, ThingType type, SpriteFra
 				// Full bright frames ignore sector light; maps tint the rest by their sector's light.
 				renderer.Lighting = !bright;
 
+				AddThumbnailCamera( go, first, c, scale );
+
 				if ( monster is not null )
 				{
 					ConfigureMonster( go, renderer, scale );
@@ -183,6 +185,28 @@ public sealed class ThingPrefabLoader( WadStack stack, ThingType type, SpriteFra
 
 		return _prefab = builder.Create()
 			?? throw new InvalidOperationException( $"{Path}: could not create the thing prefab." );
+	}
+
+	private static void AddThumbnailCamera( GameObject go, SpriteFrameInfo frame, SpriteCanvas canvas, float scale )
+	{
+		const float FieldOfView = 15f;
+		const float Padding = 0.3f;
+
+		// Pixels from the thing's origin, x right and y down, as the canvas lays them out.
+		float left = frame.Flipped ? frame.LeftOffset - frame.Width : -frame.LeftOffset;
+		float top = -frame.TopOffset - canvas.Lift;
+
+		var rotation = Rotation.FromYaw( 180 );
+		var centre = rotation.Right * (left + frame.Width * 0.5f) * scale - Vector3.Up * (top + frame.Height * 0.5f) * scale;
+		float extent = MathF.Max( frame.Width, frame.Height ) * 0.5f * scale * (1f + Padding);
+		float distance = extent / MathF.Tan( FieldOfView * 0.5f * MathF.PI / 180f );
+
+		var thumbnail = new GameObject( go, true, "Thumbnail" )
+		{
+			LocalRotation = rotation,
+			LocalPosition = centre - rotation.Forward * distance
+		};
+		thumbnail.AddComponent<ThumbnailCamera>().FieldOfView = FieldOfView;
 	}
 
 	/// <summary>Vanilla pickups touch when the hulls overlap: the item's 20 radius plus the player's 16.</summary>
