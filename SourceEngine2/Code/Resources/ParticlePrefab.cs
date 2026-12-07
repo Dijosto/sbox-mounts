@@ -258,7 +258,10 @@ internal static class ParticlePrefab
 			destroyOnStop = stop.GetValueOrDefault( "m_bDestroyImmediately" ) is true;
 		}
 
-		ParticleFloat alpha = 1;
+		var constantColor = root.GetValueOrDefault( "m_ConstantColor" ) as Array;
+		if ( !ParticleLiteral.Color24( constantColor, out var baseColor ) ) return null;
+		// Alpha is a separate particle field. An alpha initializer replaces the system default.
+		ParticleFloat alpha = constantColor is { Length: 4 } ? Convert.ToSingle( constantColor.GetValue( 3 ) ) / 255 : 1;
 		ParticleGradient? randomColor = null;
 		float tintAmount = 0;
 		var tintMode = ParticleLightTint.BlendMode.Replace;
@@ -298,14 +301,21 @@ internal static class ParticlePrefab
 				case "C_INIT_RandomAlpha":
 					alpha = new( Number( entry, "m_nAlphaMin", 0 ) / 255, Number( entry, "m_nAlphaMax", 255 ) / 255 );
 					break;
+				case "C_INIT_ColorLitPerParticle" when randomColor is null:
 				case "C_INIT_RandomColor" when randomColor is null:
-					if ( entry.Keys.Any( k => k is not ("_class" or "m_ColorMin" or "m_ColorMax" or "m_flTintPerc" or "m_nTintBlendMode" or "m_nFieldOutput") )
-						|| Number( entry, "m_nFieldOutput", 6 ) != 6
-						|| !ParticleLiteral.Color24( entry.GetValueOrDefault( "m_ColorMin" ), out var low )
-						|| !ParticleLiteral.Color24( entry.GetValueOrDefault( "m_ColorMax" ), out var high ) ) return null;
 					tintAmount = Number( entry, "m_flTintPerc", 0 );
 					if ( !float.IsFinite( tintAmount ) || tintAmount is < 0 or > 1 ) return null;
+					if ( entry["_class"] is "C_INIT_ColorLitPerParticle" )
+					{
+						// At zero tint the per-particle light sample and its amplification have no contribution.
+						if ( tintAmount != 0 || entry.Keys.Any( k => k is not ("_class" or "m_ColorMin" or "m_ColorMax" or "m_flTintPerc"
+							or "m_nTintBlendMode" or "m_TintMin" or "m_TintMax" or "m_flLightAmplification") ) ) return null;
+					}
+					else if ( entry.Keys.Any( k => k is not ("_class" or "m_ColorMin" or "m_ColorMax" or "m_flTintPerc" or "m_nTintBlendMode" or "m_nFieldOutput") )
+						|| Number( entry, "m_nFieldOutput", 6 ) != 6 ) return null;
 					if ( tintAmount > 0 && !ParticleLightTint.TryReadMode( entry.GetValueOrDefault( "m_nTintBlendMode" ), out tintMode ) ) return null;
+					if ( !ParticleLiteral.Color24( entry.GetValueOrDefault( "m_ColorMin" ), out var low )
+						|| !ParticleLiteral.Color24( entry.GetValueOrDefault( "m_ColorMax" ), out var high ) ) return null;
 					randomColor = low == high ? low : new ParticleGradient { Type = ParticleGradient.ValueType.Range,
 						Evaluation = ParticleGradient.EvaluationType.Particle, ConstantA = low, ConstantB = high };
 					break;
@@ -479,14 +489,8 @@ internal static class ParticlePrefab
 					controller.ProportionalOut = fadeOut.GetValueOrDefault( "m_bProportional" ) is not false;
 				}
 			}
-			var color = root.GetValueOrDefault( "m_ConstantColor" ) as Array;
-			if ( color is { Length: 4 } )
-				effect.Tint = new Color( Convert.ToSingle( color.GetValue( 0 ) ) / 255, Convert.ToSingle( color.GetValue( 1 ) ) / 255, Convert.ToSingle( color.GetValue( 2 ) ) / 255, Convert.ToSingle( color.GetValue( 3 ) ) / 255 );
-			if ( randomColor.HasValue )
-			{
-				effect.Gradient = randomColor.Value;
-				effect.Tint = Color.White.WithAlpha( effect.Tint.a );
-			}
+			effect.Tint = randomColor.HasValue ? Color.White : baseColor;
+			if ( randomColor.HasValue ) effect.Gradient = randomColor.Value;
 			effect.Alpha = alpha;
 			effect.Brightness = brightness;
 			effect.InitialScale = diameter;
