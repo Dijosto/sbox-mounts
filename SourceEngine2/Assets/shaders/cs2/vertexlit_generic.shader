@@ -153,7 +153,7 @@ public struct VertexLitGeneric : ISurface
 
 		if ( DetailMode > 0 )
 		{
-			float2 detailUv = ChooseUv( i.Uv, i.Uv2, SecondaryDetail );
+			float2 detailUv = UseDecal && SecondaryDetail ? i.Uv2 : i.Uv;
 			detailUv = RotateTextureUv( detailUv - 0.5, DetailTexCoordRotation ) * DetailTexCoordScale + 0.5 + DetailTexCoordOffset;
 			float mask = max( i.Sample( DetailMask, ChooseUv( uv, i.Uv2, SecondaryDetailMask ), filtering ).r, DetailBlendToFull ) * DetailBlendFactor;
 			if ( DetailMode == 1 )
