@@ -36,6 +36,8 @@ float4 Range;
 {
 	float4 source = ColorBuffer.SampleLevel( g_sBilinearClamp, i.Uv, 0 );
 	float3 x = clamp( source.rgb * (g_flToneMapScalarLinear * Range.w), 0, Range.y );
-	float3 output = x * (x * Curve.x + Curve.y) / (x * (x * Curve.z + Curve.w) + Range.x);
+	// With zero toe strength the common factor cancels, including at black.
+	float3 factor = Range.x == 0.0f ? 1.0f : x;
+	float3 output = factor * (x * Curve.x + Curve.y) / (factor * (x * Curve.z + Curve.w) + Range.x);
 	return float4( output * Range.z, source.a );
 }

@@ -13,6 +13,9 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 	protected override string LightCookieAtlas => "materials/effects/lightcookies.vtex";
 	protected override string PackagePath => "game/hlvr/pak01_dir.vpk";
 
+	protected override Sandbox.Material CreateTonemappingMaterial( string profilePath, IReadOnlyDictionary<string, object> curve )
+		=> CreateFilmicMaterial( profilePath, curve, clampToWhite: false );
+
 	protected override Task Mount( MountContext context )
 	{
 		context.Add( ResourceType.AnimationGraph, "animgraphs/alyx.ag", new AlyxCharacterGraph() );
