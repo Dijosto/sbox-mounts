@@ -11,6 +11,7 @@ public sealed class ParticleForces : Component
 {
 	[RequireComponent] public ParticleEffect Effect { get; set; }
 	[Property] public Vector3 Gravity { get; set; }
+	[Property] public float RadialPull { get; set; }
 	[Property] public float Drag { get; set; }
 	[Property] public Vector3 Frequency { get; set; }
 	[Property] public Vector3 Scale { get; set; }
@@ -29,6 +30,17 @@ public sealed class ParticleForces : Component
 		return true;
 	}
 
+	// A zero-falloff pull applies the same acceleration at every distance from control point zero.
+	internal static bool ReadRadialPull( Dictionary<string, object> op, out float amount )
+	{
+		amount = 0;
+		return op.GetValueOrDefault( "_class" ) is "C_OP_AttractToControlPoint"
+			&& op.Keys.All( key => key is "_class" or "m_fForceAmount" or "m_fFalloffPower" )
+			&& ParticleLiteral.Scalar( op.GetValueOrDefault( "m_fFalloffPower" ), out var power ) && power == 0
+			&& ParticleLiteral.Scalar( op.GetValueOrDefault( "m_fForceAmount" ) ?? 100, out amount ) && float.IsFinite( amount );
+	}
+
+	Vector3 origin;
 	float step, retention;
 	protected override void OnEnabled()
 	{
@@ -43,12 +55,14 @@ public sealed class ParticleForces : Component
 	void Prepare( float dt )
 	{
 		step = dt;
+		if ( RadialPull != 0 ) origin = WorldPosition;
 		retention = MathF.Pow( 1 - Drag, 30 * dt );
 	}
 
 	void Apply( Particle particle, float life )
 	{
 		var acceleration = Gravity;
+		if ( RadialPull != 0 ) acceleration += (origin - particle.Position).Normal * RadialPull;
 		if ( Scale != Vector3.Zero ) acceleration += Sample( particle.Position * Frequency ) * Scale;
 		var velocity = particle.Velocity * retention + acceleration * (step * particle.TimeScale);
 		particle.Velocity = MaximumSpeed >= 0 ? velocity.ClampLength( MaximumSpeed ) : velocity;
