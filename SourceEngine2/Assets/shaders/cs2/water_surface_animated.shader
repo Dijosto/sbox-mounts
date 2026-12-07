@@ -5,6 +5,9 @@ Mode( Depth, "depth_only.shader" );
 #include "sbox/common_features.slangh"
 Feature( F_ANIMATED_NORMALS, 0..1 );
 StaticCombo( S_ANIMATED_NORMALS, F_ANIMATED_NORMALS, Sys( ALL ) );
+Feature( F_FLOW_NORMALS, 0..1 );
+StaticCombo( S_FLOW_NORMALS, F_FLOW_NORMALS, Sys( ALL ) );
+FeatureRule( Allow1( F_FLOW_NORMALS, F_ANIMATED_NORMALS ), "Select one water normal animation" );
 Feature( F_FRESNEL, 0..1 );
 Feature( F_LIGHTMAP_WATER_FOG, 0..1 );
 StaticCombo( S_FRESNEL, F_FRESNEL, Sys( ALL ) );
@@ -20,12 +23,21 @@ struct VertexInput
 struct PixelInput
 {
 	#include "sbox/common_pixel_input.slangh"
+#if !S_FLOW_NORMALS
 	float4 extraUv : TEXCOORD8;
+#endif
 };
 
 float2 g_vNormalTexCoordScale < Default2( 1, 1 ); >;
 float2 g_vNormalTexCoordOffset < Default2( 0, 0 ); >;
 float4 g_vExtraTexCoordScroll < Default4( 0, 0, 0, 0 ); >;
+#if S_FLOW_NORMALS
+float2 g_vTexCoordScale < Default2( 1, 1 ); >;
+float2 g_vTexCoordOffset < Default2( 0, 0 ); >;
+float2 g_vTexCoordCenter < Default2( 0.5, 0.5 ); >;
+float g_flTexCoordRotation < Default( 0 ); >;
+float2 g_vTexCoordScrollSpeed < Default2( 0, 0 ); >;
+#endif
 
 #include "sbox/vertex.slangh"
 
@@ -33,14 +45,22 @@ float4 g_vExtraTexCoordScroll < Default4( 0, 0, 0, 0 ); >;
 {
 	PixelInput o = ProcessVertex( i );
 	float2 uv = i.vTexCoord.xy;
+#if S_FLOW_NORMALS
+	float s, c;
+	sincos( radians( g_flTexCoordRotation ), s, c );
+	float2 placed = uv * g_vTexCoordScale - g_vTexCoordCenter;
+	o.vTextureCoords.xy = float2( c * placed.x - s * placed.y, s * placed.x + c * placed.y )
+		+ g_vTexCoordCenter + g_vTexCoordOffset + g_vTexCoordScrollSpeed * g_flTime;
+#else
 	o.vTextureCoords.xy = uv * g_vNormalTexCoordScale + g_vNormalTexCoordOffset;
 	o.extraUv = float4( (uv.x + uv.y) * 0.1, (uv.y - uv.x) * 0.1, uv.yx * 0.45 ) + g_flTime * g_vExtraTexCoordScroll;
+#endif
 	return FinalizeVertex( o );
 }
 
 #include "sbox/pixel.slangh"
 
-#if S_ANIMATED_NORMALS
+#if S_ANIMATED_NORMALS && !S_FLOW_NORMALS
 Texture2DArray g_tNormal < SrgbRead( false ); >;
 #else
 Texture2D g_tNormal < SrgbRead( false ); >;
@@ -68,7 +88,36 @@ RenderState( SrcBlend, ONE );
 RenderState( DstBlend, ZERO );
 RenderState( DepthWriteEnable, false );
 
-#if S_ANIMATED_NORMALS
+#if S_FLOW_NORMALS
+Texture2D g_tFlow < SrgbRead( false ); >;
+Texture2D g_tNoise < SrgbRead( false ); >;
+float g_flWorldPositionScale < Default( 1 ); >;
+float g_flWorldUvScale < Default( 0.1 ); >;
+float g_flNoiseUvScale < Default( 1 ); >;
+float g_flNoiseStrength < Default( 1 ); >;
+float g_flNormalUvScale < Default( 1 ); >;
+float g_flFlowTimeScale < Default( 1 ); >;
+float g_flNormalFlowTimeIntervalInSeconds < Default( 0.4 ); >;
+float g_flNormalFlowUvScrollDistance < Default( 0.25 ); >;
+float g_flNormalFlowLerpExp < Default( 1 ); >;
+
+float3 FlowNormal( float2 uv, float2 worldPosition )
+{
+	float2 worldUv = worldPosition * float2( 1, -1 ) * g_flWorldPositionScale;
+	float2 flow = g_tFlow.Sample( g_sAniso, uv / g_flWorldUvScale ).rg * 2 - 1;
+	float noise = g_tNoise.Sample( g_sAniso, worldUv * g_flNoiseUvScale ).g;
+	float phase = g_flTime * g_flFlowTimeScale / (2 * g_flNormalFlowTimeIntervalInSeconds) + noise * g_flNoiseStrength;
+	float2 normalUv = worldUv / g_flNormalUvScale;
+	float2 scroll = flow * g_flNormalFlowUvScrollDistance;
+	float2 a = normalUv + floor( phase ) * 0.311 + scroll * frac( phase );
+	float2 b = normalUv + floor( phase + 0.5 ) * 0.311 + 0.5 + scroll * frac( phase + 0.5 );
+	float blend = pow( abs( 2 * frac( phase ) - 1 ), g_flNormalFlowLerpExp );
+	float2 xy = lerp( g_tNormal.Sample( g_sAniso, a ).ag, g_tNormal.Sample( g_sAniso, b ).ag, blend ) * 2 - 1;
+	xy *= (dot( flow, flow ) + 0.1) * g_flBumpStrength;
+	float lenSq = dot( xy, xy );
+	return float3( xy * rsqrt( max( 1, lenSq ) ), sqrt( saturate( 1 - lenSq ) ) );
+}
+#elif S_ANIMATED_NORMALS
 float2 Wave( float2 uv, float first, float next, float blend )
 {
 	float2 a = g_tNormal.Sample( g_sAniso, float3( uv, first ) ).ag;
@@ -81,6 +130,9 @@ float2 Wave( float2 uv, float first, float next, float blend )
 [shader( "pixel" )] float4 MainPs( PixelInput i ) : SV_Target0
 {
 	Material m = Material::Init( i );
+#if S_FLOW_NORMALS
+	m.Normal = FlowNormal( i.vTextureCoords.xy, m.WorldPosition.xy );
+#else
 #if S_ANIMATED_NORMALS
 	uint width, height, slices;
 	g_tNormal.GetDimensions( width, height, slices );
@@ -94,6 +146,7 @@ float2 Wave( float2 uv, float first, float next, float blend )
 #endif
 	float3 baseNormal = normalize( i.vNormalWs );
 	m.Normal = normalize( float3( wave * float2( 1, -1 ) * g_flBumpStrength, 0 ) + baseNormal * sqrt( saturate( 1 - dot( wave, wave ) ) ) );
+#endif
 	m.Roughness = saturate( 1 - g_flGlossiness );
 	float depth = saturate( (m.WorldPosition.z - Depth::GetWorldPosition( i.vPositionSs.xy ).z + g_flWaterStart) / max( g_flWaterDepth - g_flWaterStart, 0.00001 ) );
 	float2 uv = CalculateViewportUv( i.vPositionSs.xy );
