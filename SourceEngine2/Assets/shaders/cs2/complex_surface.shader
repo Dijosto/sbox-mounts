@@ -42,6 +42,7 @@ public struct ComplexSurface : ISurface
 	[Feature] bool MetalnessTexture;
 	[Feature] bool DecalTexture;
 	[Feature, ParameterKey( "DecalBlendMode" )] bool MultiplyDecal;
+	[Feature] bool Unlit;
 	[Feature] bool SelfIllum;
 	[Feature] bool TransmissiveBackfaceNdotl;
 	[Feature] bool UseAlbedoForTransmissive;
@@ -187,6 +188,7 @@ public struct ComplexSurface : ISurface
 		o.AlphaTestReference = AlphaTestReference;
 		o.AntiAliasedEdgeStrength = AntiAliasedEdgeStrength;
 		o.OpacityUvScale = TexCoordScale;
+		o.Unlit = Unlit;
 		o.Additive = AdditiveBlend;
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
 	}

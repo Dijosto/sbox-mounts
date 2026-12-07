@@ -42,6 +42,12 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 		return true;
 	}
 
+	protected override void ConfigureMaterial( Sandbox.Material material )
+	{
+		if ( material.ShaderName == "shaders/standard.shader" && material.GetFeature( "F_TEXTURE_ANIMATION" ) != 0 )
+			material.Shader = Sandbox.Shader.Load( "shaders/cs2/complex_surface.shader" );
+	}
+
 	protected override string ResolveShader( string shader ) => shader switch
 	{
 		"vr_standard.vfx" or "vr_complex.vfx" => "shaders/standard.shader",
