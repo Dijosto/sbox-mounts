@@ -55,6 +55,7 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 		"vr_static_overlay.vfx" => "shaders/static_overlay.shader",
 		"vr_simple_blend_to_triplanar.vfx" => "shaders/hlvr/simple_blend_to_triplanar.shader",
 		"vr_simple_2way_blend.vfx" => "shaders/hlvr/simple_2way_blend.shader",
+		"vr_parallax_occlusion.vfx" => "shaders/hlvr/parallax_occlusion.shader",
 		"vr_simple_2layer_parallax.vfx" => "shaders/hlvr/simple_2layer_parallax.shader",
 		"vr_simple_3layer_parallax.vfx" => "shaders/hlvr/simple_3layer_parallax.shader",
 		"vr_bloody_simple.vfx" => "shaders/hlvr/bloody_simple.shader",
