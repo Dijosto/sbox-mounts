@@ -622,6 +622,7 @@ internal static class ParticlePrefab
 			}
 			if ( sprite is null ) return;
 			var draw = go.AddComponent<ParticleSpriteRenderer>();
+			draw.WrapSheetSequences = ident != "hlalyx";
 			draw.Sprite = sprite;
 			draw.VelocityStretch = trail;
 			draw.Scale = spriteScale;
