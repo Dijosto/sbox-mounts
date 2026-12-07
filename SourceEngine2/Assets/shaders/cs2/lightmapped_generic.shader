@@ -13,6 +13,10 @@ public struct LightmappedGeneric : ISurface
 {
 	typealias Varyings = BlendPaint;
 
+	Texture2D EnvironmentBrdf;
+	[Sampler( Filter.Bilinear, Address.Clamp )] SamplerState BrdfSampler;
+	[Feature] bool EnvironmentBrdfLookup;
+
 	[Sampler( Filter.Anisotropic, Address.Wrap, 8 )] SamplerState WrapSampler;
 	[Sampler( Filter.Anisotropic, Address.Clamp, 8 )] SamplerState ClampSampler;
 	[Sampler( Filter.Trilinear, Address.Wrap )] SamplerState OcclusionSampler;
@@ -85,7 +89,19 @@ public struct LightmappedGeneric : ISurface
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
 	{
 		Evaluate( i, o );
-		return ShadeSpecular( i, lighting, o, SpecularDirect, SpecularIndirect );
+		o = lighting.ApplyDecals( o );
+		SurfaceLight light = lighting.LightMaterial( o );
+		if ( SpecularIndirect && EnvironmentBrdfLookup )
+		{
+			float roughness = dot( light.Roughness, float2( 0.5 ) );
+			float grazing = sqrt( 1 - saturate( dot( o.Normal, i.View ) ) );
+			float2 uv = (float2( roughness, grazing ) * 63 + 0.5) / 64;
+			float2 brdf = i.SampleLevel( EnvironmentBrdf, uv, 0, BrdfSampler ).rg;
+			float3 singleScatter = lerp( brdf.x, brdf.y, light.SpecularColor );
+			float3 averageFresnel = lerp( light.SpecularColor, float3( 1 ), 1.0 / 21.0 );
+			light.IndirectDiffuse *= 1 - singleScatter / (1 - averageFresnel * (1 - brdf.y));
+		}
+		return FinishSpecular( i, lighting, o, light, SpecularDirect, SpecularIndirect );
 	}
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )

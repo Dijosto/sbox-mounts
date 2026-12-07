@@ -1,4 +1,5 @@
 using Sandbox.Mounting;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -23,8 +24,11 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 	protected override string PackagePath => "game/csgo/pak01_dir.vpk";
 	protected override IReadOnlyList<string> FallbackPackagePaths => ["game/core/pak01_dir.vpk"];
 
+	Lazy<Sandbox.Texture> environmentBrdf;
+
 	protected override Task Mount( MountContext context )
 	{
+		environmentBrdf = new( () => LoadTexturePlane( "textures/dev/brdf_lut.vtex", 1 ) );
 		var agent = new AgentPrefab();
 		agent.Tags.Add( "npc" );
 		context.Add( ResourceType.PrefabFile, "entities/npcs/sas_agent.prefab", agent );
@@ -81,6 +85,16 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 
 	protected override void ConfigureMaterial( Sandbox.Material material )
 	{
+		if ( material.ShaderName == "shaders/cs2/lightmapped_generic.shader" )
+		{
+			if ( material.GetFeature( "F_SPECULAR_INDIRECT" ) != 0 && environmentBrdf.Value is { } lookup )
+			{
+				material.Set( "EnvironmentBrdf", lookup );
+				material.SetFeature( "F_ENVIRONMENT_BRDF_LOOKUP", 1 );
+			}
+			return;
+		}
+
 		if ( material.ShaderName is "shaders/cs2/foliage.shader" or "shaders/cs2/static_overlay.shader" )
 		{
 			BindAverage( "Color", "AverageColor" );
