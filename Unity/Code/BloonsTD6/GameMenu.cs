@@ -200,6 +200,12 @@ public sealed class GameMenu : PanelComponent
 
 	// The rounds' bar: how large it is, and where the game's parts go in it, all in the game's units.
 	const float BarWide = 2560, BarTall = 300, BarIn = 60, HintTall = 70;
+
+	// The game's buttons are this wide, and are kept this far apart and from the round's count.
+	const float Button = 276, BarGap = 80;
+
+	// How far left of its group's anchor the round's count ends: the game puts its text at -610 and 468 wide.
+	const float RoundReach = 610 - 468;
 	const string LeftHud = "MainHudLeftAlign.prefab", RightHud = "MainHudRightAlign.prefab", Buttons = "RightPanel.prefab";
 
 	UnityCanvas.Element LayRounds( UnityCanvas made )
@@ -231,11 +237,16 @@ public sealed class GameMenu : PanelComponent
 		// Lives, then cash, each a picture with its count beside it.
 		Put( left.Find( "HealthGroup" ), BarIn, (BarTall - 180) / 2 );
 		Put( left.Find( "CashGroup" ), 760, (BarTall - 180) / 2 );
-		// The round's count is laid out to the left of where it is anchored.
-		Put( right.Find( "RoundGroup" ), 1380 + 660, BarTall / 2 - 10 );
-		// The buttons that send the next round, and that send the first and speed the game up.
-		Put( pressed.Find( "SendRound" ), 1940, (BarTall - 276) / 2 );
-		Put( pressed.Find( "FastFoward-Go" ), BarWide - BarIn - 276, (BarTall - 276) / 2 );
+		// The game's round count doesn't shrink its text to fit: here it does, as its lives and cash do, so that
+		// the most rounds there are stay in its box.
+		if ( right.Find( "Value" ) is { Text: { } count } value ) value.Text = count with { Fits = true, Least = 30 };
+		// From the right: the button that sends the first round and speeds the game up, the one that sends the
+		// next, then the round's count, each a gap apart.
+		float go = BarWide - BarIn - Button, next = go - BarGap - Button;
+		Put( pressed.Find( "FastFoward-Go" ), go, (BarTall - Button) / 2 );
+		Put( pressed.Find( "SendRound" ), next, (BarTall - Button) / 2 );
+		// The round's count sits to the left of where its group is anchored, its right edge RoundReach short of it.
+		Put( right.Find( "RoundGroup" ), next - BarGap + RoundReach, BarTall / 2 - 10 );
 		return bar;
 	}
 
