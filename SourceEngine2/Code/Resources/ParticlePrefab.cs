@@ -241,9 +241,18 @@ internal static class ParticlePrefab
 		Vector3 twistAxis = default;
 		bool localTwist = false;
 		var forces = Operators( root, "m_ForceGenerators" );
-		if ( forces.Length > 0 && (!move || forces is not [Dictionary<string, object> forceGenerator]
-			|| (!ParticleForces.ReadRadialPull( forceGenerator, out radialPull ) && !ParticleForces.ReadNoise( forceGenerator, out frequency, out noiseScale )
-				&& !ParticleForces.ReadTwist( forceGenerator, out twistAxis, out twistAmount, out localTwist ))) ) return null;
+		if ( forces.Length > 0 )
+		{
+			if ( !move || forces is not [Dictionary<string, object> force] ) return null;
+			bool supported = force.GetValueOrDefault( "_class" ) switch
+			{
+				"C_OP_AttractToControlPoint" => ParticleForces.ReadRadialPull( force, out radialPull ),
+				"C_OP_CurlNoiseForce" => ParticleForces.ReadNoise( force, out frequency, out noiseScale ),
+				"C_OP_TwistAroundAxis" => ParticleForces.ReadTwist( force, out twistAxis, out twistAmount, out localTwist ),
+				_ => false
+			};
+			if ( !supported ) return null;
+		}
 		if ( Operators( root, "m_Constraints" ).Length != 0 ) return null;
 		float? stopTime = null;
 		bool destroyOnStop = false;
