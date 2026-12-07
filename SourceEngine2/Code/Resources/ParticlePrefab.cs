@@ -13,7 +13,7 @@ internal static class ParticlePrefab
 		if ( root?.GetValueOrDefault( "_class" ) as string != "CParticleSystemDefinition" ) return null;
 
 		var renderers = Operators( root, "m_Renderers" );
-		var children = Operators( root, "m_Children" );
+		var children = root.GetValueOrDefault( "m_Children" ) as object[] ?? [];
 		int groupId = Convert.ToInt32( root.GetValueOrDefault( "m_nGroupID" ) );
 		(int Group, int Count)? selection = null;
 		var preEmission = Operators( root, "m_PreEmissionOperators" );
@@ -731,6 +731,13 @@ internal static class ParticlePrefab
 		return texture;
 	}
 
-	static object[] Operators( Dictionary<string, object> root, string field ) => root.GetValueOrDefault( field ) as object[] ?? [];
+	static object[] Operators( Dictionary<string, object> root, string field )
+	{
+		if ( root.GetValueOrDefault( field ) is not object[] entries ) return [];
+		static bool Enabled( object entry ) => entry is not Dictionary<string, object> op || op.GetValueOrDefault( "m_bDisableOperator" ) is not true;
+		foreach ( var entry in entries )
+			if ( !Enabled( entry ) ) return Array.FindAll( entries, Enabled );
+		return entries;
+	}
 	static float Number( Dictionary<string, object> root, string field, float fallback ) => Convert.ToSingle( root.GetValueOrDefault( field ) ?? fallback );
 }
