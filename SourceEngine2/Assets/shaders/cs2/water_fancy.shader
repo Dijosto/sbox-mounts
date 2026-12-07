@@ -89,6 +89,7 @@ public struct FancyWater : ISurface
 	float3 DebrisTint = 0.7;
 	bool FogEnabled = true;
 	float WaterFogStrength = 0.5;
+	float WaterFogShadowStrength = 0.5;
 	float3 WaterFogColor = 0.5;
 	float WaterDecayStrength = 8;
 	float3 WaterDecayColor = 1;
@@ -145,7 +146,7 @@ public struct FancyWater : ISurface
 		return 2 * BlueNoise.Load( int3( uint2( pixel ) & mask, 0 ) ).rg - 1;
 	}
 
-	float3 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float3 effects, float2 ripple, float2 foamSlope, float2 siltOffset, float2 noise, out float2 refractionUv, out float3 transmission, out float distanceEffect )
+	float3 EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float3 effects, float2 ripple, float2 foamSlope, float2 siltOffset, float2 noise, out float2 refractionUv, out float3 transmission, out float3 probeFog, out float distanceEffect )
 	{
 		refractionUv = i.ScreenUv;
 		transmission = 0;
@@ -237,12 +238,17 @@ public struct FancyWater : ISurface
 		float fog = 1 - exp( -depth * fogStrength );
 		float3 body = SrgbGammaToLinear( WaterFogColor ) * decay;
 		float3 debrisColor = debris.rgb * SrgbGammaToLinear( DebrisTint ) * (0.5 + 0.5 * debrisMask);
-		o.Albedo = lerp( lerp( body * fog, SrgbGammaToLinear( FoamColor ) * (1 + 0.5 * foam), foam ), debrisColor, saturate( debrisCoverage - submergence ) );
+		o.Albedo = lerp( lerp( body * (fog * WaterFogShadowStrength), SrgbGammaToLinear( FoamColor ) * (1 + 0.5 * foam), foam ), debrisColor, saturate( debrisCoverage - submergence ) );
+		float indirectWeight = fog * saturate( 1 - saturate( debrisCoverage + foam ) + submergence ) * (1 - WaterFogShadowStrength);
+		probeFog = body * (4 * indirectWeight);
+		o.Albedo *= 1 - indirectWeight;
 		if ( Refraction )
 		{
 			float2 offset = float2( dot( surfaceNormal, float2( -i.View.y, i.View.x ) ), dot( surfaceNormal, i.View.xy ) );
 			refractionUv = saturate( i.ScreenUv + offset * min( RefractionLimit, depth ) );
-			transmission = decay * (1 - fog) * saturate( 1 - 4 * foam ) * saturate( 1 - debrisCoverage + submergence );
+			float refractedWeight = (1 - fog) * saturate( 1 - 4 * foam ) * saturate( 1 - debrisCoverage + submergence );
+			o.Albedo *= 1 - refractedWeight;
+			transmission = decay * (refractedWeight * (1 - indirectWeight));
 		}
 		o.Opacity = 1;
 		return float3( foam, debrisMask, debris.a );
@@ -368,9 +374,9 @@ public struct FancyWater : ISurface
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		float2 uv;
-		float3 transmission;
+		float3 transmission, probeFog;
 		float distanceEffect;
-		EvaluateWater( i, o, WaterEffectsAtSurface( i ), 0, 0, 0, WaveNoise( i.ScreenPosition.xy ), uv, transmission, distanceEffect );
+		EvaluateWater( i, o, WaterEffectsAtSurface( i ), 0, 0, 0, WaveNoise( i.ScreenPosition.xy ), uv, transmission, probeFog, distanceEffect );
 		if ( Refraction ) o.Emission = RefractedColor( uv * i.FrameBufferUvScale ) * transmission;
 	}
 
@@ -387,12 +393,12 @@ public struct FancyWater : ISurface
 
 		i.ScenePosition = lighting.ScenePosition( i.ScreenPosition.xy );
 		float2 uv;
-		float3 transmission;
+		float3 transmission, probeFog;
 		float distanceEffect;
 		float3 effects = WaterEffectsAtSurface( i );
 		float2 ripple, foamSlope, siltOffset;
 		WaterEffectNormals( i, lighting, effects, ripple, foamSlope, siltOffset );
-		float3 cover = EvaluateWater( i, o, effects, ripple, foamSlope, siltOffset, noise, uv, transmission, distanceEffect );
+		float3 cover = EvaluateWater( i, o, effects, ripple, foamSlope, siltOffset, noise, uv, transmission, probeFog, distanceEffect );
 		float3 bank = 0;
 		float bias = 0;
 		if ( !i.Skybox )
@@ -417,6 +423,7 @@ public struct FancyWater : ISurface
 		}
 		o = lighting.ApplyDecals( o );
 		SurfaceLight light = lighting.LightMaterial( o );
+		o.Emission += probeFog * light.IndirectDiffuse;
 		float3 color;
 		if ( ReflectionType > 0 )
 		{
