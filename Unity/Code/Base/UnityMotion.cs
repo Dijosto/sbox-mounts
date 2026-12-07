@@ -30,6 +30,13 @@ public sealed class UnityMotions
 	public bool[] SwitchRest { get; set; } = [];
 
 	/// <summary>
+	/// The triggers of the prefab's animator, by name, and the clips each plays in turn, joined by commas: the
+	/// last plays on.
+	/// </summary>
+	public string[] Triggers { get; set; } = [];
+	public string[] TriggerClips { get; set; } = [];
+
+	/// <summary>
 	/// For each animation that switches parts, when each group is on.
 	/// </summary>
 	public UnitySwitchClip[] SwitchClips { get; set; } = [];
@@ -260,6 +267,7 @@ public sealed class UnityMotionPlayer : Component
 	void Load()
 	{
 		played = renderer?.Model;
+		held.Clear();
 		playing = [];
 		moved = [];
 		carrying = [];
@@ -318,6 +326,93 @@ public sealed class UnityMotionPlayer : Component
 
 	float started;
 
+	// The clips a trigger has still to play after the one playing.
+	readonly Queue<string> next = [];
+
+	/// <summary>
+	/// Plays what the prefab's animator plays when the game sets a trigger: the clips in turn, the last playing
+	/// on. One the animator doesn't know is played as the clip of that name, or the one whose name ends in it.
+	/// False when the model has neither.
+	/// </summary>
+	public bool Trigger( string name, string after = null )
+	{
+		if ( !renderer.IsValid() || renderer.Model is not { } model || string.IsNullOrEmpty( name ) ) return false;
+		string[] clips = null;
+		if ( model.GetData<UnityMotions>() is { } data )
+		{
+			int at = Array.FindIndex( data.Triggers, t => string.Equals( t, name, StringComparison.OrdinalIgnoreCase ) );
+			if ( at >= 0 && at < data.TriggerClips.Length ) clips = data.TriggerClips[at].Split( ',' );
+		}
+		if ( clips is null && Clip( model, name ) is { } clip ) clips = [clip];
+		if ( clips is null ) return false;
+		resting = after;
+		// A clip played once goes back to what was given to follow it.
+		Play( clips[0], clips.Length == 1 && !string.IsNullOrEmpty( after ) && !string.Equals( after, clips[0], StringComparison.OrdinalIgnoreCase ) ? [after] : clips[1..] );
+		return true;
+	}
+
+	/// <summary>
+	/// The animation of a model by its name, or the first whose name ends in it.
+	/// </summary>
+	public static string Clip( Model model, string name )
+	{
+		if ( model is null || string.IsNullOrEmpty( name ) ) return null;
+		string ending = null;
+		for ( int i = 0; i < model.AnimationCount; i++ )
+		{
+			string one = model.GetAnimationName( i );
+			if ( string.Equals( one, name, StringComparison.OrdinalIgnoreCase ) ) return one;
+			if ( ending is null && one.EndsWith( name, StringComparison.OrdinalIgnoreCase ) ) ending = one;
+		}
+		return ending;
+	}
+
+	/// <summary>
+	/// Plays a clip, and after it any given: the last plays on.
+	/// </summary>
+	public void Play( string clip, params string[] then )
+	{
+		if ( !renderer.IsValid() ) renderer = GetComponent<SkinnedModelRenderer>();
+		if ( !renderer.IsValid() || string.IsNullOrEmpty( clip ) ) return;
+		next.Clear();
+		foreach ( var one in then ) next.Enqueue( one );
+		Start( clip );
+	}
+
+	void Start( string clip )
+	{
+		renderer.Sequence.Name = clip;
+		renderer.Sequence.Looping = next.Count == 0;
+		renderer.Sequence.Time = 0;
+		startedAt = Time.Now;
+	}
+
+	// When the clip playing was started, the clip to go back to after a trigger's, and the clips held at their
+	// end beneath it that only switch parts.
+	float startedAt;
+	string resting;
+	readonly List<string> held = [];
+
+	// A clip shorter than this only switches parts: a state of the prefab, not a motion.
+	const float Instant = 0.05f;
+
+	void Advance()
+	{
+		var name = renderer.Sequence.Name;
+		if ( string.IsNullOrEmpty( name ) || Time.Now <= startedAt ) return;
+		if ( !(renderer.Sequence.Duration > Instant) )
+		{
+			// One that only switches parts is held beneath what plays on.
+			held.Remove( name );
+			held.Add( name );
+			if ( held.Count > 8 ) held.RemoveAt( 0 );
+			if ( next.Count > 0 ) Start( next.Dequeue() );
+			else if ( resting is not null && !string.Equals( resting, name, StringComparison.OrdinalIgnoreCase ) ) Start( resting );
+			return;
+		}
+		if ( next.Count > 0 && renderer.Sequence.IsFinished ) Start( next.Dequeue() );
+	}
+
 	protected override void OnEnabled()
 	{
 		renderer = GetComponent<SkinnedModelRenderer>();
@@ -333,19 +428,48 @@ public sealed class UnityMotionPlayer : Component
 			renderer.ClearPhysicsBones();
 			Load();
 		}
+		Advance();
 		Switch();
 	}
 
-	// The parts the playing animation has switched on, and the rest as the prefab rests.
-	void Switch()
+	/// <summary>
+	/// Clips held at their end beneath the one playing, last first: the parts they switch stay so where the
+	/// playing clip doesn't switch them (a boss's damage, whatever it does).
+	/// </summary>
+	public string[] Layers { get; set; } = [];
+
+	UnitySwitchClip Find( string name )
 	{
-		if ( switchData is null ) return;
-		var name = renderer.Sequence.Name;
 		UnitySwitchClip clip = null;
 		foreach ( var one in switchData.SwitchClips )
 		{
 			if ( string.Equals( one.Animation, name, StringComparison.OrdinalIgnoreCase ) ) clip = one;
 		}
+		return clip;
+	}
+
+	// Whether a layer switches a group on at its end, or null where none of them switches it: those given first,
+	// then the states the triggers left it in.
+	bool? Layered( int group )
+	{
+		for ( int i = Layers.Length - 1; i >= 0; i-- )
+		{
+			if ( Layers[i] is null || Find( Layers[i] ) is not { } layer ) continue;
+			if ( group < layer.Timelines.Length && layer.Timelines[group] is { Length: > 0 } line ) return line[^1] == '1';
+		}
+		for ( int i = held.Count - 1; i >= 0; i-- )
+		{
+			if ( Find( held[i] ) is not { } layer ) continue;
+			if ( group < layer.Timelines.Length && layer.Timelines[group] is { Length: > 0 } line ) return line[^1] == '1';
+		}
+		return null;
+	}
+
+	// The parts the playing animation has switched on, and the rest as the layers leave them or the prefab rests.
+	void Switch()
+	{
+		if ( switchData is null ) return;
+		var clip = Find( renderer.Sequence.Name );
 		int frame = clip is null ? 0 : (int)(renderer.Sequence.Time * clip.Rate);
 		// The particle systems the clips switch: on as the clip has them, or as the prefab rests.
 		for ( int i = 0; i < switchData.SwitchNodes.Length; i++ )
@@ -365,6 +489,7 @@ public sealed class UnityMotionPlayer : Component
 				bool on = line[Math.Clamp( frame, 0, line.Length - 1 )] == '1';
 				choice = on == switchData.SwitchRest[g] ? 0 : 1;
 			}
+			else if ( (Layers.Length > 0 || held.Count > 0) && Layered( g ) is { } layered ) choice = layered == switchData.SwitchRest[g] ? 0 : 1;
 			if ( switchedTo[g] == choice ) continue;
 			switchedTo[g] = choice;
 			renderer.SetBodyGroup( switchData.SwitchGroups[g], choice );

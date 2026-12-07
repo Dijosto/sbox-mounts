@@ -10,7 +10,7 @@ namespace Unity.BloonsTD6;
 /// A bloon. It floats along a track to the exit, and pops into the bloons inside it when hit.
 /// </summary>
 [Title( "Bloon" ), Category( "Bloons TD 6" ), Icon( "circle" )]
-public sealed class Bloon : BaseNpc
+public sealed partial class Bloon : BaseNpc
 {
 	// The engine's faction of things that are hostile to all: its friendly NPCs attack them on sight.
 	public const string BloonFaction = Factions.Monster;
@@ -150,7 +150,7 @@ public sealed class Bloon : BaseNpc
 	public string Is => Stats is { } now ? $"{now.Id} · {MathF.Ceiling( BloonKind.Strength( now ) )} pops" : "";
 
 	public bool IsBlimp => Stats?.Has( BloonKind.BlimpTag ) ?? false;
-	public bool IsCamo => Stats?.Has( BloonKind.CamoTag ) ?? false;
+	public bool IsCamo => (Stats?.Has( BloonKind.CamoTag ) ?? false) || Phased;
 
 	// The health a bloon let out of another starts with, where a hit carried over into it.
 	float startingHealth;
@@ -183,12 +183,14 @@ public sealed class Bloon : BaseNpc
 	/// </summary>
 	internal void Zone( float speed, float seconds )
 	{
+		if ( Unstoppable ) return;
 		zoned = unzoned ? speed : MathF.Min( zoned, speed );
 		unzoned = seconds;
 	}
 
 	public void Slow( float speed, float seconds, bool freezes )
 	{
+		if ( Unstoppable ) return;
 		if ( !let && held < speed ) return;
 		held = Math.Clamp( speed, 0, 1 );
 		let = seconds;
@@ -209,6 +211,7 @@ public sealed class Bloon : BaseNpc
 	/// </summary>
 	internal void Carry( GameObject by, float seconds )
 	{
+		if ( Unstoppable ) return;
 		carrier = by;
 		dropped = seconds;
 	}
@@ -308,12 +311,17 @@ public sealed class Bloon : BaseNpc
 		Worn();
 		if ( !GameObject.IsValid() || Stats is null || !Art.IsValid() ) return;
 		ShowOverGround();
+		ShowBoss();
+		if ( IsTieredBoss ) return;
 
 		int state = MaxHealth > 0 ? Math.Clamp( (int)((1 - Health / MaxHealth) * (DamageStates + 1)), 0, DamageStates ) : 0;
 		string showing = $"{Stats.Id}/{state}";
 		if ( showing == shown ) return;
 		shown = showing;
-		if ( BloonArt.Find( Stats.Id, IsBlimp, state ) is { } model ) Art.Model = model;
+		// A boss's bloon is drawn as its kind is at its tier, or as the blimp it was raised from.
+		var model = BloonArt.Find( Stats.Id, IsBlimp, state ) ?? BloonArt.Find( Stats.Id.TrimEnd( "0123456789".ToCharArray() ), IsBlimp, state )
+			?? BloonArt.Find( Stats.BaseId, IsBlimp, state ) ?? (Stats.BaseId.StartsWith( "Undead", StringComparison.Ordinal ) && Stats.Tags.Length > 0 ? BloonArt.Find( Stats.Tags[0], IsBlimp, state ) : null);
+		if ( model is not null ) Art.Model = model;
 	}
 
 	protected override void Think()
@@ -326,9 +334,11 @@ public sealed class Bloon : BaseNpc
 			WorldPosition = carrier.WorldPosition - Vector3.Up * Radius;
 			return;
 		}
+		BossThink();
 		if ( !Moves ) return;
-		float step = Stats.Speed * Speed * BloonsTD6Mount.Scale * Time.Delta * (let ? 1 : held) * (unzoned ? 1 : zoned) * BloonSpawner.Pace( Scene );
+		float step = Stats.Speed * Speed * BloonsTD6Mount.Scale * Time.Delta * (let ? 1 : held) * (unzoned ? 1 : zoned) * (unhastened ? 1 : hastened) * BossPace() * BloonSpawner.Pace( Scene );
 		Distance += step;
+		BossMoved();
 		Travelled += step;
 		while ( Distance >= Track.Length )
 		{
@@ -406,6 +416,13 @@ public sealed class Bloon : BaseNpc
 			e.Cancelled = true;
 			shruggedOff = true;
 			Resisted( WorldPosition );
+			return;
+		}
+
+		if ( !BossHit( ref damage ) )
+		{
+			e.Cancelled = true;
+			shruggedOff = true;
 			return;
 		}
 

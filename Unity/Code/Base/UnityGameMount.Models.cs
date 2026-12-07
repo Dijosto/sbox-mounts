@@ -268,10 +268,26 @@ public abstract partial class UnityGameMount
 				}
 			}
 
-			if ( bones is not null && (motions.Count > 0 || carriers.Length > 0 || groups.Count > 0 || switchedHeld.Count > 0) )
+			// What the animator plays when the game sets each of its triggers.
+			var triggers = new Dictionary<string, string[]>( StringComparer.OrdinalIgnoreCase );
+			if ( bones is not null && animate )
+			{
+				foreach ( var node in hierarchy.Nodes )
+				{
+					if ( included is not null && !included[node.Index] ) continue;
+					foreach ( var component in node.Components )
+					{
+						foreach ( var (trigger, clips) in Triggers( component ) ) triggers.TryAdd( trigger, clips );
+					}
+				}
+			}
+
+			if ( bones is not null && (motions.Count > 0 || carriers.Length > 0 || groups.Count > 0 || switchedHeld.Count > 0 || triggers.Count > 0) )
 			{
 				builder.WithData( new UnityMotions
 				{
+					Triggers = [.. triggers.Keys],
+					TriggerClips = [.. triggers.Values.Select( c => string.Join( ",", c ) )],
 					Motions = [.. motions.Select( m => Motion( hierarchy, m ) ).Where( m => m is not null )],
 					CarrierNodes = carriers,
 					CarrierBones = [.. carriers.Select( i => boneNames[i] )],

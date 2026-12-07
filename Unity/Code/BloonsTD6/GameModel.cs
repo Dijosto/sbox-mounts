@@ -13,14 +13,53 @@ namespace Unity.BloonsTD6;
 /// The rounds are an asset. The rest is the model the game simulates, which it keeps in one file of its own
 /// format: every object in it, numbered, one kind after another.
 /// </summary>
-internal sealed class GameModel
+internal sealed partial class GameModel
 {
+	public List<Bloon> SkippedBloons = [];
+
+	// What a decoding tool asks to be listed while the model is read; nothing, in the game.
+
 	/// <summary>
 	/// Speed is in the game's units a second. A hit is shrugged off if it shares a bit with <see cref="Immune"/>.
 	/// </summary>
 	public sealed record Bloon( string Id, string BaseId, float Speed, float Health, int Immune, string[] Tags, string[] Children )
 	{
 		public bool Has( string tag ) => Array.IndexOf( Tags, tag ) >= 0;
+
+		/// <summary>
+		/// What a boss does, or a bloon a boss makes: nothing, for the rest.
+		/// </summary>
+		public BossMove[] Moves { get; init; } = [];
+
+		/// <summary>
+		/// The game's list of what the bloon does, of which <see cref="Moves"/> is what is read.
+		/// </summary>
+		internal int Behaviours { get; init; }
+
+		public bool IsBoss => Has( BossTag );
+	}
+
+	/// <summary>
+	/// The tag of the game's bosses and the bloons they make.
+	/// </summary>
+	public const string BossTag = "Boss";
+
+	/// <summary>
+	/// Something a boss does, by the name of the game's class for it, with its fields by name: an action, which
+	/// its triggers start by its <see cref="Id"/>; a trigger; or how it is all the time.
+	/// </summary>
+	public sealed record BossMove( string Kind, IReadOnlyDictionary<string, object> Values )
+	{
+		public string Id => Text( "id" );
+		public float Number( string name ) => Values.GetValueOrDefault( name ) switch { float f => f, int i => i, _ => 0 };
+		public int Count( string name ) => Values.GetValueOrDefault( name ) is int i ? i : 0;
+		public bool Yes( string name ) => Values.GetValueOrDefault( name ) is true;
+		public string Text( string name ) => Values.GetValueOrDefault( name ) as string;
+		public string[] Texts( string name ) => Values.GetValueOrDefault( name ) as string[] ?? [];
+		public float[] Numbers( string name ) => Values.GetValueOrDefault( name ) as float[] ?? [];
+		public Effect? Effect( string name ) => Values.GetValueOrDefault( name ) as Effect?;
+
+		public override string ToString() => $"{Kind} " + string.Join( " ", Values.Select( v => $"{v.Key}={v.Value switch { string[] t => "[" + string.Join( ",", t ) + "]", float[] f => "[" + string.Join( ",", f ) + "]", null => "-", var o => o }}" ) );
 	}
 
 	/// <summary>
@@ -604,6 +643,8 @@ internal sealed class GameModel
 		{
 			reader.ReadPools();
 			foreach ( var bloon in reader.ReadBloons() ) game.Bloons[bloon.Id] = bloon;
+			game.SkippedBloons = reader.Skipped;
+			Inspect( reader, game );
 		}
 		catch ( Exception e ) when ( e is InvalidDataException or IndexOutOfRangeException or ArgumentException )
 		{
@@ -655,7 +696,12 @@ internal sealed class GameModel
 		}
 	}
 
-	sealed class Reader( byte[] data )
+	/// <summary>
+	/// Where a tool that studies the game's model looks into what was read. The mount has none.
+	/// </summary>
+	static partial void Inspect( Reader reader, GameModel game );
+
+	sealed partial class Reader( byte[] data )
 	{
 		// Arrays come first, numbered from one: for arrays of numbers and text what they hold, for arrays of
 		// objects only how long each is. What those hold comes at the end of the file, once every object is made.
@@ -804,6 +850,8 @@ internal sealed class GameModel
 		}
 
 		string[] Strings( int id ) => id >= firstString && id < firstString + strings.Length ? strings[id - firstString] : null;
+
+		bool IsObjectArray( int id ) => objectArrays.Exists( pool => id >= pool.First && id < pool.First + pool.Lengths.Length );
 
 		/// <summary>
 		/// The objects an array holds.
@@ -966,6 +1014,54 @@ internal sealed class GameModel
 		// whose objects are: the game numbers its classes in the order of their names.
 		static readonly (string Class, string Near, int Apart)[] Unnamed =
 		[
+			// What bosses do: told apart from the bloons' other behaviours, which are named.
+			("AnimDamageStateModel", "AgeingDestroyModel", 17),
+			("SpawnDeathAnimModel", "UnstableConcoctionSplashModel", -7),
+			("HealthPercentTriggerModel", "IncreaseDamageFromAllTypesModel", -3),
+			("TimeTriggerModel", "UnstableConcoctionSplashModel", -3),
+			("SellTriggerModel", "PsiBloonBehaviorModel", 12),
+			("SpawnBloonsActionModel", "UnstableConcoctionSplashModel", -9),
+			("PlayAnimTriggerActionModel", "PsiBloonBehaviorModel", -3),
+			("SetInvulnerableActionModel", "PsiBloonBehaviorModel", 14),
+			("StunTowersInRadiusActionModel", "UnstableConcoctionSplashModel", -5),
+			("SetSpeedPercentActionModel", "UnstableConcoctionSplashModel", -12),
+			("CreateEffectActionModel", "DamageOverTimeModel", -11),
+			("DestroyProjectilesInRadiusActionModel", "DamageStateModel", 5),
+			("ReflectProjectilesInRadiusActionModel", "AgeingDestroyModel", 13),
+			("BuffBloonsInRadiusActionModel", "DamageOverTimeModel", -18),
+			("CreateSoundOnActionModel", "DamageOverTimeModel", -7),
+			("WaitForSecondsActionModel", "UnstableConcoctionSplashModel", 1),
+			("DamageReductionModel", "DamageOverTimeModel", 1),
+			("GenerateArmourActionModel", "AgeingDestroyModel", 11),
+			("ApplyTowerSetImmunityModel", "AgeingDestroyModel", 8),
+			("SpawnBloonsUntilArmourBreaksActionModel", "AgeingDestroyModel", 14),
+			("CreateSoundOnDamageArmourModel", "DamageOverTimeModel", -5),
+			("CreateSoundOnBreakArmourModel", "DamageOverTimeModel", -6),
+			("RedirectBloonSpawnActionModel", "PsiBloonBehaviorModel", 4),
+			("DashForwardsActionModel", "AgeingDestroyModel", 10),
+			("GenerateShieldActionModel", "AgeingDestroyModel", 12),
+			("PhayzeBehaviorModel", "PsiBloonBehaviorModel", -6),
+			("PhayzeTimerActionModel", "PsiBloonBehaviorModel", -4),
+			("ThrowBloonsActionModel", "UnstableConcoctionSplashModel", -4),
+			("LychBossSuperScriptModel", "MoabBarrageBloonBehaviorModel", -5),
+			("AbsorbTowerBuffsActionModel", "AgeingDestroyModel", 7),
+			("RemoveAllMutatorsActionModel", "PsiBloonBehaviorModel", 7),
+			("HealSelfActionModel", "IncreaseDamageFromAllTypesModel", -4),
+			("LychTombstoneSpawnActionModel", "MoabBarrageBloonBehaviorModel", -3),
+			("WorthReductionModel", "UnstableConcoctionSplashModel", 3),
+			("SpawnTombstoneBloonsActionModel", "UnstableConcoctionSplashModel", -6),
+			("RangeReductionZoneModel", "PsiBloonBehaviorModel", 2),
+			("AbilityCooldownZoneModel", "AgeingDestroyModel", 6),
+			("FireballActionModel", "GrowBlockModel", -9),
+			("CreatePropsOnBloonActionModel", "DamageOverTimeModel", -8),
+			("AddHeatActionModel", "AgeingDestroyModel", 16),
+			("RemoveAllDotActionModel", "PsiBloonBehaviorModel", 6),
+			("DiamondbackBehaviorModel", "DamageStateModel", 7),
+			("BloonSpeedUpZoneModel", "DamageOverTimeModel", -22),
+			("BloonSpawnEffectModel", "AgeingDestroyModel", 22),
+			("OverheatTriggerModel", "MoabBarrageBloonBehaviorModel", 7),
+			("BadImmunityModel", "AgeingDestroyModel", 18),
+			("MinibossImmunityModel", "MoabBarrageBloonBehaviorModel", -1),
 			("AttackFilterModel", "AttackModel", 3),
 			("DarkshiftModel", "CreateSoundOnAbilityModel", 3),
 			("AbilityCancelLeakModel", "AbilityModel", 1),
@@ -1083,6 +1179,27 @@ internal sealed class GameModel
 			byClass = classes;
 		}
 
+
+		string Word( int value )
+		{
+			if ( value <= 0 || value > 3000000 ) return null;
+			string strs = value >= firstString && value < firstString + strings.Length ? "s[" + string.Join( ",", strings[value - firstString].Take( 6 ) ) + "]" : null;
+			if ( strs is not null ) return strs;
+			if ( numbers.ContainsKey( value ) ) return "f[" + string.Join( ",", Floats( value ).Take( 8 ).Select( f => f.ToString( "0.###" ) ) ) + "]";
+			int[] objects;
+			try { objects = Objects( value ); } catch { objects = []; }
+			if ( objects.Length > 0 ) return "a[" + string.Join( ",", objects.Take( 12 ).Select( o => Holding( o ) is { } h ? $"{o}:{h.Known ?? h.Class ?? "t" + h.Type}" : $"{o}:-" ) ) + "]";
+			Section held;
+			try { held = Holding( value ); } catch { held = null; }
+			if ( held is not null ) return $"o:{held.Known ?? held.Class ?? "t" + held.Type}";
+			return null;
+		}
+
+
+
+
+
+
 		Section Class( string name )
 		{
 			WalkAll();
@@ -1111,6 +1228,42 @@ internal sealed class GameModel
 		/// Where an object's own fields are, in a section whose objects each take the same room. The fields of
 		/// each class it derives from come first, for every object: <paramref name="inherited"/> bytes each.
 		/// </summary>
+		/// <summary>
+		/// Reads every object of a section by the kinds of its fields: the fields of each class it derives from,
+		/// in turn, are kept together for all its objects, and a class's own come last. A layout names each
+		/// class's fields, the classes split by '|': s text, z text that can be missing, b a yes or no, y a small
+		/// number, i a whole number, f a number, o another object or a list of them. It must end where the section does.
+		/// </summary>
+		object[][] Decode( Section section, string layout )
+		{
+			var rows = new List<object>[section.Count];
+			for ( int i = 0; i < rows.Length; i++ ) rows[i] = [];
+			int at = section.Body;
+			foreach ( var level in layout.Split( '|' ) )
+			{
+				for ( int i = 0; i < rows.Length; i++ )
+				{
+					foreach ( char kind in level )
+					{
+						switch ( kind )
+						{
+							case 's': rows[i].Add( Text( ref at, false ) ); break;
+							case 'z': rows[i].Add( Text( ref at, true ) ); break;
+							case 'b': rows[i].Add( data[at++] != 0 ); break;
+							case 'y': rows[i].Add( (int)data[at++] ); break;
+							case 'i': rows[i].Add( I32( at ) ); at += 4; break;
+							case 'f': rows[i].Add( F32( at ) ); at += 4; break;
+							case 'o': rows[i].Add( I32( at ) ); at += 4; break;
+							default: throw new ArgumentException( $"No field is of kind {kind}." );
+						}
+						if ( at > section.End ) throw new InvalidDataException( $"{section.Known ?? section.Class} runs past its end at object {i}." );
+					}
+				}
+			}
+			if ( at != section.End ) throw new InvalidDataException( $"{section.Known ?? section.Class} ends {section.End - at} bytes after its fields." );
+			return [.. rows.Select( r => r.ToArray() )];
+		}
+
 		int Fields( Section section, int id, int inherited, int own )
 		{
 			if ( section.End - section.Body != (long)(inherited + own) * section.Count ) throw new InvalidDataException( $"{section.Known ?? section.Class} isn't laid out as expected." );
@@ -3171,6 +3324,8 @@ internal sealed class GameModel
 		/// <summary>
 		/// Finds the bloons by how each starts: its name, the bloon it is a kind of, and its model.
 		/// </summary>
+		public List<Bloon> Skipped = [];
+
 		public List<Bloon> ReadBloons()
 		{
 			byte[] red = [0, 3, .. "Red"u8, 0, 3, .. "Red"u8, 32];
@@ -3190,7 +3345,7 @@ internal sealed class GameModel
 				float speed = F32( fields + 97 );
 				int health = I32( fields + 54 );
 				if ( !(speed > 0 && speed < 10000) || health <= 0 ) continue;
-				found.Add( (new( id, baseId, speed, health, I32( fields + 24 ), [], [] ), I32( fields + 4 )) );
+				found.Add( (new( id, baseId, speed, health, I32( fields + 24 ), [], [] ) { Behaviours = I32( fields + 8 ) }, I32( fields + 4 )) );
 				at = fields + Fixed - 1;
 			}
 
@@ -3203,16 +3358,152 @@ internal sealed class GameModel
 			foreach ( var (bloon, tagsId) in found )
 			{
 				var tags = Strings( tagsId );
-				// A bloon's first tag is the bloon it is a kind of. Bosses are tagged otherwise, and are left out.
-				if ( tags is null || tags.Length == 0 || tags[0] != bloon.BaseId ) continue;
+				// A bloon's first tag is the bloon it is a kind of. Bosses are tagged otherwise.
+				if ( tags is null || tags.Length == 0 ) continue;
+				if ( tags[0] != bloon.BaseId && !IsBossBloon( bloon, tags ) )
+				{
+					Skipped.Add( bloon with { Tags = tags } );
+					continue;
+				}
 
 				// What a bloon lets out is listed right after its tags, if it lets anything out.
 				var children = tagArrays.Contains( tagsId + 1 ) ? null : Strings( tagsId + 1 );
 				if ( children is not null && !Array.TrueForAll( children, ids.Contains ) ) children = null;
-				bloons.Add( bloon with { Tags = tags, Children = children ?? [] } );
+				var moves = IsBossBloon( bloon, tags ) ? MovesOf( bloon.Behaviours ) : [];
+				bloons.Add( bloon with { Tags = tags, Children = children ?? [], Moves = moves } );
 			}
 			if ( !bloons.Exists( b => b.Id == "Red" ) ) throw new InvalidDataException( "The bloons aren't laid out as expected." );
 			return bloons;
+		}
+
+		/// <summary>
+		/// A boss, or a bloon a boss makes: what they do is read with them.
+		/// </summary>
+		static bool IsBossBloon( Bloon bloon, string[] tags ) => Array.IndexOf( tags, BossTag ) >= 0 || bloon.BaseId.StartsWith( "Undead", StringComparison.Ordinal );
+
+		/// <summary>
+		/// The fields of each kind of thing a boss does, as <see cref="Decode"/> reads them, each with the name it
+		/// goes by in <see cref="BossMove"/>: the classes it derives from first. An action's first is the name
+		/// the boss's triggers call it by. Fields the game makes as it plays aren't kept.
+		/// </summary>
+		static readonly Dictionary<string, string> MoveLayouts = new()
+		{
+			["AnimDamageStateModel"] = "i:states",
+			["SpawnDeathAnimModel"] = "z:spawn f:spawnTime z:death f:deathTime",
+			["HealthPercentTriggerModel"] = "b:repeatFirst b:preventFallthrough F:percents S:actions",
+			["TimeTriggerModel"] = "f:interval b:immediately S:actions",
+			["SellTriggerModel"] = "S:actions",
+			["SpawnBloonsActionModel"] = "z:id|z:boss z:bloon i:count f:overTime f:ahead f:min f:max f:animation b:invulnerable f:healthPercent f:health S:curves S:moabCurves",
+			["PlayAnimTriggerActionModel"] = "z:id|z:animation f:pause",
+			["SetInvulnerableActionModel"] = "z:id|b:set b:sound",
+			["StunTowersInRadiusActionModel"] = "z:id|f:radius f:duration f:paragon s:effect b:blockSelling",
+			["SetSpeedPercentActionModel"] = "z:id|f:percent b:revert f:time f:distance",
+			["CreateEffectActionModel"] = "z:id|s:effect f:scale f:lifespan b:follow",
+			["DestroyProjectilesInRadiusActionModel"] = "z:id|f:radius s:effect f:effectTime b:ignorePower",
+			["ReflectProjectilesInRadiusActionModel"] = "z:id|f:lifespan f:inner f:outer f:damper b:onlyIfImmune",
+			// Its two numbers are its bloons' speed and how far it reaches: the other way about, the speed would be
+			// forty times and the reach not past its own skin.
+			["BuffBloonsInRadiusActionModel"] = "f:speed f:radius z:id",
+			["CreateSoundOnActionModel"] = "z:id|N:sounds f:delay",
+			["WaitForSecondsActionModel"] = "z:id|f:delay S:actions",
+			["DamageReductionModel"] = "f:amount",
+			["GenerateArmourActionModel"] = "z:id|z:armour S:tags f:amount i:properties f:speed",
+			["ApplyTowerSetImmunityModel"] = "z:id|z:immunity o:immunities",
+			["SpawnBloonsUntilArmourBreaksActionModel"] = "z:id|b:onSpawn z:bloon f:every b:inherit i:pack",
+			["CreateSoundOnDamageArmourModel"] = "N:sounds i:limit",
+			["CreateSoundOnBreakArmourModel"] = "N:sounds",
+			["RedirectBloonSpawnActionModel"] = "z:id|f:duration i:rounds s:portal b:rotate E:expiry",
+			["DashForwardsActionModel"] = "z:id|f:speed f:distance S:actions z:animation b:setSpeed",
+			["GenerateShieldActionModel"] = "z:id|z:shield f:amount z:tags",
+			["PhayzeBehaviorModel"] = "F:powers f:shieldSpeed z:enterCamo z:enterImmunity z:exitImmunity z:exitCamo s:towerDisplay o:towerDisplayModel",
+			["PhayzeTimerActionModel"] = "z:id|b:restore",
+			["ThrowBloonsActionModel"] = "z:id|b:camo f:speed f:min f:max",
+			["LychBossSuperScriptModel"] = "b:preventFallthrough f:drainInterval f:drainFirst f:drainEthereal S:drainActions f:regrowInterval f:regrowFirst f:regrowDrain f:regrowEthereal S:regrowActions f:tombstoneInterval f:tombstoneFirst f:tombstoneEthereal S:tombstoneActions f:tombstoneHealth f:tombstoneMoab f:tombstoneBfb f:tombstoneZomg f:tombstoneSpeed F:ethereal S:etherealEnter S:etherealExit i:kills",
+			["AbsorbTowerBuffsActionModel"] = "z:id|f:freeze f:radius S:ignored S:alwaysRemoved S:dontHeal S:destroyed s:freezeDisplay z:animation",
+			["RemoveAllMutatorsActionModel"] = "z:id|S:keep",
+			["HealSelfActionModel"] = "z:id|f:amount f:percent f:skull",
+			["LychTombstoneSpawnActionModel"] = "z:id|z:boss z:bloon i:count f:overTime f:ahead f:min f:max",
+			["WorthReductionModel"] = "f:worth",
+			["SpawnTombstoneBloonsActionModel"] = "z:id|z:boss S:bloons i:count f:overTime f:ahead f:min f:max f:animation b:invulnerable S:curves S:moabCurves",
+			["RangeReductionZoneModel"] = "f:range",
+			["AbilityCooldownZoneModel"] = "f:cooldown",
+			["FireballActionModel"] = "z:id|s:stunEffect s:fireball s:magma N:sounds f:speed f:stun f:magmaTime f:magmaRadius f:rate f:range z:curve S:actions S:targets F:heat",
+			["CreatePropsOnBloonActionModel"] = "z:id|f:radius i:count f:duration o:prop s:expire f:expireTime f:scale",
+			["AddHeatActionModel"] = "z:id|f:heat",
+			["RemoveAllDotActionModel"] = "z:id|s:effect f:height f:lifespan",
+			["DiamondbackBehaviorModel"] = "z:head z:middle z:tail i:middles f:spacing f:headSpacing f:tailSpacing f:shieldRegrow z:shieldBroken z:shieldRegrown s:repair f:skullInvulnerable f:bleed z:skull S:shieldStates f:shieldHealth f:tailDamage b:intro",
+			["BloonSpeedUpZoneModel"] = "E:effect",
+			["BloonSpawnEffectModel"] = "E:effect",
+			["OverheatTriggerModel"] = "s:explosion s:stun s:fullscreen N:sounds f:maxHeat f:effectCooldown f:effectTime f:immuneHeat f:damagedHeat f:idleDelay f:abilityCooldown f:passive f:idle f:ice f:burn f:decay f:stun f:abilityHeat S:abilityTowers z:animation b:fillOnSpawn",
+			["BadImmunityModel"] = "",
+			["MinibossImmunityModel"] = "",
+		};
+
+		readonly Dictionary<int, Dictionary<string, object>[]> movesRead = [];
+
+		/// <summary>
+		/// What a boss does, from its behaviours: those of kinds that aren't known are left out.
+		/// </summary>
+		BossMove[] MovesOf( int behaviours )
+		{
+			var moves = new List<BossMove>();
+			foreach ( int id in Objects( behaviours ) )
+			{
+				if ( Holding( id ) is not { Known: { } kind } section || !MoveLayouts.TryGetValue( kind, out var layout ) ) continue;
+				try
+				{
+					if ( !movesRead.TryGetValue( section.First, out var all ) ) movesRead[section.First] = all = ReadMoves( section, layout );
+					moves.Add( new BossMove( kind, all[id - section.First] ) );
+				}
+				catch ( InvalidDataException e )
+				{
+					complaints.Add( e.Message );
+				}
+			}
+			return [.. moves];
+		}
+
+		Dictionary<string, object>[] ReadMoves( Section section, string layout )
+		{
+			var fields = layout.Split( '|' ).Select( level => level.Split( ' ', StringSplitOptions.RemoveEmptyEntries ) ).ToArray();
+			// The arrays and effects it names are read as what they hold.
+			string kinds = string.Join( "|", fields.Select( level => string.Concat( level.Select( f => f[0] switch { 'S' or 'F' or 'E' or 'N' => 'o', var k => k } ) ) ) );
+			var rows = Decode( section, kinds );
+			var names = fields.SelectMany( level => level ).ToArray();
+			return [.. rows.Select( row =>
+			{
+				var values = new Dictionary<string, object>( StringComparer.Ordinal );
+				for ( int i = 0; i < names.Length; i++ )
+				{
+					string name = names[i][2..];
+					values[name] = names[i][0] switch
+					{
+						'S' => Strings( (int)row[i] ) ?? [],
+						'F' => Floats( (int)row[i] ),
+						'E' => EffectOf( (int)row[i] ),
+						'N' => SoundsOf( (int)row[i] ),
+						_ => row[i],
+					};
+				}
+				return values;
+			} )];
+		}
+
+		/// <summary>
+		/// The sounds of a sound, or of a list of them.
+		/// </summary>
+		string[] SoundsOf( int id )
+		{
+			// Some are kept where they aren't read: those make no sound here.
+			if ( id <= 0 || (Holding( id ) is not { Known: "SoundModel" } && !IsObjectArray( id )) ) return [];
+			int[] each = Holding( id ) is { Known: "SoundModel" } ? [id] : Objects( id );
+			var takes = new List<string>();
+			foreach ( int one in each )
+			{
+				if ( Holding( one ) is not { Known: "SoundModel" } section ) continue;
+				if ( Uneven( section, one, 0, ( ref int next ) => Text( ref next, false ) ) is { Length: > 0 } sound ) takes.Add( sound );
+			}
+			return [.. takes];
 		}
 
 		bool IsModel( int at )

@@ -61,6 +61,22 @@ public sealed class Projectile : Component
 	/// <summary>
 	/// The way one of the projectiles an emission lets go at once heads, given the way it is aimed.
 	/// </summary>
+	bool reflected;
+
+	/// <summary>
+	/// Turns it back the way it came, slower, as the Vortex does: only once.
+	/// </summary>
+	internal void Reflect( float damper )
+	{
+		if ( reflected || !Networking.IsHost ) return;
+		reflected = true;
+		heading = -heading;
+		goal = WorldPosition + (WorldPosition - goal);
+		target = null;
+		flight = flight == Flight.Curve ? Flight.Straight : flight;
+		speed *= damper > 0 ? damper : 1;
+	}
+
 	internal static Vector3 Heading( GameModel.Emission emission, int index, Vector3 aim )
 	{
 		float turn = emission.Kind switch

@@ -887,6 +887,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		}
 
 		Help( tower );
+		// A boss can stun it, or freeze it: then it does nothing.
+		if ( !stunned ) return;
 		var from = aircraft.IsValid() ? aircraft.WorldPosition : EyePosition;
 		bool own = true;
 		for ( int i = 0; i < tower.Abilities.Length; i++ )
@@ -902,7 +904,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			bool begun = cooled[i] && ((byHand && Begin( tower, ability, from, true )) || (UsesAbilities && Begin( tower, ability, from, false )));
 			if ( begun )
 			{
-				cooled[i] = ability.Cooldown;
+				cooled[i] = ability.Cooldown * (1 + Bloon.Zones( Scene ).Cooldown);
 				used[i] = ability.Lasts;
 				wielded[i].Clear();
 			}
@@ -954,6 +956,29 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	// What an ability of this tower is doing for towers, and until when.
 	readonly List<(GameModel.Buff Does, TimeUntil Ends)> lent = [];
 	bool sees;
+
+	// Until when a boss has it stunned.
+	TimeUntil stunned;
+
+	/// <summary>
+	/// Stops it doing anything for a time, showing an effect on it, as a boss does.
+	/// </summary>
+	internal void Stun( float seconds, string effect )
+	{
+		if ( stunned.Relative >= seconds ) return;
+		stunned = seconds;
+		if ( !string.IsNullOrEmpty( effect ) ) Projectile.Shown( effect, WorldPosition, WorldRotation, seconds, 1 );
+	}
+
+	/// <summary>
+	/// Takes from it all that other towers help it with, and freezes it for a time, as the Lych does.
+	/// </summary>
+	internal void Drain( float seconds, string effect )
+	{
+		given.Clear();
+		foreach ( var other in Scene.GetAllComponents<Tower>() ) other.lent.Clear();
+		Stun( seconds, effect );
+	}
 
 	// Whether a tower near it has it see camo bloons, which is for what it throws to know.
 	internal bool SeesAll => sees;
@@ -1016,6 +1041,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				bonuses.AddRange( buff.Bonuses );
 			}
 		}
+		// The bosses about shorten every tower's reach.
+		reaches += Bloon.Zones( Scene ).Range;
 		foreach ( var (buff, _) in given )
 		{
 			if ( !had.Add( buff.Id ) ) continue;
@@ -1289,7 +1316,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		Bloon target = null, far = null;
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
-			if ( bloon.Stats is null || (bloon.IsCamo && !attack.SeesCamo && !sees) || !bloon.Track.IsValid() ) continue;
+			if ( bloon.Stats is null || bloon.Dying || (bloon.IsCamo && !attack.SeesCamo && !sees) || !bloon.Track.IsValid() ) continue;
 			if ( bloon.WorldPosition.WithZ( 0 ).Distance( from.WithZ( 0 ) ) > range + bloon.Radius )
 			{
 				if ( anywhere && (far is null || bloon.Travelled > far.Travelled) ) far = bloon;

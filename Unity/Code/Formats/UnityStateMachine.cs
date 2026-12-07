@@ -13,7 +13,8 @@ internal sealed class UnityStateMachine
 	/// A way out of a state. One with no conditions and an exit time is taken on its own once the state has played
 	/// <see cref="ExitTime"/> times its clip's length; the rest wait for the game to set a parameter.
 	/// </summary>
-	public readonly record struct Transition( int Destination, bool HasExitTime, float ExitTime, int Conditions );
+	/// <param name="Triggers">The parameters that must be set for it to be taken, by their hashes in the controller.</param>
+	public readonly record struct Transition( int Destination, bool HasExitTime, float ExitTime, int Conditions, uint[] Triggers );
 
 	/// <param name="Clip">Index into the controller's clips, or -1 for a state that plays nothing.</param>
 	public readonly record struct State( int Clip, float Speed, Transition[] Transitions );
@@ -28,12 +29,12 @@ internal sealed class UnityStateMachine
 	/// <summary>
 	/// The machine of a controller's first layer, or null when it has none.
 	/// </summary>
-	public static UnityStateMachine Read( UnityStruct controller )
+	public static UnityStateMachine Read( UnityStruct controller, int layer = 0 )
 	{
 		var constant = controller.Struct( "m_Controller" );
 		var machines = constant?.Array( "m_StateMachineArray" );
-		if ( machines is null || machines.Length == 0 ) return null;
-		var machine = Data( (UnityStruct)machines[0] );
+		if ( machines is null || layer >= machines.Length ) return null;
+		var machine = Data( (UnityStruct)machines[layer] );
 
 		var read = new UnityStateMachine
 		{
@@ -53,6 +54,47 @@ internal sealed class UnityStateMachine
 		if ( read.Default < 0 || read.Default >= read.States.Length ) read.Default = 0;
 		return read;
 	}
+
+	/// <summary>
+	/// How many layers of machines the controller has.
+	/// </summary>
+	public static int Layers( UnityStruct controller ) => controller.Struct( "m_Controller" )?.Array( "m_StateMachineArray" ).Length ?? 0;
+
+	/// <summary>
+	/// The names of the controller's parameters, by their hashes.
+	/// </summary>
+	public static Dictionary<uint, string> Names( UnityStruct controller )
+	{
+		var names = new Dictionary<uint, string>();
+		foreach ( var entry in controller.Array( "m_TOS" ) )
+		{
+			if ( entry is not UnityStruct pair ) continue;
+			pair = Data( pair );
+			if ( pair.String( "second" ) is { } name ) names[(uint)pair.Long( "first" )] = name;
+		}
+		return names;
+	}
+
+	/// <summary>
+	/// The state a trigger starts, by the trigger's hash: by a transition from any state, or from the default one.
+	/// </summary>
+	public Dictionary<uint, int> Started()
+	{
+		var started = new Dictionary<uint, int>();
+		var ways = FromAnyState.AsEnumerable();
+		if ( Default >= 0 && Default < States.Length ) ways = ways.Concat( States[Default].Transitions );
+		foreach ( var way in ways )
+		{
+			if ( way.Destination < 0 || way.Destination >= States.Length ) continue;
+			foreach ( uint trigger in way.Triggers ) started.TryAdd( trigger, way.Destination );
+		}
+		return started;
+	}
+
+	/// <summary>
+	/// What the machine plays from a state on: its clip, then each it leads to by itself.
+	/// </summary>
+	public (List<Step> Steps, int RepeatFrom) From( int state ) => Follow( state );
 
 	/// <summary>
 	/// What the machine plays from the start, and the step it goes back to after the last (-1 when the last plays on).
@@ -128,11 +170,15 @@ internal sealed class UnityStateMachine
 			state.Array( "m_TransitionConstantArray" ).Select( t => ReadTransition( Data( (UnityStruct)t ), "m_DestinationState" ) ).ToArray() );
 	}
 
+	// A condition of this mode is met by a trigger or a switch being set.
+	const int IfSet = 1;
+
 	static Transition ReadTransition( UnityStruct transition, string destination ) => new(
 		transition.Int( destination ),
 		transition.Bool( "m_HasExitTime" ),
 		transition.Float( "m_ExitTime" ),
-		transition.Array( "m_ConditionConstantArray" ).Length );
+		transition.Array( "m_ConditionConstantArray" ).Length,
+		[.. transition.Array( "m_ConditionConstantArray" ).Select( c => Data( (UnityStruct)c ) ).Where( c => c.Int( "m_ConditionMode" ) == IfSet ).Select( c => (uint)c.Long( "m_EventID" ) )] );
 
 	// Each element of the controller's arrays holds its fields under "data".
 	static UnityStruct Data( UnityStruct value ) => value.Struct( "data" ) ?? value;

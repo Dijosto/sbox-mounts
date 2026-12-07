@@ -58,6 +58,49 @@ public abstract partial class UnityGameMount
 	}
 
 	/// <summary>
+	/// What each trigger of an animator's controller plays, in any of its layers: the clips in turn, the last
+	/// playing on. A game sets a trigger by name, and the controller goes to the state the trigger leads to.
+	/// </summary>
+	internal static Dictionary<string, string[]> Triggers( UnityAsset animator )
+	{
+		var triggers = new Dictionary<string, string[]>( StringComparer.OrdinalIgnoreCase );
+		if ( animator.ClassId != ClassId.Animator ) return triggers;
+		var controller = animator.Resolve( animator.Read().Pointer( "m_Controller" ) );
+		var replaced = new Dictionary<UnityAsset, UnityAsset>();
+		if ( controller.ClassId == ClassId.AnimatorOverrideController )
+		{
+			var overrides = controller.Read();
+			foreach ( UnityStruct swap in overrides.Array( "m_Clips" ) )
+			{
+				var replacement = controller.Resolve( swap.Pointer( "m_OverrideClip" ) );
+				if ( replacement.ClassId == ClassId.AnimationClip ) replaced[controller.Resolve( swap.Pointer( "m_OriginalClip" ) )] = replacement;
+			}
+			controller = controller.Resolve( overrides.Pointer( "m_Controller" ) );
+		}
+		if ( controller.ClassId != ClassId.AnimatorController ) return triggers;
+
+		var data = controller.Read();
+		var names = UnityStateMachine.Names( data );
+		var clips = data.Array( "m_AnimationClips" ).Select( c =>
+		{
+			var clip = controller.Resolve( ((UnityStruct)c).AsPointer() );
+			clip = replaced.GetValueOrDefault( clip, clip );
+			return clip.ClassId == ClassId.AnimationClip ? clip.Read().String( "m_Name" ) : null;
+		} ).ToArray();
+		for ( int layer = 0; layer < UnityStateMachine.Layers( data ); layer++ )
+		{
+			if ( UnityStateMachine.Read( data, layer ) is not { } machine ) continue;
+			foreach ( var (hash, state) in machine.Started() )
+			{
+				if ( !names.TryGetValue( hash, out var name ) || triggers.ContainsKey( name ) ) continue;
+				var played = machine.From( state ).Steps.Where( step => step.Clip >= 0 && step.Clip < clips.Length && clips[step.Clip] is not null ).Select( step => clips[step.Clip] ).ToArray();
+				if ( played.Length > 0 ) triggers[name] = played;
+			}
+		}
+		return triggers;
+	}
+
+	/// <summary>
 	/// The clips an animator's controller, or an animation component, can play.
 	/// </summary>
 	static List<UnityAsset> FindClips( UnityAsset component )

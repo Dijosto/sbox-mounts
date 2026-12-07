@@ -47,8 +47,40 @@ internal sealed record BloonKind( string Name, string Title, string Model, GameM
 		new( "zomg", "ZOMG", $"{Blimps}/Zomg3D", Blimp( "Zomg", 4.5f, 4000, 0, "Bfb", "Bfb", "Bfb", "Bfb" ) ),
 		// The game only ever sends the camo kind of this one.
 		new( "ddt", "DDT", $"{Blimps}/Ddt3D", Blimp( "Ddt", 66, 400, Lead | Black, "Ceramic", "Ceramic", "Ceramic", "Ceramic" ) with { Tags = ["Ddt", BlimpTag, CamoTag] } ) { Sent = "DdtCamo" },
-		new( "bad", "BAD", $"{Blimps}/Bad3D", Blimp( "Bad", 4.5f, 20000, 0, "Zomg", "Zomg", "Ddt", "Ddt", "Ddt" ) )
+		new( "bad", "BAD", $"{Blimps}/Bad3D", Blimp( "Bad", 4.5f, 20000, 0, "Zomg", "Zomg", "Ddt", "Ddt", "Ddt" ) ),
+
+		// The bosses, each at the first of its five tiers: the inspector picks the tier and whether it is the elite.
+		MakeBoss( "bloonarius", "Bloonarius", "Bloonarius", 1.25f, 20000 ),
+		MakeBoss( "lych", "Lych", "Lych", 2, 14000 ),
+		MakeBoss( "vortex", "Vortex", "Vortex", 3.6f, 20000 ),
+		MakeBoss( "dreadbloon", "Dreadbloon", "Dreadbloon", 1.25f, 7500 ),
+		MakeBoss( "phayze", "Phayze", "Phayze", 0.8f, 9500 ),
+		MakeBoss( "blastapopoulos", "Blastapopoulos", "Blastapopoulos", 1, 17500 ),
+		MakeBoss( "diamondback", "Diamondback", "Diamondback", 2, 20000 ),
+
+		// What the bosses let loose.
+		new( "lych_soul", "Lych Soul", $"{Bosses}/Lych/Prefabs/LychMini", new( "MiniLych1", "MiniLych", 17, 750, 0, ["Moabs", GameModel.BossTag, "Miniboss"], [] ) ) { Sent = "MiniLych1" },
+		new( "lych_tombstone", "Lych Tombstone", $"{Bosses}/Lych/Prefabs/TombstoneSpawnMMM",
+			new( Tombstone, Tombstone, 1, 1120, 0, ["Moabs", GameModel.BossTag], ["UndeadMoab", "UndeadMoab", "UndeadMoab"] ) ),
+		new( "dread_rock_bloon", "Dread Rock Bloon", $"{Sprites}/DreadRockBloonStandard", new( "DreadRockBloonStandard1", "DreadRockBloon", 18, 250, 0, ["DreadRockBloon", "Moabs", GameModel.BossTag], [] ) ) { Sent = "DreadRockBloonStandard1" },
+		new( "diamond_bloon", "Diamond Bloon", $"{Sprites}/DiamondBloon", new( "DiamondbackDiamondBloon1", "DiamondBloon", 20, 20, 0, [GameModel.BossTag], ["CeramicFortified"] ) ) { Sent = "DiamondbackDiamondBloon1" },
 	];
+
+	const string Bosses = "Assets/BossBloons";
+
+	/// <summary>
+	/// The name the mount gives the tombstone a Lych raises, which the game draws but doesn't list as a bloon.
+	/// </summary>
+	public const string Tombstone = "LychTombstone";
+
+	static BloonKind MakeBoss( string name, string title, string folder, float speed, float health ) =>
+		new( name, title, $"{Bosses}/{folder}/Prefabs/{folder}{(folder == "Diamondback" ? "StandardHead" : "Standard")}Lvl1",
+			new( folder + "1", folder, speed, health, 0, ["Moabs", GameModel.BossTag, "Bad"], [] ) ) { Sent = folder + "1", Boss = folder };
+
+	/// <summary>
+	/// For a boss, the folder of its models, which is its name in the game.
+	/// </summary>
+	public string Boss { get; init; }
 
 	/// <summary>
 	/// The kind of the bloon that the game sends, where that isn't the plain one.
@@ -76,7 +108,15 @@ internal sealed record BloonKind( string Name, string Title, string Model, GameM
 		{
 			foreach ( var kind in All ) byId[kind.Id] = kind;
 		}
-		return bloon is null ? null : byId.GetValueOrDefault( bloon.BaseId );
+		if ( bloon is null ) return null;
+		if ( byId.GetValueOrDefault( bloon.BaseId ) is { } exact ) return exact;
+		// A boss's minion is named for its tier, as a rock of the Dreadbloon's.
+		foreach ( var one in All )
+		{
+			if ( one.Boss is null && one.Stock.Has( GameModel.BossTag ) && bloon.BaseId.StartsWith( one.Id, StringComparison.OrdinalIgnoreCase ) ) return one;
+		}
+		// One of the Lych's undead blimps is drawn as the blimp it was.
+		return bloon.BaseId.StartsWith( "Undead", StringComparison.Ordinal ) && bloon.Tags.Length > 0 ? byId.GetValueOrDefault( bloon.Tags[0] ) : null;
 	}
 
 	/// <summary>

@@ -59,7 +59,8 @@ internal sealed class BloonPrefab( BloonKind kind ) : EntityPrefab( kind.Title, 
 		var collider = root.AddComponent<SphereCollider>();
 		collider.Radius = radius;
 
-		if ( !kind.Stock.Has( BloonKind.BlimpTag ) )
+		// Some the game counts as blimps are drawn flat, as bloons are.
+		if ( !kind.Stock.Has( BloonKind.BlimpTag ) || size.x < 1 )
 		{
 			renderer.GameObject.AddComponent<FaceCamera>();
 			ViewFrom( root, Rotation.FromYaw( 180 ) );

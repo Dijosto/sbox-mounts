@@ -266,6 +266,12 @@ public sealed class BloonSpawner : Component, Component.IPressable
 		var bloon = made.GetComponent<Bloon>( true );
 		bloon.Variant = stats.Id;
 		bloon.Track = track;
+		// A Phayze's portal on the track sends them out where it is.
+		if ( Bloon.Portal( Scene, track ) is { } portal )
+		{
+			bloon.Distance = portal;
+			made.WorldPosition = track.PointAt( portal, out _ );
+		}
 		made.Tags.Add( "removable" );
 		made.Enabled = true;
 		made.NetworkSpawn( true, null );
