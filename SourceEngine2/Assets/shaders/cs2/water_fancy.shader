@@ -86,6 +86,7 @@ public struct FancyWater : ISurface
 	float DebrisEdgeSharpness = 10;
 	float DebrisNormalStrength = 1;
 	float3 DebrisTint = 0.7;
+	bool FogEnabled = true;
 	float WaterFogStrength = 0.5;
 	float3 WaterFogColor = 0.5;
 	float WaterDecayStrength = 8;
@@ -447,7 +448,7 @@ public struct FancyWater : ISurface
 		{
 			color = light.Color( o );
 		}
-		if ( lighting.FogEnabled() )
+		if ( FogEnabled && lighting.FogEnabled() )
 		{
 			color = UsesMapCubemapFog() ? ApplyMapCubemapFog( float4( color, 1 ), i, false ).rgb
 				: lighting.VolumetricFog( lighting.Fog( color ) );
