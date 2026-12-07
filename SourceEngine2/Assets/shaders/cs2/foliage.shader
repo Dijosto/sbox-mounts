@@ -260,7 +260,10 @@ public struct Foliage : ISurface
 
 		float3 packed = i.Sample( Normal, i.Uv, filtering ).rgb;
 		float3 tangentNormal = DecodeHemiOctahedronNormal( packed.rg );
-		tangentNormal.xy *= float2( TextureNormalContrast, -TextureNormalContrast );
+		tangentNormal.xy *= TextureNormalContrast;
+		// The contrast pass reapplies the face orientation to the adjusted tangent-space normal.
+		if ( TextureNormalContrast == 1 || ( RenderBackfaces && !DontFlipBackfaceNormals && !i.FrontFace ) )
+			tangentNormal.y = -tangentNormal.y;
 		float3 leafNormal = DontFlipBackfaceNormals && !i.FrontFace ? -i.Normal : i.Normal;
 		o.Normal = normalize( tangentNormal.x * normalize( i.TangentU ) + tangentNormal.y * normalize( i.TangentV ) + tangentNormal.z * leafNormal );
 		o.Roughness = saturate( ( ( packed.b - 0.5 ) * TextureRoughnessContrast + 0.5 ) * TextureRoughnessBrightness );
