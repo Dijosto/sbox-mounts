@@ -17,6 +17,7 @@ public struct Frond : ISurface
 	Texture2D AmbientOcclusion;
 	Texture2D TransmissiveColor;
 	Texture2D UvMotionMask;
+	[Feature, Range( 0, 4 )] int FoliageAnimation;
 	[Feature, ParameterKey( "FoliageUvAnimation" )] bool AnimateUv;
 	float FoliageUvAnimation;
 	float SpatialIncoherence;
@@ -53,6 +54,8 @@ public struct Frond : ISurface
 			float4 wave = phase.xxyy * float4( 1, 9, 1, 8 );
 			values.UvWind = ( sin( wave * 1.42 ) + sin( wave * 3.2 ) ) * ( 0.5 * length( v.Wind ) );
 		}
+		if ( FoliageAnimation != 4 ) return;
+
 		float weight = saturate( ( abs( v.ObjectPosition.z ) - FrondDeflectionStart ) / max( FrondDeflectionEnd, 0.00001 ) );
 		if ( weight == 0 || !any( v.Wind ) ) return;
 
