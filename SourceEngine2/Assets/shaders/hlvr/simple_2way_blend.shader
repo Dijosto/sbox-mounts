@@ -46,7 +46,7 @@ public struct SimpleTwoWayBlend : ISurface
 		float weight = smoothstep( saturate( mask - softness ), saturate( mask + softness ), i.Varyings.Blend.r );
 		float4 a = i.SampleGrad( ColorA, uvA, dxA, dyA );
 		float4 b = i.SampleGrad( ColorB, uvB, dxB, dyB );
-		float3 tint = lerp( 1.0, i.VertexTint.rgb * SrgbGammaToLinear( ColorTint ), ModelTintAmount );
+		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount );
 		float2 masks = EnableTintMasks ? i.SampleGrad( TintMask, uvA, dxA, dyA ).rg : float2( 1, 1 );
 		o.Albedo = lerp( a.rgb * lerp( 1.0, tint, masks.x ), b.rgb * lerp( 1.0, tint, masks.y ), weight );
 		float3 normal = lerp( i.SampleGrad( NormalA, uvA, dxA, dyA ).rgb, i.SampleGrad( NormalB, uvB, dxB, dyB ).rgb, weight );

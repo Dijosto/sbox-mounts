@@ -27,7 +27,7 @@ public struct SimpleMarkable : ISurface
 		primary.UvDdy *= TexCoordScale;
 		float4 color = primary.Sample( Color, uv );
 		float3 normal = primary.Sample( Normal, uv ).rgb;
-		o.Albedo = color.rgb * lerp( 1, SrgbGammaToLinear( ColorTint ) * i.VertexTint.rgb, ModelTintAmount );
+		o.Albedo = color.rgb * SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount );
 		o.Metalness = color.a;
 		o.Normal = i.NormalFromHemiOctahedron( normal.rg );
 		o.Roughness = normal.b;

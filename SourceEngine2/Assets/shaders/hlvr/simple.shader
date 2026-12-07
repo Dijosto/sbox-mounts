@@ -47,7 +47,7 @@ public struct Simple : ISurface
 		primary.UvDdy = mul( rotation, i.UvDdy * TexCoordScale );
 		float4 color = primary.Sample( Color, uv );
 		float3 normal = primary.Sample( Normal, uv ).rgb;
-		float3 tint = NoTint ? 1.0 : lerp( 1.0, i.VertexTint.rgb * SrgbGammaToLinear( ColorTint ), ModelTintAmount );
+		float3 tint = NoTint ? 1.0 : SrgbGammaToLinear( ColorTint ) * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount );
 		if ( UseTintMask )
 		{
 			float mask = ForceSecondary || ( SecondaryUv && UseSecondaryUvForTintMask ) ? i.Sample( TintMask, i.Uv2 ).r : primary.Sample( TintMask, uv ).r;
