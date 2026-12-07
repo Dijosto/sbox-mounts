@@ -348,6 +348,11 @@ internal sealed class GameModel
 		public (Buff Does, float For)[] Helps { get; init; } = [];
 
 		/// <summary>
+		/// Its picture: the GUID of a sprite.
+		/// </summary>
+		public string Icon { get; init; }
+
+		/// <summary>
 		/// The towers it turns into another, if it does.
 		/// </summary>
 		public Morph Becomes { get; init; }
@@ -536,6 +541,11 @@ internal sealed class GameModel
 	/// What each upgrade costs, by its name.
 	/// </summary>
 	public Dictionary<string, int> Prices { get; } = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>
+	/// The picture of each upgrade, by its name: the GUID of a sprite.
+	/// </summary>
+	public Dictionary<string, string> Icons { get; } = new( StringComparer.OrdinalIgnoreCase );
 
 	/// <summary>
 	/// The tower a name is a step of, or null if it isn't one: DartMonkey of DartMonkey-210, Quincy of Quincy 7.
@@ -1255,11 +1265,13 @@ internal sealed class GameModel
 					{
 						int cost = I32( at );
 						at += 8;
-						Text( ref at, false );
+						string icon = Text( ref at, false );
 						at += 12;
 						Text( ref at, true );
 						Text( ref at, true );
-						if ( upgrades.Names[i] is { } upgrade ) game.Prices.TryAdd( upgrade, cost );
+						if ( upgrades.Names[i] is not { } upgrade ) continue;
+						game.Prices.TryAdd( upgrade, cost );
+						if ( icon is { Length: > 0 } ) game.Icons.TryAdd( upgrade, icon );
 					}
 					if ( at != upgrades.End ) throw new InvalidDataException( "The upgrades aren't laid out as expected." );
 				}
@@ -1267,6 +1279,7 @@ internal sealed class GameModel
 			catch ( Exception e ) when ( e is InvalidDataException or IndexOutOfRangeException or ArgumentException )
 			{
 				game.Prices.Clear();
+				game.Icons.Clear();
 				complaints.Add( $"upgrade prices: {e.Message}" );
 			}
 			game.Built.AddRange( builds );
@@ -1734,18 +1747,18 @@ internal sealed class GameModel
 		{
 			try
 			{
-				var (name, behaviours, cooldown) = Uneven( section, id, 0, ( ref int at ) =>
+				var (name, picture, behaviours, cooldown) = Uneven( section, id, 0, ( ref int at ) =>
 				{
 					// Its class's name, the name it is shown by and what it is said to do, then its picture.
 					Text( ref at, true );
 					string shown = Text( ref at, true );
 					Text( ref at, true );
-					Text( ref at, false );
+					string icon = Text( ref at, false );
 					int holds = I32( at );
 					at += 6;
 					Text( ref at, true );
 					at += AbilityRest;
-					return (shown, holds, F32( at - AbilityRest + AbilityCooldown ));
+					return (shown, icon, holds, F32( at - AbilityRest + AbilityCooldown ));
 				} );
 
 				var attacks = new List<Attack>();
@@ -2254,7 +2267,7 @@ internal sealed class GameModel
 							break;
 					}
 				}
-				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { Helps = [.. helps], Becomes = becomes, Gives = [.. gives], Cash = cash, Owed = owed, Repaid = repaid, CashFor = cashFor, CashPer = cashPer, MostCash = mostCash, Lives = lives, Guise = guise, GuiseFor = guiseFor, SlowsTo = slowsTo, SlowsFor = slowsFor, SlowWithin = slowWithin, SlowsTag = slowsTag, Readies = readies, Ends = ends, EndsAfter = endsAfter, Barrage = barrage, Faster = faster, Jumps = jumps, Shields = shields };
+				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { Icon = picture, Helps = [.. helps], Becomes = becomes, Gives = [.. gives], Cash = cash, Owed = owed, Repaid = repaid, CashFor = cashFor, CashPer = cashPer, MostCash = mostCash, Lives = lives, Guise = guise, GuiseFor = guiseFor, SlowsTo = slowsTo, SlowsFor = slowsFor, SlowWithin = slowWithin, SlowsTag = slowsTag, Readies = readies, Ends = ends, EndsAfter = endsAfter, Barrage = barrage, Faster = faster, Jumps = jumps, Shields = shields };
 			}
 			catch ( InvalidDataException e )
 			{

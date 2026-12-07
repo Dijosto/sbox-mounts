@@ -34,7 +34,7 @@ public sealed class BloonSpawner : Component, Component.IPressable
 	/// <summary>
 	/// The round the bloons start from when they are next sent.
 	/// </summary>
-	[Property, ClientEditable, Group( "Rounds" ), Range( 1, 140 ), Step( 1 ), Sync( SyncFlags.FromHost )] public int FirstRound { get; set; } = 1;
+	[Property, ClientEditable, Group( "Rounds" ), Range( 1, 140 ), Step( 1 ), ShowIf( nameof( Running ), false ), Sync( SyncFlags.FromHost )] public int FirstRound { get; set; } = 1;
 
 	/// <summary>
 	/// Whether each round follows the last by itself. If not, the next waits to be sent.
@@ -44,7 +44,7 @@ public sealed class BloonSpawner : Component, Component.IPressable
 	/// <summary>
 	/// Ticking it sends the next round now, when rounds wait to be sent: a button.
 	/// </summary>
-	[Property, ClientEditable, Group( "Rounds" ), Title( "Send Next Round Now" )]
+	[Property, ClientEditable, Group( "Rounds" ), Title( "Send Next Round Now" ), ShowIf( nameof( Running ), true )]
 	public bool SendNext
 	{
 		get => false;
@@ -77,8 +77,8 @@ public sealed class BloonSpawner : Component, Component.IPressable
 	/// Whether bloons that reach the end of the track cost lives, and the bloons stop when none are left.
 	/// </summary>
 	[Property, ClientEditable, Group( "Lives" ), Sync( SyncFlags.FromHost )] public bool BloonsCostLives { get; set; } = true;
-	[Property, ClientEditable, Group( "Lives" ), Sync( SyncFlags.FromHost )] public int StartingLives { get; set; } = GameLives;
-	[Property, ClientEditable, Group( "Lives" ), Sync( SyncFlags.FromHost )] public int Lives { get; set; } = GameLives;
+	[Property, ClientEditable, Group( "Lives" ), ShowIf( nameof( BloonsCostLives ), true ), Sync( SyncFlags.FromHost )] public int StartingLives { get; set; } = GameLives;
+	[Property, ClientEditable, Group( "Lives" ), ShowIf( nameof( BloonsCostLives ), true ), Sync( SyncFlags.FromHost )] public int Lives { get; set; } = GameLives;
 
 	/// <summary>
 	/// How much faster a spawner that is sending bloons has them go.
@@ -178,6 +178,20 @@ public sealed class BloonSpawner : Component, Component.IPressable
 		Running ? $"Round {Round}{(UpgradesCostCash ? $" · ${Cash}" : "")}{(BloonsCostLives ? $" · {Lives} lives" : "")}" : "Bloon Spawner", Running ? "stop_circle" : "play_circle",
 		Running ? "Stop the bloons" : Starts().Any() ? "Send the bloons" : "Needs a track: place a Bloon Start" );
 
+	// How much faster the game's fast forward runs it.
+	const float FastForward = 3;
+
+	// What the game's go button does: sends the first round, then speeds the game up or lets it slow again.
+	[Rpc.Host]
+	internal void AskGo()
+	{
+		if ( !Running ) Toggle();
+		else Speed = Speed > 1 ? 1 : FastForward;
+	}
+
+	[Rpc.Host]
+	internal void AskNextRound() => AskNext();
+
 	[Rpc.Host]
 	void Toggle()
 	{
@@ -209,17 +223,18 @@ public sealed class BloonSpawner : Component, Component.IPressable
 
 	protected override void OnUpdate()
 	{
+		GameMenu.Ensure( Scene );
 		if ( !Networking.IsHost || !Running ) return;
 
 		if ( sent >= round.Count )
 		{
-			// The next round waits for the last bloon of this one.
-			if ( Scene.GetAll<Bloon>().Any( b => b.Track.IsValid() ) )
+			// The next round waits for the last bloon of this one, unless it was asked for: then it is sent at once.
+			if ( !asked && Scene.GetAll<Bloon>().Any( b => b.Track.IsValid() ) )
 			{
 				next = BetweenRounds;
 				return;
 			}
-			if ( !next ) return;
+			if ( !next && !asked ) return;
 			// The first round is sent at once: those after wait to be asked for, if rounds don't follow by themselves.
 			if ( !RoundsFollow && !asked && Round >= Math.Max( FirstRound, 1 ) ) return;
 			asked = false;

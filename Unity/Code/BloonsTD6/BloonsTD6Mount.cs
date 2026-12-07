@@ -43,6 +43,73 @@ public sealed class BloonsTD6Mount : UnityGameMount
 	{
 		if ( path == ModelPath ) model = asset;
 		if ( path == RoundsPath ) rounds = asset;
+		if ( asset.ClassId == ClassId.Sprite && path.StartsWith( Pictures ) ) pictures[path] = asset;
+		if ( asset.ClassId == ClassId.GameObject && path.StartsWith( Interface ) ) interfaces[path[Interface.Length..]] = asset;
+	}
+
+	// The game's pictures of its towers and upgrades are sprites of their own, listed by path; its
+	// interface is prefabs.
+	const string Pictures = "Assets/ResizedImages/", Portraits = "Assets/ResizedImages/MonkeyPortraits/", Interface = "Assets/UI - New/InGameUi/Prefabs/";
+	static readonly Dictionary<string, UnityAsset> pictures = new( StringComparer.OrdinalIgnoreCase );
+	static readonly Dictionary<string, UnityAsset> interfaces = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>
+	/// The sprite the game's data names by a GUID. None if the game has no such picture.
+	/// </summary>
+	internal static UnityAsset PictureOf( string guid ) => AssetOf( guid ) is { } path && pictures.TryGetValue( path, out var sprite ) ? sprite : default;
+
+	/// <summary>
+	/// A prefab of the game's interface, by its path among them: TowerSelectionMenu.prefab.
+	/// </summary>
+	internal static UnityAsset InterfaceOf( string path ) => interfaces.TryGetValue( path, out var prefab ) ? prefab : default;
+
+	/// <summary>
+	/// The picture of a tower as it is: a monkey's is named for the path it is furthest down and how far,
+	/// 003-DartMonkey, a paragon's is the one of its family named for one, and a hero's for the level it
+	/// was last redrawn at, QuincyPortraitLvl7.
+	/// </summary>
+	internal static UnityAsset PortraitOf( string family, bool hero, int[] tiers, int level, bool paragon )
+	{
+		UnityAsset best = default;
+		int bestLevel = -1;
+		string folder = null;
+		foreach ( var (path, sprite) in pictures )
+		{
+			if ( !path.StartsWith( Portraits, StringComparison.OrdinalIgnoreCase ) ) continue;
+			int slash = path.LastIndexOf( '/' );
+			string stem = path[(slash + 1)..^4];
+			if ( hero )
+			{
+				// Lvl or Lv, then the level; none is the first.
+				if ( !stem.StartsWith( family, StringComparison.OrdinalIgnoreCase ) || path.IndexOf( '/', Portraits.Length ) != slash ) continue;
+				string rest = stem[family.Length..];
+				if ( rest.StartsWith( "Portrait", StringComparison.OrdinalIgnoreCase ) ) rest = rest[8..];
+				int at = rest.StartsWith( "Lvl", StringComparison.OrdinalIgnoreCase ) ? 3 : rest.StartsWith( "Lv", StringComparison.OrdinalIgnoreCase ) ? 2 : 0;
+				int from = rest.Length == 0 ? 1 : at > 0 && int.TryParse( rest[at..], out int parsed ) ? parsed : -1;
+				if ( from < 1 || from > level || from <= bestLevel ) continue;
+				(best, bestLevel) = (sprite, from);
+			}
+			else if ( stem.Length == family.Length + 4 && stem[3] == '-' && stem.EndsWith( family, StringComparison.OrdinalIgnoreCase ) )
+			{
+				folder ??= path[..slash];
+				int most = 0;
+				for ( int i = 1; i < tiers.Length; i++ )
+				{
+					if ( tiers[i] > tiers[most] ) most = i;
+				}
+				bool same = true;
+				for ( int i = 0; i < tiers.Length; i++ ) same &= stem[i] - '0' == (i == most ? tiers[i] : 0);
+				if ( same ) best = sprite;
+			}
+		}
+		if ( paragon && folder is not null )
+		{
+			foreach ( var (path, sprite) in pictures )
+			{
+				if ( path.StartsWith( folder + "/Paragon", StringComparison.OrdinalIgnoreCase ) ) return sprite;
+			}
+		}
+		return best;
 	}
 
 	static readonly Dictionary<string, string> displays = new( StringComparer.OrdinalIgnoreCase );
@@ -97,6 +164,8 @@ public sealed class BloonsTD6Mount : UnityGameMount
 		Mounted = null;
 		assets.Clear();
 		displays.Clear();
+		pictures.Clear();
+		interfaces.Clear();
 		MonkeyKind.All.Clear();
 		BloonArt.Clear();
 		Game = new();

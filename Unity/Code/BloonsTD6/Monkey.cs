@@ -21,12 +21,18 @@ public sealed class Monkey : Tower
 		set => Upgrade( 0, value );
 	}
 
+	[Property, ClientEditable, ReadOnly, Group( "Upgrades" ), Title( "Top" )]
+	public string TopUpgrades { get => Described( 0 ); set { } }
+
 	[Property, ClientEditable, Group( "Upgrades" ), Range( 0, Furthest ), Step( 1 )]
 	public int MiddlePath
 	{
 		get => Tier( 1 );
 		set => Upgrade( 1, value );
 	}
+
+	[Property, ClientEditable, ReadOnly, Group( "Upgrades" ), Title( "Middle" )]
+	public string MiddleUpgrades { get => Described( 1 ); set { } }
 
 	[Property, ClientEditable, Group( "Upgrades" ), Range( 0, Furthest ), Step( 1 )]
 	public int BottomPath
@@ -35,11 +41,14 @@ public sealed class Monkey : Tower
 		set => Upgrade( 2, value );
 	}
 
+	[Property, ClientEditable, ReadOnly, Group( "Upgrades" ), Title( "Bottom" )]
+	public string BottomUpgrades { get => Described( 2 ); set { } }
+
 	/// <summary>
 	/// Whether this is the paragon of its kind, which only some kinds have: what the game makes of three of
 	/// a kind, one far down each path.
 	/// </summary>
-	[Property, ClientEditable, Group( "Upgrades" )]
+	[Property, ClientEditable, Group( "Upgrades" ), ShowIf( nameof( HasParagon ), true )]
 	public bool Paragon
 	{
 		get => Definition is { } kind && TowerId == kind.Id + GameModel.ParagonOf;
@@ -95,40 +104,58 @@ public sealed class Monkey : Tower
 		if ( price <= 0 || BloonSpawner.Charging( Scene ) is not { } spawner ) return true;
 		if ( spawner.Cash < price ) return false;
 		spawner.Cash -= price;
+		Spent += price;
 		return true;
 	}
 
+	// What the game's menu for a tower shows of its paths, and asks of them.
+	internal int TierOf( int path ) => Tier( path );
+
+	internal int NextPrice( int path ) => Price( path, Tier( path ), Tier( path ) + 1 );
+
 	/// <summary>
-	/// The cash there is and what the next step of each path costs, while upgrades cost cash.
+	/// Whether a path can be taken a step further as the others are.
 	/// </summary>
-	[Property, ClientEditable, ReadOnly, Group( "Upgrades" ), Title( "Cash" )]
-	public string Costs
+	internal bool Open( int path )
 	{
-		get
-		{
-			if ( BloonSpawner.Charging( Scene ) is not { } spawner ) return "Upgrades are free";
-			string Next( int path ) => Tier( path ) >= Furthest ? "-" : $"${Price( path, Tier( path ), Tier( path ) + 1 )}";
-			return $"${spawner.Cash} · next: top {Next( 0 )}, middle {Next( 1 )}, bottom {Next( 2 )}";
-		}
+		if ( Definition is not { } kind || Paragon || Tier( path ) >= Furthest ) return false;
+		Span<int> tiers = [Tier( 0 ), Tier( 1 ), Tier( 2 )];
+		tiers[path]++;
+		return BloonsTD6Mount.Game.Towers.ContainsKey( $"{kind.Id}-{tiers[0]}{tiers[1]}{tiers[2]}" );
 	}
 
 	/// <summary>
-	/// What the game calls the upgrades this has, a path to a line.
+	/// The upgrade that makes it a paragon and what it costs, if it has one to become.
 	/// </summary>
-	[Property, ClientEditable, ReadOnly, Group( "Upgrades" ), Title( "Has" )]
-	public string Upgrades
+	internal (string Name, int Price)? ParagonStep => Definition is { } kind && !Paragon && BloonsTD6Mount.Game.Towers.ContainsKey( kind.Id + GameModel.ParagonOf )
+		? (BloonsTD6Mount.Game.Upgrades.GetValueOrDefault( kind.Id + GameModel.ParagonOf ) ?? "Paragon", PriceOf( kind.Id + GameModel.ParagonOf )) : null;
+
+	[Rpc.Host]
+	internal void AskUpgrade( int path )
 	{
-		get
-		{
-			if ( Definition is not { } kind ) return "";
-			var names = new System.Collections.Generic.List<string>();
-			for ( int path = 0; path < Paths; path++ )
-			{
-				if ( Tier( path ) > 0 ) names.Add( kind.UpgradeName( path, Tier( path ) ) );
-			}
-			return string.Join( ", ", names );
-		}
-		set { }
+		if ( path >= 0 && path < Paths && Open( path ) ) Upgrade( path, Tier( path ) + 1 );
+	}
+
+	[Rpc.Host]
+	internal void AskParagon() => Paragon = true;
+
+	/// <summary>
+	/// Whether its kind has a paragon: the inspector shows that row only then.
+	/// </summary>
+	[Hide] public bool HasParagon => Definition is { } kind && BloonsTD6Mount.Game.Towers.ContainsKey( kind.Id + GameModel.ParagonOf );
+
+	// A path's line in the inspector: the upgrade it has, then the next and what it costs.
+	string Described( int path )
+	{
+		if ( Definition is not { } kind ) return "";
+		int tier = Tier( path );
+		string has = tier > 0 ? kind.UpgradeName( path, tier ) : "None";
+		if ( Paragon ) return has;
+		if ( tier >= Furthest ) return $"{has} · most there is";
+		if ( !Open( path ) ) return $"{has} · closed";
+		int price = NextPrice( path );
+		string cost = BloonSpawner.Charging( Scene ) is null || price <= 0 ? "free" : $"${price:n0}";
+		return $"{has} · next {kind.UpgradeName( path, tier + 1 )}, {cost}";
 	}
 
 	// A monkey that has upgrades is named for how far down each path it is: DartMonkey-203.
@@ -189,4 +216,9 @@ public sealed class Hero : Tower
 			}
 		}
 	}
+
+	internal const int Most = Highest;
+
+	[Rpc.Host]
+	internal void AskLevel() => Level++;
 }

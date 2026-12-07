@@ -99,7 +99,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// </summary>
 	public enum Priority { First, Last, Close, Strong }
 
-	[Property, ClientEditable, Sync( SyncFlags.FromHost )] public Priority Targeting { get; set; }
+	[Property, ClientEditable, Group( "Tower" ), Sync( SyncFlags.FromHost )] public Priority Targeting { get; set; }
 
 	// Whether one bloon is to be attacked before another.
 	bool Before( Bloon bloon, Bloon other, Vector3 from )
@@ -119,24 +119,30 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// Whether the tower uses what it can do now and then, such as call down a storm, as soon as it can and
 	/// there is a bloon to use it on.
 	/// </summary>
-	[Property, ClientEditable, Group( "Abilities" ), Title( "Use By Itself" ), Sync( SyncFlags.FromHost )] public bool UsesAbilities { get; set; } = true;
+	[Property, ClientEditable, Group( "Abilities" ), Title( "Use By Itself" ), ShowIf( nameof( HasAbilities ), true ), Sync( SyncFlags.FromHost )] public bool UsesAbilities { get; set; } = true;
 
 	/// <summary>
 	/// Ticking one uses that ability now, if it is ready: a button. Pressing the tower uses the first that is.
 	/// </summary>
-	[Property, ClientEditable, Group( "Abilities" ), Title( "Use First Now" )]
+	[Property, ClientEditable, Group( "Abilities" ), Title( "Use First Now" ), ShowIf( nameof( HasAbilities ), true )]
 	public bool UseFirst { get => false; set => Ask( 0, value ); }
 
-	[Property, ClientEditable, Group( "Abilities" ), Title( "Use Second Now" )]
+	[Property, ClientEditable, Group( "Abilities" ), Title( "Use Second Now" ), ShowIf( nameof( HasSecondAbility ), true )]
 	public bool UseSecond { get => false; set => Ask( 1, value ); }
 
-	[Property, ClientEditable, Group( "Abilities" ), Title( "Use Third Now" )]
+	[Property, ClientEditable, Group( "Abilities" ), Title( "Use Third Now" ), ShowIf( nameof( HasThirdAbility ), true )]
 	public bool UseThird { get => false; set => Ask( 2, value ); }
+
+	// Which of the ability rows apply: the inspector hides the others.
+	[Hide] public bool HasAbilities => AbilityCount > 0;
+	[Hide] public bool HasSecondAbility => AbilityCount > 1;
+	[Hide] public bool HasThirdAbility => AbilityCount > 2;
+	int AbilityCount => Stats?.Abilities.Count() ?? 0;
 
 	/// <summary>
 	/// Each ability and whether it is ready, or how many seconds until it is.
 	/// </summary>
-	[Property, ClientEditable, ReadOnly, Group( "Abilities" ), Title( "Ready" ), Sync( SyncFlags.FromHost )]
+	[Property, ClientEditable, ReadOnly, Group( "Abilities" ), Title( "Ready" ), ShowIf( nameof( HasAbilities ), true ), Sync( SyncFlags.FromHost )]
 	public string Readiness { get; set; } = "";
 
 	// The abilities asked for by hand, a bit each, until they are used.
@@ -148,7 +154,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	}
 
 	[Rpc.Host]
-	void AskFirstReady()
+	internal void AskFirstReady()
 	{
 		for ( int i = 0; i < cooled.Count; i++ )
 		{
@@ -158,21 +164,81 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		}
 	}
 
-	bool IPressable.Press( IPressable.Event e )
+	/// <summary>
+	/// The layers of bloons it has popped.
+	/// </summary>
+	[Property, ClientEditable, ReadOnly, Group( "Tower" ), Sync( SyncFlags.FromHost )] public int Pops { get; set; }
+
+	/// <summary>
+	/// What selling it gives back, while a spawner charges for towers.
+	/// </summary>
+	[Property, ClientEditable, ReadOnly, Group( "Tower" ), Title( "Sells For" )]
+	public string SellsFor
 	{
-		if ( Stats is not { Abilities.Length: > 0 } ) return false;
-		AskFirstReady();
-		return true;
+		get => $"${Worth:n0}";
+		set { }
 	}
 
-	bool IPressable.CanPress( IPressable.Event e ) => Stats is { Abilities.Length: > 0 };
+	/// <summary>
+	/// Ticking it sells the tower: a button.
+	/// </summary>
+	[Property, ClientEditable, Group( "Tower" ), Title( "Sell Now" )]
+	public bool SellNow
+	{
+		get => false;
+		set { if ( value && Networking.IsHost ) AskSell(); }
+	}
 
-	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e ) => Stats is { Abilities.Length: > 0 } ? new IPressable.Tooltip( "Use ability", "bolt", Readiness ) : null;
+	/// <summary>
+	/// The cash paid for its upgrades.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public int Spent { get; set; }
+
+	// The share of what a tower cost that the game gives back for it.
+	const float SoldFor = 0.7f;
+
+	/// <summary>
+	/// The cash it sells for.
+	/// </summary>
+	internal int Worth => (int)MathF.Round( Spent * SoldFor );
+
+	internal void Scored( int pops )
+	{
+		if ( Networking.IsHost && pops > 0 ) Pops += pops;
+	}
+
+	// What the game's menu for a tower asks of it, from whoever is looking at it.
+	[Rpc.Host]
+	internal void AskAbility( int ability )
+	{
+		if ( ability >= 0 && ability < cooled.Count ) asked |= 1 << ability;
+	}
+
+	[Rpc.Host]
+	internal void AskTargeting( int step )
+	{
+		int kinds = Enum.GetValues<Priority>().Length;
+		Targeting = (Priority)((((int)Targeting + step) % kinds + kinds) % kinds);
+	}
+
+	[Rpc.Host]
+	internal void AskSell()
+	{
+		if ( BloonSpawner.Charging( Scene ) is { } spawner ) spawner.Cash += Worth;
+		GameObject.Destroy();
+	}
+
+	// A tap of use is for the first ability that is ready; held, it frees the cursor for the tower's menu.
+	bool IPressable.Press( IPressable.Event e ) => false;
+
+	bool IPressable.CanPress( IPressable.Event e ) => false;
+
+	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e ) => null;
 
 	/// <summary>
 	/// What the game calls the abilities this has.
 	/// </summary>
-	[Property, ClientEditable, ReadOnly, Group( "Abilities" ), Title( "Has" )]
+	[Property, ClientEditable, ReadOnly, Group( "Abilities" ), Title( "Has" ), ShowIf( nameof( HasAbilities ), true )]
 	public string Abilities
 	{
 		get => Stats is { } tower ? string.Join( ", ", tower.Abilities.Select( a => a.Name ) ) : "";
@@ -676,6 +742,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 
 	protected override void OnUpdate()
 	{
+		GameMenu.Ensure( Scene );
 		base.OnUpdate();
 		if ( Stats is { } tower && tower.Id + Guise != shown ) Show( tower );
 		// Let go, it is still in the air until it has fallen and come to rest.

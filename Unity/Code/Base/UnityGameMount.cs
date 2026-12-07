@@ -101,6 +101,31 @@ public abstract partial class UnityGameMount : BaseGameMount
 	/// </summary>
 	private protected virtual void Listed( string path, UnityAsset asset ) { }
 
+	Dictionary<string, UnityAsset> spritesNamed;
+
+	/// <summary>
+	/// The sprite of a name, for a game whose interface names its sprites: the first of that name.
+	/// The names are read once, when one is first asked for.
+	/// </summary>
+	internal UnityAsset SpriteNamed( string name )
+	{
+		lock ( sprites )
+		{
+			if ( spritesNamed is null )
+			{
+				spritesNamed = [];
+				foreach ( var file in content.Files )
+				{
+					foreach ( var info in file.Data.Objects )
+					{
+						if ( info.ClassId == ClassId.Sprite && file.Data.Read( info ).String( "m_Name" ) is { Length: > 0 } named ) spritesNamed.TryAdd( named, file.Asset( info.PathId ) );
+					}
+				}
+			}
+			return name is not null && spritesNamed.TryGetValue( name, out var sprite ) ? sprite : default;
+		}
+	}
+
 	/// <summary>
 	/// Lists what a game adds to its assets: the things of its own that can be placed in a scene.
 	/// </summary>
@@ -233,7 +258,11 @@ public abstract partial class UnityGameMount : BaseGameMount
 		lock ( spriteMaterials ) spriteMaterials.Clear();
 		lock ( effects ) effects.Clear();
 		lock ( sheets ) sheets.Clear();
-		lock ( sprites ) sprites.Clear();
+		lock ( sprites )
+		{
+			sprites.Clear();
+			spritesNamed = null;
+		}
 		prefabs.Clear();
 		content.Clear();
 	}

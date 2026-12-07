@@ -391,6 +391,7 @@ public sealed class Bloon : BaseNpc
 		int pops = 1;
 		foreach ( var child in Stats.Children ) Release( BloonKind.Stats( child ), IsBlimp ? 0 : damage - health, cantPop, left, ref pops );
 		BloonSpawner.Popped( Scene, pops );
+		if ( e.DamageInfo.Attacker is { } popper && popper.IsValid() ) popper.GetComponent<Tower>()?.Scored( pops );
 		for ( int i = 0; i < left.Count; i++ )
 		{
 			if ( BloonKind.Showing( left[i].Bloon ) is not { } kind || GameObject.GetPrefab( kind.Prefab ) is not { } prefab ) continue;

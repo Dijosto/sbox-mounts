@@ -1,0 +1,434 @@
+using Sandbox;
+using Sandbox.UI;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Unity.Base;
+using Unity.Formats;
+
+namespace Unity.BloonsTD6;
+
+/// <summary>
+/// The game's own menus, shown for what within reach is looked at. For a tower, at the side of the screen:
+/// its name and picture, what it has popped, what it goes for first, its three paths with what each
+/// upgrade costs, its abilities and what it sells for. For a bloon spawner, along the top: the lives and
+/// cash left, the round, and the buttons that send rounds and speed the game up. Holding use frees the
+/// cursor to click them; a tap of use is for a tower's first ability that is ready.
+/// </summary>
+[Title( "Game Menu" ), Category( "Bloons TD 6" ), Icon( "menu" )]
+public sealed class GameMenu : PanelComponent
+{
+	// How far a tower is looked at from, the share of the screen's height the menu takes and how far it
+	// is from the screen's edge as a share of its width, and how long use is held before it is no tap.
+	const float Reach = 320, Tall = 0.74f, Inset = 0.012f, Tap = 0.22f;
+
+	// Where the game's menu keeps its parts.
+	const string Menu = "TowerSelectionMenu.prefab", Theme = "TowerSelectionMenuPrefabs/TSMThemeDefault.prefab";
+	const string Within = "Ratio/Scaler", Themes = "Ratio/Scaler/TowerElements/SelectedTowerInformation/TowerSelectionMenuThemes";
+	const string Paths = "Ratio/Scaler/TowerElements/SelectedTowerOptions/TowerDetails", Worth = "Ratio/Scaler/TowerElements/SelectedTowerWorth";
+	const string Abilities = "Ratio/Scaler/Abilities/AbilityButtons";
+
+	// The size the game lays each ability's button out at, and how far apart they are: its grid does that as it runs.
+	const float AbilitySize = 200, AbilityApart = 216, AbilityAway = 236;
+
+	// Parts of the menu for what isn't here, and those the game shows only at times this doesn't.
+	static readonly HashSet<string> left = ["SheriffDetails", "RemoveTower", "GeraldoShopContainer", "FrontierTraitsTab", "FrontierTraits", "InfoPanel", "TSMCoopPlayerID",
+		"CloseButton", "InfoToggleButton", "UpgradeToggleButton", "CashEarnt", "Graveyard", "Pops", "BeastPower", "BeastMergedBg", "BeastPowerAdd", "NeedsBeasts", "CostBeastMerge",
+		"PurchaseArrowGlow", "RestrictedIcon", "UnlockIcon", "MaxGraveyardPip", "ActiveEffect", "WornHeroCapeRequirement", "NeedsWaterRequirement", "NeedsTrackRequirement",
+		"RestrictedPath", "Restricted", "TSMNamedMonkeysInput", "PowerProXpFillbar", "Empty", "Button", "Count", "LockIcon", "MonkeyVillageRequirement"];
+
+	// Parts the prefab keeps off that are shown here.
+	static readonly HashSet<string> kept = ["TowerDetails", "UpgradeNameParagon", "CostParagon"];
+
+	// The sets the game puts its towers in, each with a frame of its own about the tower's picture.
+	static readonly Dictionary<string, string> sets = new( StringComparer.OrdinalIgnoreCase )
+	{
+		["SniperMonkey"] = "Military", ["MonkeySub"] = "Military", ["MonkeyBuccaneer"] = "Military", ["MonkeyAce"] = "Military", ["HeliPilot"] = "Military", ["MortarMonkey"] = "Military", ["DartlingGunner"] = "Military",
+		["WizardMonkey"] = "Magic", ["SuperMonkey"] = "Magic", ["NinjaMonkey"] = "Magic", ["Alchemist"] = "Magic", ["Druid"] = "Magic", ["Mermonkey"] = "Magic",
+		["BananaFarm"] = "Support", ["SpikeFactory"] = "Support", ["MonkeyVillage"] = "Support", ["EngineerMonkey"] = "Support", ["BeastHandler"] = "Support"
+	};
+
+	static GameMenu shown;
+
+	/// <summary>
+	/// Makes the menu for a scene that has towers, on whoever sees it.
+	/// </summary>
+	internal static void Ensure( Scene scene )
+	{
+		if ( Application.IsHeadless || (shown.IsValid() && shown.Scene == scene) ) return;
+		using ( scene.Push() )
+		{
+			var menu = new GameObject( true, "Bloons TD 6 Menu" ) { NetworkMode = NetworkMode.Never };
+			menu.Flags |= GameObjectFlags.NotSaved;
+			var screen = menu.AddComponent<ScreenPanel>();
+			screen.AutoScreenScale = false;
+			screen.Scale = 1;
+			shown = menu.AddComponent<GameMenu>();
+		}
+	}
+
+	UnityCanvas canvas;
+	UnityCanvas.Element root, hint, hud, hudHint;
+	bool building;
+	float builtFor;
+	Tower tower;
+	BloonSpawner spawner;
+	TimeSince held;
+	bool clicked, wasHeld, freed;
+
+	// Frees the cursor while the menu is clicked, and gives it back after.
+	void Free( bool free )
+	{
+		if ( free == freed ) return;
+		freed = free;
+		canvas?.Pointing( free );
+		Mouse.Visibility = free ? MouseVisibility.Visible : MouseVisibility.Auto;
+	}
+
+	protected override void OnUpdate()
+	{
+		if ( BloonsTD6Mount.Mounted is null || Panel is null ) return;
+		var looked = Looked();
+		bool holds = looked.IsValid() && Input.Down( "use" );
+		if ( !holds || (!tower.IsValid() && !spawner.IsValid()) )
+		{
+			tower = looked?.GetComponent<Tower>();
+			spawner = tower.IsValid() ? null : looked?.GetComponent<BloonSpawner>();
+		}
+
+		if ( !tower.IsValid() && !spawner.IsValid() )
+		{
+			Panel.Style.Display = DisplayMode.None;
+			Free( false );
+			wasHeld = false;
+			return;
+		}
+		if ( (canvas is null || builtFor != Screen.Height) && !building ) _ = Build();
+		if ( root is null || building ) return;
+
+		Panel.Style.Display = DisplayMode.Flex;
+		UnityCanvas.Show( root, tower.IsValid() );
+		UnityCanvas.Show( hud, spawner.IsValid() );
+		if ( tower.IsValid() ) Fill();
+		else FillRounds();
+
+		// Held, use frees the cursor; let go at once, it is a tap, unless something was clicked.
+		if ( holds && !wasHeld ) (held, clicked) = (0, false);
+		if ( !holds && wasHeld && held < Tap && !clicked ) tower?.AskFirstReady();
+		wasHeld = holds;
+		Free( holds && held >= Tap );
+		UnityCanvas.Show( hint, !holds );
+		UnityCanvas.Show( hudHint, !holds );
+	}
+
+	// The tower or spawner in front of whoever is looking, if near enough.
+	GameObject Looked()
+	{
+		if ( !Scene.Camera.IsValid() ) return null;
+		var from = Scene.Camera.WorldPosition;
+		var trace = Scene.Trace.Ray( from, from + Scene.Camera.WorldRotation.Forward * Reach ).WithoutTags( "player", "trigger" ).Run();
+		if ( !trace.Hit || !trace.GameObject.IsValid() ) return null;
+		var hit = trace.GameObject.Root;
+		return hit.GetComponent<Tower>().IsValid() || hit.GetComponent<BloonSpawner>().IsValid() ? hit : null;
+	}
+
+	async System.Threading.Tasks.Task Build()
+	{
+		building = true;
+		try
+		{
+			float height = Screen.Height;
+			var menu = BloonsTD6Mount.InterfaceOf( Menu );
+			var theme = BloonsTD6Mount.InterfaceOf( Theme );
+			if ( !menu.IsValid || !theme.IsValid ) return;
+			var made = new UnityCanvas( height * Tall / UnityInterface.Read( menu ).Root.SizeDelta.y );
+			var (laid, bar) = await GameTask.RunInThreadAsync( () =>
+			{
+				bool Shown( UnityInterface.Node node ) => !left.Contains( node.Name ) && (node.Active || kept.Contains( node.Name ));
+				var whole = made.Lay( UnityInterface.Read( menu ).Root, Shown, null, Placed );
+				if ( whole[Themes] is { } themes ) made.Lay( UnityInterface.Read( theme ).Root, Shown, themes, Placed );
+				return (whole, LayRounds( made ));
+			} );
+			if ( !this.IsValid() || Panel is null ) return;
+
+			Panel.DeleteChildren( true );
+			canvas?.Dispose();
+			(canvas, root, hud, builtFor) = (made, laid, bar, height);
+			var style = Panel.Style;
+			style.Position = PositionMode.Absolute;
+			style.Left = 0;
+			style.Top = 0;
+			style.Width = Length.Percent( 100 );
+			style.Height = Length.Percent( 100 );
+			style.PointerEvents = PointerEvents.None;
+			Panel.StyleSheet.Parse( ".pressed { transition: transform 0.08s ease-out; } .pressed:hover { filter: brightness( 1.12 ); } .pressed:active { transform: scale( 0.95 ); }" );
+			// The tower's menu at the right of the screen, half way down; the rounds' along the top, in the middle.
+			root.Left = (Screen.Width * (1 - Inset) - root.Width * canvas.Scale) / canvas.Scale;
+			root.Top = (Screen.Height - root.Height * canvas.Scale) / 2 / canvas.Scale;
+			canvas.Attach( root, Panel );
+			if ( hud is not null )
+			{
+				hud.Left = (Screen.Width - hud.Width * canvas.Scale) / 2 / canvas.Scale;
+				hud.Top = Screen.Height * Inset * 3 / canvas.Scale + HintTall;
+				canvas.Attach( hud, Panel );
+			}
+			Wire();
+			// Made again while held: its buttons take clicks as the old ones did.
+			if ( freed ) canvas.Pointing( true );
+		}
+		catch ( Exception e ) when ( e is System.IO.InvalidDataException or NotSupportedException or KeyNotFoundException or NullReferenceException )
+		{
+			Log.Warning( $"Bloons TD 6: the game's tower menu couldn't be read ({e.Message})." );
+			builtFor = Screen.Height;
+		}
+		finally
+		{
+			building = false;
+		}
+	}
+
+	// The game sizes these as it runs: what a tower has popped, in a row, and the buttons of its abilities, in a grid.
+	static void Placed( UnityCanvas.Element element )
+	{
+		string name = element.Node.Name, parent = element.Parent?.Node.Name;
+		if ( name == "AbilityButtons" ) (element.Left, element.Width) = (-AbilityAway, AbilitySize);
+		else if ( parent == "AbilityButtons" && element.Parent.Children.Count is var nth ) (element.Left, element.Top, element.Width, element.Height) = (0, nth * AbilityApart, AbilitySize, AbilitySize);
+		else if ( name == "Damage" && parent == "TSMPopInfoAll" ) (element.Left, element.Top, element.Width, element.Height) = (0, 0, element.Parent.Width, element.Parent.Height);
+		else if ( name == "Image" && parent == "Damage" ) (element.Left, element.Top, element.Width, element.Height) = (element.Parent.Width / 2 - 190, 5, 90, 90);
+		else if ( name == "DamageText" ) (element.Left, element.Top, element.Width, element.Height) = (element.Parent.Width / 2 - 88, 20, 420, 60);
+	}
+
+	// The rounds' bar: how large it is, and where the game's parts go in it, all in the game's units.
+	const float BarWide = 2560, BarTall = 300, BarIn = 60, HintTall = 70;
+	const string LeftHud = "MainHudLeftAlign.prefab", RightHud = "MainHudRightAlign.prefab", Buttons = "RightPanel.prefab";
+
+	UnityCanvas.Element LayRounds( UnityCanvas made )
+	{
+		var lives = BloonsTD6Mount.InterfaceOf( LeftHud );
+		var round = BloonsTD6Mount.InterfaceOf( RightHud );
+		var buttons = BloonsTD6Mount.InterfaceOf( Buttons );
+		if ( !lives.IsValid || !round.IsValid || !buttons.IsValid ) return null;
+		var left = UnityInterface.Read( lives ).Root;
+		var right = UnityInterface.Read( round ).Root;
+		var pressed = UnityInterface.Read( buttons ).Root;
+
+		// Behind it, the panel the game puts its tower's menu on.
+		var back = BloonsTD6Mount.Mounted.SpriteNamed( "MainBgPanel" );
+		var bar = made.Lay( new UnityInterface.Node
+		{
+			Name = "Rounds", Active = true, SizeDelta = new Vector2( BarWide, BarTall ),
+			Image = new UnityInterface.Picture( back, Color.White, 1, false, 1, 0, back.IsValid )
+		}, _ => false );
+
+		bool Shown( UnityInterface.Node node ) => (node.Active || node.Name is "FastForwardOff" or "FastForwardOn" or "SendRound")
+			&& node.Name is not ("ManaShield" or "SoulBarrier" or "LivesDrain" or "BossRushLives" or "Debt" or "DoubleCashMode" or "FastTrack");
+		void Put( UnityInterface.Node node, float x, float y )
+		{
+			if ( node is null ) return;
+			var element = made.Lay( node, Shown, bar );
+			(element.Left, element.Top) = (x, y);
+		}
+		// Lives, then cash, each a picture with its count beside it.
+		Put( left.Find( "HealthGroup" ), BarIn, (BarTall - 180) / 2 );
+		Put( left.Find( "CashGroup" ), 760, (BarTall - 180) / 2 );
+		// The round's count is laid out to the left of where it is anchored.
+		Put( right.Find( "RoundGroup" ), 1380 + 660, BarTall / 2 - 10 );
+		// The buttons that send the next round, and that send the first and speed the game up.
+		Put( pressed.Find( "SendRound" ), 1940, (BarTall - 276) / 2 );
+		Put( pressed.Find( "FastFoward-Go" ), BarWide - BarIn - 276, (BarTall - 276) / 2 );
+		return bar;
+	}
+
+	UnityCanvas.Element lives, cash, roundCount, go, fast, faster, next;
+
+	void WireRounds()
+	{
+		if ( hud is null ) return;
+		lives = hud["HealthGroup/Health"];
+		cash = hud["CashGroup/Cash"];
+		roundCount = hud["RoundGroup/Round/Value"];
+		var toggle = hud["FastFoward-Go"];
+		(go, fast, faster) = (toggle?["Go"], toggle?["FastForwardOff"], toggle?["FastForwardOn"]);
+		next = hud["SendRound"];
+		canvas.Pressed( toggle, () => Click( () => spawner?.AskGo() ) );
+		canvas.Pressed( next, () => Click( () => spawner?.AskNextRound() ) );
+		if ( name?.Node.Text is { } lettering )
+			hudHint = canvas.Caption( hud, lettering with { Size = 46, Least = 24, Fits = true, Across = 2, Down = 512 }, $"Hold {Input.GetButtonOrigin( "use" )?.ToUpperInvariant() ?? "USE"} to use", 0, -HintTall, hud.Width, 64 );
+	}
+
+	void FillRounds()
+	{
+		if ( hud is null || !spawner.IsValid() ) return;
+		int rounds = Math.Max( BloonsTD6Mount.Game.Rounds.Count, spawner.Round );
+		canvas.Say( lives, $"{spawner.Lives:n0}" );
+		canvas.Say( cash, $"${spawner.Cash:n0}" );
+		canvas.Say( roundCount, $"{Math.Max( spawner.Running ? spawner.Round : spawner.FirstRound, 1 )}/{rounds}" );
+		UnityCanvas.Show( go, !spawner.Running );
+		UnityCanvas.Show( fast, spawner.Running && spawner.Speed <= 1 );
+		UnityCanvas.Show( faster, spawner.Running && spawner.Speed > 1 );
+		UnityCanvas.Show( next, spawner.Running );
+	}
+
+	UnityCanvas.Element name, popped, frame, portrait, priority, worth;
+	readonly List<UnityCanvas.Element> rows = [], abilities = [];
+
+	void Wire()
+	{
+		var theme = root[Themes]?.Children.FirstOrDefault();
+		name = theme?["TowerNameText"];
+		popped = theme?["TSMPopInfoAll/Damage/DamageText"];
+		frame = theme?["BackgroundImage"];
+		portrait = theme?["MonkeyImage"];
+		priority = theme?["TargetType/Text"];
+		canvas.Pressed( theme?["TargetType/BackwardsButton"], () => Click( t => t.AskTargeting( -1 ) ) );
+		canvas.Pressed( theme?["TargetType/ForwardsButton"], () => Click( t => t.AskTargeting( 1 ) ) );
+
+		rows.Clear();
+		for ( int i = 0; i < 3; i++ )
+		{
+			int path = i;
+			var row = root[$"{Paths}/UpgradeObject_{i + 1}"];
+			rows.Add( row );
+			canvas.Pressed( row?["NextUpgrade"], () => Click( t =>
+			{
+				if ( t is Hero hero ) hero.AskLevel();
+				else if ( t is Monkey monkey && monkey.TierOf( path ) >= 5 ) monkey.AskParagon();
+				else (t as Monkey)?.AskUpgrade( path );
+			} ) );
+		}
+
+		worth = root[$"{Worth}/SellTxt"];
+		canvas.Pressed( root[$"{Worth}/Sell"], () => Click( t => t.AskSell() ) );
+
+		abilities.Clear();
+		for ( int i = 0; i < 6; i++ )
+		{
+			int ability = i;
+			var button = root[$"{Abilities}/Ability {i + 1}"];
+			abilities.Add( button );
+			canvas.Pressed( button, () => Click( t => t.AskAbility( ability ) ) );
+		}
+
+		// How it is used, in the game's lettering, over the top of it.
+		if ( name?.Node.Text is { } lettering )
+			hint = canvas.Caption( root, lettering with { Size = 46, Least = 24, Fits = true, Across = 2, Down = 512 }, $"Hold {Input.GetButtonOrigin( "use" )?.ToUpperInvariant() ?? "USE"} to use", 0, -78, root.Width, 64 );
+		WireRounds();
+	}
+
+	void Click( Action does )
+	{
+		clicked = true;
+		does();
+	}
+
+	void Click( Action<Tower> does )
+	{
+		clicked = true;
+		if ( tower.IsValid() ) does( tower );
+	}
+
+	static UnityAsset Icon( string upgrade ) => upgrade is not null && BloonsTD6Mount.Game.Icons.TryGetValue( upgrade, out string guid ) ? BloonsTD6Mount.PictureOf( guid ) : default;
+
+	static readonly Color cantPay = new( 1, 0.25f, 0.2f ), dimmed = new( 1, 1, 1, 0.528f );
+
+	void Fill()
+	{
+		if ( tower.Definition is not { } kind ) return;
+		var monkey = tower as Monkey;
+		var hero = tower as Hero;
+		var charging = BloonSpawner.Charging( Scene );
+		bool paragon = monkey?.Paragon ?? false;
+
+		canvas.Say( name, kind.Title );
+		canvas.Say( popped, $"{tower.Pops:n0}" );
+		canvas.Say( priority, tower.Targeting.ToString() );
+		int[] tiers = monkey is null ? [0, 0, 0] : [monkey.TierOf( 0 ), monkey.TierOf( 1 ), monkey.TierOf( 2 )];
+		canvas.Picture( portrait, BloonsTD6Mount.PortraitOf( kind.Id, kind.Hero, tiers, hero?.Level ?? 1, paragon ), Color.White );
+		string set = paragon ? "Paragon" : kind.Hero ? "Hero" : sets.GetValueOrDefault( kind.Id, "Primary" );
+		canvas.Picture( frame, BloonsTD6Mount.Mounted.SpriteNamed( $"PortraitContainer{set}" ), Color.White );
+		canvas.Say( worth, $"${tower.Worth:n0}" );
+
+		for ( int path = 0; path < rows.Count; path++ )
+		{
+			if ( rows[path] is not { } row ) continue;
+			// A hero has its level where a monkey has its first path, and nothing else.
+			bool pathed = monkey is not null || (hero is not null && path == 0);
+			UnityCanvas.Show( row, pathed );
+			if ( !pathed ) continue;
+
+			int tier = monkey?.TierOf( path ) ?? 0;
+			string was = hero is not null ? $"Level {hero.Level}" : tier > 0 ? kind.UpgradeName( path, tier ) : null;
+			var before = row["PreviousUpgrade"];
+			UnityCanvas.Show( before?["NotUpgradedText"], was is null );
+			UnityCanvas.Show( before?["UpgradeImage"], was is not null && hero is null );
+			UnityCanvas.Show( before?["UpgradeName"], was is not null );
+			UnityCanvas.Show( before?["Cost"], was is not null );
+			if ( was is not null )
+			{
+				canvas.Say( before?["UpgradeName"], was );
+				if ( hero is null ) canvas.Picture( before?["UpgradeImage"], Icon( was ), Color.White );
+			}
+
+			// What is next on the path, and what it costs: the next step, the paragon past the last, or nothing.
+			string next = null;
+			int price = 0;
+			bool crowning = false, open = false;
+			if ( hero is not null )
+			{
+				open = hero.Level < Hero.Most;
+				next = open ? $"Level {hero.Level + 1}" : null;
+			}
+			else if ( monkey.Open( path ) ) (open, next, price) = (true, kind.UpgradeName( path, tier + 1 ), monkey.NextPrice( path ));
+			else if ( tier >= 5 && monkey.ParagonStep is { } step ) (open, crowning, next, price) = (true, true, step.Name, step.Price);
+			// A path not begun that the others shut is closed; one begun and stopped there is as far as it goes.
+			bool closed = !open && !paragon && hero is null && tier == 0;
+			bool pays = charging is null || charging.Cash >= price;
+			string costs = charging is null || price <= 0 ? "Free" : $"${price:n0}";
+			Color? text = null;
+
+			var after = row["NextUpgrade"];
+			UnityCanvas.Show( row["ClosedPath"], closed );
+			UnityCanvas.Show( after, !closed );
+			UnityCanvas.Show( after?["UpgradeIcon"], open && hero is null );
+			UnityCanvas.Show( after?["UpgradeName"], open && !crowning );
+			UnityCanvas.Show( after?["Cost"], open && !crowning );
+			UnityCanvas.Show( after?["UpgradeNameParagon"], open && crowning );
+			UnityCanvas.Show( after?["CostParagon"], open && crowning );
+			UnityCanvas.Show( after?["LockedText"], !open );
+			UnityCanvas.Grey( after, !open );
+			if ( open )
+			{
+				canvas.Say( after?[crowning ? "UpgradeNameParagon" : "UpgradeName"], next );
+				canvas.Say( after?[crowning ? "CostParagon" : "Cost"], costs, pays ? text : cantPay );
+				if ( hero is null ) canvas.Picture( after?["UpgradeIcon"], Icon( next ), pays ? Color.White : dimmed );
+			}
+			else canvas.Say( after?["LockedText"], hero is not null ? "Max Level" : "Max Upgrades" );
+
+			for ( int pip = 1; pip <= 5; pip++ ) UnityCanvas.Show( row[$"TierIndicators/Tier {pip}/TierOn"], pip <= tier );
+			UnityCanvas.Show( row["TierIndicators"], hero is null );
+		}
+
+		// Each ability with its picture, and how long until it is ready again: the tower says that as "name: 12s".
+		var has = tower.Stats?.Abilities ?? [];
+		string[] ready = tower.Readiness.Split( " · " );
+		for ( int i = 0; i < abilities.Count; i++ )
+		{
+			if ( abilities[i] is not { } button ) continue;
+			UnityCanvas.Show( button, i < has.Length );
+			if ( i >= has.Length ) continue;
+			canvas.Picture( button["Icon"], BloonsTD6Mount.PictureOf( has[i].Icon ), Color.White );
+			string state = i < ready.Length ? ready[i][(ready[i].LastIndexOf( ": " ) + 2)..] : "ready";
+			bool waits = state != "ready";
+			UnityCanvas.Show( button["CooldownEffect"], waits );
+			UnityCanvas.Show( button["TimerCountContainer"], waits );
+			if ( waits ) canvas.Say( button["TimerCountContainer/TimerCount"], state.TrimEnd( 's' ) );
+		}
+	}
+
+	protected override void OnDestroy()
+	{
+		Free( false );
+		canvas?.Dispose();
+		base.OnDestroy();
+	}
+}

@@ -82,6 +82,93 @@ internal sealed class UnityTexture
 		return texture;
 	}
 
+	/// <summary>
+	/// A texture's largest level as plain pixels, four bytes each, top row first.
+	/// </summary>
+	public static (byte[] Rgba, int Width, int Height) Pixels( UnityAsset asset )
+	{
+		var data = asset.Read();
+		int width = data.Int( "m_Width" ), height = data.Int( "m_Height" ), format = data.Int( "m_TextureFormat" );
+		var source = data.Array<byte>( "image data" );
+		var stream = data.Struct( "m_StreamData" );
+		if ( stream?.String( "path" ) is { Length: > 0 } path )
+			source = asset.File.Content.ReadResource( path, stream.Long( "offset" ), stream.Int( "size" ) );
+		int size = SourceSize( format, width, height );
+		if ( width <= 0 || height <= 0 || size > source.Length ) throw new InvalidDataException( "Texture data is too short." );
+		var level = source.AsSpan( 0, size );
+		var pixels = format switch
+		{
+			Dxt1 => DecodeDxt( level, width, height, false ),
+			Dxt5 => DecodeDxt( level, width, height, true ),
+			Bptc => DecodeBc7( level, width, height ),
+			_ => ToRgba( level, format, width * height )
+		};
+		return (FlipRows( pixels, width, height ), width, height);
+	}
+
+	static byte[] DecodeDxt( ReadOnlySpan<byte> blocks, int width, int height, bool alpha )
+	{
+		var output = new byte[width * height * 4];
+		int across = (width + 3) / 4, down = (height + 3) / 4, size = alpha ? 16 : 8;
+		Span<byte> colours = stackalloc byte[16];
+		Span<byte> alphas = stackalloc byte[8];
+		for ( int by = 0; by < down; by++ )
+		{
+			for ( int bx = 0; bx < across; bx++ )
+			{
+				var block = blocks.Slice( (by * across + bx) * size, size );
+				var colour = block[(size - 8)..];
+				ushort first = BinaryPrimitives.ReadUInt16LittleEndian( colour ), second = BinaryPrimitives.ReadUInt16LittleEndian( colour[2..] );
+				uint bits = BinaryPrimitives.ReadUInt32LittleEndian( colour[4..] );
+				for ( int c = 0; c < 2; c++ )
+				{
+					int packed = c == 0 ? first : second;
+					colours[c * 4] = (byte)(((packed >> 11) & 31) * 255 / 31);
+					colours[c * 4 + 1] = (byte)(((packed >> 5) & 63) * 255 / 63);
+					colours[c * 4 + 2] = (byte)((packed & 31) * 255 / 31);
+					colours[c * 4 + 3] = 255;
+				}
+				bool four = alpha || first > second;
+				for ( int c = 0; c < 3; c++ )
+				{
+					colours[8 + c] = (byte)(four ? (2 * colours[c] + colours[4 + c]) / 3 : (colours[c] + colours[4 + c]) / 2);
+					colours[12 + c] = (byte)(four ? (colours[c] + 2 * colours[4 + c]) / 3 : 0);
+				}
+				colours[11] = 255;
+				colours[15] = (byte)(four ? 255 : 0);
+
+				ulong indices = 0;
+				if ( alpha )
+				{
+					alphas[0] = block[0];
+					alphas[1] = block[1];
+					bool eight = alphas[0] > alphas[1];
+					for ( int a = 2; a < 8; a++ )
+					{
+						alphas[a] = eight ? (byte)(((8 - a) * alphas[0] + (a - 1) * alphas[1]) / 7)
+							: a < 6 ? (byte)(((6 - a) * alphas[0] + (a - 1) * alphas[1]) / 5) : (byte)(a == 6 ? 0 : 255);
+					}
+					indices = BinaryPrimitives.ReadUInt64LittleEndian( block ) >> 16;
+				}
+
+				for ( int py = 0; py < 4; py++ )
+				{
+					for ( int px = 0; px < 4; px++ )
+					{
+						int x = bx * 4 + px, y = by * 4 + py;
+						if ( x >= width || y >= height ) continue;
+						int texel = py * 4 + px, c = (int)((bits >> (texel * 2)) & 3) * 4, at = (y * width + x) * 4;
+						output[at] = colours[c];
+						output[at + 1] = colours[c + 1];
+						output[at + 2] = colours[c + 2];
+						output[at + 3] = alpha ? alphas[(int)((indices >> (texel * 3)) & 7)] : colours[c + 3];
+					}
+				}
+			}
+		}
+		return output;
+	}
+
 	static int SourceSize( int format, int width, int height ) => format switch
 	{
 		Alpha8 or R8 => width * height,
