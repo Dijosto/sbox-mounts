@@ -242,7 +242,7 @@ public struct FancyWater : ISurface
 		{
 			float2 offset = float2( dot( surfaceNormal, float2( -i.View.y, i.View.x ) ), dot( surfaceNormal, i.View.xy ) );
 			refractionUv = saturate( i.ScreenUv + offset * min( RefractionLimit, depth ) );
-			transmission = decay * (1 - fog) * (1 - foam) * (1 - debrisMask);
+			transmission = decay * (1 - fog) * saturate( 1 - 4 * foam ) * saturate( 1 - debrisCoverage + submergence );
 		}
 		o.Opacity = 1;
 		return float3( foam, debrisMask, debris.a );
