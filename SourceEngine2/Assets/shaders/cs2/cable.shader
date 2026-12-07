@@ -1,5 +1,6 @@
 import sbox.surface.v1;
 #include "sbox/view.slangh"
+#include "cubemap_fog.slangh"
 
 public struct CableVaryings
 {
@@ -44,6 +45,11 @@ public struct Cable : ISurface
 		o.Metalness = Translucent ? i.Sample( MetalnessMap, i.Uv ).g : color.a;
 		o.AmbientOcclusion = i.Sample( AmbientOcclusion, i.Uv ).r;
 		o.Opacity = ( Translucent ? color.a : 1 ) * i.VertexTint.a * i.Varyings.Coverage;
-		o.Fog = FogEnabled;
+		o.Fog = FogEnabled && !UsesMapCubemapFog();
+	}
+
+	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<Varyings> i )
+	{
+		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, false ) : shaded;
 	}
 }
