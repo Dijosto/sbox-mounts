@@ -1,4 +1,5 @@
 import sbox.surface.v1;
+#include "color_adjustment.slangh"
 #include "surface_layers.slangh"
 #include "refraction.slangh"
 
@@ -8,6 +9,7 @@ public struct BottleVertex
 	float Height;
 	float Orientation;
 	float BackRadius;
+	float3 LiquidTint;
 }
 
 [VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" )]
@@ -38,7 +40,8 @@ public struct SimpleLiquid : ISurface
 	float LiquidBackCylinderOrSphere;
 	float SurfaceTension = 0.5;
 	float WaterLineStrength = 0.5;
-	float3 LiquidColor = float3( 0.6, 0.4, 0.1 );
+	float LiquidColorHueShift;
+	[Color] float3 LiquidColor = float3( 0.6, 0.4, 0.1 );
 	float LiquidBrightness = 1;
 	float LiquidRoughness = 0.3;
 	float BrightenEmptyArea = 3;
@@ -56,6 +59,8 @@ public struct SimpleLiquid : ISurface
 	{
 		b.Uv = RotateTextureUv( v.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation )
 			+ TexCoordCenter + TexCoordOffset + v.Time * TexCoordScrollSpeed;
+		if ( !NoLiquid )
+			b.LiquidTint = AdjustHueSaturation( SrgbGammaToLinear( LiquidColor ), LiquidColorHueShift, 1 ) * LiquidBrightness;
 		float3 up = UseTestValues ? -normalize( TestGravityDir ) : float3( 0, 0, 1 );
 		float3 bitangent = cross( v.ObjectNormal, v.ObjectTangent.xyz ) * v.ObjectTangent.w;
 		float3 bottleUp = v.TangentU * v.ObjectTangent.z + v.TangentV * bitangent.z + v.Normal * v.ObjectNormal.z;
@@ -101,7 +106,7 @@ public struct SimpleLiquid : ISurface
 		float waterline = 0;
 		o.Roughness = packed.b;
 		float fill = NoLiquid ? 0 : Fill( i, mask, grazing, o.Roughness, waterline );
-		float3 tint = LiquidColor * LiquidBrightness * (1 - saturate( waterline ));
+		float3 tint = i.Varyings.LiquidTint * (1 - saturate( waterline ));
 		o.Albedo = color.rgb * lerp( 1, 0.2, edge * mask ) * lerp( 1, tint, fill );
 		o.Albedo *= 1 + BrightenEmptyArea * (mask - fill);
 		o.Metalness = color.a;

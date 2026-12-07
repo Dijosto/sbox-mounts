@@ -1,4 +1,5 @@
 import sbox.surface.v1;
+#include "color_adjustment.slangh"
 #include "surface_layers.slangh"
 
 [VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
@@ -57,13 +58,7 @@ public struct Character : ISurface
 	float3 AdjustColor( float3 color, float contrast, float brightness, float hue, float saturation )
 	{
 		color = saturate( lerp( 0.5, color, contrast ) * brightness );
-		float peak = max( color.r, max( color.g, color.b ) );
-		float chroma = (peak - min( color.r, min( color.g, color.b ) )) / max( peak, 0.00001 );
-		float sine, cosine;
-		sincos( radians( hue ), sine, cosine );
-		float3 axis = float3( 0.57735027 );
-		float3 rotated = color * cosine + cross( axis, color ) * sine + axis * dot( axis, color ) * (1 - cosine);
-		return saturate( lerp( dot( color, float3( 0.2125, 0.7154, 0.0721 ) ), rotated, pow( chroma, 0.125 ) * saturation ) );
+		return saturate( AdjustHueSaturation( color, hue, saturation ) );
 	}
 
 	float3 ReadMaterial( SurfaceInput i, inout SurfaceOutput o )
