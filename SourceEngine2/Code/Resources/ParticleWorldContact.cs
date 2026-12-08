@@ -16,6 +16,7 @@ public sealed class ParticleWorldContact : ParticleController
 	readonly Sample[] planes = new Sample[26];
 	Vector3 origin;
 	bool sampled;
+	bool alignSprite;
 
 	internal static Action<GameObject> Read( Dictionary<string, object> op )
 	{
@@ -41,6 +42,7 @@ public sealed class ParticleWorldContact : ParticleController
 	{
 		base.OnEnabled();
 		sampled = false;
+		alignSprite = Components.Get<ParticleSpriteNormal>( true ) is not null;
 		if ( ParticleEffect is not null ) ParticleEffect.OnParticleCreated += Initialize;
 	}
 
@@ -111,7 +113,11 @@ public sealed class ParticleWorldContact : ParticleController
 				if ( before >= 0 && after < 0 )
 				{
 					previous += travel * (before / (before - after));
-					if ( source.SetNormal ) p.Set( "SourceEngine2.Normal", plane.Normal );
+					if ( source.SetNormal )
+					{
+						p.Set( "SourceEngine2.Normal", plane.Normal );
+						if ( source.alignSprite ) ParticleSpriteNormal.Align( p, plane.Normal );
+					}
 					stuck = true;
 				}
 			}

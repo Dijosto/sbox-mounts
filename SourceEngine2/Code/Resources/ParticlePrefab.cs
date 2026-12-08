@@ -39,6 +39,8 @@ internal static class ParticlePrefab
 		float brightness = 1;
 		float spriteScale = 1;
 		float? refraction = null;
+		Vector3? spriteNormal = null;
+		Color spriteTint = Color.White;
 		bool layered = false;
 		bool trail = false;
 		float layerZoom = 1, layerRate = 1;
@@ -124,6 +126,15 @@ internal static class ParticlePrefab
 					&& !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flFeatheringMaxDist" ) ?? 15, out feather ) ) return null;
 			}
 			else return null;
+			if ( !trail && !layered && refraction is null && renderer.GetValueOrDefault( "m_nOrientationType" )
+				is 3 or 3L or "3" or "PARTICLE_ORIENTATION_ALIGN_TO_PARTICLE_NORMAL" )
+			{
+				var normal = Vector3.Up;
+				if ( root.TryGetValue( "m_ConstantNormal", out var value ) && !ParticleLiteral.Vector( value, out normal ) ) return null;
+				if ( renderer.GetValueOrDefault( "m_nColorBlendType" ) is not (null or "PARTICLE_COLOR_BLEND_MULTIPLY")
+					|| !ParticleLiteral.ColorScale( renderer, out spriteTint ) ) return null;
+				spriteNormal = normal;
+			}
 			if ( !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flOverbrightFactor" ) ?? 1, out brightness ) ) return null;
 			if ( !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out spriteScale ) ) return null;
 			var animation = renderer.GetValueOrDefault( "m_nAnimationType" );
@@ -588,6 +599,7 @@ internal static class ParticlePrefab
 				var initializer = go.AddComponent<ParticleSnapshotInitializer>();
 				initializer.SnapshotControlPoint = (int)Number( root, "m_nSnapshotControlPoint", 0 );
 				initializer.SnapshotPath = snapshotPath;
+				initializer.ColorScale = spriteTint;
 				initializer.Bindings = snapshotFields.ToArray();
 				initializer.RadiusScale = snapshotRadiusScale;
 			}
@@ -684,7 +696,7 @@ internal static class ParticlePrefab
 					controller.ProportionalOut = fadeOut.GetValueOrDefault( "m_bProportional" ) is not false;
 				}
 			}
-			effect.Tint = randomColor.HasValue ? Color.White : baseColor;
+			effect.Tint = (randomColor.HasValue ? Color.White : baseColor) * spriteTint;
 			if ( randomColor.HasValue ) effect.Gradient = randomColor.Value;
 			effect.Alpha = alpha;
 			effect.Brightness = brightness;
@@ -771,6 +783,11 @@ internal static class ParticlePrefab
 			}
 			if ( sprite is null ) return;
 			var draw = go.AddComponent<ParticleSpriteRenderer>();
+			if ( spriteNormal is { } normal )
+			{
+				draw.Alignment = ParticleSpriteRenderer.BillboardAlignment.Particle;
+				go.AddComponent<ParticleSpriteNormal>().DefaultNormal = normal;
+			}
 			draw.WrapSheetSequences = ident != "hlalyx";
 			draw.Sprite = sprite;
 			draw.VelocityStretch = trail;

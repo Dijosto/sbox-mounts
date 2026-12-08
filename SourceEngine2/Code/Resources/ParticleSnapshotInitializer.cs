@@ -11,6 +11,7 @@ public sealed class ParticleSnapshotInitializer : Component
 {
 	public enum Field { Position = 0, Radius = 3, Roll = 4, Color = 6, Yaw = 12, ScratchFloat = 18, Pitch = 20, Normal = 21 }
 	public record struct Binding( Field Field, bool Local, bool Reverse );
+	[Property] public Color ColorScale { get; set; } = Color.White;
 	[Property] public int SnapshotControlPoint { get; set; }
 	[Property] public string SnapshotPath { get; set; }
 	[Property] public Binding[] Bindings { get; set; } = [];
@@ -84,7 +85,7 @@ public sealed class ParticleSnapshotInitializer : Component
 				if ( !colors.IsEmpty )
 				{
 					var rgb = colors[row] * Effect.Brightness.Evaluate( p, 4626 );
-					p.Color = new Color( rgb.x, rgb.y, rgb.z );
+					p.Color = new Color( rgb.x, rgb.y, rgb.z ) * ColorScale;
 				}
 				continue;
 			}
