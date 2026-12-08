@@ -23,7 +23,7 @@ public sealed class Banshee : Monster
 	internal void Detonate()
 	{
 		if ( Health <= 0 ) return;
-		var damage = Explosion( GameObject, 100 );
+		var damage = Explosion( GameObject, WorldPosition, 100 );
 		RadiusDamage.ApplyDamage( new Sphere( WorldPosition, 8 * UnitScale ), damage, 0, ignore: GameObject );
 		((IDamageable)this).OnDamage( damage );
 	}
@@ -31,19 +31,21 @@ public sealed class Banshee : Monster
 	protected override GameObject CreateRagdoll()
 	{
 		var corpse = base.CreateRagdoll();
-		if ( Networking.IsHost && corpse.IsValid() ) _ = ExplodeOnDeath( corpse, UnitScale );
+		if ( Networking.IsHost && corpse.IsValid() ) _ = ExplodeOnDeath( corpse, GameObject.GetBounds().Center - WorldPosition, UnitScale );
 		return corpse;
 	}
 
-	private static async Task ExplodeOnDeath( GameObject corpse, float scale )
+	private static async Task ExplodeOnDeath( GameObject corpse, Vector3 centerOffset, float scale )
 	{
 		await GameTask.DelaySeconds( 4f / 35 );
-		if ( corpse.IsValid() ) RadiusDamage.ApplyDamage( new Sphere( corpse.WorldPosition, 128 * scale ), Explosion( corpse, 128 ), 0 );
+		if ( !corpse.IsValid() ) return;
+		var center = corpse.WorldPosition + centerOffset;
+		RadiusDamage.ApplyDamage( new Sphere( center, 128 * scale ), Explosion( corpse, center, 128 ), 0 );
 	}
 
-	private static DamageInfo Explosion( GameObject source, float damage )
+	private static DamageInfo Explosion( GameObject source, Vector3 position, float damage )
 	{
-		var hit = new DamageInfo { Attacker = source, Weapon = source, Damage = damage, Position = source.WorldPosition, Origin = source.WorldPosition };
+		var hit = new DamageInfo { Attacker = source, Weapon = source, Damage = damage, Position = position, Origin = position };
 		hit.Tags.Add( "explosion" );
 		return hit;
 	}
