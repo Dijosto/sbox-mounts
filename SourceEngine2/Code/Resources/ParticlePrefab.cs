@@ -863,7 +863,9 @@ internal static class ParticlePrefab
 
 	static Action<GameObject> ReadModelRenderer( string ident, Dictionary<string, object> renderer )
 	{
-		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows" or "m_MaterialVars" or "m_vecComponentScale") )
+		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows" or "m_MaterialVars" or "m_vecComponentScale" or "m_vecColorScale" or "m_nColorBlendType") )
+			|| renderer.GetValueOrDefault( "m_nColorBlendType" ) is not (null or "PARTICLE_COLOR_BLEND_MULTIPLY")
+			|| !ParticleLiteral.ColorScale( renderer, out var colorScale )
 			|| renderer.GetValueOrDefault( "m_ModelList" ) is not object[] { Length: > 0 } entries
 			|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out var scale ) ) return null;
 
@@ -894,10 +896,11 @@ internal static class ParticlePrefab
 		return go =>
 		{
 			ParticleModelRenderer draw;
-			if ( bindings.Length > 0 || componentScale.HasValue )
+			if ( bindings.Length > 0 || componentScale.HasValue || colorScale != Color.White )
 			{
 				var bound = go.AddComponent<ParticleModelAttributes>();
 				bound.Bindings = bindings;
+				bound.ColorScale = colorScale;
 				bound.ComponentScale = componentScale;
 				draw = bound;
 			}

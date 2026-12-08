@@ -10,6 +10,7 @@ public sealed class ParticleModelAttributes : ParticleModelRenderer
 	public enum Field { Color = 6, Alpha = 7 }
 	public record struct Binding( string Name, Field Source );
 
+	[Property] public Color ColorScale { get; set; } = Color.White;
 	[Property] public Binding[] Bindings { get; set; } = [];
 	[Property] public ParticleVector3? ComponentScale { get; set; }
 
@@ -77,6 +78,8 @@ public sealed class ParticleModelAttributes : ParticleModelRenderer
 
 	protected override void OnModelUpdated( Particle particle, SceneObject sceneObject )
 	{
+		if ( ColorScale != Color.White )
+			sceneObject.ColorTint = (particle.Color * ColorScale).WithAlphaMultiplied( particle.Alpha );
 		if ( ComponentScale is { } scale )
 		{
 			float field = scale.IsConstant ? 0 : ParticleSpeedField.Value( particle );

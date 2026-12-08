@@ -17,6 +17,14 @@ internal static class ParticleLiteral
 		return true;
 	}
 
+	public static bool ColorScale( Dictionary<string, object> renderer, out Color color )
+	{
+		color = Color.White;
+		return !renderer.TryGetValue( "m_vecColorScale", out var value )
+			|| value is Dictionary<string, object> input && input.GetValueOrDefault( "m_nType" ) is "PVEC_TYPE_LITERAL_COLOR"
+			&& Color24( input.GetValueOrDefault( "m_LiteralColor" ), out color );
+	}
+
 	public static bool Scalar( object value, out float number )
 	{
 		number = 0;

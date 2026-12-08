@@ -14,10 +14,7 @@ internal static class ParticlePointLight
 			|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusMultiplier" ) ?? 8, out var radius )
 			|| !float.IsFinite( intensity ) || !float.IsFinite( radius ) || intensity < 0 || radius < 0 ) return null;
 
-		var color = Color.White;
-		if ( renderer.TryGetValue( "m_vecColorScale", out var input )
-			&& (input is not Dictionary<string, object> scale || scale.GetValueOrDefault( "m_nType" ) is not "PVEC_TYPE_LITERAL_COLOR"
-			|| !ParticleLiteral.Color24( scale.GetValueOrDefault( "m_LiteralColor" ), out color )) ) return null;
+		if ( !ParticleLiteral.ColorScale( renderer, out var color ) ) return null;
 
 		bool shadows = renderer.GetValueOrDefault( "m_bCastShadows" ) is true;
 		return go =>
