@@ -34,6 +34,7 @@ internal static class ParticlePrefab
 
 		string texture = null;
 		Action<GameObject> configureRenderer = null;
+		Dictionary<string, object> modelRenderer = null;
 		bool additive = false;
 		float brightness = 1;
 		float spriteScale = 1;
@@ -66,6 +67,10 @@ internal static class ParticlePrefab
 		{
 			configureRenderer = ParticlePointLight.Read( light );
 			if ( configureRenderer is null ) return null;
+		}
+		else if ( renderers is [Dictionary<string, object> model] && model.GetValueOrDefault( "_class" ) is "C_OP_RenderModels" )
+		{
+			modelRenderer = model;
 		}
 		else if ( renderers.Length > 0 )
 		{
@@ -177,7 +182,7 @@ internal static class ParticlePrefab
 		bool instantaneous = emitter is null || emitter.GetValueOrDefault( "_class" ) as string == "C_OP_InstantaneousEmitter";
 		if ( !instantaneous && emitter.GetValueOrDefault( "_class" ) as string != "C_OP_ContinuousEmitter" ) return null;
 		string amountField = instantaneous ? "m_nParticlesToEmit" : "m_flEmitRate";
-		if ( instantaneous && emitter is not null && emitter.Keys.Any( key => key != "_class" && key != amountField ) ) return null;
+		if ( instantaneous && emitter is not null && emitter.Keys.Any( key => key != "_class" && key != amountField && key != "m_nMinParticlesToEmit" ) ) return null;
 		float emissionDuration = 0;
 		if ( !instantaneous && (!ParticleLiteral.Scalar( emitter.GetValueOrDefault( "m_flEmissionDuration" ) ?? 0, out emissionDuration )
 			|| !float.IsFinite( emissionDuration ) || emissionDuration < 0) ) return null;
@@ -193,6 +198,8 @@ internal static class ParticlePrefab
 			if ( values != new Vector4( emission, emission, emission, emission ) ) tiers = values;
 		}
 		else if ( !ParticleLiteral.Scalar( amount ?? 100, out emission ) ) return null;
+		if ( instantaneous && emitter?.GetValueOrDefault( "m_nMinParticlesToEmit" ) is { } minimum
+			&& (tiers.HasValue || !ParticleLiteral.Scalar( minimum, out var minBurst ) || minBurst != emission) ) return null;
 
 		bool decay = false;
 		bool spin = false;
@@ -246,7 +253,7 @@ internal static class ParticlePrefab
 					fadeOut = entry;
 					break;
 				case "C_OP_BasicMovement" when !move:
-					if ( entry.Keys.Any( key => key is not ("_class" or "m_Gravity" or "m_fDrag") ) ) return null;
+					if ( entry.Keys.Any( key => key is not ("_class" or "m_Gravity" or "m_fDrag" or "m_nMaxConstraintPasses") ) ) return null;
 					if ( entry.TryGetValue( "m_Gravity", out var force ) && !ParticleLiteral.Vector( force, out gravity ) ) return null;
 					if ( entry.TryGetValue( "m_fDrag", out var loss ) && !ParticleLiteral.Scalar( loss, out drag ) ) return null;
 					move = true;
@@ -411,7 +418,7 @@ internal static class ParticlePrefab
 					diameter = new( 2 * Number( entry, "m_flRadiusMin", 1 ), 2 * Number( entry, "m_flRadiusMax", 1 ) );
 					break;
 				case "C_INIT_CreateWithinSphere" when entry.Count == 1:
-				case "C_INIT_CreateWithinBox" when entry.Count == 1:
+				case "C_INIT_CreateWithinBox" when entry.Keys.All( key => key is "_class" or "m_bLocalSpace" ):
 				case "C_INIT_PositionOffset" when entry.Count == 1:
 					break;
 				case "C_INIT_PositionPlaceOnGround" when groundTraceLength is null
@@ -462,6 +469,11 @@ internal static class ParticlePrefab
 		}
 
 		Sprite sprite = null;
+		if ( modelRenderer is not null )
+		{
+			configureRenderer = ReadModelRenderer( ident, modelRenderer );
+			if ( configureRenderer is null ) return null;
+		}
 		if ( texture is not null && refraction is null && !layered )
 		{
 			sprite = GameResource.Load<Sprite>( $"mount://{ident}/{texture}/static.sprite" );
@@ -758,6 +770,36 @@ internal static class ParticlePrefab
 			texture = path;
 		}
 		return texture;
+	}
+
+	static Action<GameObject> ReadModelRenderer( string ident, Dictionary<string, object> renderer )
+	{
+		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows") )
+			|| renderer.GetValueOrDefault( "m_ModelList" ) is not object[] { Length: > 0 } entries
+			|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out var scale ) ) return null;
+
+		var choices = new List<ParticleModelRenderer.ModelEntry>( entries.Length );
+		foreach ( var item in entries )
+		{
+			if ( item is not Dictionary<string, object> { Count: 1 } entry || entry.GetValueOrDefault( "m_model" ) is not string path ) return null;
+			var model = Model.Load( $"mount://{ident}/{path}" );
+			if ( model is null || model.IsError ) return null;
+			choices.Add( model );
+		}
+		Material material = null;
+		if ( renderer.GetValueOrDefault( "m_hOverrideMaterial" ) is string overridePath )
+		{
+			material = Material.Load( $"mount://{ident}/{overridePath}" );
+			if ( material is null || material.IsError ) return null;
+		}
+		return go =>
+		{
+			var draw = go.AddComponent<ParticleModelRenderer>();
+			draw.Choices = choices;
+			draw.MaterialOverride = material;
+			draw.Scale = scale * 0.5f; // ParticleEffect stores diameter, model scale uses radius.
+			draw.CastShadows = renderer.GetValueOrDefault( "m_bDisableShadows" ) is not true;
+		};
 	}
 
 	static object[] Operators( Dictionary<string, object> root, string field )
