@@ -9,6 +9,7 @@ public struct VertexLitUvs
 {
 	public float2 Primary;
 	public float2 Normal;
+	public float2 Detail : TEXCOORD1;
 }
 
 [VertexLayout( VertexLayout.Common ), Stream( Stream.SecondaryUv ), DepthBias( 250, 0.5 ), ShaderFlag( "NeedsLightProbe" ), ShaderFlagOf( "DoNotCastShadows", "DoNotCastShadows" )]
@@ -93,6 +94,11 @@ public struct VertexLitGeneric : ISurface
 		uv.Normal = RotateTextureUv( scaled, NormalTexCoordRotation ) + NormalTexCoordCenter + NormalTexCoordOffset;
 		// The secondary transform's second row adds the rotated X pivot contribution.
 		uv.Normal.y += 2.0 * sin( radians( NormalTexCoordRotation ) ) * NormalTexCoordScale.x * NormalTexCoordCenter.x;
+		if ( DetailMode > 0 )
+		{
+			float2 sourceUv = UseDecal && SecondaryDetail ? uv.Detail : v.Uv;
+			uv.Detail = DetailTextureUv( sourceUv, DetailTexCoordScale, DetailTexCoordRotation, DetailTexCoordOffset );
+		}
 	}
 
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<VertexLitUvs> i, L lighting, inout SurfaceOutput o )
@@ -147,8 +153,7 @@ public struct VertexLitGeneric : ISurface
 
 		if ( DetailMode > 0 )
 		{
-			float2 detailUv = UseDecal && SecondaryDetail ? i.Uv2 : i.Uv;
-			detailUv = RotateTextureUv( detailUv - 0.5, DetailTexCoordRotation ) * DetailTexCoordScale + 0.5 + DetailTexCoordOffset;
+			float2 detailUv = i.Varyings.Detail;
 			float2 maskUv = ( UseDecal ? SecondaryDetailMask : ForceUv2 ) ? i.Uv2 : uv;
 			float mask = max( i.Sample( DetailMask, maskUv, filtering ).r, DetailBlendToFull ) * DetailBlendFactor;
 			if ( DetailMode == 1 )

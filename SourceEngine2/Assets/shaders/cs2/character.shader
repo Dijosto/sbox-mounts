@@ -82,7 +82,7 @@ public struct Character : ISurface
 			uv.GlossDirection = ProjectGlossDirection( v, SphericalAnisotropyPole, SphericalAnisotropyAngle );
 		uv.Primary = RotateTextureUv( v.Uv * TexCoordScale - TexCoordCenter, TexCoordRotation ) + TexCoordCenter + TexCoordOffset + v.Time * TexCoordScrollSpeed;
 		if ( EnableAdjustments )
-			uv.Detail = RotateTextureUv( uv.Primary - 0.5, DetailTexCoordRotation ) * DetailTexCoordScale + 0.5 + DetailTexCoordOffset;
+			uv.Detail = DetailTextureUv( uv.Primary, DetailTexCoordScale, DetailTexCoordRotation, DetailTexCoordOffset );
 	}
 
 	float3 ReadMaterial( SurfaceInput<Varyings> i, inout SurfaceOutput o, out float2 roughness )

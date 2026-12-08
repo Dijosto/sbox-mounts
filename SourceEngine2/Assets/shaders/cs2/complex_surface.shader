@@ -120,7 +120,7 @@ public struct ComplexSurface : ISurface
 		if ( DetailMode > 0 )
 		{
 			float2 detailUv = LayerUv( v.Uv, values.DetailUv, UseSecondaryUvForDetailTexture );
-			values.DetailUv = RotateTextureUv( detailUv, DetailTexCoordRotation ) * DetailTexCoordScale + DetailTexCoordOffset;
+			values.DetailUv = DetailTextureUv( detailUv, DetailTexCoordScale, DetailTexCoordRotation, DetailTexCoordOffset );
 		}
 	}
 
