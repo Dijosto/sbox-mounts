@@ -13,6 +13,9 @@ public struct Glass : ISurface
 	[Sampler( Filter.Trilinear, Address.Clamp )] SamplerState ScreenSampler;
 	[Feature] bool DoNotCastShadows;
 	[Feature, TwoSided] bool RenderBackfaces;
+	float2 TexCoordScale = 1;
+	float2 TexCoordOffset;
+	float2 TexCoordScrollSpeed;
 	float OpacityScale = 1;
 	float Metalness;
 	float EdgeColorFalloff = 3;
@@ -27,17 +30,20 @@ public struct Glass : ISurface
 
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
-		float4 color = i.Sample( Color, i.Uv );
-		float3 normal = i.Sample( Normal, i.Uv ).rgb;
+		float2 uv = i.Uv * TexCoordScale + TexCoordOffset + i.Time * TexCoordScrollSpeed;
+		i.UvDdx *= TexCoordScale;
+		i.UvDdy *= TexCoordScale;
+		float4 color = i.Sample( Color, uv );
+		float3 normal = i.Sample( Normal, uv ).rgb;
 		o.Normal = i.NormalFromHemiOctahedron( normal.rg );
 		o.Roughness = normal.b;
 		o.Metalness = Metalness;
-		o.AmbientOcclusion = i.Sample( AmbientOcclusion, i.Uv ).r;
+		o.AmbientOcclusion = i.Sample( AmbientOcclusion, uv ).r;
 
 		float opacity = saturate( color.a * OpacityScale * i.VertexTint.a );
 		float facing = dot( i.View, o.Normal );
 		float edge = pow( saturate( 1 - facing + EdgeColorThickness ), EdgeColorFalloff );
-		float3 transmission = i.Sample( TintColor, i.Uv ).rgb * ( 1 - opacity );
+		float3 transmission = i.Sample( TintColor, uv ).rgb * ( 1 - opacity );
 		transmission *= lerp( 1.0, EdgeColor, edge * EdgeColorMaxOpacity * ( 1 - opacity ) );
 		transmission = lerp( 1.0, transmission, i.VertexTint.a );
 		float common = min( transmission.x, min( transmission.y, transmission.z ) );
