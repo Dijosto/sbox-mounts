@@ -1,6 +1,5 @@
-// A picture that flows: Unity's ripple, foam and lightning shaders, which make their look from a pattern moved
-// over itself. Two layers of the pattern slide past each other, coloured between a dark and a light colour, in
-// rings spreading from the middle if the material is of ripples.
+// A picture that flows: the game's lightning shaders, which make their look from a pattern moved over itself. Two
+// layers of the pattern slide past each other, coloured between a dark and a light colour.
 #include "sbox/pass.slangh"
 
 Mode( Forward );
@@ -62,10 +61,7 @@ float3 g_vFlowDark < Default3( 0.0, 0.0, 0.0 ); >;
 float2 g_vFlowA < Default2( 0.0, 0.2 ); >;
 float2 g_vFlowB < Default2( 0.0, 0.4 ); >;
 float g_flFlowTiling < Default( 1.0 ); >;
-float g_flRings < Default( 0.0 ); >;
-float g_flRingSpeed < Default( 2.0 ); >;
 float g_flTintOpacity < Default( 1.0 ); >;
-// g_flRings and g_flRingSpeed: how many rings spread from the middle, and how fast; none if nothing.
 
 [shader( "pixel" )] PS_OUTPUT MainPs( PS_INPUT i )
 {
@@ -74,13 +70,6 @@ float g_flTintOpacity < Default( 1.0 ); >;
 	float4 b = Tex2DS( g_tColor, g_sAniso, uv * g_flFlowTiling * 1.7 + g_flTime * g_vFlowB );
 	float pattern = max( a.r, max( a.g, a.b ) ) * a.a, other = max( b.r, max( b.g, b.b ) ) * b.a;
 	float amount = saturate( pattern * ( 0.5 + other ) * 1.5 );
-
-	// Rings, if the material has any: such a strip's picture runs outward from the middle along V. Chosen without
-	// branching on the material, whose values a GPU-driven draw can't branch on.
-	float out_ = uv.y;
-	float ring = 0.5 + 0.5 * sin( out_ * g_flRings - g_flTime * g_flRingSpeed + pattern * 2.0 );
-	float rings = saturate( ring * ring * ring * ( 0.6 + pattern ) ) * ( 1.0 - smoothstep( 0.7, 1.0, out_ ) ) * smoothstep( 0.0, 0.15, out_ );
-	amount = lerp( amount, rings, step( 0.0001, g_flRings ) );
 
 	FinalCombinerInput_t surface = PS_CommonProcessing( i );
 	surface.vDiffuseColor = 0;

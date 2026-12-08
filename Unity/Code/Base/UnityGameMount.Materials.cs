@@ -11,7 +11,7 @@ public abstract partial class UnityGameMount
 	const string UnlitShader = "shaders/unity/unlit.shader";
 
 	// Shaders for what Unity's draw with no picture of their own: a beam of light, and a pattern that flows.
-	const string BeamShader = "shaders/unity/beam.shader", FlowShader = "shaders/unity/flow.shader";
+	const string BeamShader = "shaders/unity/beam.shader", FlowShader = "shaders/unity/flow.shader", WaterShader = "shaders/unity/water.shader";
 
 	// The names shaders give their main texture and tint, most common first.
 	static readonly string[] colorTextures = ["_MainTex", "_BaseMap", "_Main_Texture", "_MainTexture", "_BaseTex", "_Texture2D"];
@@ -120,14 +120,16 @@ public abstract partial class UnityGameMount
 
 	/// <summary>
 	/// A material of one of the shaders that make their picture up, for which the mount has a shader that
-	/// makes one like it: beams of light, ripples, foam and lightning. Null for any other.
+	/// makes one like it: beams of light, water and lightning. Null for any other.
 	/// </summary>
 	Material CreateMadeUp( UnityAsset asset, UnityStruct data, UnityStruct properties, Dictionary<string, float> floats, string name )
 	{
-		string shader = ReadShaderState( asset.Resolve( data.Pointer( "m_Shader" ) ) ).Name;
-		bool beam = shader is "Shader Graphs/BeamLightMesh" or "Shader Graphs/BeamLight", ripples = shader == "Shader Graphs/WaterRipples", foam = shader == "Shader Graphs/ShoreFoam";
+		var state = ReadShaderState( asset.Resolve( data.Pointer( "m_Shader" ) ) );
+		string shader = state.Name;
+		if ( Array.IndexOf( WaterShaders, shader ) is >= 0 and var kind ) return CreateWater( asset, data, properties, floats, name, kind, state );
+		bool beam = shader is "Shader Graphs/BeamLightMesh" or "Shader Graphs/BeamLight";
 		bool lightning = shader is "DartlingLightning" or "Lightning";
-		if ( !beam && !ripples && !foam && !lightning ) return null;
+		if ( !beam && !lightning ) return null;
 
 		var colors = new Dictionary<string, Color>();
 		foreach ( UnityStruct entry in properties.Array( "m_Colors" ) ) colors[entry.String( "first" )] = entry.Rgba( "second" );
@@ -165,32 +167,116 @@ public abstract partial class UnityGameMount
 			material.Set( "g_tColor", texture );
 			break;
 		}
-		if ( ripples )
-		{
-			material.Set( "g_vFlowLight", Colour( "_Ripple_Colour", Color.White ) );
-			material.Set( "g_vFlowDark", Colour( "_Ripple_Colour", Color.White ) * 0.8f );
-			material.Set( "g_flRings", floats.GetValueOrDefault( "_Ripple_Frequency", 30 ) );
-			material.Set( "g_flRingSpeed", MathF.Abs( floats.GetValueOrDefault( "_Ripple_Speed", 2 ) ) * 2 );
-		}
-		else if ( foam )
-		{
-			material.Set( "g_vFlowLight", Colour( "_Wave_Colour", Color.White ) );
-			material.Set( "g_vFlowDark", Colour( "_WaterLight", Color.White ) );
-			material.Set( "g_flFlowTiling", 4f );
-			material.Set( "g_vFlowA", new Vector2( 0, floats.GetValueOrDefault( "_Wave_Scroll_Speed", 0.3f ) * 0.3f ) );
-			material.Set( "g_vFlowB", new Vector2( 0.02f, -0.05f ) );
-		}
-		else
-		{
-			// Lightning runs along its strip, in the material's colour if it has one of its own.
-			var tint = colors.TryGetValue( "_Color0", out var own ) && own.r + own.g + own.b > 0 ? own : Color.White;
-			var runs = colors.GetValueOrDefault( "_LightningSpd", new Color( 0, -1, 0, 0 ) );
-			material.Set( "g_vFlowLight", new Vector3( MathF.Max( tint.r, 0.6f ), MathF.Max( tint.g, 0.6f ), MathF.Max( tint.b, 0.6f ) ) );
-			material.Set( "g_vFlowDark", new Vector3( tint.r, tint.g, tint.b ) );
-			material.Set( "g_vFlowA", new Vector2( runs.r, runs.g ) );
-			material.Set( "g_vFlowB", new Vector2( runs.r * 1.6f, runs.g * 1.6f ) );
-		}
+
+		// Lightning runs along its strip, in the material's colour if it has one of its own.
+		var tint = colors.TryGetValue( "_Color0", out var own ) && own.r + own.g + own.b > 0 ? own : Color.White;
+		var runs = colors.GetValueOrDefault( "_LightningSpd", new Color( 0, -1, 0, 0 ) );
+		material.Set( "g_vFlowLight", new Vector3( MathF.Max( tint.r, 0.6f ), MathF.Max( tint.g, 0.6f ), MathF.Max( tint.b, 0.6f ) ) );
+		material.Set( "g_vFlowDark", new Vector3( tint.r, tint.g, tint.b ) );
+		material.Set( "g_vFlowA", new Vector2( runs.r, runs.g ) );
+		material.Set( "g_vFlowB", new Vector2( runs.r * 1.6f, runs.g * 1.6f ) );
 		return material;
+	}
+
+	// The game's water shaders, in the order of water.shader's F_WATER, and the pictures each reads, in the order of
+	// its g_tWater slots.
+	static readonly string[] WaterShaders = ["Shader Graphs/WaterPanning", "Shader Graphs/Waterfall", "Shader Graphs/WaterfallSulfur",
+		"Shader Graphs/WaterSplash", "Shader Graphs/WaterRipples", "Shader Graphs/ShoreFoam", "NinjaKiwi/BTD6/Pool"];
+	static readonly string[][] WaterPictures = [["_Water_Texture"], ["_Foam_Noise_Texture", "_Water_Noise_Texture"], ["_Foam_Noise_Texture", "_Water_Noise_Texture"],
+		["_Noise_Texture"], ["_Noise_Texture"],
+		["_SampleTexture2D_8f16b3254c0c4ba4bb7e69aca5ae4986_Texture_1_Texture2D", "_SampleTexture2D_ae18947572464f7899e224625f88de5f_Texture_1_Texture2D", "_SampleTexture2D_f112c068983b43cf9082332f98d22981_Texture_1_Texture2D"],
+		["_DistortionTex", "_NoiseTex"]];
+
+	// Water whose vertices move in its own object's space: each renderer of it gets a copy that knows that space.
+	readonly HashSet<Material> framedWater = [];
+	readonly Dictionary<(Material, System.Numerics.Matrix4x4), Material> framedMaterials = [];
+
+	/// <summary>
+	/// The game's water, worked out by water.shader as its own shader works it out. Every property the game's shader
+	/// has is set, as g and its name, from the material or else from the shader's default; colours made linear, as
+	/// Unity hands them to its shaders.
+	/// </summary>
+	Material CreateWater( UnityAsset asset, UnityStruct data, UnityStruct properties, Dictionary<string, float> floats, string name, int kind, ShaderState state )
+	{
+		var material = Material.Create( name, WaterShader );
+		material.SetFeature( "F_WATER", kind );
+		// The waterfalls, splashes, ripples and foam lie over what is behind them (as their shaders blend); the sea and
+		// pools hide it.
+		material.SetFeature( "F_TRANSLUCENT", kind is >= 1 and <= 5 ? 1 : 0 );
+		material.SetFeature( "F_UNITY_ADDITIVE", 0 );
+		material.SetFeature( "F_RENDER_BACKFACES", state.Cull.Of( floats ) == 0 ? 1 : 0 );
+		material.Set( "g_flAlphaRef", -1f );
+		material.Set( "g_flUnitScale", UnitsToInches );
+
+		var colors = new Dictionary<string, Color>();
+		foreach ( UnityStruct entry in properties.Array( "m_Colors" ) ) colors[entry.String( "first" )] = entry.Rgba( "second" );
+		static float Linear( float c ) => c <= 0.04045f ? c / 12.92f : MathF.Pow( (c + 0.055f) / 1.055f, 2.4f );
+		var props = asset.Resolve( data.Pointer( "m_Shader" ) ).Read().Struct( "m_ParsedForm" )?.Struct( "m_PropInfo" )?.Array( "m_Props" ) ?? [];
+		foreach ( UnityStruct prop in props )
+		{
+			string property = prop.String( "m_Name" );
+			var fallback = new Color( prop.Float( "m_DefValue[0]" ), prop.Float( "m_DefValue[1]" ), prop.Float( "m_DefValue[2]" ), prop.Float( "m_DefValue[3]" ) );
+			// Unity's property types: 0 a colour, 1 a vector, 2 a float, 3 a range, 4 a texture, 5 an integer.
+			switch ( prop.Int( "m_Type" ) )
+			{
+				case 0:
+					var colour = colors.GetValueOrDefault( property, fallback );
+					material.Set( "g" + property, new Vector4( Linear( colour.r ), Linear( colour.g ), Linear( colour.b ), colour.a ) );
+					break;
+				case 1:
+					var vector = colors.GetValueOrDefault( property, fallback );
+					material.Set( "g" + property, new Vector4( vector.r, vector.g, vector.b, vector.a ) );
+					break;
+				case 2 or 3 or 5:
+					material.Set( "g" + property, floats.GetValueOrDefault( property, fallback.r ) );
+					break;
+			}
+		}
+
+		var pictures = WaterPictures[kind];
+		for ( int i = 0; i < 3; i++ ) material.Set( $"g_tWater{i}", Texture.White );
+		foreach ( UnityStruct entry in properties.Array( "m_TexEnvs" ) )
+		{
+			int slot = Array.IndexOf( pictures, entry.String( "first" ) );
+			if ( slot < 0 ) continue;
+			var picture = entry.Struct( "second" );
+			if ( !picture.Pointer( "m_Texture" ).IsNull && LoadTexture( asset.Resolve( picture.Pointer( "m_Texture" ) ) ) is { } texture ) material.Set( $"g_tWater{slot}", texture );
+			var scale = picture.Struct( "m_Scale" );
+			var offset = picture.Struct( "m_Offset" );
+			material.Set( $"g_vWater{slot}ST", new Vector4( scale.Float( "x" ), scale.Float( "y" ), offset.Float( "x" ), offset.Float( "y" ) ) );
+		}
+
+		bool moves = kind == 0 ? floats.GetValueOrDefault( "_Vertex_Animation" ) != 0 : kind is 1 or 2 && floats.GetValueOrDefault( "_Use_Vertex_Animation" ) != 0;
+		if ( moves ) lock ( framedWater ) framedWater.Add( material );
+		return material;
+	}
+
+	/// <summary>
+	/// A water material whose vertices move in its object's own space, for the renderer placed in the model by this
+	/// transform (Unity's, from the object to the model's space); any other material as it is.
+	/// </summary>
+	internal Material PlaceMaterial( Material material, System.Numerics.Matrix4x4 placement )
+	{
+		lock ( framedWater )
+		{
+			if ( !framedWater.Contains( material ) ) return material;
+			if ( framedMaterials.TryGetValue( (material, placement), out var made ) ) return made;
+		}
+
+		System.Numerics.Matrix4x4.Invert( placement, out var inverse );
+		var copy = material.CreateCopy( $"{material.Name}/placed{framedMaterials.Count}" );
+		// Unity's matrices take a row vector: a row here is a column there, with its translation last.
+		copy.Set( "g_vFromObject0", new Vector4( placement.M11, placement.M21, placement.M31, placement.M41 ) );
+		copy.Set( "g_vFromObject1", new Vector4( placement.M12, placement.M22, placement.M32, placement.M42 ) );
+		copy.Set( "g_vFromObject2", new Vector4( placement.M13, placement.M23, placement.M33, placement.M43 ) );
+		copy.Set( "g_vToObject0", new Vector4( inverse.M11, inverse.M21, inverse.M31, inverse.M41 ) );
+		copy.Set( "g_vToObject1", new Vector4( inverse.M12, inverse.M22, inverse.M32, inverse.M42 ) );
+		copy.Set( "g_vToObject2", new Vector4( inverse.M13, inverse.M23, inverse.M33, inverse.M43 ) );
+		lock ( framedWater )
+		{
+			if ( framedMaterials.TryGetValue( (material, placement), out var made ) ) return made;
+			return framedMaterials[(material, placement)] = copy;
+		}
 	}
 
 	// Unity's texture formats that hold no alpha: RGB24, RGB565, DXT1, ETC and ETC2.

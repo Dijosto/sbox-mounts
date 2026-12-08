@@ -1111,6 +1111,7 @@ public abstract partial class UnityGameMount
 				var material = sprite is not null ? Host.LoadSpriteMaterial( sprite.Texture, part.Renderer.Resolve( pointer ), renderer.Rgba( "m_Color" ) )
 					: painted ? Host.LoadPaintedMaterial( part.Renderer.Resolve( pointer ) )
 					: Host.LoadMaterial( part.Renderer.Resolve( pointer ) );
+				material = Host.PlaceMaterial( material, placement );
 				if ( changed.TryGetValue( part.Renderer, out var change ) ) material = Host.ChangeMaterial( material, change );
 				Color32 Paint( int vertex ) => painted ? (Color32)new Color( source.Colors[vertex].x, source.Colors[vertex].y, source.Colors[vertex].z, 1 ) : Color32.White;
 				drawn = drawn is { } so ? so.AddBBox( bounds ) : bounds;
