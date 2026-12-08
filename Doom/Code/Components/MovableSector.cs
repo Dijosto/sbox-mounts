@@ -51,8 +51,8 @@ public sealed partial class MovableSector : Component
 	/// <summary>The ring around this sector when it is the pillar of a donut.</summary>
 	[Property, ReadOnly, Group( "Specials" )] public MovableSector DonutRing { get; set; }
 
-	/// <summary>The floor height a donut's pillar and ring move to.</summary>
-	[Property, ReadOnly, Group( "Specials" )] public float DonutHeight { get; set; }
+	/// <summary>The outer floor that sets the final height and ring material.</summary>
+	[Property, ReadOnly, Group( "Specials" )] public PlaneMaterial.Source DonutModel { get; set; }
 
 	[Property, Hide] public SoundEvent DoorOpenSound { get; set; }
 	[Property, Hide] public SoundEvent DoorCloseSound { get; set; }

@@ -18,9 +18,9 @@ partial class MapLoader
 	private (float Min, float Max)[] _floorRange;
 	private (float Min, float Max)[] _ceilingRange;
 	private int[] _stairNext;
-	private (int Ring, float Height)[] _donuts;
+	private (int Ring, int Outer)[] _donuts;
 	private float[] _shortestLower, _shortestUpper;
-	private readonly List<(int Sector, int Front)> _elevatorTargets = [];
+	private readonly List<(int Sector, int Model, bool MoveCeiling)> _linkedFloorTargets = [];
 
 	/// <summary>
 	/// Which sectors become movable objects. By default, those a supported special can move.
@@ -63,10 +63,10 @@ partial class MapLoader
 
 		_actions = new List<(SectorAction, int)>[count];
 		_stairNext = new int[count];
-		_donuts = new (int, float)[count];
+		_donuts = new (int, int)[count];
 		_lineSpecials = new LineSpecial[_lines.Count];
 		Array.Fill( _stairNext, -1 );
-		Array.Fill( _donuts, (-1, 0f) );
+		Array.Fill( _donuts, (-1, -1) );
 		_stairReach = [];
 
 		FindNeighbours();
@@ -167,7 +167,7 @@ partial class MapLoader
 		_carryVelocity.Clear();
 		_carryControls.Clear();
 		_floorFriction.Clear();
-		_elevatorTargets.Clear();
+		_linkedFloorTargets.Clear();
 
 		for ( int i = 0; i < _lines.Count; i++ )
 		{
@@ -278,7 +278,7 @@ partial class MapLoader
 			for ( int s = 0; s < _sectors.Count; s++ )
 			{
 				if ( _sectors[s].Tag != line.Tag ) continue;
-				if ( special.Action == SectorAction.ElevatorToFloor ) _elevatorTargets.Add( (s, SectorOf( i, true )) );
+				if ( special.Action == SectorAction.ElevatorToFloor ) _linkedFloorTargets.Add( (s, SectorOf( i, true ), true) );
 
 				foreach ( var action in (SectorAction[])[special.Action, special.Secondary] )
 				{
@@ -403,12 +403,11 @@ partial class MapLoader
 			int back = SectorOf( i, false );
 			if ( back == pillar || back < 0 ) continue;
 
-			float height = _sectors[back].FloorHeight;
-			_donuts[pillar] = (ring, height);
+			_donuts[pillar] = (ring, back);
 			AddAction( pillar, SectorAction.Donut, 0 );
 			AddAction( ring, SectorAction.Donut, 0 );
-			_stairReach.Add( (pillar, height) );
-			_stairReach.Add( (ring, height) );
+			_linkedFloorTargets.Add( (pillar, back, false) );
+			_linkedFloorTargets.Add( (ring, back, false) );
 			return;
 		}
 	}
@@ -447,15 +446,18 @@ partial class MapLoader
 		do
 		{
 			changed = false;
-			foreach ( var (sector, front) in _elevatorTargets )
+			foreach ( var (sector, model, moveCeiling) in _linkedFloorTargets )
 			{
 				var before = _floorRange[sector];
-				var (low, high) = _floorRange[front];
-				var gap = _sectors[sector].CeilingHeight - _sectors[sector].FloorHeight;
+				var (low, high) = _floorRange[model];
 				Extend( sector, false, low );
 				Extend( sector, false, high );
-				Extend( sector, true, low + gap );
-				Extend( sector, true, high + gap );
+				if ( moveCeiling )
+				{
+					var gap = _sectors[sector].CeilingHeight - _sectors[sector].FloorHeight;
+					Extend( sector, true, low + gap );
+					Extend( sector, true, high + gap );
+				}
 				changed |= before != _floorRange[sector];
 			}
 		} while ( changed );

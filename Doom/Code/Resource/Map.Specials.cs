@@ -92,11 +92,13 @@ partial class MapLoader
 
 			if ( _stairNext[i] >= 0 ) sector.StairNext = _sectorComponents[_stairNext[i]];
 
-			var (ring, height) = _donuts[i];
+			var (ring, outer) = _donuts[i];
 			if ( ring >= 0 )
 			{
 				sector.DonutRing = _sectorComponents[ring];
-				sector.DonutHeight = height;
+				var model = _sectors[outer];
+				sector.DonutModel = new( _sectorComponents[outer], model.FloorHeight, model.CeilingHeight, PlaneMaterialPath( outer, false ), model.Special );
+				sector.DonutRing.Floor.GetOrAddComponent<PlaneMaterial>().OriginalPath ??= PlaneMaterialPath( ring, false );
 			}
 		}
 	}

@@ -247,10 +247,15 @@ partial class MovableSector
 	/// <summary>The pillar sinks and the ring around it rises, both to the floor beyond the ring.</summary>
 	private bool StartDonut()
 	{
-		if ( IsBusy || !DonutRing.IsValid() || DonutRing.IsBusy ) return false;
+		if ( IsBusy || !DonutRing.IsValid() || DonutRing.IsBusy || DonutModel is null ) return false;
 
-		DonutRing._mover = new FloorMover( DonutRing, DonutHeight, FloorSpeed / 2 );
-		_mover = new FloorMover( this, DonutHeight, FloorSpeed / 2 );
+		var outer = DonutModel.Sector;
+		float height = outer.IsValid() ? outer.FloorHeight : DonutModel.Floor;
+		DonutRing.pendingSurface = DonutRing.Surface( false );
+		DonutRing.pendingMaterial = outer.IsValid() ? outer.Surface( false )?.CurrentPath ?? DonutModel.Material : DonutModel.Material;
+		DonutRing.pendingSpecial = 0;
+		DonutRing._mover = new FloorMover( DonutRing, height, FloorSpeed / 2, 1 );
+		_mover = new FloorMover( this, height, FloorSpeed / 2, -1 );
 		return true;
 	}
 
