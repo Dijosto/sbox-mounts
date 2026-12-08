@@ -94,7 +94,8 @@ public sealed class Projectile : Component
 	/// Whether a camo bloon is hidden from a projectile: from one that doesn't see them itself, unless the
 	/// tower that threw it is helped to.
 	/// </summary>
-	static bool Hidden( Bloon bloon, GameModel.Projectile model, GameObject thrower ) => bloon.IsCamo && !model.SeesCamo && !(thrower.IsValid() && thrower.GetComponent<Tower>() is { SeesAll: true });
+	// What it can't touch: camo it doesn't see, and what its filters leave out.
+	static bool Hidden( Bloon bloon, GameModel.Projectile model, GameObject thrower ) => (bloon.IsCamo && !model.SeesCamo && !(thrower.IsValid() && thrower.GetComponent<Tower>() is { SeesAll: true })) || !model.Lets( bloon.Stats );
 
 	/// <summary>
 	/// Lets a projectile go. One that lands at once, or goes off where it is made, never takes shape: nor does
@@ -344,8 +345,23 @@ public sealed class Projectile : Component
 		// Ice holds only what it can pop.
 		bool holds = model.SlowFor > 0 && (!blimp || model.SlowsBlimps) && (!model.Freezes || (bloon.Stats.Immune & model.CantPop) == 0);
 		if ( holds ) bloon.Slow( model.SlowTo, model.SlowFor, model.Freezes );
-		if ( model.Damages ) bloon.Hurt( model.DamageTo( bloon.Stats ), model.CantPop, thrower, born );
-		if ( model.WearDamage > 0 ) bloon.Wear( model.WearDamage, model.WearEvery, model.WearFor, model.CantPop, thrower );
+		var freed = born ?? [];
+		int before = freed.Count;
+		bool hurt = !model.Damages || bloon.Hurt( model.DamageTo( bloon.Stats ), model.CantPop, thrower, freed );
+		// What it leaves taking damage over time: the bloon, or if it popped, what it let out, a layer on.
+		bool popped = bloon.Health <= 0;
+		var left = popped ? freed.Skip( before ).ToArray() : [bloon];
+		foreach ( var on in left )
+		{
+			if ( model.WearDamage > 0 ) on.Wear( model.WearDamage, model.WearEvery, model.WearFor, model.CantPop, thrower );
+			foreach ( var dot in model.Dots )
+			{
+				if ( (dot.OnlyIfHurt && !hurt) || !GameModel.BloonFilter.All( dot.Filters, on.Stats ) ) continue;
+				if ( dot.Chance > 0 && Game.Random.Float() >= dot.Chance ) continue;
+				on.Wear( dot.DamageTo( on.Stats ), dot.Every, dot.For, dot.CantPop, thrower, dot.Id, popped ? dot.Layers - 1 : dot.Layers, dot.Delay, dot.Now );
+				if ( dot.Shown is { } shown ) Shown( shown.Asset, on.WorldPosition, on.WorldRotation, shown.Lifespan, shown.Scale );
+			}
+		}
 		Make( thrower, model, GameModel.When.Contact, at, heading, depth );
 	}
 

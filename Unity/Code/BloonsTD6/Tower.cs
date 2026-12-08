@@ -1316,7 +1316,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		Bloon target = null, far = null;
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
-			if ( bloon.Stats is null || bloon.Dying || (bloon.IsCamo && !attack.SeesCamo && !sees) || !bloon.Track.IsValid() ) continue;
+			if ( bloon.Stats is null || bloon.Dying || (bloon.IsCamo && !attack.SeesCamo && !sees) || !attack.Lets( bloon.Stats ) || !bloon.Track.IsValid() ) continue;
 			if ( bloon.WorldPosition.WithZ( 0 ).Distance( from.WithZ( 0 ) ) > range + bloon.Radius )
 			{
 				if ( anywhere && (far is null || bloon.Travelled > far.Travelled) ) far = bloon;

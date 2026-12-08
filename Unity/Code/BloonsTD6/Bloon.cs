@@ -216,34 +216,58 @@ public sealed partial class Bloon : BaseNpc
 		dropped = seconds;
 	}
 
-	// Damage that keeps coming for a time: how much, how often, what can't pop, and from whom.
-	float wearing, wearEvery;
-	int wearStoppedBy;
-	TimeUntil wornOut;
-	TimeSince sinceWorn;
-	GameObject wearer;
+	// Damage that keeps coming for a time, each by its name: how much, how often, until when, what can't
+	// pop, from whom, and through how many more of its layers.
+	sealed class Wearing
+	{
+		public string Id;
+		public float Damage, Every;
+		public TimeUntil Ends;
+		public TimeSince Since;
+		public int CantPop, Layers;
+		public GameObject From;
+
+		public Wearing Next() => new() { Id = Id, Damage = Damage, Every = Every, Ends = Ends.Relative, Since = Since, CantPop = CantPop, Layers = Layers - 1, From = From };
+	}
+	readonly List<Wearing> wears = [];
 
 	/// <summary>
-	/// Leaves it taking damage again and again for a time. The bloons it lets out go on taking it.
+	/// Leaves it taking damage again and again for a time, after a wait or at once. One of a name takes the
+	/// place of the last of that name. The bloons it lets out go on taking it, through so many layers.
 	/// </summary>
-	public void Wear( float damage, float every, float seconds, int cantPop, GameObject attacker )
+	public void Wear( float damage, float every, float seconds, int cantPop, GameObject attacker, string id = null, int layers = int.MaxValue, float delay = 0, bool now = false )
 	{
-		if ( !Networking.IsHost || damage <= 0 || every <= 0 || seconds <= 0 ) return;
-		(wearing, wearEvery, wearStoppedBy, wearer) = (damage, every, cantPop, attacker);
-		wornOut = seconds;
-		sinceWorn = 0;
+		if ( !Networking.IsHost || damage <= 0 || every <= 0 || seconds <= 0 || layers <= 0 ) return;
+		// Put on again, it lasts anew and keeps its own time between hurts.
+		if ( wears.Find( w => w.Id == id ) is { } again )
+		{
+			(again.Damage, again.Every, again.Ends, again.CantPop, again.Layers, again.From) = (damage, every, seconds, cantPop, layers, attacker);
+			return;
+		}
+		wears.Add( new() { Id = id, Damage = damage, Every = every, Ends = seconds, Since = now ? every : -delay, CantPop = cantPop, Layers = layers, From = attacker } );
+	}
+
+	/// <summary>
+	/// Whether it is taking damage over time, and an end to all of it.
+	/// </summary>
+	internal bool Worn( bool stop )
+	{
+		bool any = wears.Count > 0;
+		if ( stop ) wears.Clear();
+		return any;
 	}
 
 	void Worn()
 	{
-		if ( wearing <= 0 || !Networking.IsHost ) return;
-		if ( wornOut ) { wearing = 0; return; }
-		if ( sinceWorn < wearEvery ) return;
-		sinceWorn = 0;
-		var (damage, every, left, stoppedBy, from) = (wearing, wearEvery, wornOut.Relative, wearStoppedBy, wearer);
-		var freed = new List<Bloon>();
-		Hurt( damage, stoppedBy, from, freed );
-		foreach ( var bloon in freed ) bloon.Wear( damage, every, left, stoppedBy, from );
+		if ( wears.Count == 0 || !Networking.IsHost ) return;
+		foreach ( var wear in wears.ToArray() )
+		{
+			if ( wear.Ends ) { wears.Remove( wear ); continue; }
+			if ( wear.Since < wear.Every ) continue;
+			wear.Since = 0;
+			Hurt( wear.Damage, wear.CantPop, wear.From );
+			if ( Health <= 0 ) return;
+		}
 	}
 
 	// A hit in the game's own terms, while it is being taken.
@@ -456,6 +480,7 @@ public sealed partial class Bloon : BaseNpc
 			bloon.Travelled = Travelled - (Distance - bloon.Distance);
 			bloon.tracks = tracks;
 			(bloon.held, bloon.let, bloon.frozen) = (held, let, frozen);
+			foreach ( var wear in wears ) if ( wear.Layers > 1 && !wear.Ends ) bloon.wears.Add( wear.Next() );
 			if ( left[i].Bloon.Has( RegrowTag ) ) bloon.grownFrom = grownFrom ?? Stats.Id;
 			child.Tags.Add( "removable" );
 			child.Enabled = true;

@@ -149,6 +149,17 @@ internal sealed partial class GameModel
 		public float WearDamage, WearEvery, WearFor;
 
 		/// <summary>
+		/// The damage over time it leaves on the bloons it touches, each by its own name.
+		/// </summary>
+		public Dot[] Dots = [];
+
+		/// <summary>
+		/// Which bloons it can touch at all, beyond whether it sees camo.
+		/// </summary>
+		public BloonFilter[] Filters = [];
+		public bool Lets( Bloon bloon ) => BloonFilter.All( Filters, bloon );
+
+		/// <summary>
 		/// A projectile with a speed flies straight for its lifespan. Without one it stays where it is made
 		/// for its <see cref="Age"/>, unless it is thrown to where it is aimed in <see cref="LobTime"/>, or
 		/// lands there at once.
@@ -302,6 +313,12 @@ internal sealed partial class GameModel
 	public sealed record Attack( float Range, Weapon[] Weapons, bool SeesCamo )
 	{
 		/// <summary>
+		/// Which bloons it may aim at, beyond whether it sees camo.
+		/// </summary>
+		public BloonFilter[] Filters { get; init; } = [];
+		public bool Lets( Bloon bloon ) => BloonFilter.All( Filters, bloon );
+
+		/// <summary>
 		/// What is shown on the tower while it attacks.
 		/// </summary>
 		public Effect? While { get; init; }
@@ -350,6 +367,46 @@ internal sealed partial class GameModel
 	/// More damage to bloons of some kinds: those with any of <see cref="Tags"/>, or with <see cref="All"/> of
 	/// them. So much is added, then the whole is so many times as much.
 	/// </summary>
+	/// <summary>
+	/// One of the game's rules for which bloons something can touch, as its filters decide: one without a
+	/// tag, one with (or, <see cref="Flip"/>ped, without) any of some tags, or a blimp (or, flipped, no blimp).
+	/// </summary>
+	public sealed record BloonFilter( int Kind, string[] Tags, bool Flip )
+	{
+		public const int WithoutTag = 0, WithTags = 1, Blimps = 2;
+
+		public bool Lets( Bloon bloon ) => bloon is null || Kind switch
+		{
+			WithoutTag => !bloon.Has( Tags[0] ),
+			WithTags => Tags.Any( bloon.Has ) != Flip,
+			// The game's own mark of a blimp is its "Moabs" tag.
+			_ => bloon.Has( "Moabs" ) != Flip,
+		};
+
+		public static bool All( BloonFilter[] filters, Bloon bloon ) => Array.TrueForAll( filters, f => f.Lets( bloon ) );
+	}
+
+	/// <summary>
+	/// Damage a projectile leaves a bloon taking: so much every so often, for so long, through so many of its
+	/// layers, stopped by what <see cref="CantPop"/> names. One of a name takes the place of the last. It starts
+	/// at once, or after a wait; it can be left only on the bloons its filters let, by a chance, and only if
+	/// the hit itself hurt. Some show an effect on the bloon, and lay one of the game's overlays over it.
+	/// </summary>
+	public sealed record Dot( string Id, float Damage, float Every, float For, int CantPop, int Layers, bool Now, float Delay, BloonFilter[] Filters, float Chance, bool OnlyIfHurt, Bonus[] Bonuses, Effect? Shown, string Overlay )
+	{
+		public float DamageTo( Bloon bloon )
+		{
+			float damage = Damage, times = 1;
+			foreach ( var bonus in Bonuses )
+			{
+				if ( bloon is null || !bonus.Meets( bloon ) ) continue;
+				damage += bonus.Add;
+				times *= bonus.Times;
+			}
+			return damage * times;
+		}
+	}
+
 	public readonly record struct Bonus( string[] Tags, bool All, float Times, float Add )
 	{
 		public bool Meets( Bloon bloon ) => All ? Tags.All( bloon.Has ) : Tags.Any( bloon.Has );
@@ -2773,10 +2830,15 @@ internal sealed partial class GameModel
 
 			float range = F32( at + 8 );
 			bool seesCamo = true;
+			var aims = new List<BloonFilter>();
 			Effect? meanwhile = null;
 			foreach ( int behaviour in Objects( I32( at + 4 ) ) )
 			{
-				if ( Holding( behaviour ) is { Known: "AttackFilterModel" } filter && HidesCamo( I32( Fields( filter, behaviour, 0, 4 ) ) ) ) seesCamo = false;
+				if ( Holding( behaviour ) is { Known: "AttackFilterModel" } filter )
+				{
+					if ( HidesCamo( I32( Fields( filter, behaviour, 0, 4 ) ) ) ) seesCamo = false;
+					aims.AddRange( FiltersOf( Objects( I32( Fields( filter, behaviour, 0, 4 ) ) ) ) );
+				}
 				// How long until it is over, what is shown meanwhile and what as it ends.
 				if ( Holding( behaviour ) is { Known: "CreateEffectWhileAttackingModel" } during ) meanwhile ??= EffectOf( I32( Fields( during, behaviour, 0, 12 ) + 4 ) );
 			}
@@ -2826,7 +2888,48 @@ internal sealed partial class GameModel
 				}
 				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin } );
 			}
-			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile };
+			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, Filters = [.. aims] };
+		}
+
+		readonly Dictionary<int, object[][]> decoded = [];
+
+		/// <summary>
+		/// One object of a section read by its layout (see <see cref="Decode"/>); the section is read whole, once.
+		/// </summary>
+		object[] Row( Section section, int id, string layout )
+		{
+			if ( !decoded.TryGetValue( section.First, out var rows ) ) decoded[section.First] = rows = Decode( section, layout );
+			return rows[id - section.First];
+		}
+
+		/// <summary>
+		/// The rules among a list of filters for which bloons can be touched by their tags, or for being blimps.
+		/// </summary>
+		BloonFilter[] FiltersOf( IEnumerable<int> filters )
+		{
+			var rules = new List<BloonFilter>();
+			foreach ( int filter in filters )
+			{
+				var section = Holding( filter );
+				switch ( section?.Known )
+				{
+					// A tag, and the support that turns the filter off, which nothing here gives.
+					case "FilterOutTagModel":
+						if ( Row( section, filter, "zo" )[0] is string tag ) rules.Add( new( BloonFilter.WithoutTag, [tag], false ) );
+						break;
+					// Tags, and whether those with them are the ones left out.
+					case "FilterWithTagsModel":
+					{
+						var row = Row( section, filter, "ob" );
+						if ( Strings( (int)row[0] ) is { Length: > 0 } tags ) rules.Add( new( BloonFilter.WithTags, tags, (bool)row[1] ) );
+						break;
+					}
+					case "FilterMoabModel":
+						rules.Add( new( BloonFilter.Blimps, [], (bool)Row( section, filter, "b" )[0] ) );
+						break;
+				}
+			}
+			return [.. rules];
 		}
 
 		/// <summary>
@@ -2894,7 +2997,7 @@ internal sealed partial class GameModel
 			}
 			if ( !projectileFields.TryGetValue( id, out var fields ) ) return null;
 
-			var projectile = new Projectile { Id = fields.Id, Display = fields.Display, Pierce = fields.Pierce, Radius = fields.Radius, SeesCamo = !HidesCamo( fields.Filters ) };
+			var projectile = new Projectile { Id = fields.Id, Display = fields.Display, Pierce = fields.Pierce, Radius = fields.Radius, SeesCamo = !HidesCamo( fields.Filters ), Filters = FiltersOf( Objects( fields.Filters ) ) };
 			projectiles[id] = projectile;
 			foreach ( int behaviour in Objects( fields.Behaviours ) )
 			{
@@ -3128,7 +3231,28 @@ internal sealed partial class GameModel
 					break;
 				case "ProjectileFilterModel":
 					if ( HidesCamo( I32( Fields( section, id, Pass, 4 ) ) ) ) projectile.SeesCamo = false;
+					projectile.Filters = [.. projectile.Filters, .. FiltersOf( Objects( I32( Fields( section, id, Pass, 4 ) ) ) )];
 					break;
+				case "AddBehaviorToBloonModel":
+				{
+					// Its pass, its overlay, then its own: a name, through how many layers and for how long it
+					// lasts, a filter and a list of them, what it gives the bloon, and the rest of its switches.
+					var row = Row( section, id, "i|z|zifooobbbbibibofb" );
+					int[] single = (int)row[5] > 0 ? [(int)row[5]] : [];
+					var filters = FiltersOf( [.. single, .. Objects( (int)row[6] )] );
+					foreach ( int given in Objects( (int)row[7] ) )
+					{
+						if ( Holding( given ) is not { Known: "DamageOverTimeModel" } dots ) continue;
+						// Damage, how many at a time, what stops it (and stopped it at first), how often, what is
+						// shown and for how long, whether it starts at once, whether that turns with the bloon,
+						// a wait first, three switches of how it spreads, its bonuses, and whether it is fire.
+						var dot = Row( dots, given, "fiiifsfbbfbbbob" );
+						var bonuses = Objects( (int)dot[13] ).Select( b => Holding( b ) is { Known: "DamageModifierForTagModel" } bonus ? ReadBonus( bonus, b ) : null ).OfType<Bonus>().ToArray();
+						Effect? sight = dot[5] is string { Length: > 0 } display ? new Effect( display, (float)dot[6], 1 ) : null;
+						projectile.Dots = [.. projectile.Dots, new( (string)row[2] ?? "", (float)dot[0], (float)dot[4], (float)row[4], (int)dot[2], (int)row[3], (bool)dot[7], (float)dot[9], filters, (float)row[17], (bool)row[13], bonuses, sight, (string)row[1] )];
+					}
+					break;
+				}
 				case "CreateProjectileOnContactModel":
 					Makes( projectile, When.Contact, Fields( section, id, Pass, 16 ), depth );
 					break;

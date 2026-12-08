@@ -425,14 +425,14 @@ public sealed partial class Bloon
 				foreach ( var tower in Near<Tower>( move.Number( "radius" ) ) ) tower.Drain( move.Number( "freeze" ), move.Text( "freezeDisplay" ) );
 				break;
 			case "RemoveAllMutatorsActionModel":
-				(held, let, frozen, zoned, wearing) = (1, 0, false, 1, 0);
+				(held, let, frozen, zoned) = (1, 0, false, 1);
+				Worn( true );
 				break;
 			case "HealSelfActionModel":
 				Health = MathF.Min( MaxHealth, Health + MaxHealth * move.Number( "percent" ) + move.Number( "amount" ) * DamagePerLayer );
 				break;
 			case "RemoveAllDotActionModel":
-				if ( wearing <= 0 ) break;
-				wearing = 0;
+				if ( !Worn( true ) ) break;
 				Projectile.Shown( move.Text( "effect" ), WorldPosition + Vector3.Up * (move.Number( "height" ) * scale), WorldRotation, move.Number( "lifespan" ), 1 );
 				break;
 			case "FireballActionModel":
