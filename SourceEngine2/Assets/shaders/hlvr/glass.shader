@@ -16,6 +16,9 @@ public struct Glass : ISurface
 	float2 TexCoordScale = 1;
 	float2 TexCoordOffset;
 	float2 TexCoordScrollSpeed;
+	[Color] float3 ColorTint = 1;
+	float ModelTintAmount = 1;
+	float FadeExponent = 1;
 	float OpacityScale = 1;
 	float Metalness;
 	float EdgeColorFalloff = 3;
@@ -40,17 +43,19 @@ public struct Glass : ISurface
 		o.Metalness = Metalness;
 		o.AmbientOcclusion = i.Sample( AmbientOcclusion, uv ).r;
 
-		float opacity = saturate( color.a * OpacityScale * i.VertexTint.a );
+		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1.0, i.VertexTint.rgb, ModelTintAmount );
+		float fade = pow( i.VertexTint.a, FadeExponent );
+		float opacity = saturate( color.a * OpacityScale * fade );
 		float facing = dot( i.View, o.Normal );
 		float edge = pow( saturate( 1 - facing + EdgeColorThickness ), EdgeColorFalloff );
 		float3 transmission = i.Sample( TintColor, uv ).rgb * ( 1 - opacity );
 		transmission *= lerp( 1.0, EdgeColor, edge * EdgeColorMaxOpacity * ( 1 - opacity ) );
-		transmission = lerp( 1.0, transmission, i.VertexTint.a );
+		transmission = lerp( 1.0, transmission, fade );
 		float common = min( transmission.x, min( transmission.y, transmission.z ) );
 		o.Opacity = 1 - common;
-		o.Albedo = color.rgb * i.VertexTint.rgb * opacity * i.VertexTint.a;
+		o.Albedo = color.rgb * tint * opacity * fade;
 		float emissiveEdge = pow( saturate( 1 - facing + EmissiveEdgeColorThickness ), EmissiveEdgeColorFalloff );
-		o.Emission = lerp( EmissiveColor, EmissiveEdgeColor, emissiveEdge ) * EmissiveStrength * i.VertexTint.a;
+		o.Emission = lerp( EmissiveColor, EmissiveEdgeColor, emissiveEdge ) * EmissiveStrength * fade;
 		if ( any( transmission > common ) )
 			o.Emission += Background.SampleLevel( ScreenSampler, i.ScreenUv * i.FrameBufferUvScale, 0 ).rgb * ( transmission - common );
 	}
