@@ -58,7 +58,12 @@ partial class GameMount
 		string name = stack.Info( map )?.Music;
 		if ( name is null )
 		{
-			if ( map is ['E', >= '1' and <= '9', 'M', >= '1' and <= '9'] ) name = "D_" + (map[1] == '4' ? FourthEpisode[map[3] - '1'] : map);
+			if ( map is ['E', >= '1' and <= '9', 'M', >= '1' and <= '9'] )
+			{
+				name = "D_" + map;
+				if ( map[1] == '4' && !stack.Wads.Any( wad => wad.FindLump( name ) is not null ) )
+					name = "D_" + FourthEpisode[map[3] - '1'];
+			}
 			else if ( map.StartsWith( "MAP", StringComparison.Ordinal ) && int.TryParse( map.AsSpan( 3 ), out int n ) && n >= 1 && n <= SequelTracks.Length )
 				name = "D_" + SequelTracks[n - 1];
 		}
