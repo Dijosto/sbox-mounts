@@ -22,14 +22,14 @@ public sealed partial class EpisodeEnding : Component
 	internal static bool Exit( Component trigger, string destination, bool secret = false )
 	{
 		if ( !Networking.IsHost || trigger.GetComponentInParent<MapInstance>() is not { IsLoaded: true, UseMapFromLaunch: true } map ) return false;
+		if ( map.GetComponent<CampaignTravel>().IsValid() ) return true;
 		var endings = map.GetComponentsInChildren<EpisodeEnding>();
 		if ( endings.Any( e => e.Started ) ) return true;
 		var ending = endings.FirstOrDefault( e => e.Secret == secret && e.Destination == destination );
 		if ( ending is null )
 		{
 			if ( string.IsNullOrEmpty( destination ) ) return false;
-			LaunchArguments.Map = destination;
-			Game.Load( Game.Ident, keepClients: true );
+			CampaignTravel.Begin( map, destination );
 			return true;
 		}
 		ending.age = 0;
@@ -98,11 +98,23 @@ public sealed partial class EpisodeEnding : Component
 	[Rpc.Host]
 	private void ContinueCampaign()
 	{
-		if ( !Started || dismissed || Destination is null ) return;
+		if ( !Started || dismissed || Destination is null || GetComponentInParent<MapInstance>() is not { IsLoaded: true } map ) return;
 		dismissed = true;
-		LaunchArguments.Map = Destination;
-		Game.Load( Game.Ident, keepClients: true );
+		CampaignTravel.Begin( map, Destination );
 	}
 
 	private Texture LoadSibling( string name ) => Texture.Load( $"{ArtworkDirectory}/{name}.vtex", false );
+}
+
+[Hide]
+public sealed class CampaignTravel : Component
+{
+	internal static void Begin( MapInstance map, string destination )
+	{
+		// Clients reconnect asynchronously. Accept only the first exit from the outgoing map.
+		if ( map.GetComponent<CampaignTravel>().IsValid() ) return;
+		map.GameObject.AddComponent<CampaignTravel>();
+		LaunchArguments.Map = destination;
+		Game.Load( Game.Ident, keepClients: true );
+	}
 }
