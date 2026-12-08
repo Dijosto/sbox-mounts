@@ -246,6 +246,10 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		set { }
 	}
 	string armed, shown;
+	int armedMorph = -1;
+	string[] armedAbilities = [];
+	// The time left on each ability of the forms it has morphed from, by name.
+	readonly Dictionary<string, (TimeUntil Cooled, TimeUntil Used)> kept = [];
 	string idle, attack, fall, placement;
 
 	/// <summary>
@@ -872,18 +876,35 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		if ( Stats is not { } tower ) return;
 		if ( armed != tower.Id )
 		{
+			// A morph changes what it is, not what it was bought as: its abilities keep their time, each by its name
+			// in the form it takes (a form that turns back would otherwise find its turning ready at once).
+			bool morphing = armedMorph != Morphed;
 			// What the game shows and plays as a tower is put down, and as it is upgraded.
-			if ( Morphed < 0 && tower.Lasts <= 0 )
+			if ( Morphed < 0 && !morphing && tower.Lasts <= 0 )
 			{
 				var (seen, heard) = armed is null ? (tower.Placed, tower.PlacedSounds) : (tower.Upgraded, tower.UpgradedSounds);
 				if ( seen is { } effect ) Projectile.Shown( effect.Asset, WorldPosition, WorldRotation, effect.Lifespan, effect.Scale );
 				if ( heard.Length > 0 ) Projectile.Heard( heard[Game.Random.Next( heard.Length )], WorldPosition );
 			}
+			if ( morphing && armed is not null )
+			{
+				for ( int i = 0; i < cooled.Count && i < armedAbilities.Length; i++ ) kept[armedAbilities[i]] = (cooled[i], used[i]);
+			}
+			else kept.Clear();
 			armed = tower.Id;
+			armedMorph = Morphed;
+			armedAbilities = tower.Abilities.Select( a => a.Name ).ToArray();
 			ready.Clear();
 			cooled.Clear();
 			used.Clear();
 			wielded.Clear();
+			for ( int i = 0; i < armedAbilities.Length; i++ )
+			{
+				var (cool, use) = kept.TryGetValue( armedAbilities[i], out var times ) ? times : (0, 0);
+				cooled.Add( cool );
+				used.Add( use );
+				wielded.Add( [] );
+			}
 		}
 
 		Help( tower );
