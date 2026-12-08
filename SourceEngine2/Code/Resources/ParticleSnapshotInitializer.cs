@@ -9,7 +9,7 @@ namespace SourceEngine2;
 [Hide]
 public sealed class ParticleSnapshotInitializer : Component
 {
-	public enum Field { Position = 0, Radius = 3, Roll = 4, Color = 6, Yaw = 12, Pitch = 20 }
+	public enum Field { Position = 0, Radius = 3, Roll = 4, Color = 6, Yaw = 12, ScratchFloat = 18, Pitch = 20 }
 	public record struct Binding( Field Field, bool Local, bool Reverse );
 	[Property] public string SnapshotPath { get; set; }
 	[Property] public Binding[] Bindings { get; set; }
@@ -17,6 +17,8 @@ public sealed class ParticleSnapshotInitializer : Component
 	[RequireComponent] public ParticleEffect Effect { get; set; }
 	CompiledParticleSnapshot snapshot;
 	int cursor;
+
+	internal const string ScratchFloatKey = "SourceEngine2.ScratchFloat";
 
 	internal void ResetRows() => cursor = 0;
 
@@ -56,6 +58,12 @@ public sealed class ParticleSnapshotInitializer : Component
 		foreach ( var binding in Bindings )
 		{
 			int row = binding.Reverse ? snapshot.Count - cursor - 1 : cursor;
+			if ( binding.Field == Field.ScratchFloat )
+			{
+				var values = snapshot.GetScalars( "scratch_float" );
+				p.Set( ScratchFloatKey, values.IsEmpty ? 0f : values[row] );
+				continue;
+			}
 			if ( binding.Field == Field.Color )
 			{
 				var colors = snapshot.GetVectors( "color" );

@@ -10,6 +10,8 @@ public sealed class ParticleModelAttributes : ParticleModelRenderer
 	public enum Field { Color = 6, Alpha = 7 }
 	public record struct Binding( string Name, Field Source );
 
+	[Property] public bool IgnoreRadius { get; set; }
+	[Property] public bool SnapshotSubModel { get; set; }
 	[Property] public Color ColorScale { get; set; } = Color.White;
 	[Property] public Binding[] Bindings { get; set; } = [];
 	[Property] public ParticleVector3? ComponentScale { get; set; }
@@ -78,13 +80,25 @@ public sealed class ParticleModelAttributes : ParticleModelRenderer
 
 	protected override void OnModelUpdated( Particle particle, SceneObject sceneObject )
 	{
+		if ( SnapshotSubModel )
+		{
+			var choices = sceneObject.Model.Parts.All[0].Choices;
+			int index = (int)particle.Get<float>( ParticleSnapshotInitializer.ScratchFloatKey );
+			if ( (uint)index < choices.Count && sceneObject.MeshGroupMask != choices[index].Mask )
+				sceneObject.MeshGroupMask = choices[index].Mask;
+		}
 		if ( ColorScale != Color.White )
 			sceneObject.ColorTint = (particle.Color * ColorScale).WithAlphaMultiplied( particle.Alpha );
-		if ( ComponentScale is { } scale )
+		if ( IgnoreRadius || ComponentScale.HasValue )
 		{
-			float field = scale.IsConstant ? 0 : ParticleSpeedField.Value( particle );
 			var transform = sceneObject.Transform;
-			sceneObject.Transform = transform.WithScale( transform.Scale * scale.Evaluate( field, 0, 0, 0 ) );
+			var size = IgnoreRadius ? Vector3.One : transform.Scale;
+			if ( ComponentScale is { } scale )
+			{
+				float field = scale.IsConstant ? 0 : ParticleSpeedField.Value( particle );
+				size *= scale.Evaluate( field, 0, 0, 0 );
+			}
+			sceneObject.Transform = transform.WithScale( size );
 		}
 		foreach ( var binding in Bindings )
 		{

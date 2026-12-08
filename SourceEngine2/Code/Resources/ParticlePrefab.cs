@@ -537,7 +537,7 @@ internal static class ParticlePrefab
 		Sprite sprite = null;
 		if ( modelRenderer is not null )
 		{
-			configureRenderer = ReadModelRenderer( ident, modelRenderer );
+			configureRenderer = ReadModelRenderer( ident, modelRenderer, snapshotFields?.Any( b => b.Field == ParticleSnapshotInitializer.Field.ScratchFloat ) == true );
 			if ( configureRenderer is null ) return null;
 		}
 		if ( texture is not null && refraction is null && !layered )
@@ -866,14 +866,16 @@ internal static class ParticlePrefab
 		return texture;
 	}
 
-	static Action<GameObject> ReadModelRenderer( string ident, Dictionary<string, object> renderer )
+	static Action<GameObject> ReadModelRenderer( string ident, Dictionary<string, object> renderer, bool snapshotSubModel )
 	{
-		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows" or "m_MaterialVars" or "m_vecComponentScale" or "m_vecColorScale" or "m_nColorBlendType") )
+		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows" or "m_MaterialVars" or "m_vecComponentScale" or "m_bIgnoreRadius" or "m_vecColorScale" or "m_nColorBlendType") )
+			|| renderer.GetValueOrDefault( "m_bIgnoreRadius" ) is not (null or bool)
 			|| renderer.GetValueOrDefault( "m_nColorBlendType" ) is not (null or "PARTICLE_COLOR_BLEND_MULTIPLY")
 			|| !ParticleLiteral.ColorScale( renderer, out var colorScale )
 			|| renderer.GetValueOrDefault( "m_ModelList" ) is not object[] { Length: > 0 } entries
 			|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out var scale ) ) return null;
 
+		bool ignoreRadius = renderer.GetValueOrDefault( "m_bIgnoreRadius" ) is true;
 		ParticleModelAttributes.Binding[] bindings = [];
 		ParticleVector3? componentScale = null;
 		if ( renderer.TryGetValue( "m_vecComponentScale", out var axes ) )
@@ -889,7 +891,7 @@ internal static class ParticlePrefab
 		{
 			if ( item is not Dictionary<string, object> { Count: 1 } entry || entry.GetValueOrDefault( "m_model" ) is not string path ) return null;
 			var model = Model.Load( $"mount://{ident}/{path}" );
-			if ( model is null || model.IsError ) return null;
+			if ( model is null || model.IsError || snapshotSubModel && model.Parts.Count != 1 ) return null;
 			choices.Add( model );
 		}
 		Material material = null;
@@ -901,9 +903,11 @@ internal static class ParticlePrefab
 		return go =>
 		{
 			ParticleModelRenderer draw;
-			if ( bindings.Length > 0 || componentScale.HasValue || colorScale != Color.White )
+			if ( ignoreRadius || snapshotSubModel || bindings.Length > 0 || componentScale.HasValue || colorScale != Color.White )
 			{
 				var bound = go.AddComponent<ParticleModelAttributes>();
+				bound.IgnoreRadius = ignoreRadius;
+				bound.SnapshotSubModel = snapshotSubModel;
 				bound.Bindings = bindings;
 				bound.ColorScale = colorScale;
 				bound.ComponentScale = componentScale;
