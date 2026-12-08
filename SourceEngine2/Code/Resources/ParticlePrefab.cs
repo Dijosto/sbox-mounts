@@ -328,7 +328,14 @@ internal static class ParticlePrefab
 			};
 			if ( !supported ) return null;
 		}
-		if ( Operators( root, "m_Constraints" ).Length != 0 ) return null;
+		Action<GameObject> configureContact = null;
+		var constraints = Operators( root, "m_Constraints" );
+		if ( constraints.Length != 0 )
+		{
+			if ( !move || constraints is not [Dictionary<string, object> constraint] ) return null;
+			configureContact = ParticleWorldContact.Read( constraint );
+			if ( configureContact is null ) return null;
+		}
 		float? stopTime = null;
 		bool destroyOnStop = false;
 		if ( preEmission.Length > 0 && selection is null )
@@ -722,6 +729,7 @@ internal static class ParticlePrefab
 			source.Burst = initial + (instantaneous ? emission : openingBurst);
 			source.Rate = instantaneous ? 0 : emission;
 			positionNoise?.Invoke( go );
+			configureContact?.Invoke( go );
 			if ( speedRange.HasValue || spinRange.HasValue )
 			{
 				var speed = go.AddComponent<ParticleSpeedField>();
