@@ -11,6 +11,7 @@ public sealed class ParticleSnapshotInitializer : Component
 {
 	public enum Field { Position = 0, Radius = 3, Roll = 4, Color = 6, Yaw = 12, ScratchFloat = 18, Pitch = 20 }
 	public record struct Binding( Field Field, bool Local, bool Reverse );
+	[Property] public int SnapshotControlPoint { get; set; }
 	[Property] public string SnapshotPath { get; set; }
 	[Property] public Binding[] Bindings { get; set; } = [];
 	[Property] public float RadiusScale { get; set; } = 1;
@@ -44,7 +45,9 @@ public sealed class ParticleSnapshotInitializer : Component
 	protected override void OnEnabled()
 	{
 		cursor = 0;
-		snapshot = Load( GetComponent<ParticleSnapshotBurst>()?.SnapshotPath ?? SnapshotPath );
+		var path = GetComponent<ParticleSnapshotBurst>()?.SnapshotPath ?? SnapshotPath
+			?? Components.GetInAncestorsOrSelf<ParticleControlPoints>()?.Find( SnapshotControlPoint )?.SnapshotPath;
+		snapshot = Load( path );
 		restoreColor = snapshot is not null && Effect.ApplyColor && Bindings.Any( binding => binding.Field == Field.Color )
 			&& !snapshot.GetVectors( "color" ).IsEmpty;
 		if ( restoreColor ) Effect.ApplyColor = false;

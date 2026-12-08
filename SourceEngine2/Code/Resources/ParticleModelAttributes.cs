@@ -16,6 +16,49 @@ public sealed class ParticleModelAttributes : ParticleModelRenderer
 	[Property] public Binding[] Bindings { get; set; } = [];
 	[Property] public ParticleVector3? ComponentScale { get; set; }
 
+	[Property] public int ModelControlPoint { get; set; } = -1;
+	[Property] public int SkinControlPoint { get; set; } = -1;
+	[Property] public string[] FallbackModelPaths { get; set; } = [];
+	List<ModelEntry> authoredChoices;
+
+	protected override void OnEnabled()
+	{
+		if ( ModelControlPoint >= 0 || SkinControlPoint >= 0 )
+		{
+			var inputs = Components.GetInAncestorsOrSelf<ParticleControlPoints>();
+			var model = inputs?.Find( ModelControlPoint )?.Model;
+			var skin = inputs?.Find( SkinControlPoint )?.Value;
+			authoredChoices = Choices;
+			if ( model is { IsError: false } ) Choices = [model];
+			else if ( ModelControlPoint >= 0 )
+			{
+				Choices = new( FallbackModelPaths.Length );
+				foreach ( var path in FallbackModelPaths )
+					if ( Model.Load( path ) is { IsError: false } fallback ) Choices.Add( fallback );
+			}
+			else if ( skin.HasValue )
+				Choices = authoredChoices.ConvertAll( e => new ModelEntry { Model = e.Model, BodyGroups = e.BodyGroups, MaterialGroup = e.MaterialGroup } );
+
+			if ( skin is { } value )
+			{
+				int index = (int)value.x;
+				foreach ( var choice in Choices )
+					if ( choice.Model is { } source && (uint)index < source.MaterialGroupCount )
+						choice.MaterialGroup = source.GetMaterialGroupName( index );
+			}
+			if ( Choices.Count == 0 ) return;
+		}
+		base.OnEnabled();
+	}
+
+	protected override void OnDisabled()
+	{
+		base.OnDisabled();
+		if ( authoredChoices is null ) return;
+		Choices = authoredChoices;
+		authoredChoices = null;
+	}
+
 	internal static bool ReadScale( object value, out ParticleVector3 scale )
 	{
 		scale = default;
@@ -80,7 +123,7 @@ public sealed class ParticleModelAttributes : ParticleModelRenderer
 
 	protected override void OnModelUpdated( Particle particle, SceneObject sceneObject )
 	{
-		if ( SnapshotSubModel )
+		if ( SnapshotSubModel && sceneObject.Model.Parts.Count == 1 )
 		{
 			var choices = sceneObject.Model.Parts.All[0].Choices;
 			int index = (int)particle.Get<float>( ParticleSnapshotInitializer.ScratchFloatKey );

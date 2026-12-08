@@ -555,6 +555,7 @@ internal static class ParticlePrefab
 			if ( snapshotFields is { Count: > 0 } )
 			{
 				var initializer = go.AddComponent<ParticleSnapshotInitializer>();
+				initializer.SnapshotControlPoint = (int)Number( root, "m_nSnapshotControlPoint", 0 );
 				initializer.SnapshotPath = snapshotPath;
 				initializer.Bindings = snapshotFields.ToArray();
 				initializer.RadiusScale = snapshotRadiusScale;
@@ -686,6 +687,7 @@ internal static class ParticlePrefab
 			if ( scheduledBurst )
 			{
 				var burst = go.AddComponent<ParticleSnapshotBurst>();
+				burst.SnapshotControlPoint = burstCP;
 				burst.SnapshotPath = snapshotPath;
 				source = burst;
 			}
@@ -870,13 +872,14 @@ internal static class ParticlePrefab
 
 	static Action<GameObject> ReadModelRenderer( string ident, Dictionary<string, object> renderer, bool snapshotSubModel )
 	{
-		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows" or "m_MaterialVars" or "m_vecComponentScale" or "m_bIgnoreRadius" or "m_vecColorScale" or "m_nColorBlendType") )
+		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows" or "m_MaterialVars" or "m_vecComponentScale" or "m_bIgnoreRadius" or "m_nModelCP" or "m_nSkinCP" or "m_vecColorScale" or "m_nColorBlendType") )
 			|| renderer.GetValueOrDefault( "m_bIgnoreRadius" ) is not (null or bool)
 			|| renderer.GetValueOrDefault( "m_nColorBlendType" ) is not (null or "PARTICLE_COLOR_BLEND_MULTIPLY")
 			|| !ParticleLiteral.ColorScale( renderer, out var colorScale )
-			|| renderer.GetValueOrDefault( "m_ModelList" ) is not object[] { Length: > 0 } entries
 			|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out var scale ) ) return null;
 
+		int modelCP = Convert.ToInt32( renderer.GetValueOrDefault( "m_nModelCP" ) ?? -1 );
+		int skinCP = Convert.ToInt32( renderer.GetValueOrDefault( "m_nSkinCP" ) ?? -1 );
 		bool ignoreRadius = renderer.GetValueOrDefault( "m_bIgnoreRadius" ) is true;
 		ParticleModelAttributes.Binding[] bindings = [];
 		ParticleVector3? componentScale = null;
@@ -888,13 +891,22 @@ internal static class ParticlePrefab
 		if ( renderer.TryGetValue( "m_MaterialVars", out var input )
 			&& (input is not object[] variables || (bindings = ParticleModelAttributes.Read( variables )) is null) ) return null;
 
-		var choices = new List<ParticleModelRenderer.ModelEntry>( entries.Length );
-		foreach ( var item in entries )
+		if ( renderer.GetValueOrDefault( "m_ModelList" ) is not (null or object[]) ) return null;
+		var entries = (object[])renderer.GetValueOrDefault( "m_ModelList" ) ?? [];
+		if ( modelCP < 0 && entries.Length == 0 ) return null;
+		var choices = new List<ParticleModelRenderer.ModelEntry>( modelCP < 0 ? entries.Length : 0 );
+		string[] fallback = modelCP >= 0 ? new string[entries.Length] : [];
+		for ( int i = 0; i < entries.Length; i++ )
 		{
-			if ( item is not Dictionary<string, object> { Count: 1 } entry || entry.GetValueOrDefault( "m_model" ) is not string path ) return null;
-			var model = Model.Load( $"mount://{ident}/{path}" );
-			if ( model is null || model.IsError || snapshotSubModel && model.Parts.Count != 1 ) return null;
-			choices.Add( model );
+			if ( entries[i] is not Dictionary<string, object> { Count: 1 } entry || entry.GetValueOrDefault( "m_model" ) is not string path ) return null;
+			var mountedPath = $"mount://{ident}/{path}";
+			if ( modelCP >= 0 ) fallback[i] = mountedPath;
+			else
+			{
+				var model = Model.Load( mountedPath );
+				if ( model is null || model.IsError || snapshotSubModel && model.Parts.Count != 1 ) return null;
+				choices.Add( model );
+			}
 		}
 		Material material = null;
 		if ( renderer.GetValueOrDefault( "m_hOverrideMaterial" ) is string overridePath )
@@ -905,9 +917,12 @@ internal static class ParticlePrefab
 		return go =>
 		{
 			ParticleModelRenderer draw;
-			if ( ignoreRadius || snapshotSubModel || bindings.Length > 0 || componentScale.HasValue || colorScale != Color.White )
+			if ( modelCP >= 0 || skinCP >= 0 || ignoreRadius || snapshotSubModel || bindings.Length > 0 || componentScale.HasValue || colorScale != Color.White )
 			{
 				var bound = go.AddComponent<ParticleModelAttributes>();
+				bound.FallbackModelPaths = fallback;
+				bound.ModelControlPoint = modelCP;
+				bound.SkinControlPoint = skinCP;
 				bound.IgnoreRadius = ignoreRadius;
 				bound.SnapshotSubModel = snapshotSubModel;
 				bound.Bindings = bindings;

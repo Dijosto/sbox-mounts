@@ -7,7 +7,8 @@ namespace SourceEngine2;
 [Hide]
 public sealed class ParticleSnapshotBurst : ParticleEmitter, Component.ITemporaryEffect
 {
-	/// <summary>Mounted snapshot for this burst and its particle initializer. Set before enabling the effect.</summary>
+	[Property] public int SnapshotControlPoint { get; set; }
+	/// <summary>Mounted snapshot for this burst. An unassigned path reads from the control point.</summary>
 	[Property] public string SnapshotPath { get; set; }
 	[RequireComponent] public ParticleEffect Effect { get; set; }
 	CompiledParticleSnapshot snapshot;
@@ -16,7 +17,8 @@ public sealed class ParticleSnapshotBurst : ParticleEmitter, Component.ITemporar
 
 	protected override void OnEnabled()
 	{
-		snapshot = ParticleSnapshotInitializer.Load( SnapshotPath );
+		var path = SnapshotPath ?? Components.GetInAncestorsOrSelf<ParticleControlPoints>()?.Find( SnapshotControlPoint )?.SnapshotPath;
+		snapshot = ParticleSnapshotInitializer.Load( path );
 		timed = snapshot is not null && !snapshot.GetScalars( "creation_time" ).IsEmpty;
 		base.OnEnabled();
 		if ( timed ) Effect.OnPreStep += ReleaseRows;
