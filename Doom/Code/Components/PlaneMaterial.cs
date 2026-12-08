@@ -2,20 +2,20 @@ namespace Doom;
 
 public sealed class PlaneMaterial : Component
 {
-	public sealed record Source( MovableSector Sector, float Floor, float Ceiling, string Material );
+	public sealed record Source( MovableSector Sector, float Floor, float Ceiling, string Material, int Special );
 	[Property] public Source[] Neighbours { get; set; }
 	[Property] public string OriginalPath { get; set; }
 	[Sync( SyncFlags.FromHost ), Change( nameof( OnMaterialChanged ) )] public string Replacement { get; set; }
 	internal string CurrentPath => Replacement ?? OriginalPath;
 
-	internal string ModelAt( float height, bool ceiling, bool oppositePlane )
+	internal Source ModelAt( float height, bool ceiling, bool oppositePlane )
 	{
 		if ( Neighbours is null ) return null;
 		foreach ( var n in Neighbours )
 		{
 			var heights = n.Sector.IsValid() ? n.Sector.Heights : new SectorHeights( n.Floor, n.Ceiling );
 			if ( (ceiling != oppositePlane ? heights.Ceiling : heights.Floor) == height )
-				return n.Sector.IsValid() ? n.Sector.Surface( ceiling )?.CurrentPath ?? n.Material : n.Material;
+				return n;
 		}
 		return null;
 	}

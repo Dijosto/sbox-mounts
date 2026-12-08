@@ -79,9 +79,9 @@ partial class MapLoader
 				bool ceiling = action == SectorAction.GeneralizedPlane && new SectorMoves.Plane( amount ).Ceiling;
 				var surface = (ceiling ? sector.Ceiling : sector.Floor).GetOrAddComponent<PlaneMaterial>();
 				surface.OriginalPath ??= PlaneMaterialPath( i, ceiling );
-				if ( action != SectorAction.GeneralizedPlane || (amount & 32) == 0 || surface.Neighbours is not null ) continue;
+				if ( surface.Neighbours is not null || (action != SectorAction.FloorLowerAndChange && (action != SectorAction.GeneralizedPlane || (amount & 32) == 0)) ) continue;
 				surface.Neighbours = _neighbours[i].Select( n => new PlaneMaterial.Source( _sectorComponents[n],
-					_sectors[n].FloorHeight, _sectors[n].CeilingHeight, PlaneMaterialPath( n, ceiling ) ) ).ToArray();
+					_sectors[n].FloorHeight, _sectors[n].CeilingHeight, PlaneMaterialPath( n, ceiling ), _sectors[n].Special ) ).ToArray();
 			}
 
 			foreach ( int n in _neighbours[i] )
@@ -165,7 +165,7 @@ partial class MapLoader
 			component.Amount = special.Amount;
 			component.Key = special.Key;
 			if ( special.Action == SectorAction.ElevatorToFloor ) component.Front = _sectorComponents[front];
-			if ( LineSpecials.ChangesFlat( special.Action, special.Amount ) )
+			if ( special.Action != SectorAction.FloorLowerAndChange && LineSpecials.ChangesFlat( special.Action, special.Amount ) )
 			{
 				bool changesCeiling = special.Action == SectorAction.GeneralizedPlane && new SectorMoves.Plane( special.Amount ).Ceiling;
 				component.Front = _sectorComponents[front];
@@ -223,7 +223,8 @@ partial class MapLoader
 		for ( int i = 0; i < _sectors.Count; i++ )
 		{
 			float damage = SectorSpecials.Damage( _sectors[i].Special );
-			if ( damage <= 0f || _polygons[i] is null ) continue;
+			bool mutable = _actions[i]?.Any( a => a.Action == SectorAction.FloorLowerAndChange ) == true;
+			if ( (damage <= 0f && !mutable) || _polygons[i] is null ) continue;
 
 			float floor = _sectors[i].FloorHeight;
 			var parent = _dynamic[i] ? _floorObjects[i] : Root;
@@ -241,10 +242,13 @@ partial class MapLoader
 			}
 
 			bool exits = _sectors[i].Special == (int)SectorSpecial.ExitDamage20;
-			DamageFloor hazard = exits ? go.AddComponent<ExitDamageFloor>() : go.AddComponent<DamageFloor>();
+			DamageFloor hazard = exits || mutable ? go.AddComponent<ExitDamageFloor>() : go.AddComponent<DamageFloor>();
 			hazard.Damage = damage;
-			if ( exits )
+			hazard.ExitsLevel = exits;
+			if ( exits || mutable )
 				hazard.DestinationMap = ExitDestination( false );
+			if ( _sectorComponents[i] is { } sector ) sector.Hazard = hazard;
+			go.Enabled = damage > 0;
 		}
 	}
 }

@@ -49,7 +49,7 @@ partial class MovableSector
 			? new FloorMover( this, front.IsValid() ? front.FloorHeight : amount, 4, clearance: CeilingHeight - FloorHeight )
 			: CreateMover( action, amount );
 		if ( _mover is null || !LineSpecials.ChangesFlat( action, amount ) ) return _mover is not null;
-		if ( action == SectorAction.PlatRaiseToNearestAndChange ) ClearSpecial();
+		if ( action == SectorAction.PlatRaiseToNearestAndChange ) SetSpecial( 0 );
 		var plane = new SectorMoves.Plane( amount );
 		bool ceiling = action == SectorAction.GeneralizedPlane && plane.Ceiling;
 		if ( Surface( ceiling ) is not { } surface ) return true;
@@ -59,14 +59,19 @@ partial class MovableSector
 			if ( path is not null ) surface.Replacement = path;
 			return true;
 		}
-		if ( (amount & 32) != 0 )
+		bool lower = action == SectorAction.FloorLowerAndChange;
+		if ( lower || (amount & 32) != 0 )
 		{
-			var target = plane.Destination( Heights, NeighbourHeights.ToArray(), ceiling ? ShortestUpperTexture : ShortestLowerTexture );
-			path = surface.ModelAt( target, ceiling, ((amount >> 7) & 7) is 3 or 4 );
+			var target = lower ? SectorMoves.LowestFloor( Heights, NeighbourHeights ) :
+				plane.Destination( Heights, NeighbourHeights.ToArray(), ceiling ? ShortestUpperTexture : ShortestLowerTexture );
+			var model = surface.ModelAt( target, ceiling, !lower && ((amount >> 7) & 7) is 3 or 4 );
+			if ( model is null ) return true;
+			path = model.Sector.IsValid() ? model.Sector.Surface( ceiling )?.CurrentPath ?? model.Material : model.Material;
+			if ( lower ) pendingSpecial = model.Sector.IsValid() ? model.Sector.Special : model.Special;
 		}
 		pendingMaterial = path;
 		pendingSurface = surface;
-		clearSpecialOnFinish = path is not null && (amount & 0xc00) == 0x400;
+		if ( !lower && path is not null && (amount & 0xc00) == 0x400 ) pendingSpecial = 0;
 		return true;
 	}
 

@@ -115,7 +115,8 @@ public sealed partial class MovableSector : Component
 
 	private PlaneMaterial pendingSurface;
 	private string pendingMaterial;
-	private bool clearSpecialOnFinish;
+	private int? pendingSpecial;
+	[Property, Hide] public DamageFloor Hazard { get; set; }
 	internal PlaneMaterial Surface( bool ceiling ) => (ceiling ? Ceiling : Floor)?.GetComponent<PlaneMaterial>();
 
 	protected override void OnFixedUpdate()
@@ -125,20 +126,19 @@ public sealed partial class MovableSector : Component
 		if ( _mover.Tick( Time.Delta ) ) return;
 		_mover = null;
 		if ( pendingSurface.IsValid() && pendingMaterial is not null ) pendingSurface.Replacement = pendingMaterial;
-		if ( clearSpecialOnFinish )
-		{
-			ClearSpecial();
-			clearSpecialOnFinish = false;
-		}
+		if ( pendingSpecial is int special ) SetSpecial( special );
+		pendingSpecial = null;
 		pendingMaterial = null;
 		pendingSurface = null;
 	}
 
-	private void ClearSpecial()
+	private void SetSpecial( int special )
 	{
-		Special = 0;
-		var hazard = Floor?.GetComponentInChildren<DamageFloor>();
-		if ( hazard.IsValid() ) hazard.GameObject.Enabled = false;
+		Special = special;
+		if ( !Hazard.IsValid() ) return;
+		Hazard.Damage = SectorSpecials.Damage( special );
+		Hazard.ExitsLevel = special == (int)SectorSpecial.ExitDamage20;
+		Hazard.GameObject.Enabled = Hazard.Damage > 0;
 	}
 
 	/// <summary>Moves a plane toward a height at a speed in map units per tic. True once it gets there.</summary>

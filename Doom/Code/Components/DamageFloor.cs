@@ -10,7 +10,7 @@ namespace Doom;
 [Icon( "local_fire_department" )]
 public class DamageFloor : Component, Component.ITriggerListener
 {
-	private bool ExitsLevel => this is ExitDamageFloor;
+	[Property] public bool ExitsLevel { get; set; }
 	[Property] public string DestinationMap { get; set; }
 	private bool exited;
 	protected bool Contains( IDamageable target ) => target is not null && _inside.ContainsKey( target );
@@ -91,7 +91,7 @@ public sealed class ExitDamageFloor : DamageFloor, Component.IDamageable.IEvents
 {
 	void IDamageable.IEvents.OnDamaging( IDamageable.DamageEvent hit )
 	{
-		if ( !Networking.IsHost || !hit.Victim.IsValid() ) return;
+		if ( !Networking.IsHost || !ExitsLevel || !hit.Victim.IsValid() ) return;
 		var target = hit.Victim.GetComponent<IDamageable>();
 		if ( target is not { Health: > 0 } || !Contains( target ) ) return;
 		hit.AcceptedDamage = MathF.Min( hit.AcceptedDamage, MathF.Max( 0, target.Health - 1 ) );
