@@ -7,16 +7,19 @@ namespace SourceEngine2;
 [Hide]
 public sealed class ParticleSnapshotBurst : ParticleEmitter, Component.ITemporaryEffect
 {
+	/// <summary>Mounted snapshot for this burst and its particle initializer. Set before enabling the effect.</summary>
 	[Property] public string SnapshotPath { get; set; }
 	[RequireComponent] public ParticleEffect Effect { get; set; }
 	CompiledParticleSnapshot snapshot;
 	int due, claimed, emitted;
+	bool timed;
 
 	protected override void OnEnabled()
 	{
 		snapshot = ParticleSnapshotInitializer.Load( SnapshotPath );
+		timed = snapshot is not null && !snapshot.GetScalars( "creation_time" ).IsEmpty;
 		base.OnEnabled();
-		Effect.OnPreStep += ReleaseRows;
+		if ( timed ) Effect.OnPreStep += ReleaseRows;
 	}
 
 	protected override void OnDisabled()
@@ -26,11 +29,18 @@ public sealed class ParticleSnapshotBurst : ParticleEmitter, Component.ITemporar
 		snapshot = null;
 	}
 
+	protected override int GetBurstCount() => snapshot?.Count ?? 0;
+
 	// The base emitter starts each burst, including after ResetEmitters.
 	protected override void OnBurst()
 	{
 		due = claimed = emitted = 0;
 		GetComponent<ParticleSnapshotInitializer>()?.ResetRows();
+		if ( !timed )
+		{
+			claimed = snapshot.Count;
+			base.OnBurst();
+		}
 	}
 
 	bool Component.ITemporaryEffect.IsActive => snapshot is not null && (time == 0 || claimed < snapshot.Count);
@@ -51,7 +61,8 @@ public sealed class ParticleSnapshotBurst : ParticleEmitter, Component.ITemporar
 	public override bool Emit( ParticleEffect target )
 	{
 		if ( snapshot is null || emitted >= claimed || target.IsFull ) return false;
-		EmitRow( target, snapshot.GetScalars( "creation_time" )[emitted] );
+		if ( timed ) EmitRow( target, snapshot.GetScalars( "creation_time" )[emitted] );
+		else target.Emit( WorldPosition, (float)emitted++ / snapshot.Count );
 		return true;
 	}
 

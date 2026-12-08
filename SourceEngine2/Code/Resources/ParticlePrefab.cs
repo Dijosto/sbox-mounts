@@ -356,7 +356,7 @@ internal static class ParticlePrefab
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
 				case "C_INIT_InitFromCPSnapshot":
-					if ( root.GetValueOrDefault( "m_hSnapshot" ) is not string || !ParticleSnapshotInitializer.Read( entry,
+					if ( !ParticleSnapshotInitializer.Read( entry,
 						(int)Number( root, "m_nSnapshotControlPoint", 0 ), out var binding ) ) return null;
 					snapshotFields ??= [];
 					snapshotFields.RemoveAll( b => b.Field == binding.Field );
@@ -510,28 +510,30 @@ internal static class ParticlePrefab
 
 		string snapshotPath = null;
 		bool snapshotColor = false;
-		bool timedBurst = false;
+		bool scheduledBurst = false;
 		int burstCP = instantaneous && emitter is not null ? (int)Number( emitter, "m_nSnapshotControlPoint", -1 ) : -1;
 		if ( burstCP >= 0 || snapshotFields is { Count: > 0 } )
 		{
-			if ( root.GetValueOrDefault( "m_hSnapshot" ) is not string snapshot ) return null;
-			var parent = MountUtility.FindLoader( path )?.Parent;
-			var local = parent is null ? null : MountUtility.FindLoader( $"{parent.Path}/{snapshot}" );
-			snapshotPath = local?.Path ?? $"mount://{ident}/{snapshot}";
+			if ( root.GetValueOrDefault( "m_hSnapshot" ) is string snapshot )
+			{
+				var parent = MountUtility.FindLoader( path )?.Parent;
+				var local = parent is null ? null : MountUtility.FindLoader( $"{parent.Path}/{snapshot}" );
+				snapshotPath = local?.Path ?? $"mount://{ident}/{snapshot}";
+			}
 			var hasColor = snapshotFields?.Any( b => b.Field == ParticleSnapshotInitializer.Field.Color ) == true;
 			var rows = hasColor || burstCP >= 0 ? ParticleSnapshotInitializer.Load( snapshotPath ) : null;
 			if ( hasColor )
 			{
 				snapshotColor = rows is not null && !rows.GetVectors( "color" ).IsEmpty;
-				if ( snapshotColor && tintAmount > 0 ) return null;
+				if ( (snapshotColor || snapshotPath is null) && tintAmount > 0 ) return null;
 			}
 			if ( burstCP >= 0 )
 			{
 				if ( burstCP != (int)Number( root, "m_nSnapshotControlPoint", 0 ) || tiers.HasValue
-					|| rows is null ) return null;
-				timedBurst = !rows.GetScalars( "creation_time" ).IsEmpty;
-				if ( timedBurst && (sphere is not null || ring is not null || initial != 0) ) return null;
-				emission = rows.Count;
+					|| (rows is null && snapshotPath is not null) ) return null;
+				scheduledBurst = rows is null || !rows.GetScalars( "creation_time" ).IsEmpty;
+				if ( scheduledBurst && (sphere is not null || ring is not null || initial != 0) ) return null;
+				emission = rows?.Count ?? 0;
 			}
 		}
 		Sprite sprite = null;
@@ -681,7 +683,7 @@ internal static class ParticlePrefab
 				detail.Amounts = instantaneous ? levels + new Vector4( initial, initial, initial, initial ) : levels;
 			}
 			ParticleEmitter source;
-			if ( timedBurst )
+			if ( scheduledBurst )
 			{
 				var burst = go.AddComponent<ParticleSnapshotBurst>();
 				burst.SnapshotPath = snapshotPath;

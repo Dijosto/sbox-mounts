@@ -12,11 +12,12 @@ public sealed class ParticleSnapshotInitializer : Component
 	public enum Field { Position = 0, Radius = 3, Roll = 4, Color = 6, Yaw = 12, ScratchFloat = 18, Pitch = 20 }
 	public record struct Binding( Field Field, bool Local, bool Reverse );
 	[Property] public string SnapshotPath { get; set; }
-	[Property] public Binding[] Bindings { get; set; }
+	[Property] public Binding[] Bindings { get; set; } = [];
 	[Property] public float RadiusScale { get; set; } = 1;
 	[RequireComponent] public ParticleEffect Effect { get; set; }
 	CompiledParticleSnapshot snapshot;
 	int cursor;
+	bool restoreColor;
 
 	internal const string ScratchFloatKey = "SourceEngine2.ScratchFloat";
 
@@ -38,18 +39,22 @@ public sealed class ParticleSnapshotInitializer : Component
 	}
 
 	internal static CompiledParticleSnapshot Load( string path ) =>
-		MountUtility.FindLoader( path )?.GetOrCreate().GetAwaiter().GetResult() as CompiledParticleSnapshot;
+		string.IsNullOrEmpty( path ) ? null : MountUtility.FindLoader( path )?.GetOrCreate().GetAwaiter().GetResult() as CompiledParticleSnapshot;
 
 	protected override void OnEnabled()
 	{
 		cursor = 0;
-		snapshot = Load( SnapshotPath );
+		snapshot = Load( GetComponent<ParticleSnapshotBurst>()?.SnapshotPath ?? SnapshotPath );
+		restoreColor = snapshot is not null && Effect.ApplyColor && Bindings.Any( binding => binding.Field == Field.Color )
+			&& !snapshot.GetVectors( "color" ).IsEmpty;
+		if ( restoreColor ) Effect.ApplyColor = false;
 		if ( snapshot is { Count: > 0 } ) Effect.OnParticleCreated += Initialize;
 	}
 
 	protected override void OnDisabled()
 	{
 		Effect.OnParticleCreated -= Initialize;
+		if ( restoreColor ) Effect.ApplyColor = true;
 		snapshot = null;
 	}
 
