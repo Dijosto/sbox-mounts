@@ -4,8 +4,10 @@ public sealed class MapMusic : Component
 {
 	[Property] public string Track { get; set; }
 	private SoundHandle playback;
+	private string currentTrack;
 
 	protected override void OnStart() => Play( Track );
+	protected override void OnEnabled() => Play( currentTrack );
 
 	internal void Play( string track )
 	{
@@ -13,6 +15,7 @@ public sealed class MapMusic : Component
 		playback?.Stop();
 		playback = Sound.PlayFile( file );
 		if ( playback is null ) return;
+		currentTrack = track;
 		playback.ListenLocal = true;
 		playback.DopplerScale = 0;
 		playback.SpacialBlend = 0;
