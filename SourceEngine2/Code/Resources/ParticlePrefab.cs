@@ -364,6 +364,7 @@ internal static class ParticlePrefab
 		// Alpha is a separate particle field. An alpha initializer replaces the system default.
 		ParticleFloat alpha = constantColor is { Length: 4 } ? Convert.ToSingle( constantColor.GetValue( 3 ) ) / 255 : 1;
 		ParticleGradient? randomColor = null;
+		Action<GameObject> controlPointColor = null;
 		float tintAmount = 0;
 		var tintMode = ParticleLightTint.BlendMode.Replace;
 		ParticleFloat diameter = 2 * Number( root, "m_flConstantRadius", 1 );
@@ -396,6 +397,7 @@ internal static class ParticlePrefab
 					snapshotFields ??= [];
 					snapshotFields.RemoveAll( b => b.Field == binding.Field );
 					snapshotFields.Add( binding );
+					if ( binding.Field == ParticleSnapshotInitializer.Field.Color && controlPointColor is not null ) return null;
 					if ( binding.Field == ParticleSnapshotInitializer.Field.Radius ) snapshotRadiusScale = 1;
 					break;
 				case "C_INIT_InitFloat" when entry.GetValueOrDefault( "m_nSetMethod" ) is "PARTICLE_SET_SCALE_INITIAL_VALUE"
@@ -434,16 +436,19 @@ internal static class ParticlePrefab
 						default: return null;
 					}
 					break;
-				case "C_INIT_RandomRotation" when roll is null && Number( entry, "m_nFieldOutput", 4 ) == 4
+				case "C_INIT_RandomRotation" when Number( entry, "m_nFieldOutput", 4 ) is 4 or 12
 					&& Number( entry, "m_flRotationRandExponent", 1 ) == 1 && entry.GetValueOrDefault( "m_bRandomlyFlipDirection" ) is not true
 					&& entry.Keys.All( key => key is "_class" or "m_nFieldOutput" or "m_flRotationRandExponent" or "m_bRandomlyFlipDirection"
 						or "m_flDegrees" or "m_flDegreesMin" or "m_flDegreesMax" ):
 					float offsetDegrees = Number( entry, "m_flDegrees", 0 );
-					snapshotFields?.RemoveAll( b => b.Field == ParticleSnapshotInitializer.Field.Roll );
+					int angleField = (int)Number( entry, "m_nFieldOutput", 4 );
+					snapshotFields?.RemoveAll( b => (int)b.Field == angleField );
 					float minDegrees = offsetDegrees + Number( entry, "m_flDegreesMin", 0 );
 					float maxDegrees = offsetDegrees + Number( entry, "m_flDegreesMax", 360 );
 					if ( !float.IsFinite( minDegrees ) || !float.IsFinite( maxDegrees ) || minDegrees > maxDegrees ) return null;
-					roll = minDegrees == maxDegrees ? (ParticleFloat)minDegrees : new ParticleFloat( minDegrees, maxDegrees );
+					ParticleFloat rotation = minDegrees == maxDegrees ? (ParticleFloat)minDegrees : new ParticleFloat( minDegrees, maxDegrees );
+					if ( angleField == 12 ) yaw = rotation;
+					else roll = rotation;
 					break;
 				case "C_INIT_RandomScalar" when Number( entry, "m_nFieldOutput", 3 ) == 5
 					&& entry.Keys.All( key => key is "_class" or "m_nFieldOutput" or "m_flMin" or "m_flMax" ):
@@ -455,9 +460,18 @@ internal static class ParticlePrefab
 				case "C_INIT_RandomAlpha":
 					alpha = new( Number( entry, "m_nAlphaMin", 0 ) / 255, Number( entry, "m_nAlphaMax", 255 ) / 255 );
 					break;
+				case "C_INIT_InitVec" when Number( entry, "m_nOutputField", 6 ) == 6 && tintAmount == 0
+					&& entry.Keys.All( k => k is "_class" or "m_InputValue" or "m_nOutputField" )
+					&& entry.GetValueOrDefault( "m_InputValue" ) is Dictionary<string, object> colorInput:
+					controlPointColor = ParticleControlPointColor.Read( colorInput );
+					if ( controlPointColor is null ) return null;
+					randomColor = null;
+					snapshotFields?.RemoveAll( b => b.Field == ParticleSnapshotInitializer.Field.Color );
+					break;
 				case "C_INIT_ColorLitPerParticle" when randomColor is null:
 				case "C_INIT_RandomColor" when randomColor is null:
 					snapshotFields?.RemoveAll( b => b.Field == ParticleSnapshotInitializer.Field.Color );
+					controlPointColor = null;
 					tintAmount = Number( entry, "m_flTintPerc", 0 );
 					if ( !float.IsFinite( tintAmount ) || tintAmount is < 0 or > 1 ) return null;
 					if ( entry["_class"] is "C_INIT_ColorLitPerParticle" )
@@ -651,7 +665,8 @@ internal static class ParticlePrefab
 			}
 			if ( spin || yawSpeed != 0 ) effect.AngularVelocity = new ParticleVector3 { Y = yawSpeed, Z = spin && spinRange is null ? rollSpeed : 0 };
 			effect.ApplyShape = true;
-			effect.ApplyColor = tintAmount == 0 && !snapshotColor;
+			effect.ApplyColor = tintAmount == 0 && !snapshotColor && controlPointColor is null;
+			controlPointColor?.Invoke( go );
 			if ( tintAmount > 0 )
 			{
 				var tint = go.AddComponent<ParticleLightTint>();
@@ -694,7 +709,7 @@ internal static class ParticlePrefab
 					controller.ProportionalOut = fadeOut.GetValueOrDefault( "m_bProportional" ) is not false;
 				}
 			}
-			effect.Tint = (randomColor.HasValue ? Color.White : baseColor) * spriteTint;
+			effect.Tint = (randomColor.HasValue || controlPointColor is not null ? Color.White : baseColor) * spriteTint;
 			if ( randomColor.HasValue ) effect.Gradient = randomColor.Value;
 			effect.Alpha = alpha;
 			effect.Brightness = brightness;
