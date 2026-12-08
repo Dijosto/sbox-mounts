@@ -242,14 +242,29 @@ internal static class ParticlePrefab
 		bool simpleFadeInLast = false;
 		Vector2 alphaLimits = default;
 		Dictionary<string, object> fadeIn = null, fadeOut = null;
-		bool fadeInLast = false;
+		bool fadeInLast = false, normalizeNormal = false;
+		Vector4? normalBlend = null;
 		foreach ( var op in Operators( root, "m_Operators" ) )
 		{
 			if ( op is not Dictionary<string, object> entry ) return null;
 			if ( speedOpacity.HasValue && entry.GetValueOrDefault( "_class" ) is ("C_OP_FadeIn" or "C_OP_FadeOut" or "C_OP_FadeInSimple" or "C_OP_FadeOutSimple") ) return null;
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
+				case "C_OP_LerpToOtherAttribute" when normalBlend is null && !normalizeNormal:
+					if ( !ParticleNormalBlend.Read( entry, out var interpolation ) ) return null;
+					normalBlend = interpolation;
+					break;
+				case "C_OP_NormalizeVector" when !normalizeNormal && entry.Count == 2 && Number( entry, "m_nFieldOutput", 6 ) == 21:
+					normalizeNormal = true;
+					break;
 				case "C_OP_Decay": decay = true; break;
+				case "C_OP_SetFloat" when modelRenderer?.GetValueOrDefault( "m_bManualAnimFrame" ) is true && !manualFrame.HasValue && Number( entry, "m_nOutputField", 3 ) == 38:
+					if ( !ReadReplacement( entry, out var frameScale, out var blend ) || blend != 1
+						|| frameScale.GetValueOrDefault( "m_nType" ) is not "PF_TYPE_PARTICLE_AGE_NORMALIZED"
+						|| frameScale.GetValueOrDefault( "m_nMapType" ) is not "PF_MAP_TYPE_MULT"
+						|| !ParticleLiteral.Scalar( frameScale.GetValueOrDefault( "m_flMultFactor" ) ?? 1, out var factorFrames ) || !float.IsFinite( factorFrames ) ) return null;
+					manualFrame = new ParticleFloat( 0, factorFrames ) { Evaluation = ParticleFloat.EvaluationType.Life };
+					break;
 				case "C_OP_SetFloat" when manualSheet && !manualFrame.HasValue && Number( entry, "m_nOutputField", 3 ) == 38:
 					if ( !ReadReplacement( entry, out var frameInput, out var frameBlend ) || frameBlend != 1
 						|| !ParticleLiteral.RemappedScalar( frameInput, null, out var frame ) ) return null;
@@ -299,7 +314,8 @@ internal static class ParticlePrefab
 					if ( !float.IsFinite( simpleFade.Value ) ) return null;
 					break;
 				case "C_OP_FadeOut" when simpleFade is null && fadeOut is null && alphaScale is null && alphaNoise is null:
-					if ( entry.Keys.Any( key => key is not ("_class" or "m_flFadeOutTimeMin" or "m_flFadeOutTimeMax" or "m_bEaseInAndOut" or "m_bProportional") ) ) return null;
+					if ( entry.Keys.Any( key => key is not ("_class" or "m_flFadeOutTimeMin" or "m_flFadeOutTimeMax" or "m_bEaseInAndOut" or "m_bProportional" or "m_flFadeBias") )
+						|| !(Number( entry, "m_flFadeBias", 0.5f ) is >= 0 and < 1) ) return null;
 					fadeOut = entry;
 					break;
 				case "C_OP_BasicMovement" when !move:
@@ -398,7 +414,9 @@ internal static class ParticlePrefab
 		int velocityCP = 0;
 		ParticleSphere sphere = null;
 		ParticleRingWave.Definition ring = null;
-		ParticleVector3? positionOffset = null, normalOffset = null;
+		ParticleVector3? positionOffset = null, normalOffset = null, initialNormal = null;
+		Vector3? scratchVector = null;
+		ParticleFloat? scratchFloat = null;
 		int normalCP = 0;
 		bool localNormal = false, normalize = false;
 		var defaultNormal = Vector3.Up;
@@ -460,6 +478,7 @@ internal static class ParticlePrefab
 						case 4: roll = value; break;
 						case 5: rollSpeed = value; break;
 						case 7: alpha = value; break;
+						case 18: scratchFloat = value; break;
 						default: return null;
 					}
 					break;
@@ -548,6 +567,17 @@ internal static class ParticlePrefab
 					placeOnGround = ParticleGroundPlacement.Read( entry );
 					if ( placeOnGround is null ) return null;
 					break;
+				case "C_INIT_RandomVector" when normalOffset is null && Number( entry, "m_nFieldOutput", 6 ) == 21:
+					if ( entry.Keys.Any( k => k is not ("_class" or "m_nFieldOutput" or "m_vecMin" or "m_vecMax") )
+						|| !ParticleLiteral.Vector( entry.GetValueOrDefault( "m_vecMin" ), out var lowNormal )
+						|| !ParticleLiteral.Vector( entry.GetValueOrDefault( "m_vecMax" ), out var highNormal ) ) return null;
+					initialNormal = new ParticleVector3 { X = new( lowNormal.x, highNormal.x ), Y = new( lowNormal.y, highNormal.y ), Z = new( lowNormal.z, highNormal.z ) };
+					break;
+				case "C_INIT_InitVec" when Number( entry, "m_nOutputField", 6 ) == 22:
+					if ( entry.Keys.Any( k => k is not ("_class" or "m_nOutputField" or "m_InputValue") )
+						|| !ParticleLiteral.Vector( entry.GetValueOrDefault( "m_InputValue" ), out var targetNormal ) ) return null;
+					scratchVector = targetNormal;
+					break;
 				case "C_INIT_NormalOffset" when normalOffset is null:
 					if ( !ParticlePositionOffset.TryRead( entry, out var offsetNormal, out localNormal, out normalCP, normal: true )
 						|| root.TryGetValue( "m_ConstantNormal", out var constantNormal ) && !ParticleLiteral.Vector( constantNormal, out defaultNormal ) ) return null;
@@ -634,7 +664,7 @@ internal static class ParticlePrefab
 		{
 			var normal = Vector3.Up;
 			if ( root.TryGetValue( "m_ConstantNormal", out var value ) && !ParticleLiteral.Vector( value, out normal ) ) return null;
-			configureRenderer = ReadModelRenderer( ident, modelRenderer, normal, snapshotFields?.Any( b => b.Field == ParticleSnapshotInitializer.Field.ScratchFloat ) == true );
+			configureRenderer = ReadModelRenderer( ident, modelRenderer, normal, normalBlend.HasValue || initialNormal.HasValue || normalOffset.HasValue, manualFrame, snapshotFields?.Any( b => b.Field == ParticleSnapshotInitializer.Field.ScratchFloat ) == true );
 			if ( configureRenderer is null ) return null;
 		}
 		if ( texture is not null && refraction is null && !layered )
@@ -647,23 +677,32 @@ internal static class ParticlePrefab
 		return Build( ident, path, children, groupId, selection, go =>
 		{
 			var effect = go.AddComponent<ParticleEffect>();
-			if ( snapshotFields is { Count: > 0 } )
+			if ( snapshotFields is { Count: > 0 } || scratchFloat.HasValue )
 			{
 				var initializer = go.AddComponent<ParticleSnapshotInitializer>();
 				initializer.SnapshotControlPoint = (int)Number( root, "m_nSnapshotControlPoint", 0 );
 				initializer.SnapshotPath = snapshotPath;
 				initializer.ColorScale = spriteTint;
-				initializer.Bindings = snapshotFields.ToArray();
+				initializer.Bindings = snapshotFields?.ToArray() ?? [];
+				initializer.ScratchFloat = scratchFloat;
 				initializer.RadiusScale = snapshotRadiusScale;
 			}
-			if ( normalOffset is { } offsetNormal )
+			if ( initialNormal.HasValue || normalOffset.HasValue )
 			{
 				var modifier = go.AddComponent<ParticleNormalOffset>();
-				modifier.Offset = offsetNormal;
+				modifier.Initial = initialNormal;
+				modifier.Offset = normalOffset.GetValueOrDefault();
 				modifier.ControlPoint = normalCP;
 				modifier.LocalSpace = localNormal;
 				modifier.DefaultNormal = defaultNormal;
 				modifier.Normalize = normalize;
+			}
+			if ( normalBlend.HasValue || normalizeNormal )
+			{
+				var blend = go.AddComponent<ParticleNormalBlend>();
+				blend.Interpolation = normalBlend;
+				blend.Target = scratchVector.GetValueOrDefault();
+				blend.Normalize = normalizeNormal;
 			}
 			if ( stopTime is { } limit )
 			{
@@ -764,6 +803,7 @@ internal static class ParticlePrefab
 				if ( fadeOut is not null )
 				{
 					controller.FadeOut = new( Number( fadeOut, "m_flFadeOutTimeMin", 0.25f ), Number( fadeOut, "m_flFadeOutTimeMax", 0.25f ) );
+					controller.FadeBias = Number( fadeOut, "m_flFadeBias", 0.5f );
 					controller.EaseOut = fadeOut.GetValueOrDefault( "m_bEaseInAndOut" ) is not false;
 					controller.ProportionalOut = fadeOut.GetValueOrDefault( "m_bProportional" ) is not false;
 				}
@@ -996,9 +1036,13 @@ internal static class ParticlePrefab
 		return texture;
 	}
 
-	static Action<GameObject> ReadModelRenderer( string ident, Dictionary<string, object> renderer, Vector3 normal, bool snapshotSubModel )
+	static Action<GameObject> ReadModelRenderer( string ident, Dictionary<string, object> renderer, Vector3 normal, bool useNormal, ParticleFloat? manualFrame, bool snapshotSubModel )
 	{
-		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows" or "m_MaterialVars" or "m_vecComponentScale" or "m_bIgnoreRadius" or "m_bIgnoreNormal" or "m_nModelCP" or "m_nSkinCP" or "m_vecColorScale" or "m_nColorBlendType" or "m_bAnimated" or "m_bOrientZ" or "m_flAnimationRate") )
+		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows" or "m_MaterialVars" or "m_vecComponentScale" or "m_bIgnoreRadius" or "m_bIgnoreNormal" or "m_nModelCP" or "m_nSkinCP" or "m_vecColorScale" or "m_nColorBlendType" or "m_bAnimated" or "m_bOrientZ" or "m_flAnimationRate" or "m_bManualAnimFrame" or "m_nManualFrameField" or "m_bForceLoopingAnimation") )
+			|| renderer.GetValueOrDefault( "m_bManualAnimFrame" ) is not (null or bool)
+			|| renderer.GetValueOrDefault( "m_bForceLoopingAnimation" ) is not (null or bool)
+			|| renderer.GetValueOrDefault( "m_nManualFrameField" ) is not (null or "38" or 38 or 38L)
+			|| renderer.GetValueOrDefault( "m_bForceLoopingAnimation" ) is true && renderer.GetValueOrDefault( "m_bManualAnimFrame" ) is not true
 			|| renderer.GetValueOrDefault( "m_bAnimated" ) is not (null or bool)
 			|| renderer.GetValueOrDefault( "m_bOrientZ" ) is not (null or bool)
 			|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flAnimationRate" ) ?? 30, out var animationRate )
@@ -1050,17 +1094,20 @@ internal static class ParticlePrefab
 		return go =>
 		{
 			ParticleModelRenderer draw;
-			if ( animated || orientZ || modelCP >= 0 || skinCP >= 0 || ignoreRadius || snapshotSubModel || bindings.Length > 0 || componentScale.HasValue || colorScale != Color.White )
+			if ( animated || useNormal || orientZ || modelCP >= 0 || skinCP >= 0 || ignoreRadius || snapshotSubModel || bindings.Length > 0 || componentScale.HasValue || colorScale != Color.White )
 			{
 				ParticleModelAttributes bound;
 				if ( animated )
 				{
 					var model = go.AddComponent<AnimatedParticleModel>();
 					model.FramesPerSecond = animationRate;
+					if ( renderer.GetValueOrDefault( "m_bManualAnimFrame" ) is true ) model.ManualFrame = manualFrame ?? (ParticleFloat)0;
+					model.LoopFrames = renderer.GetValueOrDefault( "m_bForceLoopingAnimation" ) is true;
 					bound = model;
 				}
 				else bound = go.AddComponent<ParticleModelAttributes>();
 				bound.OrientZ = orientZ;
+				bound.OrientForward = useNormal && !orientZ && renderer.GetValueOrDefault( "m_bIgnoreNormal" ) is not true;
 				bound.DefaultNormal = normal;
 				bound.FallbackModelPaths = fallback;
 				bound.ModelControlPoint = modelCP;

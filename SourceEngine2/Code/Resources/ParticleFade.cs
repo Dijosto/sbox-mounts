@@ -11,6 +11,7 @@ public sealed class ParticleFade : Component
 	[Property] public Vector2 FadeOut { get; set; }
 	[Property] public bool ProportionalIn { get; set; }
 	[Property] public bool ProportionalOut { get; set; }
+	[Property] public float FadeBias { get; set; } = 0.5f;
 	[Property] public bool EaseOut { get; set; }
 	[Property] public bool SimpleFadeIn { get; set; }
 	[Property] public bool FadeInLast { get; set; }
@@ -40,6 +41,8 @@ public sealed class ParticleFade : Component
 		{
 			scale = Math.Max( remaining, 0 ) / end;
 			if ( EaseOut ) scale = Smooth( scale );
+			else if ( FadeBias is > 0 and < 1 && FadeBias != 0.5f )
+				scale = scale * (1 - FadeBias) / (FadeBias + (1 - 2 * FadeBias) * scale);
 		}
 		else if ( particle.Frame <= 1 ) scale = 1;
 		else return;

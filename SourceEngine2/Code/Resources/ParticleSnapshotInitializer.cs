@@ -15,6 +15,7 @@ public sealed class ParticleSnapshotInitializer : Component
 	[Property] public int SnapshotControlPoint { get; set; }
 	[Property] public string SnapshotPath { get; set; }
 	[Property] public Binding[] Bindings { get; set; } = [];
+	[Property] public ParticleFloat? ScratchFloat { get; set; }
 	[Property] public float RadiusScale { get; set; } = 1;
 	[RequireComponent] public ParticleEffect Effect { get; set; }
 	CompiledParticleSnapshot snapshot;
@@ -52,7 +53,7 @@ public sealed class ParticleSnapshotInitializer : Component
 		restoreColor = snapshot is not null && Effect.ApplyColor && Bindings.Any( binding => binding.Field == Field.Color )
 			&& !snapshot.GetVectors( "color" ).IsEmpty;
 		if ( restoreColor ) Effect.ApplyColor = false;
-		if ( snapshot is { Count: > 0 } ) Effect.OnParticleCreated += Initialize;
+		if ( snapshot is { Count: > 0 } || ScratchFloat.HasValue ) Effect.OnParticleCreated += Initialize;
 	}
 
 	protected override void OnDisabled()
@@ -64,6 +65,8 @@ public sealed class ParticleSnapshotInitializer : Component
 
 	void Initialize( Particle p )
 	{
+		if ( ScratchFloat is { } scratch ) p.Set( ScratchFloatKey, scratch.Evaluate( p, 1931 ) );
+		if ( snapshot is not { Count: > 0 } ) return;
 		foreach ( var binding in Bindings )
 		{
 			int row = binding.Reverse ? snapshot.Count - cursor - 1 : cursor;

@@ -10,6 +10,7 @@ public class ParticleModelAttributes : ParticleModelRenderer
 	public enum Field { Color = 6, Alpha = 7 }
 	public record struct Binding( string Name, Field Source );
 
+	[Property] public bool OrientForward { get; set; }
 	[Property] public bool OrientZ { get; set; }
 	[Property] public Vector3 DefaultNormal { get; set; } = Vector3.Up;
 	[Property] public bool IgnoreRadius { get; set; }
@@ -93,14 +94,15 @@ public class ParticleModelAttributes : ParticleModelRenderer
 
 	protected override void OnModelUpdated( Particle particle, SceneObject sceneObject )
 	{
-		if ( OrientZ )
+		if ( OrientZ || OrientForward )
 		{
 			var normal = particle.Get<Vector3>( "SourceEngine2.Normal" );
 			normal = (normal.IsNearlyZero() ? DefaultNormal : normal).Normal;
 			if ( !normal.IsNearlyZero() )
 			{
 				var right = new Vector3( float.Lerp( normal.z, 1, normal.y * normal.y ), 0, -normal.x );
-				var basis = Rotation.LookAt( normal.Cross( right ), normal );
+				var up = normal.Cross( right );
+				var basis = OrientZ ? Rotation.LookAt( up, normal ) : Rotation.LookAt( normal, up );
 				var transform = sceneObject.Transform;
 				sceneObject.Transform = transform.WithRotation( basis * transform.Rotation );
 			}
