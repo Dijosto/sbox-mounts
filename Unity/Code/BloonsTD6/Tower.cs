@@ -529,7 +529,9 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// </summary>
 	Helper Add( GameModel.Tower stats, Vector3 at, Rotation facing )
 	{
-		var helper = new Helper { Stats = stats, Free = stats.Flies is null, Of = this };
+		// One that flies or goes round the tower is part of it, drawn with it and solid to nothing: one that circled as a
+		// thing of its own (Adora's Ball of Light) swept its body through her and pushed her about whenever she was loose.
+		var helper = new Helper { Stats = stats, Free = stats.Flies is null && stats.Circles is null, Of = this };
 		helpers.Add( helper );
 		if ( helper.Free && !Networking.IsHost ) return helper;
 		if ( BloonsTD6Mount.ModelOf( stats.Aircraft ?? BloonsTD6Mount.BodyOf( stats ) ) is not { } path || Model.Load( path ) is not { IsError: false } model ) return helper;
