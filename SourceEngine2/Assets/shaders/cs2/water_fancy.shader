@@ -30,6 +30,9 @@ public struct FancyWater : ISurface
 	Texture2D Foam;
 	[Srgb] Texture2D Debris;
 	Texture2D DebrisNormal;
+	int TextureAddressModeU;
+	int TextureAddressModeV;
+	[Sampler( Filter.Anisotropic, Address.Border, 8 )] SamplerState BorderSampler;
 	TextureCube LowEndCubeMap;
 	[Attribute( "WaterDetailLevel" )] int WaterDetailLevel = 2;
 	[Engine( EngineResource.FrameBufferCopy )] Texture2D Background;
@@ -163,6 +166,13 @@ public struct FancyWater : ISurface
 		return 2 * BlueNoise.Load( int3( uint2( pixel ) & mask, 0 ) ).rg - 1;
 	}
 
+	float4 SampleWaterDetail( SurfaceInput<Varyings> i, MaterialTexture2D texture, float2 uv )
+	{
+		if ( TextureAddressModeU == 3 && TextureAddressModeV == 3 )
+			return i.Sample( texture, uv, BorderSampler );
+		return i.Sample( texture, uv );
+	}
+
 	WaterLayers EvaluateWater( SurfaceInput<Varyings> i, inout SurfaceOutput o, float3 effects, float2 ripple, float2 foamSlope, float2 siltOffset, float2 noise )
 	{
 		WaterLayers layers;
@@ -221,8 +231,8 @@ public struct FancyWater : ISurface
 		float2 drift2 = float2( sin( time + i.Position.y * 0.06 ), cos( time + i.Position.x * 0.06 ) );
 		float2 uv1 = foamUv + motion * (wobble + drift1 * ((0.05 + silt) * 0.03));
 		float2 uv2 = foamUv.yx * 0.731 + motion * (wobble.yx * 0.731 + drift2 * ((0.05 + silt) * 0.02));
-		float3 foam1 = i.Sample( Foam, uv1 ).rgb;
-		float3 foam2 = i.Sample( Foam, uv2 ).rgb;
+		float3 foam1 = SampleWaterDetail( i, Foam, uv1 ).rgb;
+		float3 foam2 = SampleWaterDetail( i, Foam, uv2 ).rgb;
 		float3 foamSample = foam2.b > foam1.b ? foam2 : foam1;
 		float density = foamSample.b;
 		density = saturate( density + 0.125 * sin( noise.x * 0.5 + 0.5 ) );
@@ -245,7 +255,7 @@ public struct FancyWater : ISurface
 		float submergence = max( 0, 2 * siltDepth - (2 * debris.a - 1) );
 		float debrisMask = debrisCoverage * saturate( 1 - 10 * submergence );
 		foam = saturate( foam - debrisMask );
-		float2 debrisNormal = (i.Sample( DebrisNormal, debrisUv ).rg - 0.5) * float2( 1, -1 );
+		float2 debrisNormal = (SampleWaterDetail( i, DebrisNormal, debrisUv ).rg - 0.5) * float2( 1, -1 );
 		float depth = min( sceneDepth, WaterMaxDepth );
 		float shallowBoost = 1 + 8 * saturate( 0.2 - depth );
 		float2 waveNormal = normal * (2 * amplitude * WavesNormalStrength * (1 + distanceEffect) * shallowBoost);
