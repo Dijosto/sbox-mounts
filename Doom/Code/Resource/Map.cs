@@ -101,8 +101,21 @@ public partial class MapLoader( string wadName, MapData map ) : SceneLoader<Game
 		return sector >= 0;
 	}
 
-	/// <summary>The sector containing a map point, found by walking the BSP.</summary>
-	public int SectorAt( float x, float y ) => Map.SectorAt( x, y );
+	/// <summary>The sector containing a map point.</summary>
+	public int SectorAt( float x, float y )
+	{
+		if ( Map.Subsectors.Count > 0 ) return Map.SectorAt( x, y );
+
+		// Without BSP leaves, use the same floor triangles that form the collision mesh.
+		var point = new Pt( x, y );
+		for ( int i = 0; i < (_polygons?.Length ?? 0); i++ )
+		{
+			if ( _polygons[i] is not { } triangles ) continue;
+			foreach ( var t in triangles )
+				if ( InTriangle( point, new( t[0].X, t[0].Y ), new( t[1].X, t[1].Y ), new( t[2].X, t[2].Y ) ) ) return i;
+		}
+		return -1;
+	}
 
 	private int SectorOfSeg( Seg seg ) => seg.Linedef < _lines.Count ? SectorOf( seg.Linedef, !seg.OppositeDirection ) : -1;
 }
