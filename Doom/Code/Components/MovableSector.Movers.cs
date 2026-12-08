@@ -61,6 +61,7 @@ partial class MovableSector
 			return true;
 		}
 		bool lower = action == SectorAction.FloorLowerAndChange;
+		int sourceSpecial = front.IsValid() ? front.Special : frontSpecial;
 		if ( lower || (amount & 32) != 0 )
 		{
 			var target = lower ? SectorMoves.LowestFloor( Heights, NeighbourHeights ) :
@@ -68,11 +69,12 @@ partial class MovableSector
 			var model = surface.ModelAt( target, ceiling, !lower && ((amount >> 7) & 7) is 3 or 4 );
 			if ( model is null ) return true;
 			path = model.Sector.IsValid() ? model.Sector.Surface( ceiling )?.CurrentPath ?? model.Material : model.Material;
-			if ( lower ) pendingSpecial = model.Sector.IsValid() ? model.Sector.Special : model.Special;
+			sourceSpecial = model.Sector.IsValid() ? model.Sector.Special : model.Special;
 		}
 		pendingMaterial = path;
 		pendingSurface = surface;
-		if ( !lower && path is not null && (amount & 0xc00) == 0x400 ) pendingSpecial = 0;
+		if ( lower || (amount & 0xc00) == 0xc00 ) pendingSpecial = sourceSpecial;
+		else if ( (amount & 0xc00) == 0x400 ) pendingSpecial = 0;
 		return true;
 	}
 

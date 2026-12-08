@@ -226,7 +226,8 @@ partial class MapLoader
 		for ( int i = 0; i < _sectors.Count; i++ )
 		{
 			float damage = SectorSpecials.Damage( _sectors[i].Special );
-			bool mutable = _actions[i]?.Any( a => a.Action is SectorAction.FloorLowerAndChange or SectorAction.FloorRaise24AndChange ) == true;
+			bool mutable = _actions[i]?.Any( a => a.Action is SectorAction.FloorLowerAndChange or SectorAction.FloorRaise24AndChange
+				|| (a.Action == SectorAction.GeneralizedPlane && (a.Amount & 0xc00) == 0xc00) ) == true;
 			if ( (damage <= 0f && !mutable) || _polygons[i] is null ) continue;
 
 			float floor = _sectors[i].FloorHeight;

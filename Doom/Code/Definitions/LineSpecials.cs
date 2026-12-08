@@ -364,7 +364,7 @@ public static class LineSpecials
 			>= 0x2f80 and < 0x3000 => SectorAction.GeneralizedCrusher,
 			>= 0x3400 and < 0x3800 => SectorAction.GeneralizedLift,
 			>= 0x3800 and < 0x4000 => SectorAction.GeneralizedDoor,
-			>= 0x4000 and < 0x8000 when (id & 0x1c00) is 0 or 0x400 or 0x800 => SectorAction.GeneralizedPlane,
+			>= 0x4000 and < 0x8000 when (id & 0x1000) == 0 => SectorAction.GeneralizedPlane,
 			_ => SectorAction.None
 		};
 		if ( action == SectorAction.None ) return ById.GetValueOrDefault( id );

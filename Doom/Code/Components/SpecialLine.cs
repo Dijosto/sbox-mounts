@@ -191,7 +191,7 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	private bool Run( SectorAction action, GameObject activator )
 	{
 		if ( Trigger == LineTrigger.Push )
-			return Back.IsValid() && (LineSpecials.IsGeneralized( Special ) ? Back.Start( action, Amount, Front, FrontMaterial ) : Back.UseDoor( action, Repeat, activator ));
+			return Back.IsValid() && (LineSpecials.IsGeneralized( Special ) ? Back.Start( action, Amount, Front, FrontMaterial, FrontSpecial ) : Back.UseDoor( action, Repeat, activator ));
 
 		switch ( action )
 		{
