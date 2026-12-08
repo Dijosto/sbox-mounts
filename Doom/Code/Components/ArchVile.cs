@@ -1,3 +1,4 @@
+using Sandbox.Npcs;
 using Sandbox.Npcs.Schedules;
 
 namespace Doom;
@@ -93,9 +94,13 @@ public sealed class FlameAttack : MonsterAttack
 		var direction = (victim.WorldPosition - vile.WorldPosition).WithZ( 0 ).Normal;
 		point = victim.WorldPosition - direction * (24 * UnitScale);
 		var damage = new DamageInfo { Attacker = vile.GameObject, Weapon = GameObject, Position = victim.WorldPosition, Origin = vile.WorldPosition, Damage = 20 };
-		var body = victim.GetComponent<Rigidbody>();
+		if ( victim.GetComponent<Rigidbody>() is { } body )
+		{
+			var velocity = body.Velocity.WithZ( 350 * UnitScale );
+			if ( victim.GetComponent<BaseNpc>() is { } npc ) npc.Launch( velocity );
+			else body.Velocity = velocity;
+		}
 		victim.GetComponentInParent<IDamageable>()?.OnDamage( damage );
-		if ( body.IsValid() ) body.Velocity = body.Velocity.WithZ( 350 * UnitScale );
 		if ( !fire.IsValid() ) return;
 		fire.WorldPosition = point;
 		damage.Damage = 70;

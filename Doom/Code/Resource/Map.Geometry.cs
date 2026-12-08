@@ -85,7 +85,6 @@ partial class MapLoader
 		}
 
 		var world = new GameObject( true, "World" ) { Parent = Root, IsStatic = true };
-		world.Tags.Add( "world" );
 		Finish( world, _static, $"{ModelPrefix}/world", movable: false );
 
 		for ( int i = 0; i < _sectors.Count; i++ )

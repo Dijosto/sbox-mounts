@@ -109,6 +109,7 @@ partial class MapLoader
 
 		if ( batch.CollisionIndices.Count > 0 )
 		{
+			go.Tags.Add( "world" );
 			var collider = go.AddComponent<ModelCollider>();
 			collider.Model = model;
 

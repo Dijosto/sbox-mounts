@@ -97,13 +97,16 @@ public abstract class Monster : BaseCombatNpc
 		sprite.PlayAnimation( SpriteLoader.DeathAnimation );
 		if ( live.Refraction ) FuzzSprite.Apply( sprite );
 		if ( CorpseLifetime > 0 ) corpse.AddComponent<TemporaryEffect>().DestroyAfterSeconds = CorpseLifetime;
-		else if ( Movement is Sandbox.Npcs.Layers.FlyingLayer && GetComponent<BoxCollider>() is { } hull )
+		if ( GetComponent<BoxCollider>() is { } hull )
 		{
-			corpse.Tags.Add( "debris" );
+			corpse.Tags.Add( "nocollide_props" );
 			var box = corpse.AddComponent<BoxCollider>();
 			box.Scale = hull.Scale.WithZ( 2 );
-			box.Center = Vector3.Up;
-			corpse.AddComponent<Rigidbody>().Locking = new() { Pitch = true, Yaw = true, Roll = true };
+			box.Center = hull.Center.WithZ( Hull( hull ).Mins.z + 1 );
+			box.ColliderFlags |= ColliderFlags.IgnoreTraces;
+			var body = corpse.AddComponent<Rigidbody>();
+			body.Locking = new() { Pitch = true, Yaw = true, Roll = true };
+			if ( GetComponent<Rigidbody>() is { } liveBody ) body.Velocity = liveBody.Velocity;
 		}
 		if ( RaisePrefab is not null && sprite.Sprite?.GetAnimation( SpriteLoader.DeathAnimation ) is { FrameRate: > 0 } death )
 		{
