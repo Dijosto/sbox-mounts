@@ -203,6 +203,7 @@ internal static class ParticlePrefab
 
 		bool decay = false;
 		bool spin = false;
+		float yawSpeed = 0;
 		bool move = false;
 		Action<GameObject> positionNoise = null;
 		float drag = 0;
@@ -278,6 +279,9 @@ internal static class ParticlePrefab
 					if ( entry.TryGetValue( "m_fDrag", out var loss ) && !ParticleLiteral.Scalar( loss, out drag ) ) return null;
 					move = true;
 					break;
+				case "C_OP_SpinYaw" when entry.Keys.All( key => key is "_class" or "m_nSpinRateDegrees" ):
+					yawSpeed += Number( entry, "m_nSpinRateDegrees", 0 );
+					break;
 				case "C_OP_SpinUpdate" when entry.Count == 1 && !spin: spin = true; break;
 				case "C_OP_VectorNoise" when positionNoise is null:
 					positionNoise = ParticlePositionNoise.Read( entry );
@@ -340,6 +344,7 @@ internal static class ParticlePrefab
 		(int Min, int Max)? sequence = null;
 		ParticleSequence.Choice[] sequenceChoices = null;
 		ParticleFloat rollSpeed = 0;
+		int velocityCP = 0;
 		ParticleSphere sphere = null;
 		ParticleRingWave.Definition ring = null;
 		ParticleVector3? positionOffset = null;
@@ -409,6 +414,13 @@ internal static class ParticlePrefab
 					float maxDegrees = offsetDegrees + Number( entry, "m_flDegreesMax", 360 );
 					if ( !float.IsFinite( minDegrees ) || !float.IsFinite( maxDegrees ) || minDegrees > maxDegrees ) return null;
 					roll = minDegrees == maxDegrees ? (ParticleFloat)minDegrees : new ParticleFloat( minDegrees, maxDegrees );
+					break;
+				case "C_INIT_RandomScalar" when Number( entry, "m_nFieldOutput", 3 ) == 5
+					&& entry.Keys.All( key => key is "_class" or "m_nFieldOutput" or "m_flMin" or "m_flMax" ):
+					float lowSpin = Number( entry, "m_flMin", 0 ).RadianToDegree();
+					float highSpin = Number( entry, "m_flMax", 0 ).RadianToDegree();
+					if ( !float.IsFinite( lowSpin ) || !float.IsFinite( highSpin ) || lowSpin > highSpin ) return null;
+					rollSpeed = new ParticleFloat( lowSpin, highSpin );
 					break;
 				case "C_INIT_RandomAlpha":
 					alpha = new( Number( entry, "m_nAlphaMin", 0 ) / 255, Number( entry, "m_nAlphaMax", 255 ) / 255 );
@@ -491,10 +503,11 @@ internal static class ParticlePrefab
 					velocityNoise = (lowVelocity, highVelocity, space, time);
 					break;
 				case "C_INIT_VelocityRandom" when localVelocity is null:
+					velocityCP = (int)Number( entry, "m_nControlPointNumber", 0 );
 					Vector3 min = default, max = default;
 					foreach ( var (key, parameter) in entry )
 					{
-						if ( key == "_class" ) continue;
+						if ( key is "_class" or "m_nControlPointNumber" ) continue;
 						if ( key == "m_fSpeedMin" && ParticleLiteral.Scalar( parameter, out speedMin ) && float.IsFinite( speedMin ) ) continue;
 						if ( key == "m_fSpeedMax" && ParticleLiteral.Scalar( parameter, out speedMax ) && float.IsFinite( speedMax ) ) continue;
 						if ( key == "m_LocalCoordinateSystemSpeedMin" && ParticleLiteral.Vector( parameter, out min ) ) continue;
@@ -568,7 +581,7 @@ internal static class ParticlePrefab
 			}
 			effect.MaxParticles = (int)Number( root, "m_nMaxParticles", 1000 );
 			effect.Lifetime = decay ? lifetime : float.MaxValue;
-			effect.ApplyRotation = yaw.HasValue || roll.HasValue || spin;
+			effect.ApplyRotation = yaw.HasValue || roll.HasValue || spin || yawSpeed != 0;
 			effect.InitialYaw = yaw.GetValueOrDefault();
 			effect.InitialRoll = roll.GetValueOrDefault();
 			var ringEmitter = ring?.Create( go, move, positionOffset, localOffset );
@@ -583,7 +596,7 @@ internal static class ParticlePrefab
 			if ( move && localVelocity is { } velocity )
 			{
 				effect.StartVelocity = speedMin == speedMax ? speedMin : new ParticleFloat( speedMin, speedMax );
-				ParticleLocalVelocity.Add( go, velocity.Min, velocity.Max );
+				ParticleLocalVelocity.Add( go, velocity.Min, velocity.Max, velocityCP );
 			}
 			if ( move && velocityNoise is { } noise )
 			{
@@ -608,7 +621,7 @@ internal static class ParticlePrefab
 				initializer.Max = range.Max;
 				initializer.Choices = sequenceChoices;
 			}
-			if ( spin ) effect.AngularVelocity = new ParticleVector3 { Z = rollSpeed };
+			if ( spin || yawSpeed != 0 ) effect.AngularVelocity = new ParticleVector3 { Y = yawSpeed, Z = spin ? rollSpeed : 0 };
 			effect.ApplyShape = true;
 			effect.ApplyColor = tintAmount == 0 && !snapshotColor;
 			if ( tintAmount > 0 )
@@ -872,7 +885,8 @@ internal static class ParticlePrefab
 
 	static Action<GameObject> ReadModelRenderer( string ident, Dictionary<string, object> renderer, bool snapshotSubModel )
 	{
-		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows" or "m_MaterialVars" or "m_vecComponentScale" or "m_bIgnoreRadius" or "m_nModelCP" or "m_nSkinCP" or "m_vecColorScale" or "m_nColorBlendType") )
+		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows" or "m_MaterialVars" or "m_vecComponentScale" or "m_bIgnoreRadius" or "m_bIgnoreNormal" or "m_nModelCP" or "m_nSkinCP" or "m_vecColorScale" or "m_nColorBlendType") )
+			|| renderer.GetValueOrDefault( "m_bIgnoreNormal" ) is not (null or true)
 			|| renderer.GetValueOrDefault( "m_bIgnoreRadius" ) is not (null or bool)
 			|| renderer.GetValueOrDefault( "m_nColorBlendType" ) is not (null or "PARTICLE_COLOR_BLEND_MULTIPLY")
 			|| !ParticleLiteral.ColorScale( renderer, out var colorScale )

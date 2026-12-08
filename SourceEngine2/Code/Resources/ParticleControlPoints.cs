@@ -6,7 +6,10 @@ namespace SourceEngine2;
 [Hide]
 public sealed class ParticleControlPoints : Component
 {
-	public record struct Point( int Index, Model Model, Vector3 Value, string SnapshotPath );
+	public record struct Point( int Index, Model Model, Vector3 Value, string SnapshotPath )
+	{
+		public Rotation? Orientation { get; init; }
+	}
 
 	[Property] public Point[] Points { get; set; } = [];
 
