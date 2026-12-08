@@ -12,7 +12,6 @@ public sealed partial class EpisodeEnding
 	private float frameTics;
 	private CastFrame currentFrame;
 	private Texture castTexture;
-	private readonly Dictionary<char, Texture> glyphs = [];
 
 	private void DrawCast( Painter painter, Vector2 origin, float scale )
 	{
@@ -22,7 +21,7 @@ public sealed partial class EpisodeEnding
 			dying = true;
 			frameIndex = 0;
 			frameTics = 0;
-			PlayCastSound( member.DeathSound );
+			MapAudio.PlayAtListener( member.DeathSound );
 		}
 
 		var frames = dying ? member.Death : member.Active;
@@ -35,7 +34,7 @@ public sealed partial class EpisodeEnding
 			if ( !dying ) continue;
 			memberIndex = (memberIndex + 1) % Cast.Length;
 			member = Cast[memberIndex];
-			PlayCastSound( member.SightSound );
+			MapAudio.PlayAtListener( member.SightSound );
 			frames = member.Active;
 			dying = false;
 		}
@@ -44,7 +43,7 @@ public sealed partial class EpisodeEnding
 		if ( frame != currentFrame )
 		{
 			currentFrame = frame;
-			PlayCastSound( frame.Sound );
+			MapAudio.PlayAtListener( frame.Sound );
 			castTexture = Texture.Load( frame.TexturePath, false );
 		}
 		if ( castTexture is { IsError: false } )
@@ -58,11 +57,6 @@ public sealed partial class EpisodeEnding
 		DrawCaption( painter, member.Name, origin + new Vector2( 160, 180 * 1.2f ) * scale, scale );
 	}
 
-	private static void PlayCastSound( SoundEvent clip )
-	{
-		MapAudio.PlayAtListener( clip );
-	}
-
 	private void DrawCaption( Painter painter, string name, Vector2 center, float scale )
 	{
 		int width = 0;
@@ -71,12 +65,6 @@ public sealed partial class EpisodeEnding
 			var glyph = Glyph( c );
 			width += glyph is { IsError: false } ? glyph.Width : 4;
 		}
-		float x = center.x - width * scale * 0.5f;
-		foreach ( char c in name )
-		{
-			if ( Glyph( c ) is not { IsError: false } glyph ) { x += 4 * scale; continue; }
-			painter.Texture( glyph, new Rect( x, center.y, glyph.Width * scale, glyph.Height * scale * 1.2f ), Color.White, FilterMode.Point );
-			x += glyph.Width * scale;
-		}
+		DrawText( painter, name, center - Vector2.Right * (width * scale * 0.5f), scale );
 	}
 }

@@ -5,10 +5,8 @@ namespace Doom;
 
 public abstract class Monster : BaseCombatNpc
 {
-	internal static bool Supports( int id ) => Soldier.IsSoldier( id ) || LegacyOfRust.Actors.Supports( id ) || id is >= 3001 and <= 3006 or 7 or 16 or 58 or 64 or 66 or 67 or 68 or 69 or 71;
 	internal static BBox Hull( BoxCollider box ) => new( box.Center - box.Scale / 2, box.Center + box.Scale / 2 );
 	internal GameObject Enemy => (ActiveSchedule as CombatEngageSchedule)?.Target;
-	internal static bool Flies( int id ) => LegacyOfRust.Actors.Flies( id ) || id is 3005 or 3006 or 71;
 	[Property] public int PainChance { get; set; }
 	[Property] public SoundEvent PainSound { get; set; }
 	[Sync( SyncFlags.FromHost )] protected TimeUntil PainUntil { get; set; }

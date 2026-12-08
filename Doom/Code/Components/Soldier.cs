@@ -14,7 +14,6 @@ public sealed class MonsterRifle : MonsterAttack
 
 public class Soldier : Monster
 {
-	internal static bool IsSoldier( int id ) => id is 3004 or 9 or 65 or 84;
 	[Property] public int FireFrameTics { get; set; }
 	[Sync( SyncFlags.FromHost )] private TimeUntil FiringUntil { get; set; }
 

@@ -10,6 +10,8 @@ internal sealed record AmmoPool( string Name, string Title, int Capacity, int Cl
 	internal string Path => $"{Directory}/{Name}.ammo";
 }
 
+internal enum AmmoSlot { Bullets, Shells, Cells, Rockets }
+
 internal static class AmmoPools
 {
 	internal static readonly AmmoPool[] Defaults =
@@ -31,17 +33,17 @@ internal static class AmmoPools
 			return label.Length == 0 ? null : $"Backpack ({label})";
 		}
 
-		var (slot, clips) = Pickup( id );
-		var pool = pools[slot];
-		return clips == 0 || pool.Directory == "ammo" ? null : $"{pool.Title} (+{(long)clips * pool.Clip}/{pool.Capacity})";
+		if ( Pickup( id, pools ) is not { } pickup || pickup.Pool.Directory == "ammo" ) return null;
+		var (pool, clips) = pickup;
+		return $"{pool.Title} (+{(long)clips * pool.Clip}/{pool.Capacity})";
 	}
 
-	internal static (int Slot, int Clips) Pickup( int thing ) => thing switch
+	internal static (AmmoPool Pool, int Clips)? Pickup( int thing, AmmoPool[] pools ) => thing switch
 	{
-		2007 => (0, 1), 2048 => (0, 5),
-		2008 => (1, 1), 2049 => (1, 5),
-		2047 => (2, 1), 17 => (2, 5),
-		2010 => (3, 1), 2046 => (3, 5),
-		_ => default
+		2007 => (pools[(int)AmmoSlot.Bullets], 1), 2048 => (pools[(int)AmmoSlot.Bullets], 5),
+		2008 => (pools[(int)AmmoSlot.Shells], 1), 2049 => (pools[(int)AmmoSlot.Shells], 5),
+		2047 => (pools[(int)AmmoSlot.Cells], 1), 17 => (pools[(int)AmmoSlot.Cells], 5),
+		2010 => (pools[(int)AmmoSlot.Rockets], 1), 2046 => (pools[(int)AmmoSlot.Rockets], 5),
+		_ => null
 	};
 }

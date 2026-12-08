@@ -18,10 +18,10 @@ partial class MapLoader
 	{
 		if ( type.Category is ThingCategory.PlayerStart or ThingCategory.DeathmatchStart ) return true;
 
-		if ( type.Category == ThingCategory.Monster && type.Id is not (72 or 88) && !Monster.Supports( type.Id )
+		if ( type.Category == ThingCategory.Monster && type.Id is not (72 or 88) && MonsterDefinition.Find( type.Id ) is null
 			|| type.Category == ThingCategory.Powerup && !SupplyPickup.HandlesPowerup( type.Id )
 			|| type.Category == ThingCategory.Weapon && !Weapon.IsPickup( type.Id )
-			|| type.Category == ThingCategory.Ammo && type.Id != 8 && AmmoPools.Pickup( type.Id ).Clips == 0 )
+			|| type.Category == ThingCategory.Ammo && type.Id != 8 && AmmoPools.Pickup( type.Id, Wads.Ammo ) is null )
 			return false;
 
 		if ( (thing.Flags & ThingFlags.MultiplayerOnly) != 0 ) return false;
@@ -68,7 +68,7 @@ partial class MapLoader
 
 		// Physics carries loose objects only while they're standing on the platform.
 		if ( moving && !go.GetComponent<Rigidbody>().IsValid() )
-			go.Parent = hanging ? _ceilingObjects[sector] : _floorObjects[sector];
+			go.Parent = Plane( sector, hanging ).Object;
 
 		go.WorldPosition = World( thing.X, thing.Y, z + (hanging ? -thing.Height : thing.Height) );
 		// Binary maps place things facing one of eight compass directions.

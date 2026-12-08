@@ -10,10 +10,10 @@ public sealed partial class EpisodeEnding : Component
 	[Property] public bool Scroll { get; set; }
 	[Property] public SoundEvent TitleSound { get; set; }
 	[Property] public string Music { get; set; }
-	private bool opened;
+	private enum Stage { Waiting, Story, Revealed, Artwork, Dismissed }
+	private Stage stage;
 	[Property] public string PicturePath { get; set; }
 	private Texture picture;
-	private bool dismissed;
 	[Sync( SyncFlags.FromHost )] public bool Started { get; private set; }
 	[Sync( SyncFlags.FromHost )] private TimeSince age { get; set; }
 	private Texture panorama, title;
@@ -39,17 +39,16 @@ public sealed partial class EpisodeEnding : Component
 
 	protected override void OnUpdate()
 	{
-		if ( !Started || dismissed || Application.IsHeadless || !Scene.Camera.IsValid() ) return;
-		if ( !opened )
+		if ( !Started || stage == Stage.Dismissed || Application.IsHeadless || !Scene.Camera.IsValid() ) return;
+		if ( stage == Stage.Waiting )
 		{
-			opened = true;
-			storyDone = string.IsNullOrWhiteSpace( Story );
+			stage = string.IsNullOrWhiteSpace( Story ) ? Stage.Artwork : Stage.Story;
 			stageAge = 0;
-			GetComponentInParent<MapMusic>()?.Play( storyDone ? Music : StoryMusic );
+			GetComponentInParent<MapMusic>()?.Play( stage == Stage.Artwork ? Music : StoryMusic );
 		}
 
 		using var painter = Scene.Camera.BeginOverlay();
-		if ( !storyDone )
+		if ( stage is Stage.Story or Stage.Revealed )
 		{
 			DrawStory( painter );
 			return;
@@ -57,7 +56,7 @@ public sealed partial class EpisodeEnding : Component
 		if ( Destination is not null ) return;
 		picture ??= Texture.Load( PicturePath, false );
 		if ( picture is not { IsError: false, Height: > 0 } ) return;
-		if ( Input.Pressed( "use" ) ) { dismissed = true; return; }
+		if ( Input.Pressed( "use" ) ) { stage = Stage.Dismissed; return; }
 		var bounds = painter.Bounds;
 		float scale = System.MathF.Min( bounds.Height / (picture.Height * 1.2f), bounds.Width / 320f );
 		var size = new Vector2( picture.Width, picture.Height * 1.2f ) * scale;
@@ -98,8 +97,8 @@ public sealed partial class EpisodeEnding : Component
 	[Rpc.Host]
 	private void ContinueCampaign()
 	{
-		if ( !Started || dismissed || Destination is null || GetComponentInParent<MapInstance>() is not { IsLoaded: true } map ) return;
-		dismissed = true;
+		if ( !Started || stage == Stage.Dismissed || Destination is null || GetComponentInParent<MapInstance>() is not { IsLoaded: true } map ) return;
+		stage = Stage.Dismissed;
 		CampaignTravel.Begin( map, Destination );
 	}
 

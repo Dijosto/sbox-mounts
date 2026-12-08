@@ -12,6 +12,7 @@ namespace Doom;
 partial class MapLoader
 {
 	private int[][] _neighbours;
+	private List<int>[] _sectorLines;
 	private LineSpecial[] _lineSpecials;
 	private List<(SectorAction Action, int Amount)>[] _actions;
 	private bool[] _dynamic;
@@ -71,8 +72,7 @@ partial class MapLoader
 		_stairReach = [];
 		stairChains.Clear();
 
-		FindNeighbours();
-		FindShortestTextures();
+		ReadSectorBoundaries();
 		FindLineTargets();
 		bossRules = BossRules();
 		bool hasKeen = Map.Things.Any( thing => thing.Type == 72 );
@@ -105,46 +105,32 @@ partial class MapLoader
 	private void AddAction( int sector, SectorAction action, int amount )
 		=> (_actions[sector] ??= []).Add( (action, amount) );
 
-	/// <summary>
-	/// getNextSector: sectors on the other side of two-sided lines. Vanilla checks the two-sided flag,
-	/// not just whether the line has a back side.
-	/// </summary>
-	private void FindNeighbours()
+	// Both sides contribute texture heights, even on self-referencing lines.
+	private void ReadSectorBoundaries()
 	{
+		_sectorLines = new List<int>[_sectors.Count];
 		var neighbours = new List<int>[_sectors.Count];
-
-		for ( int i = 0; i < _lines.Count; i++ )
-		{
-			if ( !_lines[i].Has( LinedefFlags.TwoSided ) ) continue;
-
-			int a = SectorOf( i, true );
-			int b = SectorOf( i, false );
-			if ( a < 0 || b < 0 || a == b ) continue;
-
-			(neighbours[a] ??= []).Add( b );
-			(neighbours[b] ??= []).Add( a );
-		}
-
-		_neighbours = neighbours.Select( n => n?.Distinct().ToArray() ?? [] ).ToArray();
-	}
-
-	/// <summary>For raise-to-texture (30, 96): the shortest lower texture on any two-sided line of the sector.</summary>
-	private void FindShortestTextures()
-	{
 		_shortestLower = new float[_sectors.Count];
 		_shortestUpper = new float[_sectors.Count];
 		for ( int i = 0; i < _lines.Count; i++ )
 		{
-			if ( !_lines[i].Has( LinedefFlags.TwoSided ) ) continue;
+			var line = _lines[i];
 			int front = SectorOf( i, true ), back = SectorOf( i, false );
-			if ( front < 0 || back < 0 ) continue;
-			ReadSide( i, true, front, back );
-			ReadSide( i, false, front, back );
+			if ( front >= 0 ) (_sectorLines[front] ??= []).Add( i );
+			if ( back >= 0 && back != front ) (_sectorLines[back] ??= []).Add( i );
+			if ( front < 0 || back < 0 || !line.Has( LinedefFlags.TwoSided ) ) continue;
+			if ( front != back )
+			{
+				(neighbours[front] ??= []).Add( back );
+				(neighbours[back] ??= []).Add( front );
+			}
+			ReadSide( _sides[line.RightSidedef], front, back );
+			ReadSide( _sides[line.LeftSidedef], front, back );
 		}
+		_neighbours = neighbours.Select( n => n?.Distinct().ToArray() ?? [] ).ToArray();
 
-		void ReadSide( int line, bool front, int a, int b )
+		void ReadSide( Sidedef side, int a, int b )
 		{
-			if ( !TryGetSide( line, front, out var side, out _, out _ ) ) return;
 			Include( side.Lower, _shortestLower, a, b );
 			Include( side.Upper, _shortestUpper, a, b );
 		}
@@ -162,6 +148,7 @@ partial class MapLoader
 	{
 		var unknown = new HashSet<int>();
 		ILookup<int, int> linesById = null;
+		ILookup<ushort, int> sectorsByTag = null;
 		_wallScroll.Clear();
 		_planeLightSources.Clear();
 		_planeScroll.Clear();
@@ -177,10 +164,8 @@ partial class MapLoader
 			if ( line.Special == 0 ) continue;
 			if ( line.Special == 223 )
 			{
-				if ( line.StartVertex >= _vertexes.Count || line.EndVertex >= _vertexes.Count ) continue;
-				var a = _vertexes[line.StartVertex];
-				var b = _vertexes[line.EndVertex];
-				float x = MathF.Abs( b.X - a.X ), y = MathF.Abs( b.Y - a.Y );
+				if ( LineVector( line ) is not { } delta ) continue;
+				float x = MathF.Abs( delta.x ), y = MathF.Abs( delta.y );
 				int length = (int)(MathF.Max( x, y ) + MathF.Min( x, y ) / 2);
 				int retained = (int)Math.Min( 65536, 0xd000 + 0x1eb8L * length / 128 );
 				// Scale the native floor grip by the loss of momentum relative to an ordinary floor.
@@ -189,10 +174,8 @@ partial class MapLoader
 			}
 			if ( line.Special is >= 2048 and <= 2050 )
 			{
-				if ( line.StartVertex >= _vertexes.Count || line.EndVertex >= _vertexes.Count ) continue;
-				var a = _vertexes[line.StartVertex];
-				var b = _vertexes[line.EndVertex];
-				var offset = new Vector2( a.X - b.X, b.Y - a.Y ) / FlatSize;
+				if ( LineVector( line ) is not { } delta ) continue;
+				var offset = new Vector2( -delta.x, delta.y ) / FlatSize;
 				if ( line.Special != 2049 ) _planeOffsets[(line.Tag, false)] = _planeOffsets.GetValueOrDefault( (line.Tag, false) ) + offset;
 				if ( line.Special != 2048 ) _planeOffsets[(line.Tag, true)] = _planeOffsets.GetValueOrDefault( (line.Tag, true) ) + offset;
 				continue;
@@ -210,10 +193,8 @@ partial class MapLoader
 			}
 			if ( line.Special is 216 or >= 246 and <= 248 or >= 250 and <= 253 )
 			{
-				if ( line.StartVertex >= _vertexes.Count || line.EndVertex >= _vertexes.Count ) continue;
-				var a = _vertexes[line.StartVertex];
-				var b = _vertexes[line.EndVertex];
-				var step = new Vector2( b.X - a.X, b.Y - a.Y ) / 32f;
+				if ( LineVector( line ) is not { } delta ) continue;
+				var step = delta / 32f;
 				if ( line.Special is 216 or >= 246 and <= 248 )
 				{
 					int source = SectorOf( i, true );
@@ -281,9 +262,9 @@ partial class MapLoader
 			// Vanilla would act on every untagged sector here, which is never what the map meant.
 			if ( !special.UsesTag || line.Tag == 0 ) continue;
 
-			for ( int s = 0; s < _sectors.Count; s++ )
+			sectorsByTag ??= Enumerable.Range( 0, _sectors.Count ).ToLookup( s => _sectors[s].Tag );
+			foreach ( int s in sectorsByTag[line.Tag] )
 			{
-				if ( _sectors[s].Tag != line.Tag ) continue;
 				if ( special.Action == SectorAction.ElevatorToFloor ) _linkedFloorTargets.Add( (s, SectorOf( i, true ), true) );
 
 				foreach ( var action in (SectorAction[])[special.Action, special.Secondary] )
@@ -319,7 +300,7 @@ partial class MapLoader
 	private void AddTaggedWallScroll( int control, IEnumerable<int> targets )
 	{
 		var line = _lines[control];
-		var step = LineVector( line ) / 32f;
+		var step = LineVector( line ).GetValueOrDefault() / 32f;
 		if ( line.Special != 254 )
 		{
 			if ( line.Tag == 0 || !TryGetSide( control, true, out var side, out _, out _ ) ) return;
@@ -333,7 +314,7 @@ partial class MapLoader
 			var scroll = step;
 			if ( line.Special == 254 )
 			{
-				var axis = LineVector( target ).Normal;
+				var axis = LineVector( target ).GetValueOrDefault().Normal;
 				scroll = new Vector2( -Vector2.Dot( step, axis ), step.y * axis.x - step.x * axis.y );
 			}
 			Add( target.RightSidedef, scroll );
@@ -345,14 +326,14 @@ partial class MapLoader
 			if ( side != Linedef.NoSidedef && side < _sides.Count )
 				_wallScroll[side] = _wallScroll.GetValueOrDefault( side ) + scroll;
 		}
+	}
 
-		Vector2 LineVector( Linedef edge )
-		{
-			if ( edge.StartVertex >= _vertexes.Count || edge.EndVertex >= _vertexes.Count ) return Vector2.Zero;
-			var a = _vertexes[edge.StartVertex];
-			var b = _vertexes[edge.EndVertex];
-			return new Vector2( b.X - a.X, b.Y - a.Y );
-		}
+	private Vector2? LineVector( Linedef edge )
+	{
+		if ( edge.StartVertex >= _vertexes.Count || edge.EndVertex >= _vertexes.Count ) return null;
+		var a = _vertexes[edge.StartVertex];
+		var b = _vertexes[edge.EndVertex];
+		return new Vector2( b.X - a.X, b.Y - a.Y );
 	}
 
 	private void AddGeneralizedStairs( int line, int start )
@@ -370,33 +351,27 @@ partial class MapLoader
 	private void AddStairs( int start, float stepSize, List<int> chain = null, bool ignoreTexture = false )
 	{
 		var flat = _sectors[start].FloorFlat;
-		var visited = new HashSet<int> { start };
-		float height = _sectors[start].FloorHeight + stepSize;
-
-		chain?.Add( start );
-		AddAction( start, SectorAction.Stairs8, 0 );
-		_stairReach.Add( (start, height) );
-
-		for ( int sector = start; ; )
+		var visited = new HashSet<int>();
+		float height = _sectors[start].FloorHeight;
+		int sector = start;
+		while ( sector >= 0 )
 		{
-			int next = -1;
-			for ( int i = 0; i < _lines.Count && next < 0; i++ )
-			{
-				if ( !_lines[i].Has( LinedefFlags.TwoSided ) || SectorOf( i, true ) != sector ) continue;
-
-				int back = SectorOf( i, false );
-				if ( back >= 0 && (ignoreTexture || _sectors[back].FloorFlat == flat) && !visited.Contains( back ) )
-					next = back;
-			}
-
-			if ( next < 0 ) break;
-
+			visited.Add( sector );
+			chain?.Add( sector );
+			AddAction( sector, SectorAction.Stairs8, 0 );
 			height += stepSize;
-			if ( chain is null ) _stairNext[sector] = next;
-			else chain.Add( next );
-			visited.Add( next );
-			AddAction( next, SectorAction.Stairs8, 0 );
-			_stairReach.Add( (next, height) );
+			_stairReach.Add( (sector, height) );
+
+			int next = -1;
+			foreach ( int line in _sectorLines[sector] ?? [] )
+			{
+				if ( !_lines[line].Has( LinedefFlags.TwoSided ) || SectorOf( line, true ) != sector ) continue;
+				int back = SectorOf( line, false );
+				if ( back < 0 || visited.Contains( back ) || (!ignoreTexture && _sectors[back].FloorFlat != flat) ) continue;
+				next = back;
+				break;
+			}
+			if ( chain is null && next >= 0 ) _stairNext[sector] = next;
 			sector = next;
 		}
 	}
@@ -410,16 +385,14 @@ partial class MapLoader
 	/// </summary>
 	private void AddDonut( int pillar )
 	{
-		int firstLine = Enumerable.Range( 0, _lines.Count ).FirstOrDefault( i => SectorOf( i, true ) == pillar || SectorOf( i, false ) == pillar, -1 );
+		int firstLine = _sectorLines[pillar]?[0] ?? -1;
 		if ( firstLine < 0 || !_lines[firstLine].Has( LinedefFlags.TwoSided ) ) return;
 
 		int ring = SectorOf( firstLine, true ) == pillar ? SectorOf( firstLine, false ) : SectorOf( firstLine, true );
 		if ( ring < 0 ) return;
 
-		for ( int i = 0; i < _lines.Count; i++ )
+		foreach ( int i in _sectorLines[ring] )
 		{
-			if ( SectorOf( i, true ) != ring && SectorOf( i, false ) != ring ) continue;
-
 			int back = SectorOf( i, false );
 			if ( back == pillar || back < 0 ) continue;
 

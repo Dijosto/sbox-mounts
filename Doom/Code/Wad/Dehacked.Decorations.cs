@@ -8,6 +8,7 @@ partial class Dehacked
 	private sealed class Actor
 	{
 		public string Title;
+		public int? InitialFrame;
 		public int Radius = 20, Height = 16, Flags, Moving;
 	}
 
@@ -18,11 +19,11 @@ partial class Dehacked
 		var types = new Dictionary<int, ThingType>();
 		foreach ( var (slot, id) in actors )
 		{
-			if ( id <= 0 || ThingTypes.All.ContainsKey( id ) || !starts.TryGetValue( slot + 1, out int start ) ) continue;
+			if ( id <= 0 || ThingTypes.All.ContainsKey( id ) ) continue;
 			var actor = properties[slot + 1];
 			if ( (actor.Flags & ~(2 | 256 | 512)) != 0 || actor.Radius <= 0 || actor.Height <= 0 ) continue;
-			if ( !frames.TryGetValue( start, out var first ) ) continue;
-			if ( first.Sprite < 0 && actions.GetValueOrDefault( start ) == "Look" && actions.GetValueOrDefault( actor.Moving ) == "PlaySound"
+			if ( actor.InitialFrame is not int start || !frames.TryGetValue( start, out var first ) ) continue;
+			if ( first.Sprite < 0 && actions.GetValueOrDefault( start ) == FrameAction.Look && actions.GetValueOrDefault( actor.Moving ) == FrameAction.PlaySound
 				&& frames.TryGetValue( actor.Moving, out var play ) && play.Duration > 0 && (play.Next is -1 or 0 || play.Next == actor.Moving)
 				&& sounds.TryGetValue( play.Arg1, out var sound ) )
 			{

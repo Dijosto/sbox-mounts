@@ -121,9 +121,7 @@ public sealed partial class MovableSector : Component
 
 	protected override void OnFixedUpdate()
 	{
-		if ( IsProxy || _mover is null ) return;
-
-		if ( _mover.Tick( Time.Delta ) ) return;
+		if ( IsProxy || _mover is not { Paused: false } mover || mover.Tick( Time.Delta ) ) return;
 		_mover = null;
 		if ( pendingSurface.IsValid() && pendingMaterial is not null ) pendingSurface.Replacement = pendingMaterial;
 		if ( pendingSpecial is int special ) SetSpecial( special );

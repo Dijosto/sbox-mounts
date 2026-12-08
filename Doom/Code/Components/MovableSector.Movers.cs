@@ -35,8 +35,8 @@ partial class MovableSector
 		switch ( action )
 		{
 			case SectorAction.GeneralizedCrusher when ResumeCrusher(): return true;
-			case SectorAction.CeilingCrushStop: return StopCrusher();
-			case SectorAction.PlatStop: return StopPlat();
+			case SectorAction.CeilingCrushStop: return SetPaused<CeilingMover>( true );
+			case SectorAction.PlatStop: return SetPaused<PlatMover>( true );
 			case SectorAction.GeneralizedLift when SectorMoves.Lift.FromLine( amount ).Target == SectorMoves.LiftTarget.Perpetual && ResumePlat(): return true;
 			case SectorAction.Stairs8: return BuildStairs( 8, FloorSpeed / 4 );
 			case SectorAction.Stairs16Turbo: return BuildStairs( 16, FloorSpeed * 4 );
@@ -107,6 +107,12 @@ partial class MovableSector
 		var self = Heights;
 		var neighbours = NeighbourHeights.ToArray();
 
+		if ( SectorMoves.FloorDestination( action, self, neighbours, ShortestLowerTexture ) is { } floor )
+		{
+			if ( action == SectorAction.FloorRaiseToTexture && !(ShortestLowerTexture > 0) ) return null;
+			return new FloorMover( this, floor.Target, floor.Speed );
+		}
+
 		switch ( action )
 		{
 			case SectorAction.GeneralizedDoor or SectorAction.DoorRaise or SectorAction.DoorOpen or SectorAction.DoorClose
@@ -143,41 +149,9 @@ partial class MovableSector
 					: new FloorMover( this, target, plane.Speed, plane.Direction );
 			}
 
-			case SectorAction.FloorLowerToHighest:
-				return new FloorMover( this, SectorMoves.HighestFloor( neighbours ), FloorSpeed );
-
-			case SectorAction.FloorLowerToLowest or SectorAction.FloorLowerAndChange:
-				return new FloorMover( this, SectorMoves.LowestFloor( self, neighbours ), FloorSpeed );
-
-			case SectorAction.FloorTurboLower:
-			{
-				float target = SectorMoves.HighestFloor( neighbours );
-				if ( target != self.Floor ) target += 8;
-				return new FloorMover( this, target, FloorSpeed * 4 );
-			}
-
-			case SectorAction.FloorRaiseToLowestCeiling or SectorAction.FloorRaiseCrush:
-				return new FloorMover( this, SectorMoves.RaiseFloorTarget( self, neighbours, action == SectorAction.FloorRaiseCrush ), FloorSpeed );
-
-			case SectorAction.FloorRaiseToNearest:
-				return new FloorMover( this, SectorMoves.NextHigherFloor( self.Floor, neighbours ), FloorSpeed );
-			case SectorAction.FloorLowerToNearest:
-				return new FloorMover( this, SectorMoves.NextLowerFloor( self.Floor, neighbours ), FloorSpeed );
 			case SectorAction.ElevatorUp or SectorAction.ElevatorDown:
 				float stop = action == SectorAction.ElevatorUp ? SectorMoves.NextHigherFloor( self.Floor, neighbours ) : SectorMoves.NextLowerFloor( self.Floor, neighbours );
 				return new FloorMover( this, stop, 4, clearance: self.Ceiling - self.Floor );
-
-			case SectorAction.FloorRaiseTurbo:
-				return new FloorMover( this, SectorMoves.NextHigherFloor( self.Floor, neighbours ), FloorSpeed * 4 );
-
-			case SectorAction.FloorRaise24 or SectorAction.FloorRaise24AndChange:
-				return new FloorMover( this, self.Floor + 24, FloorSpeed );
-
-			case SectorAction.FloorRaise512:
-				return new FloorMover( this, self.Floor + 512, FloorSpeed );
-
-			case SectorAction.FloorRaiseToTexture:
-				return ShortestLowerTexture > 0 ? new FloorMover( this, self.Floor + ShortestLowerTexture, FloorSpeed ) : null;
 
 			case SectorAction.CeilingLowerToFloor:
 				return new CeilingMover( this, CeilingSpeed ) { Bottom = self.Floor, Direction = -1 };
@@ -262,48 +236,21 @@ partial class MovableSector
 		return true;
 	}
 
-	private bool StopCrusher()
-	{
-		if ( _mover is not CeilingMover { Direction: not 0 } ceiling ) return false;
+	public bool ResumeCrusher() => SetPaused<CeilingMover>( false );
+	public bool ResumePlat() => SetPaused<PlatMover>( false );
 
-		ceiling.OldDirection = ceiling.Direction;
-		ceiling.Direction = 0;
+	private bool SetPaused<T>( bool paused ) where T : Mover
+	{
+		if ( _mover is not T mover || mover.Paused == paused ) return false;
+		mover.Paused = paused;
 		return true;
 	}
-
-	public bool ResumeCrusher()
-	{
-		if ( _mover is not CeilingMover { Direction: 0 } ceiling ) return false;
-
-		ceiling.Direction = ceiling.OldDirection;
-		return true;
-	}
-
-	private bool StopPlat()
-	{
-		if ( _mover is not PlatMover plat || plat.Status == PlatMover.State.Stasis ) return false;
-
-		plat.OldStatus = plat.Status;
-		plat.Status = PlatMover.State.Stasis;
-		return true;
-	}
-
-	public bool ResumePlat()
-	{
-		if ( _mover is not PlatMover { Status: PlatMover.State.Stasis } plat ) return false;
-
-		plat.Status = plat.OldStatus;
-		return true;
-	}
-
-	// ------------------------------------------------------------------
-	// Thinkers
-	// ------------------------------------------------------------------
 
 	private abstract class Mover( MovableSector sector, float speed )
 	{
 		protected readonly MovableSector Sector = sector;
 		public float Speed = speed;
+		public bool Paused;
 		private float _stoneTimer;
 
 		/// <summary>Advances the mover. False once it has finished and should be removed.</summary>
@@ -385,14 +332,13 @@ partial class MovableSector
 	private sealed class CeilingMover( MovableSector sector, float speed ) : Mover( sector, speed )
 	{
 		public float Top, Bottom;
-		public int Direction, OldDirection;
+		public int Direction;
 		public bool Cycles, Quiet, PlayStop, SlowOnContact;
 		private readonly float normalSpeed = speed;
 		private long lastDamageInterval = -1;
 
 		public override bool Tick( float delta )
 		{
-			if ( Direction == 0 ) return true;
 			if ( !Quiet ) GrindSound( delta, true );
 
 			bool descending = Direction < 0;
@@ -420,49 +366,34 @@ partial class MovableSector
 	private sealed class PlatMover( MovableSector sector, PlatMover.Kind kind, float speed ) : Mover( sector, speed )
 	{
 		public enum Kind { PerpetualRaise, DownWaitUpStay, RaiseAndChange }
-		public enum State { Up, Down, Waiting, Stasis }
+		public enum State { Up, Down, Waiting }
 
 		public float Low;
 		public float High;
 		public float Wait;
 		public State Status;
-		public State OldStatus;
 		private float _count;
 
 		public override bool Tick( float delta )
 		{
-
-			switch ( Status )
+			if ( Status == State.Waiting )
 			{
-				case State.Up:
-					if ( kind == Kind.RaiseAndChange )
-						GrindSound( delta, false );
-
-					if ( !Sector.MovePlane( false, High, Speed, delta ) ) return true;
-
-					_count = Wait;
-					Status = State.Waiting;
-					Sector.Play( Sector.PlatStopSound, false );
-					return kind == Kind.PerpetualRaise;
-
-				case State.Down:
-					if ( !Sector.MovePlane( false, Low, Speed, delta ) ) return true;
-
-					_count = Wait;
-					Status = State.Waiting;
-					Sector.Play( Sector.PlatStopSound, false );
-					return true;
-
-				case State.Waiting:
-					_count -= delta;
-					if ( _count > 0 ) return true;
-
+				_count -= delta;
+				if ( _count <= 0 )
+				{
 					Status = Sector.FloorHeight == Low ? State.Up : State.Down;
 					Sector.Play( Sector.PlatStartSound, false );
-					return true;
+				}
+				return true;
 			}
 
-			return true;
+			bool up = Status == State.Up;
+			if ( up && kind == Kind.RaiseAndChange ) GrindSound( delta, false );
+			if ( !Sector.MovePlane( false, up ? High : Low, Speed, delta ) ) return true;
+			Status = State.Waiting;
+			_count = Wait;
+			Sector.Play( Sector.PlatStopSound, false );
+			return !up || kind == Kind.PerpetualRaise;
 		}
 	}
 }

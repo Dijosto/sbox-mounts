@@ -11,7 +11,7 @@ partial class ThingPrefabLoader
 			var starter = go.AddComponent<StarterWeapon>();
 			bool pistol = type.Id == StarterWeapon.Pistol;
 			Configure( starter, pistol ? "Pistol" : "Fist", pistol ? "pistol" : "punch", pistol ? 1 : 0,
-				pistol ? "bullets" : null, pistol ? 14 : 17, pistol ? "DSPISTOL" : "DSPUNCH", 1 );
+				pistol ? AmmoSlot.Bullets : null, pistol ? 14 : 17, pistol ? "DSPISTOL" : "DSPUNCH", 1 );
 			if ( !pistol )
 			{
 				starter.Ballistics = new() { Range = 64 * Host.UnitScale, Radius = 0, Force = 0, Damage = 20, Pellets = 1 };
@@ -21,33 +21,15 @@ partial class ThingPrefabLoader
 			return starter;
 		}
 		if ( type.Id == 2003 )
-		{
-			var launcher = go.AddComponent<RocketLauncher>();
-			Configure( launcher, "Rocket Launcher", "rpg", 4, "rockets", 20, "DSRLAUNC", 1 );
-			launcher.PrimaryAutomatic = true;
-			launcher.ProjectilePath = Host.ThingPrefab( stack, Projectile.Rocket.Id );
-			launcher.Frames = LoadFrames( ["MISGA0", "MISGB0", "MISFA0", "MISFB0", "MISFC0", "MISFD0"] );
-			return launcher;
-		}
+			return AddLauncher<RocketLauncher>( go, "Rocket Launcher", "rpg", 4, AmmoSlot.Rockets, 20, "DSRLAUNC", Projectile.Rocket,
+				["MISGA0", "MISGB0", "MISFA0", "MISFB0", "MISFC0", "MISFD0"] );
 		if ( AddLegacyWeapon( go ) is { } replacement ) return replacement;
 		if ( type.Id == 2004 )
-		{
-			var plasma = go.AddComponent<PlasmaRifle>();
-			Configure( plasma, "Plasma Rifle", "rifle", 5, "cells", 3, "DSPLASMA", 1 );
-			plasma.PrimaryAutomatic = true;
-			plasma.ProjectilePath = Host.ThingPrefab( stack, Projectile.Plasma.Id );
-			plasma.Frames = LoadFrames( ["PLSGA0", "PLSGB0", "PLSFA0", "PLSFB0"] );
-			return plasma;
-		}
+			return AddLauncher<PlasmaRifle>( go, "Plasma Rifle", "rifle", 5, AmmoSlot.Cells, 3, "DSPLASMA", Projectile.Plasma,
+				["PLSGA0", "PLSGB0", "PLSFA0", "PLSFB0"] );
 		if ( type.Id == 2006 )
-		{
-			var bfg = go.AddComponent<Bfg9000>();
-			Configure( bfg, "BFG9000", "rpg", 6, "cells", 40, "DSBFG", 1 );
-			bfg.PrimaryAutomatic = true;
-			bfg.ProjectilePath = Host.ThingPrefab( stack, Projectile.BfgBall.Id );
-			bfg.Frames = LoadFrames( ["BFGGA0", "BFGGB0", "BFGFA0", "BFGFB0"] );
-			return bfg;
-		}
+			return AddLauncher<Bfg9000>( go, "BFG9000", "rpg", 6, AmmoSlot.Cells, 40, "DSBFG", Projectile.BfgBall,
+				["BFGGA0", "BFGGB0", "BFGFA0", "BFGFB0"] );
 		if ( type.Id == 2005 )
 		{
 			var saw = go.AddComponent<Chainsaw>();
@@ -63,14 +45,14 @@ partial class ThingPrefabLoader
 		if ( type.Id == 2002 )
 		{
 			var chain = go.AddComponent<Chaingun>();
-			Configure( chain, "Chaingun", "rifle", 3, "bullets", 8, "DSPISTOL", 1 );
+			Configure( chain, "Chaingun", "rifle", 3, AmmoSlot.Bullets, 8, "DSPISTOL", 1 );
 			chain.Frames = LoadFrames( ["CHGGA0", "CHGGB0", "CHGFA0", "CHGFB0"] );
 			return chain;
 		}
 
 		var weapon = go.AddComponent<Shotgun>();
 		weapon.DoubleBarrel = type.Id == 82;
-		Configure( weapon, weapon.DoubleBarrel ? "Super Shotgun" : "Shotgun", "shotgun", 2, "shells",
+		Configure( weapon, weapon.DoubleBarrel ? "Super Shotgun" : "Shotgun", "shotgun", 2, AmmoSlot.Shells,
 			weapon.DoubleBarrel ? 51 : 37, weapon.DoubleBarrel ? "DSDSHTGN" : "DSSHOTGN", weapon.DoubleBarrel ? 20 : 7 );
 		if ( weapon.DoubleBarrel )
 		{
@@ -85,16 +67,27 @@ partial class ThingPrefabLoader
 		return weapon;
 	}
 
-	private void Configure( Weapon weapon, string title, string hold, int slot, string ammo, int tics, string sound, int pellets )
+	private T AddLauncher<T>( GameObject go, string title, string hold, int slot, AmmoSlot? ammo, int tics, string sound,
+		ThingType projectile, string[] frames ) where T : ProjectileWeapon, new()
+	{
+		var weapon = go.AddComponent<T>();
+		Configure( weapon, title, hold, slot, ammo, tics, sound, 1 );
+		weapon.PrimaryAutomatic = true;
+		weapon.ProjectilePath = Host.ThingPrefab( stack, projectile.Id );
+		weapon.Frames = LoadFrames( frames );
+		return weapon;
+	}
+
+	private void Configure( Weapon weapon, string title, string hold, int slot, AmmoSlot? ammo, int tics, string sound, int pellets )
 	{
 		weapon.DisplayName = title;
 		weapon.HoldType = hold;
 		weapon.PreferredSlot = slot;
 		weapon.UsesClips = false;
 		weapon.UsesAmmo = ammo is not null;
-		if ( ammo is not null )
+		if ( ammo is { } ammoSlot )
 		{
-			var pool = stack.Ammo.First( pool => pool.Name == ammo );
+			var pool = stack.Ammo[(int)ammoSlot];
 			weapon.PrimaryAmmoType = GameResource.Load<BaseAmmoResource>( Host.Url( pool.Path ) );
 			weapon.PickupAmmo = type.Id == StarterWeapon.Pistol ? stack.Patch.InitialBullets : (int)System.Math.Min( int.MaxValue, 2L * pool.Clip );
 		}

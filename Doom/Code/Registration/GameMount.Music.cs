@@ -17,7 +17,7 @@ partial class GameMount
 		var wad = stack.Primary;
 		foreach ( var lump in wad.Music.Unique ) RegisterRecording( context, lump );
 		foreach ( var name in stack.MusicNames )
-			if ( stack.Wads.Select( w => w.FindLump( name ) ).FirstOrDefault( l => l is not null ) is { } track )
+			if ( stack.FindLump( name ) is { } track )
 				RegisterRecording( context, track );
 		foreach ( var info in wad.Lumps.Where( l => l.Name == "TRAKINFO" ) )
 		{
@@ -61,7 +61,7 @@ partial class GameMount
 			if ( map is ['E', >= '1' and <= '9', 'M', >= '1' and <= '9'] )
 			{
 				name = "D_" + map;
-				if ( map[1] == '4' && !stack.Wads.Any( wad => wad.FindLump( name ) is not null ) )
+				if ( map[1] == '4' && stack.FindLump( name ) is null )
 					name = "D_" + FourthEpisode[map[3] - '1'];
 			}
 			else if ( map.StartsWith( "MAP", StringComparison.Ordinal ) && int.TryParse( map.AsSpan( 3 ), out int n ) && n >= 1 && n <= SequelTracks.Length )
@@ -72,7 +72,7 @@ partial class GameMount
 
 	internal string MusicRecording( WadStack stack, string name )
 	{
-		if ( name is null || stack.Wads.Select( w => w.FindLump( name ) ).FirstOrDefault( l => l is not null ) is not { } score ) return null;
+		if ( name is null || stack.FindLump( name ) is not { } score ) return null;
 		if ( recordings.TryGetValue( score, out var direct ) ) return direct;
 		if ( soundtracks.Count == 0 ) return null;
 

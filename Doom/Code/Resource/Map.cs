@@ -68,7 +68,7 @@ public partial class MapLoader( string wadName, MapData map ) : SceneLoader<Game
 		BuildGeometry();
 
 		// Things first: teleport lines link to the destinations they place.
-		if ( Map.Things.Any( t => Monster.Supports( t.Type ) && !Monster.Flies( t.Type ) ) ) Root.Scene.NavMesh.IsEnabled = true;
+		if ( Map.Things.Any( t => MonsterDefinition.Find( t.Type ) is { Flying: false } ) ) Root.Scene.NavMesh.IsEnabled = true;
 		SpawnThings();
 		BuildSpecials();
 

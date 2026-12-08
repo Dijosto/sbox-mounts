@@ -30,8 +30,8 @@ partial class GameMount
 				|| all.Any( frame => frame.Patch.Lump.Wad != baseWad ));
 			var spriteOwner = localSprite ? wad : baseWad;
 			// Pickups and barrels also resolve sounds or first-person artwork through this stack.
-			bool localAmmo = AmmoPools.Pickup( type.Id ) is { Clips: > 0 } pickup && (customPickupSound || stack.Ammo[pickup.Slot].Directory != "ammo");
-			bool localPrefab = decoration || type == BreakableLamp.Type || localSprite || localAmmo || SupplyPickup.HandlesPowerup( type.Id ) || type == SpawnCube.Cube || type.Id is 8 or 72 or 88 or 89 || Monster.Supports( type.Id ) || type.Category is ThingCategory.Projectile or ThingCategory.Weapon or ThingCategory.Key or ThingCategory.Health or ThingCategory.Armor
+			bool localAmmo = AmmoPools.Pickup( type.Id, stack.Ammo ) is { } pickup && (customPickupSound || pickup.Pool.Directory != "ammo");
+			bool localPrefab = decoration || type == BreakableLamp.Type || localSprite || localAmmo || SupplyPickup.HandlesPowerup( type.Id ) || type == SpawnCube.Cube || type.Id is 8 or 72 or 88 or 89 || MonsterDefinition.Find( type.Id ) is not null || type.Category is ThingCategory.Projectile or ThingCategory.Weapon or ThingCategory.Key or ThingCategory.Health or ThingCategory.Armor
 				|| type.Flags.HasFlag( ThingTypeFlags.Explosive );
 			var prefabOwner = localPrefab ? wad : baseWad;
 			var prefabPath = ThingPrefabPath( prefabOwner.Name, type );
@@ -74,7 +74,7 @@ partial class GameMount
 			var tag = type.Category switch
 			{
 				ThingCategory.Weapon => "weapon",
-				ThingCategory.Monster when Monster.Supports( type.Id ) => "npc",
+				ThingCategory.Monster when MonsterDefinition.Find( type.Id ) is not null => "npc",
 				ThingCategory.Ammo or ThingCategory.Health or ThingCategory.Armor or ThingCategory.Key => "item",
 				ThingCategory.Powerup when SupplyPickup.HandlesPowerup( type.Id ) => "item",
 				_ => null

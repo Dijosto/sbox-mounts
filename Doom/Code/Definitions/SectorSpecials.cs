@@ -144,6 +144,28 @@ public static class SectorMoves
 		}
 	}
 
+	internal readonly record struct FloorMove( float Target, float Speed = 1 );
+
+	internal static FloorMove? FloorDestination( SectorAction action, SectorHeights self, IReadOnlyList<SectorHeights> neighbours, float textureHeight )
+	{
+		switch ( action )
+		{
+			case SectorAction.FloorLowerToHighest: return new( HighestFloor( neighbours ) );
+			case SectorAction.FloorTurboLower:
+				float highest = HighestFloor( neighbours );
+				return new( highest == self.Floor ? highest : highest + 8, 4 );
+			case SectorAction.FloorLowerToLowest or SectorAction.FloorLowerAndChange: return new( LowestFloor( self, neighbours ) );
+			case SectorAction.FloorRaiseToLowestCeiling or SectorAction.FloorRaiseCrush: return new( RaiseFloorTarget( self, neighbours, action == SectorAction.FloorRaiseCrush ) );
+			case SectorAction.FloorRaiseToNearest: return new( NextHigherFloor( self.Floor, neighbours ) );
+			case SectorAction.FloorRaiseTurbo: return new( NextHigherFloor( self.Floor, neighbours ), 4 );
+			case SectorAction.FloorLowerToNearest: return new( NextLowerFloor( self.Floor, neighbours ) );
+			case SectorAction.FloorRaise24 or SectorAction.FloorRaise24AndChange: return new( self.Floor + 24 );
+			case SectorAction.FloorRaise512: return new( self.Floor + 512 );
+			case SectorAction.FloorRaiseToTexture: return new( self.Floor + textureHeight );
+			default: return null;
+		}
+	}
+
 	/// <summary>Includes the sector's own floor.</summary>
 	public static float LowestFloor( SectorHeights self, IEnumerable<SectorHeights> neighbours )
 		=> neighbours.Aggregate( self.Floor, ( min, n ) => MathF.Min( min, n.Floor ) );
@@ -191,6 +213,11 @@ public static class SectorMoves
 	public static IEnumerable<(bool Ceiling, float Height)> Reach( SectorAction action, int amount, SectorHeights self,
 		IReadOnlyList<SectorHeights> neighbours, float shortestLowerTexture, float shortestUpperTexture = 0 )
 	{
+		if ( FloorDestination( action, self, neighbours, shortestLowerTexture ) is { } floor )
+		{
+			yield return (false, floor.Target);
+			yield break;
+		}
 		switch ( action )
 		{
 			case SectorAction.GeneralizedDoor or SectorAction.DoorRaise or SectorAction.DoorOpen or SectorAction.DoorClose or SectorAction.DoorCloseWaitOpen
@@ -199,28 +226,8 @@ public static class SectorMoves
 				yield return (true, DoorTop( self, neighbours ));
 				break;
 
-			case SectorAction.FloorLowerToHighest:
-				yield return (false, HighestFloor( neighbours ));
-				break;
-
-			case SectorAction.FloorTurboLower:
-				var highest = HighestFloor( neighbours );
-				yield return (false, highest != self.Floor ? highest + 8 : highest);
-				break;
-
-			case SectorAction.FloorLowerToLowest or SectorAction.FloorLowerAndChange:
-				yield return (false, LowestFloor( self, neighbours ));
-				break;
-
-			case SectorAction.FloorRaiseToLowestCeiling or SectorAction.FloorRaiseCrush:
-				yield return (false, RaiseFloorTarget( self, neighbours, action == SectorAction.FloorRaiseCrush ));
-				break;
-
-			case SectorAction.FloorRaiseToNearest or SectorAction.FloorRaiseTurbo or SectorAction.PlatRaiseToNearestAndChange:
+			case SectorAction.PlatRaiseToNearestAndChange:
 				yield return (false, NextHigherFloor( self.Floor, neighbours ));
-				break;
-			case SectorAction.FloorLowerToNearest:
-				yield return (false, NextLowerFloor( self.Floor, neighbours ));
 				break;
 
 			case SectorAction.ElevatorUp or SectorAction.ElevatorDown:
@@ -234,18 +241,6 @@ public static class SectorMoves
 			case SectorAction.ElevatorToFloor:
 				yield return (false, amount);
 				yield return (true, self.Ceiling + amount - self.Floor);
-				break;
-
-			case SectorAction.FloorRaise24 or SectorAction.FloorRaise24AndChange:
-				yield return (false, self.Floor + 24);
-				break;
-
-			case SectorAction.FloorRaise512:
-				yield return (false, self.Floor + 512);
-				break;
-
-			case SectorAction.FloorRaiseToTexture:
-				yield return (false, self.Floor + shortestLowerTexture);
 				break;
 
 			case SectorAction.PlatRaiseAndChange:

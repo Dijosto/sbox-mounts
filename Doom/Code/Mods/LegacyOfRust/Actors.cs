@@ -19,27 +19,14 @@ internal static class Actors
 
 	internal static int SpawnMenuId( int id ) => id is 3013 or 3014 ? 3012 : id;
 
-	internal static bool Supports( int id ) => id is >= 3007 and <= 3014;
-	internal static bool Flies( int id ) => id is 3007 or 3008;
-
-	internal static Monster Create( GameObject go, int id ) => id switch
+	internal static MonsterDefinition? Monster( int id ) => id switch
 	{
-		3012 or 3013 or 3014 => go.AddComponent<Tyrant>(),
-		3009 => go.AddComponent<Mindweaver>(),
-		3007 => go.AddComponent<Ghoul>(),
-		3008 => go.AddComponent<Banshee>(),
-		3010 => go.AddComponent<Shocktrooper>(),
-		3011 => go.AddComponent<Vassago>(),
-		_ => null
-	};
-
-	internal static float? WalkSpeed( int id ) => id switch
-	{
-		3008 => 8 / 2f,
-		3010 => 10 / 2f,
-		3007 or 3009 => 12 / 3f,
-		3012 or 3013 or 3014 => 16 / 3f,
-		3011 => 8 / 3f,
+		3007 => MonsterDefinition.For<Ghoul>( 12 / 3f, flying: true ),
+		3008 => MonsterDefinition.For<Banshee>( 8 / 2f, flying: true ),
+		3009 => MonsterDefinition.For<Mindweaver>( 12 / 3f ),
+		3010 => MonsterDefinition.For<Shocktrooper>( 10 / 2f ),
+		3011 => MonsterDefinition.For<Vassago>( 8 / 3f ),
+		3012 or 3013 or 3014 => MonsterDefinition.For<Tyrant>( 16 / 3f ),
 		_ => null
 	};
 

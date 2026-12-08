@@ -45,16 +45,16 @@ partial class MapLoader
 			if ( !_dynamic[i] ) continue;
 
 			var s = _sectors[i];
-			var sector = _sectorComponents[i] = _sectorObjects[i].AddComponent<MovableSector>();
+			var sector = _sectorComponents[i] = _sectorGeometry[i].Object.AddComponent<MovableSector>();
 			sector.Scale = _scale;
 			sector.Index = i;
-			if ( s.Tag != 0 ) _sectorObjects[i].Tags.Add( MovableSector.TagFor( s.Tag ) );
+			if ( s.Tag != 0 ) _sectorGeometry[i].Object.Tags.Add( MovableSector.TagFor( s.Tag ) );
 			sector.Tag = s.Tag;
 			sector.Special = s.Special;
-			sector.Floor = _floorObjects[i];
-			sector.Ceiling = _ceilingObjects[i];
-			sector.FloorOrigin = _floorOrigins[i];
-			sector.CeilingOrigin = _ceilingOrigins[i];
+			sector.Floor = _sectorGeometry[i].Floor.Object;
+			sector.Ceiling = _sectorGeometry[i].Ceiling.Object;
+			sector.FloorOrigin = _sectorGeometry[i].Floor.Origin;
+			sector.CeilingOrigin = _sectorGeometry[i].Ceiling.Origin;
 			sector.RestFloor = s.FloorHeight;
 			sector.RestCeiling = s.CeilingHeight;
 			sector.ShortestLowerTexture = _shortestLower[i];
@@ -157,17 +157,10 @@ partial class MapLoader
 
 			var component = go.AddComponent<SpecialLine>();
 			component.Index = i;
-			component.Special = line.Special;
+			component.Definition = special;
 			component.Tag = line.Tag;
-			component.Trigger = special.Trigger;
-			component.Repeat = special.Repeat;
-			component.Action = special.Action;
 			if ( stairChains.TryGetValue( i, out var chains ) )
 				foreach ( var chain in chains ) go.AddComponent<Staircase>().Steps = chain.Select( n => _sectorComponents[n] ).ToArray();
-			component.Secondary = special.Secondary;
-			component.SecondaryIfIdle = special.SecondaryIfIdle;
-			component.Amount = special.Amount;
-			component.Key = special.Key;
 			if ( special.Action == SectorAction.ElevatorToFloor ) component.Front = _sectorComponents[front];
 			if ( special.Action != SectorAction.FloorLowerAndChange && LineSpecials.ChangesFlat( special.Action, special.Amount ) )
 			{
@@ -176,7 +169,6 @@ partial class MapLoader
 				component.FrontMaterial = PlaneMaterialPath( front, changesCeiling );
 				component.FrontSpecial = _sectors[front].Special;
 			}
-			component.FrontOnly = special.Action is SectorAction.Teleport or SectorAction.SilentTeleport or SectorAction.LineTeleport;
 			component.MonstersTelefrag = component.FrontOnly && Map.Name == "MAP30";
 			if ( special.Action is SectorAction.SilentTeleport or SectorAction.LineTeleport )
 			{
@@ -204,7 +196,6 @@ partial class MapLoader
 					break;
 				}
 			}
-			component.Monsters = special.Monsters;
 			component.Back = back >= 0 ? _sectorComponents[back] : null;
 			component.Start = a;
 			component.End = b;
@@ -233,7 +224,7 @@ partial class MapLoader
 			if ( (damage <= 0f && !mutable) || _polygons[i] is null ) continue;
 
 			float floor = _sectors[i].FloorHeight;
-			var parent = _dynamic[i] ? _floorObjects[i] : Root;
+			var parent = _dynamic[i] ? _sectorGeometry[i].Floor.Object : Root;
 			var origin = _dynamic[i] ? parent.WorldPosition : Vector3.Zero;
 
 			var go = new GameObject( true, $"Damage {i}" ) { Parent = parent };

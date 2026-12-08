@@ -1,4 +1,5 @@
 using System;
+using Doom.Wad;
 
 namespace Doom;
 
@@ -15,13 +16,14 @@ partial class MapLoader
 		var info = Wads.Info( Map.Name );
 		var destination = ExitDestination( secret );
 		if ( secret && destination is null ) return;
-		bool cast = info?.Ending == "endcast" || (Map.Name == "MAP30" && info?.Ending is null);
-		bool scroll = info?.Ending == "endbunny" || (Map.Name == "E3M8" && info?.Ending is null);
-		var picture = info?.EndPicture ?? (cast ? "BOSSBACK" : scroll ? "PFUB1" : Map.Name switch
+		var finale = info?.Ending;
+		bool cast = finale is MapEnding.Cast || (finale is null && Map.Name == "MAP30");
+		bool scroll = finale is MapEnding.Bunny || (finale is null && Map.Name == "E3M8");
+		var picture = finale is MapEnding.Picture art ? art.Name : cast ? "BOSSBACK" : scroll ? "PFUB1" : Map.Name switch
 		{
 			"E1M8" => Wads.Wads[^1].Maps.Get( "E4M1" ) is null ? "HELP2" : "CREDIT",
-			"E2M8" => "VICTORY2", "E4M8" => "ENDPIC", _ => info?.Finale == true ? "CREDIT" : null
-		});
+			"E2M8" => "VICTORY2", "E4M8" => "ENDPIC", _ => finale is null ? null : "CREDIT"
+		};
 		string commercial = Wads.Wads[^1].CampaignName switch { "tnt" => "T", "plutonia" => "P", _ => "C" };
 		var (key, backdrop) = (Map.Name, secret) switch
 		{
@@ -47,9 +49,9 @@ partial class MapLoader
 		ending.Story = story;
 		ending.ArtworkDirectory = Host.Url( $"{WadName}/endings" );
 		if ( picture is not null ) ending.PicturePath = Host.Url( GameMount.EndPicturePath( WadName, picture ), "vtex" );
-		ending.Scroll = scroll && info?.EndPicture is null;
+		ending.Scroll = scroll;
 		if ( ending.Scroll ) ending.TitleSound = LoadSound( "DSPISTOL" );
-		if ( cast && info?.EndPicture is null )
+		if ( cast )
 		{
 			ending.Cast = BuildCast();
 			ending.Music = Host.MusicRecording( Wads, "D_EVIL" );
@@ -70,9 +72,9 @@ partial class MapLoader
 		var current = Map.Name;
 		var info = Wads.Info( current );
 		string next = secret ? info?.NextSecret : info?.Next;
-		if ( next is null && info?.Finale == true ) return null;
+		if ( next is null && info?.Ending is not null ) return null;
 		next ??= DefaultDestination( current, secret );
-		if ( next is null || Wads.Wads.Select( wad => wad.Maps.Get( next ) ).FirstOrDefault( map => map is not null ) is null )
+		if ( next is null || !Wads.Wads.Any( wad => wad.Maps.Get( next ) is not null ) )
 			return null;
 		return Host.Url( GameMount.MapPath( WadName, next ), "scene" );
 	}

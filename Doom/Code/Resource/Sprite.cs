@@ -34,7 +34,7 @@ public readonly record struct SpriteCanvas( int MinX, int MinY, int Width, int H
 		foreach ( var f in frames )
 		{
 			// A mirrored frame is flipped around the origin, so its left offset becomes its right.
-			int left = f.Flipped ? f.Patch.LeftOffset - f.Patch.Width : -f.Patch.LeftOffset;
+			int left = f.Left;
 			minX = Math.Min( minX, left );
 			maxX = Math.Max( maxX, left + f.Patch.Width );
 			minY = Math.Min( minY, -f.Patch.TopOffset );
@@ -43,6 +43,32 @@ public readonly record struct SpriteCanvas( int MinX, int MinY, int Width, int H
 
 		return new SpriteCanvas( minX, minY, Math.Max( 1, maxX - minX ), Math.Max( 1, maxY - minY ) );
 	}
+	internal Color32[] Pixels( SpriteFrame frame, Palette palette, bool fuzz )
+	{
+		var picture = frame.Patch.Picture;
+		var pixels = new Color32[Width * Height];
+		var noise = fuzz ? new Random( frame.Patch.Lump.Index ) : null;
+		int x = frame.Left - MinX + (frame.Flipped ? picture.Width - 1 : 0);
+		int y = -frame.Patch.TopOffset - MinY;
+		int step = frame.Flipped ? -1 : 1;
+		int source = 0;
+		for ( int row = 0; row < picture.Height; row++ )
+		{
+			int target = (y + row) * Width + x;
+			for ( int column = 0; column < picture.Width; column++, source++, target += step )
+			{
+				if ( picture.Opaque is not null && !picture.Opaque[source] ) continue;
+				if ( noise is null )
+				{
+					var color = palette.Colors[picture.Pixels[source]];
+					pixels[target] = new Color32( color.r, color.g, color.b );
+				}
+				else pixels[target] = new Color32( 0, 0, 0, noise.Next( 2 ) == 0 ? (byte)0 : (byte)96 );
+			}
+		}
+		return pixels;
+	}
+
 }
 
 /// <summary>One sprite frame drawn into its thing's <see cref="SpriteCanvas"/>, mirrored if the lump is used flipped.</summary>
@@ -50,37 +76,9 @@ public sealed class SpriteFrameTextureLoader( Palette palette, SpriteFrame frame
 {
 	protected override object Load()
 	{
-		var picture = frame.Patch.Picture;
-		var source = new byte[picture.Width * picture.Height * 4];
-		if ( fuzz )
-		{
-			// Darken the world through the sprite's silhouette. Each animation frame has its own grain.
-			var noise = new Random( frame.Patch.Lump.Index );
-			for ( int i = 0; i < picture.Pixels.Length; i++ )
-				if ( picture.Opaque is null || picture.Opaque[i] )
-					source[i * 4 + 3] = noise.Next( 2 ) == 0 ? (byte)0 : (byte)96;
-		}
-		else picture.WriteRgba( palette, source );
-
-		var data = new byte[canvas.Width * canvas.Height * 4];
-		int left = frame.Flipped ? frame.Patch.LeftOffset - frame.Patch.Width : -frame.Patch.LeftOffset;
-		int x0 = left - canvas.MinX;
-		int y0 = -frame.Patch.TopOffset - canvas.MinY;
-
-		for ( int y = 0; y < picture.Height; y++ )
-		{
-			for ( int x = 0; x < picture.Width; x++ )
-			{
-				int sx = frame.Flipped ? picture.Width - 1 - x : x;
-				int from = (y * picture.Width + sx) * 4;
-				int to = ((y0 + y) * canvas.Width + x0 + x) * 4;
-				source.AsSpan( from, 4 ).CopyTo( data.AsSpan( to, 4 ) );
-			}
-		}
-
 		return Texture.Create( canvas.Width, canvas.Height, ImageFormat.RGBA8888 )
 			.WithName( Path )
-			.WithData( data )
+			.WithData( canvas.Pixels( frame, palette, fuzz ) )
 			.WithStaticUsage()
 			.Finish();
 	}

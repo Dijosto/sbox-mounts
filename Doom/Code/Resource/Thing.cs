@@ -31,17 +31,16 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 				case ThingCategory.Ammo when type.Id == 8:
 					var pack = go.AddComponent<Backpack>();
 					pack.DisplayName = title = AmmoPools.PickupVariant( type.Id, stack.Ammo ) ?? "Backpack";
-					pack.Amounts = stack.Ammo.Select( pool => pool.Clip ).ToArray();
-					pack.Pools = stack.Ammo.Select( pool =>
-						GameResource.Load<BaseAmmoResource>( Host.Url( pool.Path ) ) ).ToArray();
+					pack.Supplies = stack.Ammo.Select( pool => new Backpack.Supply(
+						GameResource.Load<BaseAmmoResource>( Host.Url( pool.Path ) ), pool.Clip ) ).ToArray();
 					pack.PickupSound = LoadSound( "DSITEMUP" );
 					break;
 
-				case ThingCategory.Ammo when AmmoPools.Pickup( type.Id ) is { Clips: > 0 } ammo:
+				case ThingCategory.Ammo when AmmoPools.Pickup( type.Id, stack.Ammo ) is { } ammo:
 					var pickup = go.AddComponent<AmmoPickup>();
 					pickup.PickupSound = LoadSound( "DSITEMUP" );
-					pickup.AmmoType = GameResource.Load<BaseAmmoResource>( Host.Url( stack.Ammo[ammo.Slot].Path ) );
-					pickup.Amount = (int)Math.Min( int.MaxValue, (long)ammo.Clips * stack.Ammo[ammo.Slot].Clip );
+					pickup.AmmoType = GameResource.Load<BaseAmmoResource>( Host.Url( ammo.Pool.Path ) );
+					pickup.Amount = (int)Math.Min( int.MaxValue, (long)ammo.Clips * ammo.Pool.Clip );
 					pickup.DisplayName = title = AmmoPools.PickupVariant( type.Id, stack.Ammo ) ?? type.Name.Replace( '_', ' ' );
 					break;
 
@@ -128,8 +127,8 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 					supply.PickupSound = LoadSound( type.Category == ThingCategory.Powerup || type.Id is 2013 or 83 ? "DSGETPOW" : "DSITEMUP" );
 					break;
 
-				case ThingCategory.Monster when Monster.Supports( type.Id ):
-					title = AddMonster( go, scale ).DisplayName;
+				case ThingCategory.Monster when MonsterDefinition.Find( type.Id ) is { } definition:
+					title = AddMonster( go, scale, definition ).DisplayName;
 					break;
 
 				case ThingCategory.Monster when type.Id == 88:

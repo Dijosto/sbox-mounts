@@ -3,11 +3,20 @@ using System.Text;
 
 namespace Doom.Wad;
 
+internal abstract record MapEnding
+{
+	private MapEnding() { }
+	internal sealed record Game : MapEnding;
+	internal sealed record Cast : MapEnding;
+	internal sealed record Bunny : MapEnding;
+	internal sealed record Picture( string Name ) : MapEnding;
+}
+
 internal sealed class MapInfo
 {
-	public string Title, Next, NextSecret, Sky, Music, EndPicture;
-	public bool Finale;
-	public string Ending, InterText, InterTextSecret, InterBackdrop, InterMusic;
+	public string Title, Next, NextSecret, Sky, Music;
+	public MapEnding Ending;
+	public string InterText, InterTextSecret, InterBackdrop, InterMusic;
 	public List<(string Actor, int Special, int Tag)> BossActions;
 
 	internal static Dictionary<string, MapInfo> Read( IReadOnlyList<WadFile> layers )
@@ -24,7 +33,8 @@ internal sealed class MapInfo
 				while ( tokens.Next() is { } key && key != "}" )
 				{
 					if ( tokens.Next() != "=" || tokens.Next() is not { } value ) break;
-					switch ( key.ToLowerInvariant() )
+					var field = key.ToLowerInvariant();
+					switch ( field )
 					{
 						case "bossaction":
 							info.BossActions ??= [];
@@ -39,9 +49,10 @@ internal sealed class MapInfo
 						case "next": info.Next = value.ToUpperInvariant(); break;
 						case "nextsecret": info.NextSecret = value.ToUpperInvariant(); break;
 						case "endgame" or "endcast" or "endbunny":
-							info.Finale = value.Equals( "true", StringComparison.OrdinalIgnoreCase );
-							info.Ending = info.Finale ? key.ToLowerInvariant() : null;
-							info.EndPicture = null;
+							info.Ending = value.Equals( "true", StringComparison.OrdinalIgnoreCase ) ? field switch
+							{
+								"endcast" => new MapEnding.Cast(), "endbunny" => new MapEnding.Bunny(), _ => new MapEnding.Game()
+							} : null;
 							break;
 						case "intertext" or "intertextsecret":
 							{
@@ -55,9 +66,7 @@ internal sealed class MapInfo
 						case "interbackdrop": info.InterBackdrop = value.ToUpperInvariant(); break;
 						case "intermusic": info.InterMusic = value.ToUpperInvariant(); break;
 						case "endpic":
-							info.EndPicture = value.Equals( "clear", StringComparison.OrdinalIgnoreCase ) ? null : value.ToUpperInvariant();
-							info.Finale = info.EndPicture is not null;
-							info.Ending = null;
+							info.Ending = value.Equals( "clear", StringComparison.OrdinalIgnoreCase ) ? null : new MapEnding.Picture( value.ToUpperInvariant() );
 							break;
 					}
 					while ( tokens.TryComma() ) tokens.Next();

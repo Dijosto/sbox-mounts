@@ -2,15 +2,14 @@ namespace Doom;
 
 public sealed class Backpack : BaseInventoryItem
 {
-	[Property] public BaseAmmoResource[] Pools { get; set; } = [];
-	[Property] public int[] Amounts { get; set; } = [];
+	public readonly record struct Supply( BaseAmmoResource Pool, int Amount );
+	[Property] public Supply[] Supplies { get; set; } = [];
 	[Property] public SoundEvent PickupSound { get; set; }
 
 	protected override bool OnAdding( BaseInventoryComponent inventory )
 	{
 		inventory.GameObject.GetOrAddComponent<BackpackCapacity>();
-		for ( int i = 0; i < System.Math.Min( Pools.Length, Amounts.Length ); i++ )
-			AmmoPickup.Give( inventory, Pools[i], Amounts[i] );
+		foreach ( var (pool, amount) in Supplies ) AmmoPickup.Give( inventory, pool, amount );
 
 		if ( PickupSound is not null ) MapAudio.Play( PickupSound, WorldPosition, inventory.GetComponentInParent<PlayerController>() );
 		GameObject.Destroy();

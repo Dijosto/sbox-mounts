@@ -14,9 +14,9 @@ internal sealed partial class Dehacked
 	private readonly Dictionary<int, int> actors = [];
 	private readonly Dictionary<int, int> readyStates = [];
 	internal string ReadySprite( int weapon ) => readyStates.TryGetValue( weapon, out int state ) && frames.TryGetValue( state, out var frame ) ? sprites.GetValueOrDefault( frame.Sprite ) : null;
-	private readonly Dictionary<int, int> starts = [];
+	private enum FrameAction { None, Look, PlaySound }
 	private readonly Dictionary<int, (int Sprite, int Frame, int Duration, int Next, int Arg1, int Arg2)> frames = [];
-	private readonly Dictionary<int, string> actions = [];
+	private readonly Dictionary<int, FrameAction> actions = [];
 	private readonly Dictionary<int, string> sounds = [];
 	private readonly Dictionary<int, string> sprites = [];
 	internal AmmoPool[] Ammo { get; } = AmmoPools.Defaults.ToArray();
@@ -41,7 +41,7 @@ internal sealed partial class Dehacked
 	{
 		if ( type.Category is not (ThingCategory.Weapon or ThingCategory.Ammo) ) return type;
 		int index = Array.IndexOf( PickupIds, type.Id );
-		if ( index < 0 || !starts.TryGetValue( 64 + index, out int state ) || !frames.TryGetValue( state, out var frame ) || frame.Duration >= 0 ) return type;
+		if ( index < 0 || properties.GetValueOrDefault( 64 + index )?.InitialFrame is not int state || !frames.TryGetValue( state, out var frame ) || frame.Duration >= 0 ) return type;
 		string sprite = ItemSprite( frame.Sprite );
 		int letter = frame.Frame & 0x7fff;
 		if ( sprite is null || letter > 28 ) return type;
@@ -118,8 +118,8 @@ internal sealed partial class Dehacked
 			if ( section == Section.Sounds && rhs.Length is > 0 and <= 6 && int.TryParse( key, out int sound ) ) sounds[sound] = "DS" + rhs.ToString();
 			if ( section == Section.CodePointers && key.StartsWith( "FRAME ", StringComparison.OrdinalIgnoreCase ) && int.TryParse( key[6..], out int state ) )
 			{
-				if ( rhs.Equals( "Look", StringComparison.OrdinalIgnoreCase ) ) actions[state] = "Look";
-				else if ( rhs.Equals( "PlaySound", StringComparison.OrdinalIgnoreCase ) ) actions[state] = "PlaySound";
+				if ( rhs.Equals( "Look", StringComparison.OrdinalIgnoreCase ) ) actions[state] = FrameAction.Look;
+				else if ( rhs.Equals( "PlaySound", StringComparison.OrdinalIgnoreCase ) ) actions[state] = FrameAction.PlaySound;
 				else actions.Remove( state );
 			}
 			if ( !int.TryParse( rhs, out int value ) ) continue;
@@ -141,7 +141,7 @@ internal sealed partial class Dehacked
 					if ( key.Equals( "Height", StringComparison.OrdinalIgnoreCase ) ) actor.Height = value >> 16;
 					if ( key.Equals( "Bits", StringComparison.OrdinalIgnoreCase ) ) actor.Flags = value;
 					if ( key.Equals( "ID #", StringComparison.OrdinalIgnoreCase ) ) actors[slot - 1] = value;
-					if ( key.Equals( "Initial frame", StringComparison.OrdinalIgnoreCase ) ) starts[slot] = value;
+					if ( key.Equals( "Initial frame", StringComparison.OrdinalIgnoreCase ) ) actor.InitialFrame = value;
 					break;
 				case Section.Frame:
 					var frame = frames.GetValueOrDefault( slot, (Sprite: -1, Frame: 0, Duration: -1, Next: -1, Arg1: 0, Arg2: 0) );

@@ -113,28 +113,29 @@ public sealed class Patch
 		_columns = columns;
 	}
 
+	internal void DrawColumn( int sourceX, int x, int offsetY, Picture destination )
+	{
+		Decode();
+		foreach ( var post in _columns[sourceX] )
+		{
+			int top = offsetY + post.Top;
+			// A clipped composite post keeps its source pixel and loses rows from its length.
+			int start = Math.Max( top, 0 );
+			int end = (int)Math.Min( (long)top + post.Length, destination.Height );
+			int at = start * destination.Width + x;
+			for ( int y = start; y < end; y++, at += destination.Width )
+			{
+				destination.Pixels[at] = _data[post.Offset + y - start];
+				destination.Opaque[at] = true;
+			}
+		}
+	}
+
 	private Picture ToPicture()
 	{
 		Decode();
-
-		var pixels = new byte[_width * _height];
-		var opaque = new bool[_width * _height];
-
-		for ( int x = 0; x < _width; x++ )
-		{
-			foreach ( var post in _columns[x] )
-			{
-				for ( int i = 0; i < post.Length; i++ )
-				{
-					int y = post.Top + i;
-					if ( (uint)y >= (uint)_height ) continue;
-
-					pixels[y * _width + x] = _data[post.Offset + i];
-					opaque[y * _width + x] = true;
-				}
-			}
-		}
-
-		return new Picture( _width, _height, pixels, opaque );
+		var result = Picture.Masked( _width, _height );
+		for ( int x = 0; x < result.Width; x++ ) DrawColumn( x, x, 0, result );
+		return result;
 	}
 }

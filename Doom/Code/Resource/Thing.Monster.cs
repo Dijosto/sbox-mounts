@@ -7,12 +7,12 @@ partial class ThingPrefabLoader
 {
 	private SoundEvent[] LoadSounds( params string[] names ) => names.Select( LoadSound ).OfType<SoundEvent>().ToArray();
 
-	private Monster AddMonster( GameObject go, float scale )
+	private Monster AddMonster( GameObject go, float scale, MonsterDefinition definition )
 	{
 		go.NetworkMode = NetworkMode.Object;
 		go.AddComponent<Rigidbody>().Locking = new() { Pitch = true, Roll = true };
 		MovementLayer movement;
-		if ( Monster.Flies( type.Id ) )
+		if ( definition.Flying )
 		{
 			FlyingLayer flight = type.Id == 3006 ? go.AddComponent<LostSoulFlight>() : go.AddComponent<FlyingLayer>();
 			flight.HoverHeight = 0;
@@ -26,39 +26,13 @@ partial class ThingPrefabLoader
 			movement = go.AddComponent<NavigationLayer>();
 		}
 		bool demon = type.Id is 3002 or 58;
-		movement.WalkSpeed = movement.RunSpeed = type.Id switch
-		{
-			64 => 15 / 2f,
-			3006 => 8 / 6f,
-			3002 or 58 or 66 => 10 / 2f,
-			7 or 68 => 12 / 3f,
-			16 => 16 / 3f,
-			3001 or 3003 or 3005 or 69 or 71 or 84 => 8 / 3f,
-			_ => LegacyOfRust.Actors.WalkSpeed( type.Id ) ?? 8 / 4f
-		} * (35 * scale);
+		movement.WalkSpeed = movement.RunSpeed = definition.Speed * (35 * scale);
 		float sightRange = 2048 * scale;
 		var senses = go.AddComponent<SensesLayer>();
 		senses.FieldOfView = 180;
 		senses.SightRange = sightRange;
 		go.AddComponent<BaseNpcInventory>();
-		Monster monster = type.Id switch
-		{
-			64 => go.AddComponent<ArchVile>(),
-			66 => go.AddComponent<Revenant>(),
-			7 => go.AddComponent<SpiderMastermind>(),
-			16 => go.AddComponent<Cyberdemon>(),
-			67 => go.AddComponent<Mancubus>(),
-			68 => go.AddComponent<Arachnotron>(),
-			71 => go.AddComponent<PainElemental>(),
-			3006 => go.AddComponent<LostSoul>(),
-			3005 => go.AddComponent<Cacodemon>(),
-			3001 => go.AddComponent<Imp>(),
-			3003 or 69 => go.AddComponent<Baron>(),
-			3002 => go.AddComponent<Demon>(),
-			58 => go.AddComponent<Spectre>(),
-			84 => go.AddComponent<WolfensteinSoldier>(),
-			_ => LegacyOfRust.Actors.Create( go, type.Id ) ?? go.AddComponent<Soldier>()
-		};
+		var monster = definition.Create( go );
 		if ( Corpse.RaiseSequence( type.Id ).Frames is not null ) monster.RaisePrefab = Host.ThingPrefab( stack, type.Id );
 		if ( monster is FloorBoss boss ) boss.ActorId = type.Id;
 		monster.MaxHealth = monster.Health = type.Health;
@@ -80,10 +54,7 @@ partial class ThingPrefabLoader
 			attack.IgniteSound = LoadSound( "DSFLAMST" );
 			attack.CrackleSound = LoadSound( "DSFLAME" );
 			attack.BlastSound = LoadSound( "DSBAREXP" );
-			attack.UsesAmmo = attack.UsesClips = false;
-			attack.PrimaryDelay = 94f / 35;
-			attack.Npc = new() { MaxRange = 896 * scale, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
-			monster.Weapon = attack;
+			EquipAttack( monster, attack, 896 * scale, 94 );
 			return monster;
 		}
 		if ( monster is PainElemental elemental )
@@ -96,10 +67,7 @@ partial class ThingPrefabLoader
 			elemental.SoulPath = Host.ThingPrefab( stack, 3006 );
 			elemental.UnitScale = scale;
 			var spit = new GameObject( go, true, "Lost Soul attack" ).AddComponent<SoulAttack>();
-			spit.UsesAmmo = spit.UsesClips = false;
-			spit.PrimaryDelay = 15f / 35;
-			spit.Npc = new() { MaxRange = sightRange, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
-			elemental.Weapon = spit;
+			EquipAttack( elemental, spit, sightRange, 15 );
 			return monster;
 		}
 		if ( monster is LostSoul soul )
@@ -111,10 +79,7 @@ partial class ThingPrefabLoader
 			soul.ChargeSound = LoadSound( "DSSKLATK" );
 			soul.ChargeSpeed = 20 * 35 * scale;
 			var charge = new GameObject( go, true, "Charge" ).AddComponent<SkullCharge>();
-			charge.UsesAmmo = charge.UsesClips = false;
-			charge.PrimaryDelay = 10f / 35;
-			charge.Npc = new() { MaxRange = sightRange, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
-			soul.Weapon = charge;
+			EquipAttack( soul, charge, sightRange, 10 );
 			return monster;
 		}
 		if ( monster is Revenant )
@@ -129,11 +94,8 @@ partial class ThingPrefabLoader
 			attack.MuzzleHeight = 48 * scale;
 			attack.SwingSound = LoadSound( "DSSKESWG" );
 			attack.ContactSound = LoadSound( "DSSKEPCH" );
-			attack.UsesAmmo = attack.UsesClips = false;
-			attack.PrimaryDelay = 30f / 35;
 			attack.Ballistics = new() { Range = 64 * scale, Radius = 0, Force = 0, Pellets = 1 };
-			attack.Npc = new() { MaxRange = sightRange, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
-			monster.Weapon = attack;
+			EquipAttack( monster, attack, sightRange, 30 );
 			return monster;
 		}
 		if ( monster is Spider )
@@ -211,6 +173,14 @@ partial class ThingPrefabLoader
 		return npc;
 	}
 
+	private static void EquipAttack( Monster monster, MonsterAttack attack, float range, int tics, int burst = 1 )
+	{
+		attack.UsesAmmo = attack.UsesClips = false;
+		attack.PrimaryDelay = tics / 35f;
+		attack.Npc = new() { MaxRange = range, BurstMin = burst, BurstMax = burst, RestMin = 0, RestMax = 0 };
+		monster.Weapon = attack;
+	}
+
 	private void ConfigureSpider( GameObject go, Monster monster, float scale, float sightRange, bool chaingun, string title, string alert, string death )
 	{
 		monster.DisplayName = title;
@@ -228,10 +198,7 @@ partial class ThingPrefabLoader
 			cannon.AttackSound = LoadSound( "DSSHOTGN" );
 		}
 		else cannon.ProjectilePath = Host.ThingPrefab( stack, Projectile.ArachnotronPlasma.Id );
-		cannon.UsesAmmo = cannon.UsesClips = false;
-		cannon.PrimaryDelay = 9f / 35;
-		cannon.Npc = new() { MaxRange = sightRange, BurstMin = 20, BurstMax = 20, RestMin = 0, RestMax = 0 };
-		monster.Weapon = cannon;
+		EquipAttack( monster, cannon, sightRange, 9, burst: 20 );
 	}
 
 	private void ConfigureVolley<T>( GameObject go, Monster monster, float scale, float sightRange, string title, string alert, string pain,
@@ -247,21 +214,15 @@ partial class ThingPrefabLoader
 		cannons.MuzzleHeight = 32 * scale;
 		cannons.ProjectilePath = Host.ThingPrefab( stack, shot.Id );
 		if ( monster is Mancubus ) cannons.AttackSound = LoadSound( "DSMANATK" );
-		cannons.UsesAmmo = cannons.UsesClips = false;
-		cannons.PrimaryDelay = tics / 35f;
-		cannons.Npc = new() { MaxRange = sightRange, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
-		monster.Weapon = cannons;
+		EquipAttack( monster, cannons, sightRange, tics );
 	}
 
 	private static void FinishBeastAttack( Monster monster, BeastAttack attack, float scale, float range, int tics, int strike, int height )
 	{
-		attack.UsesAmmo = attack.UsesClips = false;
-		attack.PrimaryDelay = tics / 35f;
 		attack.StrikeTic = strike;
 		attack.MuzzleHeight = height * scale;
 		attack.AttackDamageTags = ["melee", "slash"];
 		attack.Ballistics = new() { Range = 64 * scale, Damage = attack.DamageStep * attack.DamageRolls, Pellets = 1, Force = 0 };
-		attack.Npc = new() { MaxRange = range, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
-		monster.Weapon = attack;
+		EquipAttack( monster, attack, range, tics );
 	}
 }

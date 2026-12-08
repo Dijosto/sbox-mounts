@@ -1,3 +1,4 @@
+using System;
 using Sandbox.Rendering;
 
 namespace Doom;
@@ -7,7 +8,7 @@ public sealed partial class EpisodeEnding
 	[Property] public string Story { get; set; }
 	[Property] public string BackdropPath { get; set; }
 	[Property] public string StoryMusic { get; set; }
-	private bool storyDone, revealed;
+	private readonly Dictionary<char, Texture> glyphs = [];
 	private TimeSince stageAge;
 	private Texture backdrop;
 
@@ -23,16 +24,16 @@ public sealed partial class EpisodeEnding
 	private void DrawStory( Painter painter )
 	{
 		int tic = (int)(stageAge * 35);
-		int count = revealed ? Story.Length : System.Math.Clamp( (tic - 10) / 3, 0, Story.Length );
+		int count = stage == Stage.Revealed ? Story.Length : System.Math.Clamp( (tic - 10) / 3, 0, Story.Length );
 		if ( Input.Pressed( "use" ) || Input.Pressed( "attack1" ) )
 		{
 			if ( count == Story.Length && Destination is not null ) ContinueCampaign();
-			else if ( count == Story.Length ) storyDone = true;
-			else { revealed = true; count = Story.Length; }
+			else if ( count == Story.Length ) stage = Stage.Artwork;
+			else { stage = Stage.Revealed; count = Story.Length; }
 		}
-		if ( storyDone || (Destination is null && Cast is not { Length: > 0 } && tic >= 10 + Story.Length * 3 + 250) )
+		if ( stage == Stage.Artwork || (Destination is null && Cast is not { Length: > 0 } && tic >= 10 + Story.Length * 3 + 250) )
 		{
-			storyDone = true;
+			stage = Stage.Artwork;
 			stageAge = 0;
 			GetComponentInParent<MapMusic>()?.Play( Music );
 			count = Story.Length;
@@ -52,10 +53,14 @@ public sealed partial class EpisodeEnding
 					painter.Texture( backdrop, new Rect( x, y, tile.x, tile.y ), Color.White, FilterMode.Point );
 		}
 		var start = bounds.Center - new Vector2( 150, 90 * 1.2f ) * scale;
+		DrawText( painter, Story.AsSpan( 0, count ), start, scale );
+	}
+
+	private void DrawText( Painter painter, ReadOnlySpan<char> text, Vector2 start, float scale )
+	{
 		var pen = start;
-		for ( int i = 0; i < count; i++ )
+		foreach ( char c in text )
 		{
-			char c = Story[i];
 			if ( c == '\n' ) { pen.x = start.x; pen.y += 11 * 1.2f * scale; continue; }
 			if ( Glyph( c ) is not { IsError: false } glyph ) { pen.x += 4 * scale; continue; }
 			painter.Texture( glyph, new Rect( pen, new Vector2( glyph.Width, glyph.Height * 1.2f ) * scale ), Color.White, FilterMode.Point );

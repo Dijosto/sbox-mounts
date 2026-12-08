@@ -16,18 +16,15 @@ partial class ThingPrefabLoader
 		var replacement = WeaponReplacement( stack, type.Id );
 		if ( replacement == typeof( Incinerator ) )
 		{
-			var burner = go.AddComponent<Incinerator>();
-			Configure( burner, "Incinerator", "rifle", 5, "cells", 3, "DSINCFI1", 1 );
+			var burner = AddLauncher<Incinerator>( go, "Incinerator", "rifle", 5, AmmoSlot.Cells, 3, "DSINCFI1", Projectiles.IncineratorFlame,
+				["FLMGA0", "FLMFA0", "FLMFB0"] );
 			burner.SecondSound = LoadSound( "DSINCFI2" );
-			burner.PrimaryAutomatic = true;
-			burner.ProjectilePath = Host.ThingPrefab( stack, Projectiles.IncineratorFlame.Id );
-			burner.Frames = LoadFrames( ["FLMGA0", "FLMFA0", "FLMFB0"] );
 			return burner;
 		}
 		if ( replacement == typeof( CalamityBlade ) )
 		{
 			var blade = go.AddComponent<CalamityBlade>();
-			Configure( blade, "Calamity Blade", "rpg", 6, "cells", 20, "DSHETCHG", 1 );
+			Configure( blade, "Calamity Blade", "rpg", 6, AmmoSlot.Cells, 20, "DSHETCHG", 1 );
 			blade.PrimaryAutomatic = true;
 			blade.ReleaseSound = LoadSound( "DSHETSHT" );
 			blade.WavePath = Host.ThingPrefab( stack, Projectiles.Heatwave.Id );

@@ -9,21 +9,9 @@ namespace Doom;
 public sealed class SpecialLine : Component, Component.IPressable, Component.IDamageable
 {
 	[Property, ReadOnly] public int Index { get; set; }
-	[Property, ReadOnly] public int Special { get; set; }
 	[Property, ReadOnly] public int Tag { get; set; }
-
-	[Property, ReadOnly, Group( "Special" )] public LineTrigger Trigger { get; set; }
-	[Property, ReadOnly, Group( "Special" )] public bool Repeat { get; set; }
-	[Property, ReadOnly, Group( "Special" )] public SectorAction Action { get; set; }
-	[Property, ReadOnly, Group( "Special" )] public SectorAction Secondary { get; set; }
-	[Property, ReadOnly, Group( "Special" )] public bool SecondaryIfIdle { get; set; }
-	[Property, ReadOnly, Group( "Special" )] public int Amount { get; set; }
-	[Property, ReadOnly, Group( "Special" )] public Keys Key { get; set; }
-
-	[Property, ReadOnly, Group( "Special" )] public bool Monsters { get; set; }
-
-	/// <summary>Only fires when crossed from the front.</summary>
-	[Property, ReadOnly, Group( "Special" )] public bool FrontOnly { get; set; }
+	[Property, ReadOnly] public LineSpecial Definition { get; set; } = new( 0, LineTrigger.None, false, SectorAction.None );
+	internal bool FrontOnly => Definition.Action is SectorAction.Teleport or SectorAction.SilentTeleport or SectorAction.LineTeleport;
 
 	[Property, Hide] public MovableSector Front { get; set; }
 	[Property, Hide] public string FrontMaterial { get; set; }
@@ -68,8 +56,7 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	private TimeUntil _switchBack;
 	private bool _switchPressed;
 
-	private readonly Dictionary<GameObject, bool> _sides = [];
-	private readonly List<GameObject> _seen = [];
+	private Dictionary<GameObject, bool> _sides, _previousSides;
 	private Collider _collider;
 
 	private Vector3 Normal
@@ -99,27 +86,20 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 			PlaySound( SwitchSound );
 		}
 
-		if ( Trigger != LineTrigger.Walk || !_collider.IsValid() ) return;
+		if ( Definition.Trigger != LineTrigger.Walk || !_collider.IsValid() ) return;
 
-		_seen.Clear();
-
+		(_previousSides, _sides) = (_sides ?? [], _previousSides ?? []);
+		_sides.Clear();
 		foreach ( var other in _collider.Touching )
 		{
 			var actor = CrossingActor( other?.GameObject );
-			if ( !actor.IsValid() || _seen.Contains( actor ) ) continue;
-
-			_seen.Add( actor );
+			if ( !actor.IsValid() ) continue;
 			bool front = OnFront( actor.WorldPosition );
-
-			if ( _sides.TryGetValue( actor, out bool wasFront ) && wasFront != front )
+			if ( !_sides.TryAdd( actor, front ) ) continue;
+			if ( _previousSides.TryGetValue( actor, out bool wasFront ) && wasFront != front )
 				Cross( actor, wasFront );
-
 			if ( !IsValid ) return;
-			_sides[actor] = front;
 		}
-
-		foreach ( var gone in _sides.Keys.Where( k => !_seen.Contains( k ) ).ToArray() )
-			_sides.Remove( gone );
 	}
 
 	/// <summary>Walk specials are cleared as soon as they fire, whatever they did.</summary>
@@ -127,9 +107,9 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	{
 		if ( FrontOnly && !fromFront ) return;
 
-		if ( !Fire( actor ) && (LineSpecials.IsGeneralized( Special ) || Action is SectorAction.Exit or SectorAction.SecretExit or SectorAction.SilentTeleport or SectorAction.LineTeleport) ) return;
+		if ( !Fire( actor ) && (LineSpecials.IsGeneralized( Definition.Id ) || Definition.Action is SectorAction.Exit or SectorAction.SecretExit or SectorAction.SilentTeleport or SectorAction.LineTeleport) ) return;
 
-		if ( !Repeat )
+		if ( !Definition.Repeat )
 			GameObject.Destroy();
 	}
 
@@ -138,11 +118,11 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	{
 		if ( !Fire( user ) ) return false;
 
-		if ( Trigger != LineTrigger.Push )
+		if ( Definition.Trigger != LineTrigger.Push )
 			PressSwitch();
 
 		// The switch face is its own object, so it keeps its flipped texture after this line is gone.
-		if ( !Repeat )
+		if ( !Definition.Repeat )
 			GameObject.Destroy();
 
 		return true;
@@ -151,13 +131,13 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	/// <summary>Flip the texture and click. Repeatable switches flip back after a second.</summary>
 	private void PressSwitch()
 	{
-		PlaySound( Action is SectorAction.Exit or SectorAction.SecretExit ? ExitSwitchSound : SwitchSound );
+		PlaySound( Definition.Action is SectorAction.Exit or SectorAction.SecretExit ? ExitSwitchSound : SwitchSound );
 
 		if ( _switchPressed ) return;
 
 		SetSwitch( true );
 
-		if ( Repeat )
+		if ( Definition.Repeat )
 		{
 			_switchPressed = true;
 			_switchBack = ButtonTime;
@@ -181,10 +161,10 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	/// </summary>
 	private bool Fire( GameObject activator )
 	{
-		if ( Key != Keys.None && !(activator.IsValid() && activator.GetComponent<KeyRing>() is { } ring && ring.Opens( Special, Key )) ) return false;
-		bool started = Run( Action, activator );
-		if ( Secondary != SectorAction.None && (!SecondaryIfIdle || !started) )
-			started |= Run( Secondary, activator );
+		if ( Definition.Key != Keys.None && !(activator.IsValid() && activator.GetComponent<KeyRing>() is { } ring && ring.Opens( Definition.Id, Definition.Key )) ) return false;
+		bool started = Run( Definition.Action, activator );
+		if ( Definition.Secondary != SectorAction.None && (!Definition.SecondaryIfIdle || !started) )
+			started |= Run( Definition.Secondary, activator );
 		return started;
 	}
 
@@ -192,14 +172,14 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	{
 		if ( action == SectorAction.GeneralizedStairs )
 		{
-			var stairs = new SectorMoves.Stairs( Amount );
+			var stairs = new SectorMoves.Stairs( Definition.Amount );
 			bool moved = false;
 			foreach ( var chain in GetComponents<Staircase>() ) moved |= chain.Move( stairs );
-			if ( moved && Repeat ) Amount ^= 256;
+			if ( moved && Definition.Repeat ) Definition = Definition with { Amount = Definition.Amount ^ 256 };
 			return moved;
 		}
-		if ( Trigger == LineTrigger.Push )
-			return Back.IsValid() && (LineSpecials.IsGeneralized( Special ) ? Back.Start( action, Amount, Front, FrontMaterial, FrontSpecial ) : Back.UseDoor( action, Repeat, activator ));
+		if ( Definition.Trigger == LineTrigger.Push )
+			return Back.IsValid() && (LineSpecials.IsGeneralized( Definition.Id ) ? Back.Start( action, Definition.Amount, Front, FrontMaterial, FrontSpecial ) : Back.UseDoor( action, Definition.Repeat, activator ));
 
 		switch ( action )
 		{
@@ -210,7 +190,7 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 				return EpisodeEnding.Exit( this, DestinationMap, secret: action == SectorAction.SecretExit );
 
 			case SectorAction.LightTurnOn or SectorAction.LightTurnOff or SectorAction.LightStartStrobing:
-				return GetComponentInParent<MapLights>()?.Trigger( Tag, action, Amount ) == true;
+				return GetComponentInParent<MapLights>()?.Trigger( Tag, action, Definition.Amount ) == true;
 
 			case SectorAction.ScrollWall:
 				return false;
@@ -229,7 +209,7 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 		};
 
 		foreach ( var sector in targets )
-			started |= sector.Start( action, Amount, Front, FrontMaterial, FrontSpecial );
+			started |= sector.Start( action, Definition.Amount, Front, FrontMaterial, FrontSpecial );
 
 		return started;
 	}
@@ -288,8 +268,8 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	private GameObject CrossingActor( GameObject other )
 	{
 		if ( !other.IsValid() ) return null;
-		if ( PlayerOf( other ) is { } player ) return Special is 125 or 126 or (>= 264 and <= 269) ? null : player;
-		return Monsters ? other.GetComponentInParent<Monster>()?.GameObject : null;
+		if ( PlayerOf( other ) is { } player ) return Definition.Id is 125 or 126 or (>= 264 and <= 269) ? null : player;
+		return Definition.Monsters ? other.GetComponentInParent<Monster>()?.GameObject : null;
 	}
 
 	private static GameObject PlayerOf( GameObject other )
@@ -303,9 +283,9 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	}
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e )
-		=> Trigger is LineTrigger.Use or LineTrigger.Push ? new IPressable.Tooltip( "Use", "touch_app", null ) : null;
+		=> Definition.Trigger is LineTrigger.Use or LineTrigger.Push ? new IPressable.Tooltip( "Use", "touch_app", null ) : null;
 
-	private bool CanUseFrom( GameObject user ) => user.IsValid() && Trigger is (LineTrigger.Use or LineTrigger.Push) && OnFront( user.WorldPosition );
+	private bool CanUseFrom( GameObject user ) => user.IsValid() && Definition.Trigger is (LineTrigger.Use or LineTrigger.Push) && OnFront( user.WorldPosition );
 
 	bool IPressable.CanPress( IPressable.Event e ) => !_switchPressed && e.Source.IsValid() && CanUseFrom( PlayerOf( e.Source.GameObject ) );
 
@@ -332,9 +312,9 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 
 	void IDamageable.OnDamage( in DamageInfo damage )
 	{
-		if ( Trigger != LineTrigger.Shoot || !damage.Attacker.IsValid() || !OnFront( damage.Origin ) ) return;
+		if ( Definition.Trigger != LineTrigger.Shoot || !damage.Attacker.IsValid() || !OnFront( damage.Origin ) ) return;
 		var player = PlayerOf( damage.Attacker );
-		if ( !player.IsValid() && (!Monsters || (LineSpecials.IsGeneralized( Special ) && !damage.Attacker.GetComponentInParent<Monster>().IsValid())) ) return;
+		if ( !player.IsValid() && (!Definition.Monsters || (LineSpecials.IsGeneralized( Definition.Id ) && !damage.Attacker.GetComponentInParent<Monster>().IsValid())) ) return;
 		Use( player ?? damage.Attacker );
 	}
 }

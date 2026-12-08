@@ -32,28 +32,26 @@ partial class MapLoader
 	}
 
 	private Batch _static;
-	private Batch[] _floorBatches;
-	private Batch[] _ceilingBatches;
-	private GameObject[] _sectorObjects;
-	private GameObject[] _floorObjects;
-	private GameObject[] _ceilingObjects;
-	private Vector3[] _floorOrigins;
-	private Vector3[] _ceilingOrigins;
+	private struct PlaneGeometry
+	{
+		public GameObject Object;
+		public Batch Batch;
+		public Vector3 Origin;
+	}
+
+	private (GameObject Object, PlaneGeometry Floor, PlaneGeometry Ceiling)[] _sectorGeometry;
+	private ref PlaneGeometry Plane( int sector, bool ceiling )
+		=> ref (ceiling ? ref _sectorGeometry[sector].Ceiling : ref _sectorGeometry[sector].Floor);
+
 	private float[] _skyHeights;
 
 	/// <summary>Parent of a movable sector's Floor and Ceiling objects. Null for static sectors.</summary>
-	public GameObject GetSectorObject( int sector ) => _sectorObjects[sector];
+	public GameObject GetSectorObject( int sector ) => _sectorGeometry[sector].Object;
 
 	private void CreateSectorObjects()
 	{
 		int count = _sectors.Count;
-		_sectorObjects = new GameObject[count];
-		_floorObjects = new GameObject[count];
-		_ceilingObjects = new GameObject[count];
-		_floorOrigins = new Vector3[count];
-		_ceilingOrigins = new Vector3[count];
-		_floorBatches = new Batch[count];
-		_ceilingBatches = new Batch[count];
+		_sectorGeometry = new (GameObject, PlaneGeometry, PlaneGeometry)[count];
 		_static = new Batch();
 		_skyBatches = [];
 		_surfaceBatches.Clear();
@@ -63,9 +61,9 @@ partial class MapLoader
 		{
 			if ( !_dynamic[i] ) continue;
 
-			var sector = _sectorObjects[i] = new GameObject( true, $"Sector {i}" ) { Parent = Root };
-			_floorObjects[i] = new GameObject( true, "Floor" ) { Parent = sector, NetworkMode = NetworkMode.Object };
-			_ceilingObjects[i] = new GameObject( true, "Ceiling" ) { Parent = sector, NetworkMode = NetworkMode.Object };
+			var sector = _sectorGeometry[i].Object = new GameObject( true, $"Sector {i}" ) { Parent = Root };
+			_sectorGeometry[i].Floor.Object = new GameObject( true, "Floor" ) { Parent = sector, NetworkMode = NetworkMode.Object };
+			_sectorGeometry[i].Ceiling.Object = new GameObject( true, "Ceiling" ) { Parent = sector, NetworkMode = NetworkMode.Object };
 		}
 	}
 
@@ -91,8 +89,9 @@ partial class MapLoader
 		{
 			if ( !_dynamic[i] ) continue;
 
-			_floorOrigins[i] = Finish( _floorObjects[i], _floorBatches[i], $"{ModelPrefix}/sector{i}_floor", movable: true );
-			_ceilingOrigins[i] = Finish( _ceilingObjects[i], _ceilingBatches[i], $"{ModelPrefix}/sector{i}_ceiling", movable: true );
+			ref var geometry = ref _sectorGeometry[i];
+			geometry.Floor.Origin = Finish( geometry.Floor.Object, geometry.Floor.Batch, $"{ModelPrefix}/sector{i}_floor", movable: true );
+			geometry.Ceiling.Origin = Finish( geometry.Ceiling.Object, geometry.Ceiling.Batch, $"{ModelPrefix}/sector{i}_ceiling", movable: true );
 		}
 
 		if ( !_blockers.IsEmpty )
@@ -113,7 +112,7 @@ partial class MapLoader
 				if ( _carryControls.TryGetValue( controlTag, out var controls ) )
 				{
 					var sources = controls.Where( c => _dynamic[c.Sector] ).Select( c => new Conveyor.Source(
-						_floorObjects[c.Sector], _ceilingObjects[c.Sector], _floorOrigins[c.Sector].z + _ceilingOrigins[c.Sector].z,
+						_sectorGeometry[c.Sector].Floor.Object, _sectorGeometry[c.Sector].Ceiling.Object, _sectorGeometry[c.Sector].Floor.Origin.z + _sectorGeometry[c.Sector].Ceiling.Origin.z,
 						c.Direction, c.Mode ) ).ToArray();
 					if ( sources.Length > 0 )
 					{
@@ -143,7 +142,7 @@ partial class MapLoader
 	private GameObject BuildOnCarrier( Carrier carrier, string objectName, Batch batch, string modelName )
 	{
 		bool movable = carrier.Sector >= 0;
-		var parent = !movable ? Root : carrier.Ceiling ? _ceilingObjects[carrier.Sector] : _floorObjects[carrier.Sector];
+		var parent = !movable ? Root : Plane( carrier.Sector, carrier.Ceiling ).Object;
 
 		var go = new GameObject( true, objectName ) { Parent = parent, IsStatic = !movable };
 		Finish( go, batch, modelName, movable );
@@ -173,8 +172,7 @@ partial class MapLoader
 	{
 		if ( carrier.Sector < 0 ) return _static;
 
-		var batches = carrier.Ceiling ? _ceilingBatches : _floorBatches;
-		return batches[carrier.Sector] ??= new Batch();
+		return Plane( carrier.Sector, carrier.Ceiling ).Batch ??= new Batch();
 	}
 
 	/// <summary>
