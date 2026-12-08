@@ -28,9 +28,10 @@ public sealed class ParticleWorldContact : ParticleController
 	{
 		if ( op.GetValueOrDefault( "_class" ) is not "C_OP_WorldTraceConstraint"
 			|| op.GetValueOrDefault( "m_nCollisionMode" ) is not "COLLISION_MODE_USE_NEAREST_TRACE"
+			|| op.GetValueOrDefault( "m_nCollisionModeMin" ) is not (null or "COLLISION_MODE_USE_NEAREST_TRACE")
 			|| op.GetValueOrDefault( "m_bWorldOnly" ) is not true || op.GetValueOrDefault( "m_CollisionGroupName" ) is not "DEBRIS"
 			|| op.GetValueOrDefault( "m_nStickOnCollisionField" ) is not ("30" or "17")
-			|| op.Keys.Any( k => k is not ("_class" or "m_nCollisionMode" or "m_bWorldOnly" or "m_CollisionGroupName"
+			|| op.Keys.Any( k => k is not ("_class" or "m_nCollisionMode" or "m_nCollisionModeMin" or "m_bWorldOnly" or "m_CollisionGroupName"
 				or "m_nStickOnCollisionField" or "m_flBounceAmount" or "m_flRandomDirScale" or "m_bDecayBounce" or "m_flRadiusScale" or "m_vecCpOffset" or "m_bSetNormal" or "m_flSlideAmount" or "m_flStopSpeed") )
 			|| !ParticleLiteral.Scalar( op.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out var radius )
 			|| !ParticleLiteral.RemappedScalar( op.GetValueOrDefault( "m_flBounceAmount" ) ?? 0, 3, out var bounce )
