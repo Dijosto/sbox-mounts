@@ -46,12 +46,9 @@ partial class GameMount
 	private bool RegisterRecording( MountContext context, Lump track )
 	{
 		if ( recordings.ContainsKey( track ) ) return true;
-		if ( track.Size < 4 ) return false;
-		Span<byte> header = stackalloc byte[4];
-		track.Wad.ReadExactly( track.Offset, header );
-		if ( !header.SequenceEqual( "OggS"u8 ) && !header.SequenceEqual( "RIFF"u8 ) ) return false;
+		if ( MusicLoader.From( track ) is not { } loader ) return false;
 		string path = $"{track.Wad.Name}/music/{ResourceName( track.Name )}";
-		context.Add( ResourceType.Sound, path, new MusicLoader( track, header.SequenceEqual( "OggS"u8 ) ) );
+		context.Add( ResourceType.Sound, path, loader );
 		recordings[track] = Url( path, "vsnd" );
 		return true;
 	}
