@@ -190,6 +190,14 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 
 	private bool Run( SectorAction action, GameObject activator )
 	{
+		if ( action == SectorAction.GeneralizedStairs )
+		{
+			var stairs = new SectorMoves.Stairs( Amount );
+			bool moved = false;
+			foreach ( var chain in GetComponents<Staircase>() ) moved |= chain.Move( stairs );
+			if ( moved && Repeat ) Amount ^= 256;
+			return moved;
+		}
 		if ( Trigger == LineTrigger.Push )
 			return Back.IsValid() && (LineSpecials.IsGeneralized( Special ) ? Back.Start( action, Amount, Front, FrontMaterial, FrontSpecial ) : Back.UseDoor( action, Repeat, activator ));
 

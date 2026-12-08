@@ -162,6 +162,8 @@ partial class MapLoader
 			component.Trigger = special.Trigger;
 			component.Repeat = special.Repeat;
 			component.Action = special.Action;
+			if ( stairChains.TryGetValue( i, out var chains ) )
+				foreach ( var chain in chains ) go.AddComponent<Staircase>().Steps = chain.Select( n => _sectorComponents[n] ).ToArray();
 			component.Secondary = special.Secondary;
 			component.SecondaryIfIdle = special.SecondaryIfIdle;
 			component.Amount = special.Amount;

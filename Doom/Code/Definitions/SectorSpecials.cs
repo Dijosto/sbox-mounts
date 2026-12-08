@@ -117,6 +117,13 @@ public static class SectorMoves
 		}
 	}
 
+	internal readonly record struct Stairs( int Line )
+	{
+		internal int Step => (((Line >> 6) & 3) switch { 0 => 4, 1 => 8, 2 => 16, _ => 24 }) * ((Line & 256) == 0 ? -1 : 1);
+		internal float Speed => ((Line >> 3) & 3) switch { 0 => 0.25f, 1 => 0.5f, 2 => 2, _ => 4 };
+		internal bool IgnoreTexture => (Line & 512) != 0;
+	}
+
 	internal enum LiftTarget { LowestFloor, NextLowerFloor, LowestCeiling, Perpetual }
 
 	internal readonly record struct Lift( LiftTarget Target, float Speed, float Wait )

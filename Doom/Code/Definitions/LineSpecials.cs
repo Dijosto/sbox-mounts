@@ -104,6 +104,7 @@ public enum SectorAction
 
 	/// <summary>Scroll the front wall by the given amount per tic, or by the sidedef offsets when zero.</summary>
 	ScrollWall,
+	GeneralizedStairs,
 }
 
 /// <summary>A linedef special, including its trigger and target action.</summary>
@@ -362,6 +363,7 @@ public static class LineSpecials
 		var action = id switch
 		{
 			>= 0x2f80 and < 0x3000 => SectorAction.GeneralizedCrusher,
+			>= 0x3000 and < 0x3400 => SectorAction.GeneralizedStairs,
 			>= 0x3400 and < 0x3800 => SectorAction.GeneralizedLift,
 			>= 0x3800 and < 0x4000 => SectorAction.GeneralizedDoor,
 			>= 0x4000 and < 0x8000 when (id & 0x1000) == 0 => SectorAction.GeneralizedPlane,

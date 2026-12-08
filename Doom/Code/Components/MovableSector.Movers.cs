@@ -229,7 +229,8 @@ partial class MovableSector
 		return null;
 	}
 
-	/// <summary>Each step of the staircase rises one step higher than the last.</summary>
+	internal void MoveStep( float height, float speed ) => _mover = new FloorMover( this, height, speed );
+
 	private bool BuildStairs( float stepSize, float speed )
 	{
 		if ( IsBusy ) return false;

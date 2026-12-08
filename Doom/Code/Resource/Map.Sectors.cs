@@ -18,6 +18,7 @@ partial class MapLoader
 	private (float Min, float Max)[] _floorRange;
 	private (float Min, float Max)[] _ceilingRange;
 	private int[] _stairNext;
+	private readonly Dictionary<int, List<int[]>> stairChains = [];
 	private (int Ring, int Outer)[] _donuts;
 	private float[] _shortestLower, _shortestUpper;
 	private readonly List<(int Sector, int Model, bool MoveCeiling)> _linkedFloorTargets = [];
@@ -68,6 +69,7 @@ partial class MapLoader
 		Array.Fill( _stairNext, -1 );
 		Array.Fill( _donuts, (-1, -1) );
 		_stairReach = [];
+		stairChains.Clear();
 
 		FindNeighbours();
 		FindShortestTextures();
@@ -268,7 +270,11 @@ partial class MapLoader
 			if ( special.Trigger == LineTrigger.Push )
 			{
 				int back = SectorOf( i, false );
-				if ( back >= 0 ) AddAction( back, special.Action, special.Amount );
+				if ( back >= 0 )
+				{
+					if ( special.Action == SectorAction.GeneralizedStairs ) AddGeneralizedStairs( i, back );
+					else AddAction( back, special.Action, special.Amount );
+				}
 				continue;
 			}
 
@@ -287,6 +293,10 @@ partial class MapLoader
 						case SectorAction.None or SectorAction.Teleport or SectorAction.SilentTeleport or SectorAction.LineTeleport or SectorAction.Exit or SectorAction.SecretExit
 							or SectorAction.LightTurnOn or SectorAction.LightTurnOff or SectorAction.LightStartStrobing
 							or SectorAction.CeilingCrushStop or SectorAction.PlatStop or SectorAction.ScrollWall:
+							break;
+
+						case SectorAction.GeneralizedStairs:
+							AddGeneralizedStairs( i, s );
 							break;
 
 						case SectorAction.Stairs8 or SectorAction.Stairs16Turbo:
@@ -345,16 +355,25 @@ partial class MapLoader
 		}
 	}
 
-	/// <summary>
-	/// The next step is behind the first two-sided line (in line order) that
-	/// has this step in front and the same floor flat behind. Each step rises one step size higher.
-	/// </summary>
-	private void AddStairs( int start, float stepSize )
+	private void AddGeneralizedStairs( int line, int start )
+	{
+		var stairs = new SectorMoves.Stairs( _lines[line].Special );
+		if ( !stairChains.TryGetValue( line, out var chains ) ) stairChains[line] = chains = [];
+		var chain = new List<int>();
+		AddStairs( start, stairs.Step, chain, stairs.IgnoreTexture );
+		chains.Add( chain.ToArray() );
+		if ( _lineSpecials[line].Repeat )
+			for ( int i = 0; i < chain.Count; i++ )
+				_stairReach.Add( (chain[i], _sectors[start].FloorHeight - i * stairs.Step) );
+	}
+
+	private void AddStairs( int start, float stepSize, List<int> chain = null, bool ignoreTexture = false )
 	{
 		var flat = _sectors[start].FloorFlat;
 		var visited = new HashSet<int> { start };
 		float height = _sectors[start].FloorHeight + stepSize;
 
+		chain?.Add( start );
 		AddAction( start, SectorAction.Stairs8, 0 );
 		_stairReach.Add( (start, height) );
 
@@ -366,14 +385,15 @@ partial class MapLoader
 				if ( !_lines[i].Has( LinedefFlags.TwoSided ) || SectorOf( i, true ) != sector ) continue;
 
 				int back = SectorOf( i, false );
-				if ( back >= 0 && _sectors[back].FloorFlat == flat && !visited.Contains( back ) )
+				if ( back >= 0 && (ignoreTexture || _sectors[back].FloorFlat == flat) && !visited.Contains( back ) )
 					next = back;
 			}
 
 			if ( next < 0 ) break;
 
 			height += stepSize;
-			_stairNext[sector] = next;
+			if ( chain is null ) _stairNext[sector] = next;
+			else chain.Add( next );
 			visited.Add( next );
 			AddAction( next, SectorAction.Stairs8, 0 );
 			_stairReach.Add( (next, height) );
