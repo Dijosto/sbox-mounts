@@ -64,7 +64,7 @@ public sealed class Projectile : Component
 		projectile.spray = shot.GetComponent<BfgSpray>();
 		projectile.immuneSpecies = source.GetComponent<Beast>()?.GetType();
 		if ( Networking.IsActive ) shot.NetworkSpawn();
-		if ( projectile.LaunchSound is not null ) MapAudio.Play( projectile.LaunchSound, ray.Position );
+		if ( projectile.LaunchSound is not null ) MapAudio.Play( projectile.LaunchSound, ray.Position, source.GetComponentInParent<PlayerController>() );
 	}
 
 	[Sync( SyncFlags.FromHost )] public bool Impacted { get; private set; }

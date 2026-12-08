@@ -14,8 +14,8 @@ public sealed class Incinerator : ProjectileWeapon
 
 	protected override void OnLaunched()
 	{
-		var sound = Game.Random.Int( 0, 1 ) == 0 ? AttackSound : SecondSound;
-		if ( sound is not null ) MapAudio.Play( sound, WorldPosition );
+		var sound = Game.Random.Int( 0, 1 ) == 0 ? FireSound : SecondSound;
+		if ( sound is not null ) MapAudio.Play( sound, WorldPosition, Owner );
 	}
 
 	public override void DrawHud( Painter painter, Vector2 center )

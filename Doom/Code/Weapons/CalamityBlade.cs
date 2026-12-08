@@ -39,7 +39,7 @@ public sealed class CalamityBlade : Weapon
 		if ( WavePath is null || !TakePrimaryAmmo( 10 ) ) return false;
 		Charge++;
 		NextStage = StageTime;
-		if ( AttackSound is not null ) MapAudio.Play( AttackSound, WorldPosition );
+		if ( FireSound is not null ) MapAudio.Play( FireSound, WorldPosition, Owner );
 		return true;
 	}
 
@@ -62,7 +62,7 @@ public sealed class CalamityBlade : Weapon
 			float angle = (i - (count - 1) * 0.5f) * 5;
 			Projectile.Launch( WavePath, Attacker, new Ray( ray.Position, Rotation.FromYaw( angle ) * forward ) );
 		}
-		if ( ReleaseSound is not null ) MapAudio.Play( ReleaseSound, WorldPosition );
+		if ( ReleaseSound is not null ) MapAudio.Play( ReleaseSound, WorldPosition, Owner );
 		AlertMonsters();
 		Charge = 0;
 		Recovery = StageTime;

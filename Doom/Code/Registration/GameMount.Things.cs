@@ -12,6 +12,7 @@ partial class GameMount
 	{
 		var wad = stack.Primary;
 		var baseWad = stack.Wads[^1];
+		bool customPickupSound = stack.FindSound( "DSITEMUP", out var soundOwner ) is not null && soundOwner != baseWad;
 		// The starting weapons have no map editor numbers or pickup sprites.
 		foreach ( var definition in ThingTable.Values.Concat( stack.Decorations.Values ).Concat( StarterWeapon.Types ).Concat( Projectile.Types ).Append( SpawnCube.Cube ).Append( SpawnCube.Fire ).Append( BrainExplosion.Type ).Append( FlameAttack.Flame ).Append( TeleportDestination.Fog ) )
 		{
@@ -27,7 +28,7 @@ partial class GameMount
 				|| all.Any( frame => frame.Patch.Lump.Wad != baseWad ));
 			var spriteOwner = localSprite ? wad : baseWad;
 			// Pickups and barrels also resolve sounds or first-person artwork through this stack.
-			bool localAmmo = AmmoPools.Pickup( type.Id ) is { Clips: > 0 } pickup && stack.Ammo[pickup.Slot].Directory != "ammo";
+			bool localAmmo = AmmoPools.Pickup( type.Id ) is { Clips: > 0 } pickup && (customPickupSound || stack.Ammo[pickup.Slot].Directory != "ammo");
 			bool localPrefab = decoration || type == BreakableLamp.Type || localSprite || localAmmo || SupplyPickup.HandlesPowerup( type.Id ) || type == SpawnCube.Cube || type.Id is 8 or 72 or 88 or 89 || Monster.Supports( type.Id ) || type.Category is ThingCategory.Projectile or ThingCategory.Weapon or ThingCategory.Key or ThingCategory.Health or ThingCategory.Armor
 				|| type.Flags.HasFlag( ThingTypeFlags.Explosive );
 			var prefabOwner = localPrefab ? wad : baseWad;

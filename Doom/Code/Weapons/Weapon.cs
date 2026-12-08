@@ -6,6 +6,7 @@ public abstract class Weapon : BaseCombatWeapon
 {
 	internal static bool IsPickup( int id ) => id is 2001 or 82 or 2002 or 2003 or 2004 or 2005 or 2006;
 	[Property] public int ThingId { get; set; }
+	[Property] public SoundEvent PickupSound { get; set; }
 	[Property, Sync( SyncFlags.FromHost )] public int PickupAmmo { get; set; }
 
 	private bool AlreadyOwned( BaseInventoryComponent inventory ) =>
@@ -19,7 +20,10 @@ public abstract class Weapon : BaseCombatWeapon
 	{
 		if ( !AlreadyOwned( inventory ) ) return true;
 		if ( Inventory is null && AmmoPickup.Give( inventory, PrimaryAmmoType, PickupAmmo ) )
+		{
+			PlayPickupSound( inventory );
 			GameObject.Destroy();
+		}
 		return false;
 	}
 
@@ -28,6 +32,13 @@ public abstract class Weapon : BaseCombatWeapon
 		base.OnAdded( inventory );
 		AmmoPickup.Give( inventory, PrimaryAmmoType, PickupAmmo );
 		PickupAmmo = 0;
+		PlayPickupSound( inventory );
+	}
+
+	private void PlayPickupSound( BaseInventoryComponent inventory )
+	{
+		if ( inventory.GetComponentInParent<PlayerController>() is { IsValid: true } player )
+			MapAudio.Play( PickupSound, player.WorldPosition, player );
 	}
 
 	public readonly record struct Frame( string Path, Vector2 Origin );
@@ -45,10 +56,20 @@ public abstract class Weapon : BaseCombatWeapon
 		Scene.GetSystem<NpcSystem>()?.EmitStimulus( StimulusKinds.Gunshot, Owner.WorldPosition, Owner.GameObject, radius: 3000, lifetime: 1.5f );
 	}
 
+	[Property] public SoundEvent FireSound { get; set; }
+
+	protected SoundHandle PlayWeaponSound( SoundEvent sound )
+	{
+		if ( Application.IsHeadless || sound is null ) return null;
+		return Owner is { IsValid: true, IsProxy: false } ? MapAudio.PlayAtListener( sound ) : GameObject.PlaySound( sound );
+	}
+
 	protected override void OnShootEffects( ShotEffect shot )
 	{
 		base.OnShootEffects( shot );
-		if ( !shot.NoEvents ) AlertMonsters();
+		if ( shot.NoEvents ) return;
+		PlayWeaponSound( FireSound );
+		AlertMonsters();
 	}
 
 	protected override void OnParentChanged( GameObject oldParent, GameObject newParent )

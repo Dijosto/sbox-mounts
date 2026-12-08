@@ -24,7 +24,7 @@ public sealed class Chainsaw : PairedAttackWeapon
 	{
 		AlertMonsters();
 		idleAt = 4f / 35;
-		PlayMotor( contact ? ContactSound : AttackSound );
+		PlayMotor( contact ? ContactSound : FireSound );
 	}
 
 	protected override void OnEquipped()
@@ -43,7 +43,7 @@ public sealed class Chainsaw : PairedAttackWeapon
 	{
 		if ( Application.IsHeadless || sound is null ) return;
 		motor?.Stop();
-		motor = GameObject.PlaySound( sound );
+		motor = PlayWeaponSound( sound );
 	}
 
 	protected override void OnDisabled()

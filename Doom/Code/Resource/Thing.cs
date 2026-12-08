@@ -38,6 +38,7 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 
 				case ThingCategory.Ammo when AmmoPools.Pickup( type.Id ) is { Clips: > 0 } ammo:
 					var pickup = go.AddComponent<AmmoPickup>();
+					pickup.PickupSound = LoadSound( "DSITEMUP" );
 					pickup.AmmoType = GameResource.Load<BaseAmmoResource>( Host.Url( stack.Ammo[ammo.Slot].Path ) );
 					pickup.Amount = (int)Math.Min( int.MaxValue, (long)ammo.Clips * stack.Ammo[ammo.Slot].Clip );
 					pickup.DisplayName = type.Name.Replace( '_', ' ' );

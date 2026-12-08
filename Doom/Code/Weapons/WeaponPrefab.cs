@@ -118,8 +118,9 @@ partial class ThingPrefabLoader
 			weapon.PickupAmmo = type.Id == StarterWeapon.Pistol ? stack.Patch.InitialBullets : (int)System.Math.Min( int.MaxValue, 2L * pool.Clip );
 		}
 		weapon.ThingId = type.Id;
+		if ( Weapon.IsPickup( type.Id ) ) weapon.PickupSound = LoadSound( "DSWPNUP" );
 		weapon.PrimaryDelay = tics / 35f;
-		weapon.AttackSound = LoadSound( sound );
+		weapon.FireSound = LoadSound( sound );
 		weapon.Ballistics = new() { Range = 2048 * Host.UnitScale, Radius = 0, Force = 0, Pellets = pellets, Damage = 15 };
 	}
 

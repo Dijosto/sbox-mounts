@@ -51,7 +51,7 @@ public sealed class Shotgun : Weapon
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
 	private void PlayMechanism( SoundEvent sound )
 	{
-		if ( sound is not null && !Application.IsHeadless ) GameObject.PlaySound( sound );
+		PlayWeaponSound( sound );
 	}
 
 	public override void DrawHud( Painter painter, Vector2 center )

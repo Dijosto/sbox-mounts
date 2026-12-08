@@ -12,7 +12,7 @@ public sealed class Backpack : BaseInventoryItem
 		for ( int i = 0; i < System.Math.Min( Pools.Length, Amounts.Length ); i++ )
 			AmmoPickup.Give( inventory, Pools[i], Amounts[i] );
 
-		if ( PickupSound is not null ) MapAudio.Play( PickupSound, WorldPosition );
+		if ( PickupSound is not null ) MapAudio.Play( PickupSound, WorldPosition, inventory.GetComponentInParent<PlayerController>() );
 		GameObject.Destroy();
 		return false;
 	}
@@ -22,12 +22,18 @@ public sealed class BackpackCapacity : Component;
 
 public sealed class AmmoPickup : BaseAmmoPickup
 {
+	[Property] public SoundEvent PickupSound { get; set; }
+
 	protected override bool OnCanPickup( BaseInventoryComponent inventory ) =>
 		AmmoType is not null && inventory.GetAmmo( AmmoType ) < Capacity( inventory, AmmoType );
 
 	protected override bool OnAdding( BaseInventoryComponent inventory )
 	{
-		if ( Give( inventory, AmmoType, Amount ) ) GameObject.Destroy();
+		if ( Give( inventory, AmmoType, Amount ) )
+		{
+			MapAudio.Play( PickupSound, WorldPosition, inventory.GetComponentInParent<PlayerController>() );
+			GameObject.Destroy();
+		}
 		return false;
 	}
 

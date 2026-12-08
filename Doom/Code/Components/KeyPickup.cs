@@ -16,7 +16,7 @@ public sealed class KeyPickup : Component, Component.ITriggerListener
 		if ( !ring.Collect( Item ) ) return;
 		if ( created && player.Network.Active ) player.Network.Refresh( ring );
 
-		if ( PickupSound is not null ) MapAudio.Play( PickupSound, WorldPosition );
+		if ( PickupSound is not null ) MapAudio.Play( PickupSound, WorldPosition, player );
 		if ( !Networking.IsActive ) GameObject.Destroy();
 	}
 }

@@ -76,7 +76,7 @@ public sealed class SupplyPickup : Component, Component.ITriggerListener
 				return;
 		}
 
-		if ( PickupSound is not null ) MapAudio.Play( PickupSound, WorldPosition );
+		if ( PickupSound is not null ) MapAudio.Play( PickupSound, WorldPosition, player );
 		GameObject.Destroy();
 	}
 }

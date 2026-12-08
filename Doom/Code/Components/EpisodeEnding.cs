@@ -80,7 +80,7 @@ public sealed partial class EpisodeEnding : Component
 			int frame = System.Math.Clamp( (tic - 1180) / 5, 0, 6 );
 			if ( frame != titleFrame )
 			{
-				if ( frame > 0 && TitleSound is not null && Sound.Play( TitleSound ) is { } sound ) sound.SpacialBlend = 0;
+				if ( frame > 0 ) MapAudio.PlayAtListener( TitleSound );
 				title = LoadSibling( $"end{frame}" );
 				titleFrame = frame;
 			}

@@ -13,6 +13,8 @@ public sealed class MapMusic : Component
 		playback?.Stop();
 		playback = Sound.PlayFile( file );
 		if ( playback is null ) return;
+		playback.ListenLocal = true;
+		playback.DopplerScale = 0;
 		playback.SpacialBlend = 0;
 		playback.ReverbEnabled = false;
 		playback.DistanceAttenuation = false;

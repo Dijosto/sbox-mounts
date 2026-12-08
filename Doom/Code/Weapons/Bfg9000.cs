@@ -16,7 +16,7 @@ public sealed class Bfg9000 : ChargedLauncher
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
 	private void ChargeSound()
 	{
-		if ( !Application.IsHeadless && AttackSound is not null ) Sound.Play( AttackSound, WorldPosition );
+		PlayWeaponSound( FireSound );
 	}
 
 	protected override bool WantsPrimaryAttack()

@@ -60,7 +60,7 @@ public sealed partial class EpisodeEnding
 
 	private static void PlayCastSound( SoundEvent clip )
 	{
-		if ( clip is not null && Sound.Play( clip ) is { } sound ) sound.SpacialBlend = 0;
+		MapAudio.PlayAtListener( clip );
 	}
 
 	private void DrawCaption( Painter painter, string name, Vector2 center, float scale )
