@@ -13,38 +13,52 @@ public abstract partial class UnityGameMount
 
 	// Unity makes a material's colours linear (the project draws in linear colour) by the sRGB curve.
 	static float LinearOf( float c ) => c <= 0.04045f ? c / 12.92f : MathF.Pow( (c + 0.055f) / 1.055f, 2.4f );
-	readonly Dictionary<UnityAsset, Material> outlineMaterials = [];
+	readonly Dictionary<(UnityAsset, float), Material> outlineMaterials = [];
 
 	/// <summary>
 	/// The outline the game draws round what a material draws, when its shader has one (an "Outline" pass, 0.7 of a unit
 	/// times the vertex's alpha and the outline colour's), or when the material is one drawn again over a mesh only to
-	/// outline it (_OutlineThickness units, whatever the vertex): the material's outline colour, its alpha how far the
-	/// outline reaches in inches. Null for every other material.
+	/// outline it (_OutlineThickness units, whatever the vertex), or when its shader first draws the mesh pushed out along
+	/// its normals in the outline colour (0.0016 of a unit of the renderer's own space times the colour's alpha, as far
+	/// as its scale makes that): the material's outline colour, its alpha how far the outline reaches in inches. Null for
+	/// every other material.
 	/// </summary>
-	internal Material LoadOutlineMaterial( UnityAsset asset )
+	internal Material LoadOutlineMaterial( UnityAsset asset, float scale = 1 )
 	{
 		if ( !asset.IsValid || asset.ClassId != ClassId.Material ) return null;
+		var data = asset.Read();
+		var state = ReadShaderState( asset.Resolve( data.Pointer( "m_Shader" ) ) );
+		// Only the pushed-out outline depends on the renderer's scale.
+		if ( !state.PushedOutline ) scale = 1;
 		lock ( outlineMaterials )
 		{
-			if ( outlineMaterials.TryGetValue( asset, out var made ) ) return made;
+			if ( outlineMaterials.TryGetValue( (asset, scale), out var made ) ) return made;
 		}
-		var data = asset.Read();
 		var properties = data.Struct( "m_SavedProperties" );
 		float? thickness = null;
-		foreach ( UnityStruct entry in properties.Array( "m_Floats" ) )
-			if ( entry.String( "first" ) == "_OutlineThickness" ) thickness = entry.Float( "second" );
+		if ( state.Thickened )
+			foreach ( UnityStruct entry in properties.Array( "m_Floats" ) )
+				if ( entry.String( "first" ) == "_OutlineThickness" ) thickness = entry.Float( "second" );
 		Material material = null;
-		bool outlined = ReadShaderState( asset.Resolve( data.Pointer( "m_Shader" ) ) ).Outlined;
-		if ( outlined || thickness is not null )
+		if ( state.Outlined || state.PushedOutline || thickness is not null )
 		{
 			var colour = new Color( 0, 0, 0, 0 );
 			foreach ( UnityStruct entry in properties.Array( "m_Colors" ) )
 				if ( entry.String( "first" ) == "_OutlineColor" ) colour = entry.Rgba( "second" );
-			float reach = (outlined ? colour.a * 0.7f : thickness.Value) * UnitsToInches;
-			material = Material.Create( $"unity/{asset.Key}/outline", OutlineShader );
+			float reach = (state.Outlined ? colour.a * 0.7f : state.PushedOutline ? colour.a * 0.0016f * scale : thickness.Value) * UnitsToInches;
+			material = Material.Create( $"unity/{asset.Key}/outline{(scale == 1 ? "" : $"{scale:0.###}")}", OutlineShader );
 			material.Set( "g_vOutlineColor", new Vector4( LinearOf( colour.r ), LinearOf( colour.g ), LinearOf( colour.b ), reach ) );
 		}
-		lock ( outlineMaterials ) return outlineMaterials[asset] = material;
+		lock ( outlineMaterials ) return outlineMaterials[(asset, scale)] = material;
+	}
+
+	/// <summary>
+	/// Whether a material's outline is as wide everywhere, whatever the mesh's vertex alphas say.
+	/// </summary>
+	internal bool OutlinesEvenly( UnityAsset asset )
+	{
+		if ( !asset.IsValid || asset.ClassId != ClassId.Material ) return false;
+		return !ReadShaderState( asset.Resolve( asset.Read().Pointer( "m_Shader" ) ) ).Outlined;
 	}
 
 	/// <summary>
@@ -76,7 +90,8 @@ public abstract partial class UnityGameMount
 	}
 
 	// Shaders for what Unity's draw with no picture of their own: a beam of light, and a pattern that flows.
-	const string BeamShader = "shaders/unity/beam.shader", FlowShader = "shaders/unity/flow.shader", WaterShader = "shaders/unity/water.shader";
+	const string BeamShader = "shaders/unity/beam.shader", FlowShader = "shaders/unity/flow.shader", WaterShader = "shaders/unity/water.shader",
+		EffectShader = "shaders/unity/effect.shader";
 
 	// The names shaders give their main texture and tint, most common first.
 	static readonly string[] colorTextures = ["_MainTex", "_BaseMap", "_Main_Texture", "_MainTexture", "_BaseTex", "_Texture2D"];
@@ -107,6 +122,17 @@ public abstract partial class UnityGameMount
 		/// Whether the shader has an "Outline" pass, which the game's Tower Outlines feature draws after everything solid.
 		/// </summary>
 		public bool Outlined { get; init; }
+
+		/// <summary>
+		/// Whether the shader's first pass is one that draws the mesh pushed out along its normals in the outline colour
+		/// (Amplify's ExtraPrePass), before the pass that draws it.
+		/// </summary>
+		public bool PushedOutline { get; init; }
+
+		/// <summary>
+		/// Whether the shader has an _OutlineThickness of its own (a material can keep one its shader no longer reads).
+		/// </summary>
+		public bool Thickened { get; init; }
 	}
 
 	readonly record struct Setting( float Value, string Property )
@@ -214,6 +240,7 @@ public abstract partial class UnityGameMount
 		var state = ReadShaderState( asset.Resolve( data.Pointer( "m_Shader" ) ) );
 		string shader = state.Name;
 		if ( Array.IndexOf( WaterShaders, shader ) is >= 0 and var kind ) return CreateWater( asset, data, properties, floats, name, kind, state );
+		if ( Array.IndexOf( EffectShaders, shader ) is >= 0 and var effect ) return CreateEffect( asset, data, properties, floats, name, effect, state );
 		bool beam = shader is "Shader Graphs/BeamLightMesh" or "Shader Graphs/BeamLight";
 		bool lightning = shader is "DartlingLightning" or "Lightning";
 		if ( !beam && !lightning ) return null;
@@ -275,8 +302,18 @@ public abstract partial class UnityGameMount
 		["_SampleTexture2D_8f16b3254c0c4ba4bb7e69aca5ae4986_Texture_1_Texture2D", "_SampleTexture2D_ae18947572464f7899e224625f88de5f_Texture_1_Texture2D", "_SampleTexture2D_f112c068983b43cf9082332f98d22981_Texture_1_Texture2D"],
 		["_DistortionTex", "_NoiseTex"], ["_Swirl_Texture"], ["_Noise01", "_Noise02"], ["_MainTex", "_DistortTex", "_MaskTex"]];
 
-	// Water whose vertices move in its own object's space: each renderer of it gets a copy that knows that space.
-	readonly HashSet<Material> framedWater = [];
+	// The game's effect shaders, in the order of effect.shader's F_EFFECT, and the pictures each reads, in the order of its
+	// g_tEffect slots.
+	static readonly string[] EffectShaders = ["unlit/Flag", "Shader Graphs/Molotov", "Shader Graphs/ParticleGlow", "Shader Graphs/WindBoost", "Shader Graphs/Ethereal", "Shader Graphs/FireballCore", "Shader Graphs/Dissolve", "Shader Graphs/PhayzeCamoDownURP", "Shader Graphs/PhayzeCamoDownDamage", "BenjaminMatrix", "Unlit/DroneLight", "Unlit/ColorChange", "Unlit/WorldGradient", "Shader Graphs/CloudMove", "NinjaKiwi/BTD6/Cloud02", "Shader Graphs/Cloud1", "Shader Graphs/Aurora", "NinjaKiwi/BTD6/GodRay", "NinjaKiwi/BTD6/UnlitScrolling", "NinjaKiwi/BTD6/VertexMoveWPOXZ", "NinjaKiwi/Textures Lerp", "Shader Graphs/UnlitWithDiffuseLerp", "TwoTextureLerp", "Shader Graphs/WPOShadow", "Shader Graphs/FakeLit", "Shader Graphs/MonkeyBoostDiscoFloor", "Shader Graphs/SimpleFresnel", "Shader Graphs/ScrollingCutOut", "Shader Graphs/ScrollingTransparentCutOut", "Unlit/SkyChange", "Shader Graphs/PhayzeSky", "NinjaKiwi/BTD6/SkyGradient", "NinjaKiwi/BTD6/Flame", "NinjaKiwi/BTD6/BottomGlow", "Unlit/ColorSwap", "NinjaKiwi/BTD6/CircusGunFire", "NinjaKiwi/BTD6/3DMoabDesaturate", "NinjaKiwi/BTD6/Gradient_3Color", "Shader Graphs/GrayscaleShader", "NinjaKiwi/BTD6/SpikyBall", "BTD6/ChameleonShader"];
+	static readonly string[][] EffectPictures = [["_MainTex"], ["_MainTexture", "_Flame_Movement_Mask"], ["_MainTex"], ["_Texture2D"], ["_NoiseTex", "_MainTex", "_Emissive"], ["_Pulse"], ["_NoiseTex", "_MainTex"], ["_FXTexture", "_SplitTexture", "_MeshMask", "_MeshTexture"], ["_FXTexture", "_SplitTexture", "_MeshMask", "_MeshTexture"], ["_BenjaminBaseDiffuse"], ["_BaseTex"], [], ["_BaseColor"], [], ["_CloudNoise", "_Noise06"], ["_Cloud_Noise"], ["_Mask"], ["_Noise"], ["_MainTex"], ["_MainTex", "_VertexNoise"], ["_Tex01", "_Tex02", "_Tex03"], ["_SecondTex", "_MainTex"], ["_TextureSample0", "_TextureSample1"], ["_MainTex"], ["_MainTex", "_HighLight"], ["_SampleTexture2D_0f2490f5ae014c0ea96774b0229a9c8d_Texture_1_Texture2D"], [], ["_Diffuse"], ["_Diffuse"], [], ["_FX_Texture"], ["_MainTex"], ["_Mask", "_FireNoise"], ["_MainTex", "_NoiseTex"], ["_MainTex"], ["_caustics", "_Mask"], ["_MainTex", "_NoiseTex"], [], ["_Main_Texture"], ["_MainTex"], ["_MainTex", "_SecondTex"]];
+	// Those that work in their renderer's own space: their vertices move in it, or their colour goes by where in it they are.
+	static readonly int[] MovingEffects = [0, 6, 7, 8, 9, 13, 19, 33];
+	// What each reads of its material, as the shader leaves it when the material doesn't say (a material made here takes
+	// nothing from the shader's own defaults).
+	static readonly (string Name, float[] Value)[][] EffectDefaults = [[("g_MainTex_ST", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_Frequency", [1.0f]), ("g_Amplitude", [1.0f]), ("g_Speed", [1.0f]), ("g_Stiffness", [1.0f])], [("g_Flame_Light_Colour", [1.0f, 0.8313726f, 0.0f, 1.0f]), ("g_Blend_Point", [1.0f]), ("g_Flame_Dark_Colour", [1.0f, 0.3333333f, 0.0f, 1.0f]), ("g_Distortion_Amount", [0.0f]), ("g_Flame_Movement_Tiling", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_Flame_Speed", [1.3f]), ("g_Inner_Flame_Secondary_Colour", [1.0f, 0.9113284f, 0.4764151f, 1.0f]), ("g_Inner_Flame_Secondary_Size", [0.0f]), ("g_Inner_Flame_Size", [0.0f]), ("g_Inner_Flame_Colour", [1.0f, 0.9587088f, 0.759434f, 1.0f]), ("g_Ember_Culling", [4.5f]), ("g_Ember_Size", [6.0f]), ("g_Alpha_Clipping", [0.0f])], [("g_Tint", [0.7254902f, 0.7254902f, 0.7254902f, 0.5019608f]), ("g_Glow", [1.0f]), ("g_pow", [0.5f]), ("g_Tiling", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_Offset_Vector", [0.0f, 0.0f, 0.0f, 0.0f])], [("g_Wind_Color", [1.0f, 1.0f, 1.0f, 1.0f]), ("g_Wind_Tiling", [3.0f, 3.0f, 0.0f, 0.0f]), ("g_Speed_Vector", [2.0f, 2.0f, 0.0f, 0.0f]), ("g_WindOpacity", [0.5f]), ("g_Texture2D_ST", [1.0f, 1.0f, 0.0f, 0.0f])], [("g_Opacity", [0.0f]), ("g_Tiling1", [0.005f, 1.0f, 0.0f, 0.0f]), ("g_Colour2", [0.282353f, 0.6980392f, 0.2588235f, 0.0f]), ("g_Colour3", [0.0f, 0.254902f, 0.01176471f, 0.0f])], [("g_FresInner", [1.0f, 0.3568628f, 0.1764706f, 0.0f]), ("g_FresOuter", [1.0f, 0.9058824f, 0.5058824f, 0.0f]), ("g_FlameColor", [1.0f, 0.8626189f, 0.4575472f, 0.0f]), ("g_InnerIntensity", [1.0f]), ("g_OuterIntensity", [1.0f]), ("g_Pulse_Intensity", [1.0f])], [("g_Swipe", [0.0f]), ("g_LineColor", [0.0f, 0.5074851f, 0.5754717f, 0.0f]), ("g_TintColor", [0.02352941f, 0.3490196f, 0.1411765f, 1.0f])], [("g_CloudTiling2", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_CloudTiling1", [-1.0f, -1.0f, 0.0f, 0.0f]), ("g_CloudPanSpeed", [1.0f]), ("g_CloudOpacity", [0.0f]), ("g_ColourTiling", [2.0f, 2.0f, 0.0f, 0.0f]), ("g_Twin1Colour", [0.0f, 0.0f, 0.0f, 0.0f]), ("g_Twin2Colour", [0.0f, 0.0f, 0.0f, 0.0f]), ("g_StarTiling1", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_StarTiling2", [-1.0f, -1.0f, 0.0f, 0.0f]), ("g_StarCycleSpeed", [2.0f]), ("g_Lerp", [0.0f])], [("g_StaticScale", [300.0f]), ("g_CloudTiling2", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_CloudTiling1", [-1.0f, -1.0f, 0.0f, 0.0f]), ("g_CloudPanSpeed", [1.0f]), ("g_CloudOpacity", [0.0f]), ("g_ColourTiling", [2.0f, 2.0f, 0.0f, 0.0f]), ("g_Twin1Colour", [0.0f, 0.0f, 0.0f, 0.0f]), ("g_Twin2Colour", [0.0f, 0.0f, 0.0f, 0.0f]), ("g_StarTiling2", [-1.0f, -1.0f, 0.0f, 0.0f]), ("g_StarTiling1", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_StarCycleSpeed", [2.0f]), ("g_Lerp", [0.0f])], [("g_CellSize", [1.0f]), ("g_OffsetY", [0.0f]), ("g_DisplaceDirection", [0.0f, 1.0f, 0.0f, 0.0f]), ("g_Transform", [0.0f])], [("g_FlashSpeed", [0.0f]), ("g_FlashOnOff", [0.0f]), ("g_ColorTint", [0.1f, 0.1f, 0.1f, 1.0f])], [("g_Color01", [0.2f, 0.5764706f, 0.5882353f, 1.0f]), ("g_Color02", [0.9215687f, 0.7098039f, 0.6470588f, 1.0f]), ("g_Color03", [0.2784314f, 0.4156863f, 0.5882353f, 1.0f]), ("g_LerpTex1Tex2", [0.0f]), ("g_LerpTex2Tex3", [0.0f]), ("g_LerpTex3Tex1", [0.0f]), ("g_Brightness", [1.0f]), ("g_Saturation", [1.0f])], [("g_Multi", [1.0f]), ("g_Offset", [0.0f]), ("g_Color1", [0.7167467f, 0.764151f, 0.5082325f, 0.0f]), ("g_Color2", [1.0f, 0.5251994f, 0.3160377f, 0.0f]), ("g_Color3", [0.2495995f, 0.6373566f, 0.745283f, 0.0f]), ("g_Darker", [0.5f]), ("g_Bright", [1.0f]), ("g_LerpTex1Tex2", [0.0f]), ("g_LerpTex2Tex3", [0.0f]), ("g_LerpTex3Tex1", [0.0f])], [("g_Min", [0.0f]), ("g_Max", [0.0f]), ("g_Strength", [2.0f]), ("g_Color_Top", [1.0f, 1.0f, 1.0f, 0.0f]), ("g_Color_Bottom", [1.0f, 1.0f, 1.0f, 0.0f]), ("g_Rim_Color", [1.0f, 1.0f, 1.0f, 0.0f]), ("g_Color_Under", [1.0f, 1.0f, 1.0f, 0.0f]), ("g_Above_Lighting", [1.0f]), ("g_Under_Lighting", [1.0f]), ("g_Tint", [0.0f, 0.0f, 0.0f, 0.0f]), ("g_Saturation", [0.0f]), ("g_Night_Time_Lerp", [0.0f]), ("g_Flow_Speed", [1.0f]), ("g_Flow_Strength", [1.0f]), ("g_Turbulence", [1.0f]), ("g_Flow_Spread", [3.0f])], [("g_ScrollSpeed", [1.0f]), ("g_NoiseScale", [0.1f]), ("g_NoiseScale1", [1.0f]), ("g_NoiseScale2", [0.5f]), ("g_Color0", [0.0f, 0.0f, 0.0f, 0.0f]), ("g_Color1", [1.0f, 1.0f, 1.0f, 0.0f]), ("g_CloudBrightness", [30.0f]), ("g_Cut", [0.04f]), ("g_StepMax", [0.0f]), ("g_StepOffset", [0.0f])], [("g_Color_0", [0.0f, 0.0f, 0.0f, 0.0f]), ("g_Color_1", [1.0f, 1.0f, 1.0f, 0.0f]), ("g_Light_Brightness", [30.0f]), ("g_Scroll_Speed", [10.0f]), ("g_Noise_Scale", [0.1f]), ("g_Noise_Scale_1", [1.0f]), ("g_Noise_Scale_2", [0.5f])], [("g_NoiseScale", [3.0f]), ("g_NoiseSpeed", [0.1f]), ("g_Dissolve", [-0.36f]), ("g_Alpha", [1.07f]), ("g_MaskPower", [1.25f]), ("g_Color", [0.3683745f, 1.0f, 0.2311321f, 0.0f]), ("g_NoiseTiling", [-0.1f, 8.39f, 0.0f, 0.0f])], [("g_Noise_ST", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_Speed_Vector", [0.01f, -0.02f, 0.0f, 0.0f]), ("g_BottomCut", [17.78f]), ("g_SideCut", [0.912f]), ("g_SideOpacity", [1.3f]), ("g_OverallOpacity", [10.0f]), ("g_BeamColor", [0.8396226f, 0.6610465f, 0.01980242f, 0.0f])], [("g_Rate", [1.0f]), ("g_Scroll", [0.0f, 0.0f, 0.0f, 0.0f]), ("g_Flip", [0.0f, 0.0f, 0.0f, 0.0f])], [("g_Tint", [0.0f, 0.0f, 0.0f, 0.0f]), ("g_WorldRandomScale", [0.06f]), ("g_Speed", [0.09411767f]), ("g_BendAmountX", [0.09411767f]), ("g_BendAmountZ", [0.09411767f])], [("g_LerpTex1Tex2", [0.0f]), ("g_LerpTex2Tex3", [0.0f]), ("g_LerpTex3Tex1", [0.0f])], [("g_Lerp", [0.0f])], [("g_TextureSample0_ST", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_TextureSample1_ST", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_Lerp", [0.0f])], [("g_GradientPos", [-5.5f]), ("g_GradientPos1", [1.0f]), ("g_Color0", [0.0f, 0.0f, 0.0f, 0.0f])], [("g_WorldXOffset", [0.0f]), ("g_WorldZOffset", [0.0f]), ("g_WorldScale", [1.0f]), ("g_Mul", [1.0f]), ("g_Pow", [1.0f]), ("g_Color", [1.0f, 1.0f, 1.0f, 0.0f])], [("g_Speed", [1.0f]), ("g_HueShift", [50.0f])], [("g_Intensity", [1.0f]), ("g_Light_Colour", [1.0f, 1.0f, 1.0f, 0.0f]), ("g_Fresnel_Pow", [2.47f])], [("g_Direction", [0.0f, 0.0f, 0.0f, 0.0f]), ("g_Clip_Threshold", [0.0f]), ("g_Scale", [0.0f, 0.0f, 0.0f, 0.0f])], [("g_Direction", [0.0f, 0.0f, 0.0f, 0.0f]), ("g_Clip_Threshold", [0.0f]), ("g_Scale", [0.0f, 0.0f, 0.0f, 0.0f])], [("g_Sky1Color1", [0.2783019f, 0.8342768f, 1.0f, 1.0f]), ("g_Sky1Color2", [0.2783019f, 0.8342768f, 1.0f, 1.0f]), ("g_Sky2Color1", [0.2783019f, 0.8342768f, 1.0f, 1.0f]), ("g_Sky2Color2", [0.2783019f, 0.8342768f, 1.0f, 1.0f]), ("g_Sky3Color1", [0.2783019f, 0.8342768f, 1.0f, 1.0f]), ("g_Sky3Color2", [0.2783019f, 0.8342768f, 1.0f, 1.0f]), ("g_GradientPosition", [1.0f]), ("g_LerpTex1Tex2", [0.0f]), ("g_LerpTex2Tex3", [0.0f]), ("g_LerpTex3Tex1", [0.0f])], [("g_Cloud_Opacity", [0.5f]), ("g_Cloud_Tiling_1", [-1.0f, -1.0f, 0.0f, 0.0f]), ("g_Cloud_Tiling_2", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_Cloud_Pan_Speed", [0.9f]), ("g_Cloud_Colour_1", [1.0f, 1.0f, 1.0f, 0.0f]), ("g_Cloud_Colour_2", [1.0f, 1.0f, 1.0f, 0.0f]), ("g_Star_Fade_speed", [3.0f]), ("g_Star_Tiling_1", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_Star_Tiling_2", [-1.0f, -1.0f, 0.0f, 0.0f])], [("g_MainTex_ST", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_ColorTop", [1.0f, 1.0f, 1.0f, 1.0f]), ("g_ColorMid", [1.0f, 1.0f, 1.0f, 1.0f]), ("g_ColorBot", [1.0f, 1.0f, 1.0f, 1.0f]), ("g_Middle", [1.0f]), ("g_speedX", [0.0f]), ("g_CloudUVOffset", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_MoonColor", [1.0f, 1.0f, 1.0f, 1.0f])], [("g_Cutoff", [0.5f]), ("g_Mask_ST", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_FireNoise_ST", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_FlameSpeed", [0.0f]), ("g_OverlyPow", [2.0f]), ("g_MaskPow", [2.0f]), ("g_NoisePow", [1.0f]), ("g_OuterClip", [0.06f]), ("g_MiddleClip", [0.34f]), ("g_InnerClip", [0.5f]), ("g_NoiseFlame", [0.8396226f, 0.6610465f, 0.01980242f, 0.0f]), ("g_BaseFlame", [0.9339623f, 0.2580341f, 0.09251513f, 0.0f]), ("g_BaseFlameIntensity", [1.0f]), ("g_InnerFlame", [1.0f, 1.0f, 1.0f, 0.0f]), ("g_InnerFlameIntensity", [1.0f])], [("g_Tint", [0.0f, 0.0f, 0.0f, 0.0f]), ("g_TintIntensity", [0.0f]), ("g_GlowColor", [0.0f, 0.0f, 0.0f, 0.0f]), ("g_GlowIntensity", [0.0f]), ("g_StartingPoint", [0.0f]), ("g_GlowDistribution", [0.0f]), ("g_NoiseTex_ST", [1.0f, 1.0f, 0.0f, 0.0f])], [("g_Color1", [0.9150943f, 0.5309622f, 0.09927912f, 0.0f]), ("g_Color2", [1.0f, 0.02042086f, 0.0f, 0.0f]), ("g_ColorChange", [0.0f])], [("g_caustics_ST", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_Mask_ST", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_Step", [0.52f]), ("g_Step01", [0.0f]), ("g_FlameSpeed", [0.5f]), ("g_MaskSpeed", [0.5f]), ("g_Color1", [0.8396226f, 0.6610465f, 0.01980242f, 0.0f]), ("g_Color2", [1.0f, 1.0f, 1.0f, 0.0f]), ("g_Color1Intensity", [0.0f])], [("g_ColorTint", [0.0f, 0.0f, 0.0f, 1.0f]), ("g_Color01", [0.0f, 0.0f, 0.0f, 1.0f]), ("g_Brightness", [1.0f])], [("g_ColorTop", [1.0f, 1.0f, 1.0f, 1.0f]), ("g_ColorMid", [1.0f, 1.0f, 1.0f, 1.0f]), ("g_ColorBot", [1.0f, 1.0f, 1.0f, 1.0f]), ("g_Middle", [1.0f])], [("g_Saturation", [1.0f])], [("g_InnerColor", [0.0f, 0.0f, 0.0f, 1.0f]), ("g_OuterColor", [0.0f, 0.0f, 0.0f, 1.0f]), ("g_InnerIntensity", [2.0f])], [("g_SecondTex_ST", [1.0f, 1.0f, 0.0f, 0.0f]), ("g_Lerp", [0.0f])]];
+
+	// Water and effects whose vertices move in their own object's space: each renderer of one gets a copy that knows that space.
+	readonly HashSet<Material> framedMoving = [];
 	readonly Dictionary<(Material, System.Numerics.Matrix4x4), Material> framedMaterials = [];
 
 	/// <summary>
@@ -296,29 +333,7 @@ public abstract partial class UnityGameMount
 		material.Set( "g_flAlphaRef", -1f );
 		material.Set( "g_flUnitScale", UnitsToInches );
 
-		var colors = new Dictionary<string, Color>();
-		foreach ( UnityStruct entry in properties.Array( "m_Colors" ) ) colors[entry.String( "first" )] = entry.Rgba( "second" );
-		var props = asset.Resolve( data.Pointer( "m_Shader" ) ).Read().Struct( "m_ParsedForm" )?.Struct( "m_PropInfo" )?.Array( "m_Props" ) ?? [];
-		foreach ( UnityStruct prop in props )
-		{
-			string property = prop.String( "m_Name" );
-			var fallback = new Color( prop.Float( "m_DefValue[0]" ), prop.Float( "m_DefValue[1]" ), prop.Float( "m_DefValue[2]" ), prop.Float( "m_DefValue[3]" ) );
-			// Unity's property types: 0 a colour, 1 a vector, 2 a float, 3 a range, 4 a texture, 5 an integer.
-			switch ( prop.Int( "m_Type" ) )
-			{
-				case 0:
-					var colour = colors.GetValueOrDefault( property, fallback );
-					material.Set( "g" + property, new Vector4( LinearOf( colour.r ), LinearOf( colour.g ), LinearOf( colour.b ), colour.a ) );
-					break;
-				case 1:
-					var vector = colors.GetValueOrDefault( property, fallback );
-					material.Set( "g" + property, new Vector4( vector.r, vector.g, vector.b, vector.a ) );
-					break;
-				case 2 or 3 or 5:
-					material.Set( "g" + property, floats.GetValueOrDefault( property, fallback.r ) );
-					break;
-			}
-		}
+		SetProperties( material, asset, data, properties, floats );
 
 		var pictures = WaterPictures[kind];
 		for ( int i = 0; i < 3; i++ ) material.Set( $"g_tWater{i}", Texture.White );
@@ -343,8 +358,105 @@ public abstract partial class UnityGameMount
 		}
 
 		bool moves = kind == 0 ? floats.GetValueOrDefault( "_Vertex_Animation" ) != 0 : kind is 1 or 2 && floats.GetValueOrDefault( "_Use_Vertex_Animation" ) != 0;
-		if ( moves ) lock ( framedWater ) framedWater.Add( material );
+		if ( moves ) lock ( framedMoving ) framedMoving.Add( material );
 		return material;
+	}
+
+	/// <summary>
+	/// A material of one of the game's effect shaders, drawn by effect.shader as the game's shader draws it: its kind,
+	/// the game's blend and culling, every value the shader has, and its pictures with their tiling, offset and size.
+	/// </summary>
+	Material CreateEffect( UnityAsset asset, UnityStruct data, UnityStruct properties, Dictionary<string, float> floats, string name, int kind, ShaderState state )
+	{
+		var material = Material.Create( name, EffectShader );
+		material.SetFeature( "F_EFFECT", kind );
+		// Unity's blend factors: 0 zero, 1 one, 5 the source's alpha, 10 one less it.
+		float source = state.SourceBlend.Of( floats ), target = state.TargetBlend.Of( floats );
+		material.SetFeature( "F_EFFECT_BLEND", target == 0 ? 0 : target == 1 ? 2 : source == 1 ? 3 : 1 );
+		material.SetFeature( "F_RENDER_BACKFACES", state.Cull.Of( floats ) == 0 ? 1 : 0 );
+		material.Set( "g_flAlphaRef", -1f );
+		material.Set( "g_flUnitScale", UnitsToInches );
+		foreach ( var (value, setting) in EffectDefaults[kind] )
+		{
+			if ( setting.Length == 1 ) material.Set( value, setting[0] );
+			else material.Set( value, new Vector4( setting[0], setting[1], setting[2], setting[3] ) );
+		}
+		SetProperties( material, asset, data, properties, floats );
+
+		// A picture the material leaves empty is the one Unity puts there: white, black or grey.
+		var pictures = EffectPictures[kind];
+		for ( int i = 0; i < 4; i++ ) material.Set( $"g_tEffect{i}", Texture.White );
+		var props = asset.Resolve( data.Pointer( "m_Shader" ) ).Read().Struct( "m_ParsedForm" )?.Struct( "m_PropInfo" )?.Array( "m_Props" ) ?? [];
+		foreach ( UnityStruct prop in props )
+		{
+			int slot = Array.IndexOf( pictures, prop.String( "m_Name" ) );
+			if ( slot < 0 ) continue;
+			material.Set( $"g_tEffect{slot}", prop.Struct( "m_DefTexture" )?.String( "m_DefaultName" ) switch
+			{
+				"black" => UnityBlack,
+				"grey" or "gray" => UnityGrey,
+				_ => Texture.White,
+			} );
+		}
+		foreach ( UnityStruct entry in properties.Array( "m_TexEnvs" ) )
+		{
+			string property = entry.String( "first" );
+			var picture = entry.Struct( "second" );
+			var scale = picture.Struct( "m_Scale" );
+			var offset = picture.Struct( "m_Offset" );
+			material.Set( $"g{property}_ST", new Vector4( scale.Float( "x" ), scale.Float( "y" ), offset.Float( "x" ), offset.Float( "y" ) ) );
+			var image = picture.Pointer( "m_Texture" ).IsNull ? default : asset.Resolve( picture.Pointer( "m_Texture" ) );
+			if ( !image.IsValid ) continue;
+			if ( image.ClassId == ClassId.Texture2D )
+			{
+				var read = image.Read();
+				float width = read.Int( "m_Width" ), height = read.Int( "m_Height" );
+				material.Set( $"g{property}_TexelSize", new Vector4( 1 / width, 1 / height, width, height ) );
+			}
+			int slot = Array.IndexOf( pictures, property );
+			if ( slot >= 0 && LoadTexture( image ) is { } texture ) material.Set( $"g_tEffect{slot}", texture );
+		}
+
+		// Those that move their vertices do it in their renderer's own space.
+		if ( Array.IndexOf( MovingEffects, kind ) >= 0 ) lock ( framedMoving ) framedMoving.Add( material );
+		return material;
+	}
+
+	// Unity's own black (clear) and grey pictures, for a slot a material leaves empty.
+	static readonly Texture UnityBlack = Texture.Create( 1, 1 ).WithData( new byte[] { 0, 0, 0, 0 } ).Finish();
+	static readonly Texture UnityGrey = Texture.Create( 1, 1 ).WithData( new byte[] { 128, 128, 128, 128 } ).Finish();
+
+	/// <summary>
+	/// Sets every value a material's shader has, as g and its name, from the material or else from the shader's default;
+	/// colours made linear, as Unity hands them to its shaders.
+	/// </summary>
+	void SetProperties( Material material, UnityAsset asset, UnityStruct data, UnityStruct properties, Dictionary<string, float> floats )
+	{
+		var colors = new Dictionary<string, Color>();
+		foreach ( UnityStruct entry in properties.Array( "m_Colors" ) ) colors[entry.String( "first" )] = entry.Rgba( "second" );
+		var props = asset.Resolve( data.Pointer( "m_Shader" ) ).Read().Struct( "m_ParsedForm" )?.Struct( "m_PropInfo" )?.Array( "m_Props" ) ?? [];
+		foreach ( UnityStruct prop in props )
+		{
+			string property = prop.String( "m_Name" );
+			var fallback = new Color( prop.Float( "m_DefValue[0]" ), prop.Float( "m_DefValue[1]" ), prop.Float( "m_DefValue[2]" ), prop.Float( "m_DefValue[3]" ) );
+			// Unity's property types: 0 a colour, 1 a vector, 2 a float, 3 a range, 4 a texture, 5 an integer.
+			switch ( prop.Int( "m_Type" ) )
+			{
+				case 0:
+					var colour = colors.GetValueOrDefault( property, fallback );
+					material.Set( "g" + property, new Vector4( LinearOf( colour.r ), LinearOf( colour.g ), LinearOf( colour.b ), colour.a ) );
+					break;
+				case 1:
+					var vector = colors.GetValueOrDefault( property, fallback );
+					material.Set( "g" + property, new Vector4( vector.r, vector.g, vector.b, vector.a ) );
+					// A vector by a name another of the game's shaders gives a single value goes by this one too.
+					material.Set( "g" + property + "_Vector", new Vector4( vector.r, vector.g, vector.b, vector.a ) );
+					break;
+				case 2 or 3 or 5:
+					material.Set( "g" + property, floats.GetValueOrDefault( property, fallback.r ) );
+					break;
+			}
+		}
 	}
 
 	/// <summary>
@@ -353,9 +465,9 @@ public abstract partial class UnityGameMount
 	/// </summary>
 	internal Material PlaceMaterial( Material material, System.Numerics.Matrix4x4 placement )
 	{
-		lock ( framedWater )
+		lock ( framedMoving )
 		{
-			if ( !framedWater.Contains( material ) ) return material;
+			if ( !framedMoving.Contains( material ) ) return material;
 			if ( framedMaterials.TryGetValue( (material, placement), out var made ) ) return made;
 		}
 
@@ -368,7 +480,7 @@ public abstract partial class UnityGameMount
 		copy.Set( "g_vToObject0", new Vector4( inverse.M11, inverse.M21, inverse.M31, inverse.M41 ) );
 		copy.Set( "g_vToObject1", new Vector4( inverse.M12, inverse.M22, inverse.M32, inverse.M42 ) );
 		copy.Set( "g_vToObject2", new Vector4( inverse.M13, inverse.M23, inverse.M33, inverse.M43 ) );
-		lock ( framedWater )
+		lock ( framedMoving )
 		{
 			if ( framedMaterials.TryGetValue( (material, placement), out var made ) ) return made;
 			return framedMaterials[(material, placement)] = copy;
@@ -601,9 +713,20 @@ public abstract partial class UnityGameMount
 			foreach ( UnityStruct each in ((UnityStruct)all[0]).Array( "m_Passes" ) )
 				foreach ( UnityStruct tag in each.Struct( "m_State" )?.Struct( "m_Tags" )?.Array( "tags" ) ?? [] )
 					outlined |= tag.String( "first" ) == "LIGHTMODE" && tag.String( "second" ) == "Outline";
+		var props = parsed?.Struct( "m_PropInfo" )?.Array( "m_Props" ) ?? [];
+		bool Declares( string name ) => Array.Exists( props, p => ((UnityStruct)p).String( "m_Name" ) == name );
+		bool pushed = pass?.String( "m_Name" ) == "ExtraPrePass" && Declares( "_OutlineColor" );
+		// Where the first pass only outlines, the mesh is drawn as the next one says.
+		var body = pass;
+		if ( pushed && ((UnityStruct)parsed.Array( "m_SubShaders" )[0]).Array( "m_Passes" ) is { Length: > 1 } drawn )
+		{
+			body = ((UnityStruct)drawn[1]).Struct( "m_State" );
+			blend = body?.Struct( "rtBlend0" );
+		}
 		var state = new ShaderState( parsed?.String( "m_Name" ) ?? "",
-			Setting.Read( blend, "srcBlend", 1 ), Setting.Read( blend, "destBlend", 0 ), Setting.Read( pass, "zWrite", 1 ), Setting.Read( pass, "culling", 2 ) )
-		{ MarksStencil = marks, Outlined = outlined, WritesNoColour = blend?.Struct( "colMask" )?.Float( "val" ) == 0 };
+			Setting.Read( blend, "srcBlend", 1 ), Setting.Read( blend, "destBlend", 0 ), Setting.Read( body, "zWrite", 1 ), Setting.Read( body, "culling", 2 ) )
+		{ MarksStencil = marks, Outlined = outlined, PushedOutline = pushed, Thickened = Declares( "_OutlineThickness" ),
+			WritesNoColour = blend?.Struct( "colMask" )?.Float( "val" ) == 0 };
 		lock ( shaderStates ) return shaderStates[shader] = state;
 	}
 

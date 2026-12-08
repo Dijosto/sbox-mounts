@@ -1127,8 +1127,10 @@ public abstract partial class UnityGameMount
 				drawn = drawn is { } so ? so.AddBBox( bounds ) : bounds;
 				// The game outlines what its outlined shader draws with a second pass of the same mesh, as wide as each
 				// vertex's alpha says (a mesh without colours is white to it).
-				var outline = sprite is null ? Host.LoadOutlineMaterial( part.Renderer.Resolve( pointer ) ) : null;
-				bool evenWidth = false;
+				// An outline pushed out in the renderer's own space reaches as far as the renderer is scaled.
+				float rendererScale = new System.Numerics.Vector3( part.Node.World.M11, part.Node.World.M12, part.Node.World.M13 ).Length();
+				var outline = sprite is null ? Host.LoadOutlineMaterial( part.Renderer.Resolve( pointer ), rendererScale ) : null;
+				bool evenWidth = outline is not null && Host.OutlinesEvenly( part.Renderer.Resolve( pointer ) );
 				// Materials past the renderer's last part draw again over it: an outline, or a mark keeping outlines off it.
 				if ( sprite is null && s == lastSubMesh - 1 )
 				{
