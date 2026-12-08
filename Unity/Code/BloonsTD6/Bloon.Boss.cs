@@ -74,6 +74,12 @@ public sealed partial class Bloon
 	/// </summary>
 	[Sync( SyncFlags.FromHost )] public bool Dying { get; set; }
 
+	/// <summary>
+	/// Whether the boss's intro stands in for it: it shows once that is over, where the intro left it.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public bool Introducing { get; set; }
+	TimeUntil introduced;
+
 	// The game's moves, and the boss they were read for.
 	GameModel.BossMove[] BossMoves => Stats?.Moves ?? [];
 	string readFor;
@@ -94,6 +100,14 @@ public sealed partial class Bloon
 
 	float armour, armourAll;
 	GameModel.BossMove rocks;
+
+	// The set of towers its armour can't be hurt by, and those it has yet to pick from.
+	int immuneTo;
+	readonly List<int> immunities = [];
+
+	// Sounds waiting to play, and when its armour may next sound hit.
+	readonly List<(TimeUntil At, string[] Sounds)> sounding = [];
+	TimeUntil armourSounds;
 	TimeUntil nextRocks;
 
 	float shield;
@@ -137,6 +151,9 @@ public sealed partial class Bloon
 		nextTime.Clear();
 		waiting.Clear();
 		spawning.Clear();
+		sounding.Clear();
+		immunities.Clear();
+		immuneTo = 0;
 		(invulnerable, pace, armour, shield, tail, heat, heatFired, ethereal) = (false, 1, 0, 0, 0, 0, 0, false);
 		(ArmourLeft, TailLeft, Phased) = (-1, -1, false);
 		foreach ( var move in BossMoves )
@@ -163,6 +180,16 @@ public sealed partial class Bloon
 					entering = move.Number( "spawnTime" );
 					Play( move.Text( "spawn" ) );
 					break;
+				case "BloonSpeedUpZoneModel":
+					// All the game keeps of it is what shows as the boss is placed.
+					if ( move.Effect( "effect" ) is not { } placed ) break;
+					// It is shown where the boss is put on its track, which it isn't yet.
+					var (put, facing) = (WorldPosition, WorldRotation);
+					if ( Track.IsValid() ) (put, facing) = (OnTrack( out var way ), Rotation.LookAt( way.WithZ( 0 ) ));
+					Projectile.Shown( placed.Asset, put, facing, placed.Lifespan, placed.Scale );
+					// The Diamondback's is the Diamondback itself, swooping in to where it is.
+					if ( Move( "DiamondbackBehaviorModel" )?.Yes( "intro" ) == true ) (Introducing, introduced) = (true, placed.Lifespan);
+					break;
 			}
 		}
 	}
@@ -174,6 +201,7 @@ public sealed partial class Bloon
 	{
 		if ( BossMoves.Length == 0 || !Networking.IsHost ) return;
 		ReadBoss();
+		if ( Introducing && introduced ) Introducing = false;
 		if ( Dying ) return;
 
 		for ( int i = waiting.Count - 1; i >= 0; i-- )
@@ -182,6 +210,13 @@ public sealed partial class Bloon
 			var actions = waiting[i].Actions;
 			waiting.RemoveAt( i );
 			Act( actions );
+		}
+		for ( int i = sounding.Count - 1; i >= 0; i-- )
+		{
+			if ( !sounding[i].At ) continue;
+			var sounds = sounding[i].Sounds;
+			sounding.RemoveAt( i );
+			Hear( sounds );
 		}
 		for ( int i = spawning.Count - 1; i >= 0; i-- )
 		{
@@ -347,6 +382,18 @@ public sealed partial class Bloon
 				armourAll = armour = move.Number( "amount" );
 				ArmourLeft = 1;
 				break;
+			case "ApplyTowerSetImmunityModel":
+				// Each new armour shrugs off one set of towers, picked from those it hasn't yet.
+				if ( immunities.Count == 0 ) immunities.AddRange( move.Flags( "immunities" ) );
+				if ( immunities.Count == 0 ) break;
+				int pick = Game.Random.Next( immunities.Count );
+				immuneTo = immunities[pick];
+				immunities.RemoveAt( pick );
+				break;
+			case "CreateSoundOnActionModel":
+				if ( move.Number( "delay" ) > 0 ) sounding.Add( (move.Number( "delay" ), move.Texts( "sounds" )) );
+				else Hear( move.Texts( "sounds" ) );
+				break;
 			case "SpawnBloonsUntilArmourBreaksActionModel":
 				rocks = move;
 				nextRocks = move.Yes( "onSpawn" ) ? 0 : move.Number( "every" );
@@ -399,6 +446,29 @@ public sealed partial class Bloon
 				}
 				break;
 		}
+	}
+
+	/// <summary>
+	/// Plays one of a boss's sounds, picked from those it has, for everyone.
+	/// </summary>
+	void Hear( string[] sounds, Vector3? at = null )
+	{
+		if ( sounds.Length > 0 ) Projectile.Heard( sounds[Game.Random.Next( sounds.Length )], at ?? WorldPosition );
+	}
+
+	/// <summary>
+	/// Its armour or shield sounds hit, so many times a second at most, and sounds broken once gone.
+	/// </summary>
+	void ArmourHit( bool broken )
+	{
+		if ( broken )
+		{
+			Hear( Move( "CreateSoundOnBreakArmourModel" )?.Texts( "sounds" ) ?? [] );
+			return;
+		}
+		if ( Move( "CreateSoundOnDamageArmourModel" ) is not { } hit || !armourSounds ) return;
+		armourSounds = 1f / Math.Max( 1, hit.Count( "limit" ) );
+		Hear( hit.Texts( "sounds" ) );
 	}
 
 	// Plays one of the boss's animations by the game's trigger for it.
@@ -574,6 +644,7 @@ public sealed partial class Bloon
 		heat = 0;
 		heatFired = 0;
 		Play( overheat.Text( "animation" ) );
+		Hear( overheat.Texts( "sounds" ) );
 		Projectile.Shown( overheat.Text( "explosion" ), WorldPosition, WorldRotation, 0, 1 );
 		Projectile.Shown( overheat.Text( "fullscreen" ), WorldPosition, WorldRotation, 0, 1 );
 		foreach ( var tower in Scene.GetAll<Tower>() ) tower.Stun( overheat.Number( "stun" ), overheat.Text( "stun" ) );
@@ -600,6 +671,7 @@ public sealed partial class Bloon
 			Projectile.Shown( fireball.Text( "fireball" ), at, Rotation.Identity, 1, 1 );
 			Projectile.Shown( fireball.Text( "magma" ), at, Rotation.Identity, fireball.Number( "magmaTime" ), 1 );
 			tower.Stun( fireball.Number( "stun" ), fireball.Text( "stunEffect" ) );
+			Hear( fireball.Texts( "sounds" ), at );
 			magma.Add( (at, fireball.Number( "magmaRadius" ) * BloonsTD6Mount.Scale, fireball.Number( "magmaTime" )) );
 		}
 		Act( fireball.Texts( "actions" ) );
@@ -629,11 +701,18 @@ public sealed partial class Bloon
 	/// What of a hit a boss takes: none while it can't be touched; its shields and armour take it first. A hit
 	/// can't take it past the next share of its health it does something at, if the game says so.
 	/// </summary>
-	bool BossHit( ref float damage )
+	bool BossHit( ref float damage, int set )
 	{
 		if ( !untouchable ) return false;
 		if ( BossMoves.Length == 0 ) return true;
 		if ( Dying || invulnerable || !entering ) return false;
+		// Its armour shrugs off the towers of the set it is immune to, and the boss under it with it.
+		if ( armour > 0 && (immuneTo & set) != 0 )
+		{
+			Resisted( WorldPosition );
+			return false;
+		}
+		bool armoured = shield > 0 || armour > 0;
 		if ( shield > 0 )
 		{
 			float taken = MathF.Min( shield, damage );
@@ -644,7 +723,9 @@ public sealed partial class Bloon
 			float taken = MathF.Min( armour, damage );
 			(armour, damage) = (armour - taken, damage - taken);
 			ArmourLeft = armour / armourAll;
+			if ( armour <= 0 ) immuneTo = 0;
 		}
+		if ( armoured ) ArmourHit( shield <= 0 && armour <= 0 );
 		if ( tail > 0 && Move( "DiamondbackBehaviorModel" ) is { } diamondback )
 		{
 			float taken = MathF.Min( tail, damage * diamondback.Number( "tailDamage" ) );
@@ -726,6 +807,7 @@ public sealed partial class Bloon
 			if ( BloonArt.Boss( BossName, Elite, Tier, BossName == "Diamondback" ? "Head" : "" ) is { } model ) Art.Model = model;
 			posed = null;
 		}
+		if ( Art.IsValid() ) Art.Enabled = !Introducing;
 		if ( Art is not SkinnedModelRenderer skinned || UnityMotionPlayer.Follow( skinned ) is not { } player ) return;
 
 		string idle = UnityMotionPlayer.Clip( skinned.Model, "Idle" );

@@ -352,9 +352,12 @@ public sealed partial class Bloon : BaseNpc
 			Distance -= Track.Length;
 			Track = next;
 		}
-		WorldPosition = Track.PointAt( Distance, out var heading ) + Vector3.Up * (Radius + BloonsTD6Mount.Scale * 2);
+		WorldPosition = OnTrack( out var heading );
 		if ( IsBlimp ) WorldRotation = Rotation.LookAt( heading.WithZ( 0 ) );
 	}
+
+	// Where it goes so far along its track: as high off it as it is big.
+	Vector3 OnTrack( out Vector3 heading ) => Track.PointAt( Distance, out heading ) + Vector3.Up * (Radius + BloonsTD6Mount.Scale * 2);
 
 	/// <summary>
 	/// Grows back into the bloon this one was let out of, on the way down from the one it started as.
@@ -419,7 +422,8 @@ public sealed partial class Bloon : BaseNpc
 			return;
 		}
 
-		if ( !BossHit( ref damage ) )
+		int set = e.DamageInfo.Attacker is { } attacker && attacker.IsValid() ? attacker.GetComponentInParent<Tower>()?.Stats?.Set ?? 0 : 0;
+		if ( !BossHit( ref damage, set ) )
 		{
 			e.Cancelled = true;
 			shruggedOff = true;

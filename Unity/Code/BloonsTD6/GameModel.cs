@@ -57,9 +57,10 @@ internal sealed partial class GameModel
 		public string Text( string name ) => Values.GetValueOrDefault( name ) as string;
 		public string[] Texts( string name ) => Values.GetValueOrDefault( name ) as string[] ?? [];
 		public float[] Numbers( string name ) => Values.GetValueOrDefault( name ) as float[] ?? [];
+		public int[] Flags( string name ) => Values.GetValueOrDefault( name ) as int[] ?? [];
 		public Effect? Effect( string name ) => Values.GetValueOrDefault( name ) as Effect?;
 
-		public override string ToString() => $"{Kind} " + string.Join( " ", Values.Select( v => $"{v.Key}={v.Value switch { string[] t => "[" + string.Join( ",", t ) + "]", float[] f => "[" + string.Join( ",", f ) + "]", null => "-", var o => o }}" ) );
+		public override string ToString() => $"{Kind} " + string.Join( " ", Values.Select( v => $"{v.Key}={v.Value switch { string[] t => "[" + string.Join( ",", t ) + "]", float[] f => "[" + string.Join( ",", f ) + "]", int[] n => "[" + string.Join( ",", n ) + "]", null => "-", var o => o }}" ) );
 	}
 
 	/// <summary>
@@ -811,6 +812,73 @@ internal sealed partial class GameModel
 				models[i] = new string[length];
 				for ( int j = 0; j < length; j++ ) models[i][j] = Text( ref at, false );
 			}
+			id += count;
+
+			// More arrays of objects, of GUIDs (what sounds to pick from) and of points, which bosses use.
+			Lengths( ref at, ref id );
+			Lengths( ref at, ref id );
+			Guids( ref at, ref id );
+			for ( int i = 0; i < 4; i++ ) Lengths( ref at, ref id );
+			Numbers( ref at, ref id, 12 );
+			Lengths( ref at, ref id );
+			Lengths( ref at, ref id );
+			Guids( ref at, ref id );
+			for ( int i = 0; i < 3; i++ ) Lengths( ref at, ref id );
+
+			// What sets of towers armour can't be hurt by, each named, one after another.
+			count = I32( at );
+			at += 4;
+			if ( count < 0 || count > Total ) throw new InvalidDataException( "The immunities aren't where they were expected." );
+			firstImmunities = id;
+			immunities = new int[count][];
+			for ( int i = 0; i < count; i++ )
+			{
+				int length = I32( at );
+				at += 4;
+				if ( length < 0 || length > 64 ) throw new InvalidDataException( "The immunities aren't where they were expected." );
+				immunities[i] = new int[length];
+				for ( int j = 0; j < length; j++ )
+				{
+					Text( ref at, false );
+					immunities[i][j] = I32( at );
+					at += 4;
+				}
+			}
+			id += count;
+		}
+
+		int[][] immunities = [];
+		int firstImmunities;
+
+		int[] ImmunitiesOf( int id ) => id >= firstImmunities && id < firstImmunities + immunities.Length ? immunities[id - firstImmunities] : [];
+
+		readonly List<(int First, string[][] Arrays)> guids = [];
+
+		void Guids( ref int at, ref int id )
+		{
+			int count = I32( at );
+			at += 4;
+			if ( count < 0 || count > Total ) throw new InvalidDataException( "The GUID arrays aren't where they were expected." );
+			var arrays = new string[count][];
+			for ( int i = 0; i < count; i++ )
+			{
+				int length = I32( at );
+				at += 4;
+				if ( length < 0 || length > 4096 ) throw new InvalidDataException( "The GUID arrays aren't where they were expected." );
+				arrays[i] = new string[length];
+				for ( int j = 0; j < length; j++ ) arrays[i][j] = Text( ref at, false );
+			}
+			guids.Add( (id, arrays) );
+			id += count;
+		}
+
+		string[] GuidsOf( int id )
+		{
+			foreach ( var (first, arrays) in guids )
+			{
+				if ( id >= first && id < first + arrays.Length ) return arrays[id - first];
+			}
+			return null;
 		}
 
 		string[] Models( int id ) => id >= firstModels && id < firstModels + models.Length ? models[id - firstModels] : [];
@@ -3408,7 +3476,7 @@ internal sealed partial class GameModel
 			["WaitForSecondsActionModel"] = "z:id|f:delay S:actions",
 			["DamageReductionModel"] = "f:amount",
 			["GenerateArmourActionModel"] = "z:id|z:armour S:tags f:amount i:properties f:speed",
-			["ApplyTowerSetImmunityModel"] = "z:id|z:immunity o:immunities",
+			["ApplyTowerSetImmunityModel"] = "z:id|z:immunity I:immunities",
 			["SpawnBloonsUntilArmourBreaksActionModel"] = "z:id|b:onSpawn z:bloon f:every b:inherit i:pack",
 			["CreateSoundOnDamageArmourModel"] = "N:sounds i:limit",
 			["CreateSoundOnBreakArmourModel"] = "N:sounds",
@@ -3467,7 +3535,7 @@ internal sealed partial class GameModel
 		{
 			var fields = layout.Split( '|' ).Select( level => level.Split( ' ', StringSplitOptions.RemoveEmptyEntries ) ).ToArray();
 			// The arrays and effects it names are read as what they hold.
-			string kinds = string.Join( "|", fields.Select( level => string.Concat( level.Select( f => f[0] switch { 'S' or 'F' or 'E' or 'N' => 'o', var k => k } ) ) ) );
+			string kinds = string.Join( "|", fields.Select( level => string.Concat( level.Select( f => f[0] switch { 'S' or 'F' or 'E' or 'N' or 'I' => 'o', var k => k } ) ) ) );
 			var rows = Decode( section, kinds );
 			var names = fields.SelectMany( level => level ).ToArray();
 			return [.. rows.Select( row =>
@@ -3482,6 +3550,7 @@ internal sealed partial class GameModel
 						'F' => Floats( (int)row[i] ),
 						'E' => EffectOf( (int)row[i] ),
 						'N' => SoundsOf( (int)row[i] ),
+						'I' => ImmunitiesOf( (int)row[i] ),
 						_ => row[i],
 					};
 				}
@@ -3494,8 +3563,10 @@ internal sealed partial class GameModel
 		/// </summary>
 		string[] SoundsOf( int id )
 		{
-			// Some are kept where they aren't read: those make no sound here.
-			if ( id <= 0 || (Holding( id ) is not { Known: "SoundModel" } && !IsObjectArray( id )) ) return [];
+			if ( id <= 0 ) return [];
+			// Bosses name theirs by GUID, a few to pick from.
+			if ( GuidsOf( id ) is { } named ) return named;
+			if ( Holding( id ) is not { Known: "SoundModel" } && !IsObjectArray( id ) ) return [];
 			int[] each = Holding( id ) is { Known: "SoundModel" } ? [id] : Objects( id );
 			var takes = new List<string>();
 			foreach ( int one in each )
