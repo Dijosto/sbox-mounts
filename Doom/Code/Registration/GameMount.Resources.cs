@@ -19,7 +19,7 @@ partial class GameMount
 	public static string MapPath( string wad, string name ) => $"{wad}/maps/{ResourceName( name )}";
 
 	/// <summary>Lump names can hold characters that don't belong in a path (sprites like VILE\0).</summary>
-	public static string ResourceName( string name ) => name.ToLowerInvariant().Replace( '\\', '_' );
+	public static string ResourceName( string name ) => Uri.EscapeDataString( name ).Replace( ".", "%2E" ).ToLowerInvariant();
 
 	/// <summary>The full mount URL for a relative resource path, with the engine's extension for its type.</summary>
 	public string Url( string path, string extension = null ) => extension is null ? $"mount://{Ident}/{path}" : $"mount://{Ident}/{path}.{extension}";

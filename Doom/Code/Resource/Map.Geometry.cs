@@ -165,7 +165,7 @@ partial class MapLoader
 		return batch;
 	}
 
-	private string ModelPrefix => $"{Host.Ident}/{WadName}/{Map.Name.ToLowerInvariant()}";
+	private string ModelPrefix => $"{Host.Ident}/{WadName}/{GameMount.ResourceName( Map.Name )}";
 
 	private Carrier PlaneCarrier( int sector, bool ceiling ) => _dynamic[sector] ? new Carrier( sector, ceiling ) : Carrier.Static;
 
