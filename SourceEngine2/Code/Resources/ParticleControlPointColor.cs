@@ -58,7 +58,7 @@ public sealed class ParticleControlPointColor : Component
 
 	void Initialize( Particle particle )
 	{
-		var point = inputs?.Find( ControlPoint )?.Value ?? (ControlPoint == 0 ? WorldPosition : Vector3.Zero);
+		var point = ParticleControlPoints.Value( inputs, ControlPoint, WorldPosition );
 		float t = (point[Axis] - InputRange.x) / (InputRange.y - InputRange.x);
 		particle.Color = Colors.Evaluate( t ) * Effect.Tint * new Color( Effect.Brightness.Evaluate( particle, 4626 ), 1 );
 	}

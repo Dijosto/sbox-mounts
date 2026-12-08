@@ -326,6 +326,8 @@ internal static class ParticlePrefab
 		float radialPull = 0, twistAmount = 0;
 		Vector3 twistAxis = default;
 		bool localTwist = false;
+		int accelerationCP = -1;
+		Vector3 accelerationScale = Vector3.One;
 		var forces = Operators( root, "m_ForceGenerators" );
 		if ( forces.Length > 0 )
 		{
@@ -333,6 +335,7 @@ internal static class ParticlePrefab
 			bool supported = force.GetValueOrDefault( "_class" ) switch
 			{
 				"C_OP_AttractToControlPoint" => ParticleForces.ReadRadialPull( force, out radialPull ),
+				"C_OP_LocalAccelerationForce" => ParticleForces.ReadAcceleration( force, out accelerationCP, out accelerationScale ),
 				"C_OP_CurlNoiseForce" => ParticleForces.ReadNoise( force, out frequency, out noiseScale ),
 				"C_OP_TwistAroundAxis" => ParticleForces.ReadTwist( force, out twistAxis, out twistAmount, out localTwist ),
 				_ => false
@@ -381,6 +384,9 @@ internal static class ParticlePrefab
 		Func<GameObject, ParticleGroundPlacement> placeOnGround = null;
 		bool localOffset = false;
 		int offsetCP = 0;
+		int inputVelocityCP = -1, inheritVelocityCP = -1;
+		float inheritVelocityScale = 1;
+		float inputVelocityScale = 1;
 		(Vector3 Min, Vector3 Max)? localVelocity = null;
 		(Vector3 Min, Vector3 Max, float Space, float Time)? velocityNoise = null;
 		float speedMin = 0, speedMax = 0;
@@ -543,6 +549,12 @@ internal static class ParticlePrefab
 						|| !ParticleLiteral.Scalar( entry.GetValueOrDefault( "m_flNoiseScale" ) ?? 1f, out var time ) ) return null;
 					velocityNoise = (lowVelocity, highVelocity, space, time);
 					break;
+				case "C_INIT_InheritVelocity" when inheritVelocityCP < 0:
+					if ( !ParticleControlPointVelocity.Read( entry, "m_nControlPointNumber", out inheritVelocityCP, out inheritVelocityScale ) ) return null;
+					break;
+				case "C_INIT_VelocityFromCP" when inputVelocityCP < 0:
+					if ( !ParticleControlPointVelocity.Read( entry, "m_nControlPoint", out inputVelocityCP, out inputVelocityScale ) ) return null;
+					break;
 				case "C_INIT_VelocityRandom" when localVelocity is null:
 					velocityCP = (int)Number( entry, "m_nControlPointNumber", 0 );
 					Vector3 min = default, max = default;
@@ -637,6 +649,14 @@ internal static class ParticlePrefab
 				placement.LocalSpace = localOffset;
 				placement.ControlPoint = offsetCP;
 			}
+			if ( move && (inputVelocityCP >= 0 || inheritVelocityCP >= 0) )
+			{
+				var input = go.AddComponent<ParticleControlPointVelocity>();
+				input.ControlPoint = inputVelocityCP;
+				input.Scale = inputVelocityScale;
+				input.InheritControlPoint = inheritVelocityCP;
+				input.InheritScale = inheritVelocityScale;
+			}
 			if ( move && localVelocity is { } velocity )
 			{
 				effect.StartVelocity = speedMin == speedMax ? speedMin : new ParticleFloat( speedMin, speedMax );
@@ -716,7 +736,7 @@ internal static class ParticlePrefab
 			effect.Alpha = alpha;
 			effect.Brightness = brightness;
 			effect.InitialScale = diameter;
-			bool applyForces = maxSpeed >= 0 || noiseScale != Vector3.Zero || radialPull != 0 || twistAmount != 0;
+			bool applyForces = accelerationCP >= 0 || maxSpeed >= 0 || noiseScale != Vector3.Zero || radialPull != 0 || twistAmount != 0;
 			effect.Force = !applyForces && gravity != Vector3.Zero;
 			effect.ForceDirection = gravity;
 			effect.ForceSpace = ParticleEffect.SimulationSpace.World;
@@ -724,6 +744,8 @@ internal static class ParticlePrefab
 			{
 				var movement = go.AddComponent<ParticleForces>();
 				movement.Gravity = gravity;
+				movement.AccelerationControlPoint = accelerationCP;
+				movement.AccelerationScale = accelerationScale;
 				movement.RadialPull = radialPull;
 				movement.TwistAxis = twistAxis;
 				movement.TwistAmount = twistAmount;

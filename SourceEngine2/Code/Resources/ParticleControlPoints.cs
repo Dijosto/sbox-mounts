@@ -13,6 +13,9 @@ public sealed class ParticleControlPoints : Component
 
 	[Property] public Point[] Points { get; set; } = [];
 
+	internal static Vector3 Value( ParticleControlPoints inputs, int index, Vector3 origin ) =>
+		inputs?.Find( index )?.Value ?? (index == 0 ? origin : Vector3.Zero);
+
 	internal static Rotation Axes( ParticleControlPoints inputs, int index, Rotation emitterRotation ) =>
 		inputs?.Find( index )?.Orientation ?? (index == 0 ? emitterRotation : Rotation.Identity);
 

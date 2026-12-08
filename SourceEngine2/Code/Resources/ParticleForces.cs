@@ -11,6 +11,8 @@ public sealed class ParticleForces : Component
 {
 	[RequireComponent] public ParticleEffect Effect { get; set; }
 	[Property] public Vector3 Gravity { get; set; }
+	[Property] public int AccelerationControlPoint { get; set; } = -1;
+	[Property] public Vector3 AccelerationScale { get; set; } = Vector3.One;
 	[Property] public float RadialPull { get; set; }
 	[Property] public Vector3 TwistAxis { get; set; }
 	[Property] public float TwistAmount { get; set; }
@@ -19,6 +21,18 @@ public sealed class ParticleForces : Component
 	[Property] public Vector3 Frequency { get; set; }
 	[Property] public Vector3 Scale { get; set; }
 	[Property] public float MaximumSpeed { get; set; } = -1;
+
+	internal static bool ReadAcceleration( Dictionary<string, object> op, out int point, out Vector3 scale )
+	{
+		point = -1;
+		scale = Vector3.One;
+		return op.Keys.All( k => k is "_class" or "m_nCP" or "m_vecAccel" )
+			&& int.TryParse( op.GetValueOrDefault( "m_nCP" )?.ToString(), out var axes ) && axes == -1
+			&& op.GetValueOrDefault( "m_vecAccel" ) is Dictionary<string, object> input
+			&& input.GetValueOrDefault( "m_nType" ) is "PVEC_TYPE_CP_VALUE"
+			&& int.TryParse( (input.GetValueOrDefault( "m_nControlPoint" ) ?? 0).ToString(), out point ) && point >= 0
+			&& (!input.TryGetValue( "m_vCPValueScale", out var value ) || ParticleLiteral.Vector( value, out scale ));
+	}
 
 	internal static bool ReadNoise( Dictionary<string, object> op, out Vector3 frequency, out Vector3 scale )
 	{
@@ -55,10 +69,12 @@ public sealed class ParticleForces : Component
 			&& ParticleLiteral.Scalar( op.GetValueOrDefault( "m_fForceAmount" ) ?? 0, out amount ) && float.IsFinite( amount );
 	}
 
-	Vector3 origin, twistAxis;
+	ParticleControlPoints inputs;
+	Vector3 origin, twistAxis, stepGravity;
 	float step, retention;
 	protected override void OnEnabled()
 	{
+		if ( AccelerationControlPoint >= 0 ) inputs = Components.GetInAncestorsOrSelf<ParticleControlPoints>();
 		Effect.OnPreStep += Prepare;
 		Effect.OnStep += Apply;
 	}
@@ -70,6 +86,8 @@ public sealed class ParticleForces : Component
 	void Prepare( float dt )
 	{
 		step = dt;
+		stepGravity = Gravity;
+		if ( AccelerationControlPoint >= 0 ) stepGravity += ParticleControlPoints.Value( inputs, AccelerationControlPoint, WorldPosition ) * AccelerationScale;
 		if ( RadialPull != 0 || TwistAmount != 0 ) origin = WorldPosition;
 		if ( TwistAmount != 0 ) twistAxis = (LocalTwistAxis ? WorldRotation * TwistAxis : TwistAxis).Normal;
 		retention = MathF.Pow( 1 - Drag, 30 * dt );
@@ -77,7 +95,7 @@ public sealed class ParticleForces : Component
 
 	void Apply( Particle particle, float life )
 	{
-		var acceleration = Gravity;
+		var acceleration = stepGravity;
 		if ( RadialPull != 0 ) acceleration += (origin - particle.Position).Normal * RadialPull;
 		if ( TwistAmount != 0 )
 		{
