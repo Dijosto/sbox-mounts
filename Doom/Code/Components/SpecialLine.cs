@@ -324,10 +324,9 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 
 	void IDamageable.OnDamage( in DamageInfo damage )
 	{
-		if ( Trigger != LineTrigger.Shoot ) return;
+		if ( Trigger != LineTrigger.Shoot || !damage.Attacker.IsValid() || !OnFront( damage.Origin ) ) return;
 		var player = PlayerOf( damage.Attacker );
-		if ( LineSpecials.IsGeneralized( Special ) && !player.IsValid() &&
-			(!Monsters || !damage.Attacker.IsValid() || !damage.Attacker.GetComponentInParent<Monster>().IsValid()) ) return;
+		if ( !player.IsValid() && (!Monsters || (LineSpecials.IsGeneralized( Special ) && !damage.Attacker.GetComponentInParent<Monster>().IsValid())) ) return;
 		Use( player ?? damage.Attacker );
 	}
 }

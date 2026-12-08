@@ -344,8 +344,10 @@ public static class LineSpecials
 
 		// Shoot
 		G( 24, false, SectorAction.FloorRaiseToLowestCeiling ),
-		G( 46, true, SectorAction.DoorOpen ),
+		G( 46, true, SectorAction.DoorOpen, monsters: true ),
 		G( 47, false, SectorAction.PlatRaiseToNearestAndChange ),
+		G( 197, false, SectorAction.Exit ),
+		G( 198, false, SectorAction.SecretExit ),
 
 		// Continuous
 		new( 48, LineTrigger.None, true, SectorAction.ScrollWall, Amount: 1 ),
@@ -393,6 +395,6 @@ public static class LineSpecials
 	private static LineSpecial S( int id, bool repeat, SectorAction action, int amount = 0, Keys key = Keys.None )
 		=> new( id, LineTrigger.Use, repeat, action, Amount: amount, Key: key );
 
-	private static LineSpecial G( int id, bool repeat, SectorAction action )
-		=> new( id, LineTrigger.Shoot, repeat, action );
+	private static LineSpecial G( int id, bool repeat, SectorAction action, bool monsters = false )
+		=> new( id, LineTrigger.Shoot, repeat, action, Monsters: monsters );
 }
