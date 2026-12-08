@@ -18,17 +18,24 @@ public sealed partial class Automap : Component
 	private Vector2? lastPosition;
 	private Vector2 lastDirection;
 	private bool open;
+	private HashSet<int> undiscovered;
+	private int secretCount;
+	[Sync( SyncFlags.FromHost )] public int SecretsFound { get; private set; }
 
 	protected override void OnStart()
 	{
-		if ( Application.IsHeadless || GetComponentInParent<MapInstance>() is not { UseMapFromLaunch: true } ) return;
+		if ( GetComponentInParent<MapInstance>() is not { UseMapFromLaunch: true } ) return;
 		if ( Sandbox.Mounting.Directory.Get( "doom" ) is not GameMount mount || mount.GetWads( WadName ) is not { } stack ) return;
 		map = stack.Wads.Select( w => w.Maps.Get( MapName ) ).FirstOrDefault( m => m is not null );
 		if ( map is null || map.Vertexes.Count == 0 ) return;
 		unitScale = mount.UnitScale;
+		secretCount = map.Sectors.Count( sector => sector.IsSecret );
+		if ( Networking.IsHost && secretCount > 0 )
+			undiscovered = Enumerable.Range( 0, map.Sectors.Count ).Where( i => map.Sectors[i].IsSecret ).ToHashSet();
+		movers = GetComponentsInChildren<MovableSector>().Where( s => (uint)s.Index < map.Sectors.Count ).ToArray();
+		if ( Application.IsHeadless ) return;
 		explored = new bool[map.Linedefs.Count];
 		heights = map.Sectors.Select( s => new SectorHeights( s.FloorHeight, s.CeilingHeight ) ).ToArray();
-		movers = GetComponentsInChildren<MovableSector>().Where( s => (uint)s.Index < heights.Length ).ToArray();
 		var min = new Vector2( float.MaxValue );
 		var max = new Vector2( float.MinValue );
 		foreach ( var v in map.Vertexes )
@@ -38,6 +45,30 @@ public sealed partial class Automap : Component
 		}
 		center = (min + max) / 2;
 		extent = max - min;
+	}
+
+	protected override void OnFixedUpdate()
+	{
+		if ( undiscovered is not { Count: > 0 } ) return;
+		foreach ( var controller in Scene.GetAllComponents<PlayerController>() )
+		{
+			if ( controller.GetComponent<IDamageable>() is not { Health: > 0 } ) continue;
+			var point = WorldTransform.PointToLocal( controller.WorldPosition ) / unitScale;
+			int sector = map.SectorAt( point.x, point.y );
+			if ( !undiscovered.Contains( sector ) ) continue;
+			float floor = map.Sectors[sector].FloorHeight;
+			foreach ( var mover in movers )
+				if ( mover.IsValid() && mover.Index == sector ) { floor = mover.FloorHeight; break; }
+			if ( Math.Abs( point.z - floor ) > 0.5f ) continue;
+			var foot = controller.WorldPosition;
+			var ground = Scene.Trace.Ray( foot + WorldRotation.Up, foot - WorldRotation.Up * 2 )
+				.IgnoreGameObjectHierarchy( controller.GameObject ).WithoutTags( "trigger" ).Run();
+			if ( ground.GameObject.IsValid() && ground.GameObject.GetComponentInParent<Automap>() == this )
+			{
+				undiscovered.Remove( sector );
+				SecretsFound++;
+			}
+		}
 	}
 
 	protected override void OnUpdate()
@@ -96,6 +127,7 @@ public sealed partial class Automap : Component
 		painter.Line( origin - forward + side, origin + forward );
 		painter.Line( origin + forward, origin - forward - side );
 		painter.Line( origin - forward, origin + forward );
+		if ( secretCount > 0 ) painter.Text( $"Secrets {SecretsFound}/{secretCount}", new Rect( bounds.Left + 12, bounds.Top + 12, 180, 28 ) );
 	}
 
 	private bool RefreshHeights()

@@ -39,7 +39,10 @@ public readonly record struct Sector(
 	string CeilingFlat,
 	short LightLevel,
 	ushort Special,
-	ushort Tag );
+	ushort Tag )
+{
+	public bool IsSecret { get; init; }
+}
 
 /// <summary>Angle is in degrees, 0 is east, counter-clockwise. <see cref="Type"/> is the editor number.</summary>
 public readonly record struct Thing( short X, short Y, short Angle, ushort Type, ThingFlags Flags, short Height = 0 );

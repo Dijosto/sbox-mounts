@@ -112,7 +112,8 @@ public sealed partial class MapData
 
 	// floor, ceiling, floor flat[8], ceiling flat[8], light, special, tag
 	private static Sector ParseSector( ReadOnlySpan<byte> r ) => new(
-		I16( r, 0 ), I16( r, 2 ), ParseName( r.Slice( 4, 8 ) ), ParseName( r.Slice( 12, 8 ) ), I16( r, 20 ), U16( r, 22 ), U16( r, 24 ) );
+		I16( r, 0 ), I16( r, 2 ), ParseName( r.Slice( 4, 8 ) ), ParseName( r.Slice( 12, 8 ) ), I16( r, 20 ), U16( r, 22 ), U16( r, 24 ) )
+		{ IsSecret = SectorSpecials.IsSecret( U16( r, 22 ) ) };
 
 	// start, end, angle, linedef, direction (0 = same as linedef), offset
 	private static Seg ParseSeg( ReadOnlySpan<byte> r ) => new(

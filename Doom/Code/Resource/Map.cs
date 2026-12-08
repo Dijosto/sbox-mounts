@@ -105,33 +105,7 @@ public partial class MapLoader( string wadName, MapData map ) : SceneLoader<Game
 	}
 
 	/// <summary>The sector containing a map point, found by walking the BSP.</summary>
-	public int SectorAt( float x, float y )
-	{
-		if ( _nodes.Count == 0 )
-			return _subsectors.Count > 0 ? SectorOfSubsector( 0 ) : -1;
-
-		int child = _nodes.Count - 1;
-		while ( (child & Node.SubsectorFlag) == 0 )
-		{
-			if ( child >= _nodes.Count ) return -1;
-
-			var node = _nodes[child];
-			child = OnRight( node, x, y ) ? node.RightChild : node.LeftChild;
-		}
-
-		return SectorOfSubsector( child & ~Node.SubsectorFlag );
-	}
-
-	/// <summary>The front (right) of a partition line.</summary>
-	private static bool OnRight( Node node, double x, double y ) => node.DX * (y - node.Y) - node.DY * (x - node.X) < 0;
-
-	private int SectorOfSubsector( int index )
-	{
-		if ( index >= _subsectors.Count ) return -1;
-
-		var subsector = _subsectors[index];
-		return subsector.FirstSeg < _segs.Count ? SectorOfSeg( _segs[subsector.FirstSeg] ) : -1;
-	}
+	public int SectorAt( float x, float y ) => Map.SectorAt( x, y );
 
 	private int SectorOfSeg( Seg seg ) => seg.Linedef < _lines.Count ? SectorOf( seg.Linedef, !seg.OppositeDirection ) : -1;
 }

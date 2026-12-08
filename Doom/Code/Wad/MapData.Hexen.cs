@@ -36,6 +36,6 @@ partial class MapData
 		int damage = (sector.Special & 0x300) >> 3;
 		if ( damage != 0 )
 			classic = damage | (classic == (int)SectorSpecial.ExitDamage20 ? 0 : classic);
-		return sector with { Special = (ushort)classic };
+		return sector with { Special = (ushort)classic, IsSecret = (sector.Special & 0x400) != 0 };
 	}
 }

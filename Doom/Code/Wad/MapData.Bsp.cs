@@ -8,6 +8,27 @@ partial class MapData
 {
 	private sealed record Bsp( Vertex[] Vertices, Seg[] Segs, Subsector[] Subsectors, Node[] Nodes );
 
+	internal int SectorAt( double x, double y )
+	{
+		var tree = bsp.Value;
+		int child = tree.Nodes.Length == 0 ? Node.SubsectorFlag : tree.Nodes.Length - 1;
+		for ( int steps = 0; (child & Node.SubsectorFlag) == 0; steps++ )
+		{
+			if ( (uint)child >= tree.Nodes.Length || steps >= tree.Nodes.Length ) return -1;
+			var node = tree.Nodes[child];
+			child = node.DX * (y - node.Y) < node.DY * (x - node.X) ? node.RightChild : node.LeftChild;
+		}
+		int leaf = child & ~Node.SubsectorFlag;
+		if ( (uint)leaf >= tree.Subsectors.Length ) return -1;
+		var sub = tree.Subsectors[leaf];
+		if ( sub.SegCount == 0 || (uint)sub.FirstSeg >= tree.Segs.Length ) return -1;
+		var seg = tree.Segs[sub.FirstSeg];
+		if ( seg.Linedef >= Linedefs.Count ) return -1;
+		var line = Linedefs[seg.Linedef];
+		int side = seg.OppositeDirection ? line.LeftSidedef : line.RightSidedef;
+		return side < Sidedefs.Count && Sidedefs[side].Sector < Sectors.Count ? Sidedefs[side].Sector : -1;
+	}
+
 	private Bsp ReadBsp()
 	{
 		var vertices = Read( "VERTEXES", 4, ParseVertex );
