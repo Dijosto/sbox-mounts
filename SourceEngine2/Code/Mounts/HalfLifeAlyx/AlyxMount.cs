@@ -44,6 +44,15 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 
 	protected override void ConfigureMaterial( Sandbox.Material material )
 	{
+		if ( material.ShaderName == "vr_projected_decals.vfx" && material.GetFeature( "F_BLEND_MODE" ) == 3
+			&& material.GetFeature( "F_TRIPLANAR_MAPPING" ) == 1 && material.GetFeature( "F_NORMAL_MAP" ) == 1
+			&& material.GetFeature( "F_SPECULAR" ) == 1 && material.GetFeature( "F_SPECULAR_CUBE_MAP" ) == 1
+			&& material.GetFeature( "F_USE_SHEETS" ) == 0 && material.GetFeature( "F_PARALLAX" ) == 0
+			&& material.GetFeature( "F_CUTOFF_ANGLE" ) == 0 && material.GetFeature( "F_ALPHA_MODE" ) == 0 )
+		{
+			material.Shader = Sandbox.Shader.Load( LiquidProjector.Surface );
+			return;
+		}
 		if ( material.ShaderName != "shaders/standard.shader" ) return;
 		var foliage = material.GetFeature( "F_FOLIAGE_ANIMATION" );
 		if ( foliage is 1 or 3 )
