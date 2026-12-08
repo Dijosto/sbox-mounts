@@ -9,7 +9,7 @@ public sealed class PartialInvisibility : TimedPowerup
 	{
 		if ( !target.IsValid() ) return direction;
 		var power = target.GetComponent<PartialInvisibility>();
-		if ( !(power.IsValid() && power.Remaining > 0) && !target.GetComponent<FuzzSprite>().IsValid() )
+		if ( !(power.IsValid() && power.Remaining > 0) && !target.GetComponent<Spectre>().IsValid() )
 			return direction;
 
 		float yaw = (Game.Random.Int( 0, 255 ) - Game.Random.Int( 0, 255 )) * angleStep;

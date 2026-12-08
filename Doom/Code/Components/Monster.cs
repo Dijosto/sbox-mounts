@@ -95,7 +95,6 @@ public abstract class Monster : BaseCombatNpc
 		sprite.Shadows = live.Shadows;
 		sprite.Lighting = live.Lighting;
 		sprite.PlayAnimation( SpriteLoader.DeathAnimation );
-		if ( live.Refraction ) FuzzSprite.Apply( sprite );
 		if ( CorpseLifetime > 0 ) corpse.AddComponent<TemporaryEffect>().DestroyAfterSeconds = CorpseLifetime;
 		if ( GetComponent<BoxCollider>() is { } hull )
 		{

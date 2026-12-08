@@ -52,7 +52,15 @@ public sealed class SpriteFrameTextureLoader( Palette palette, SpriteFrame frame
 	{
 		var picture = frame.Patch.Picture;
 		var source = new byte[picture.Width * picture.Height * 4];
-		picture.WriteRgba( palette, source );
+		if ( fuzz )
+		{
+			// Darken the world through the sprite's silhouette. Each animation frame has its own grain.
+			var noise = new Random( frame.Patch.Lump.Index );
+			for ( int i = 0; i < picture.Pixels.Length; i++ )
+				if ( picture.Opaque is null || picture.Opaque[i] )
+					source[i * 4 + 3] = noise.Next( 2 ) == 0 ? (byte)0 : (byte)96;
+		}
+		else picture.WriteRgba( palette, source );
 
 		var data = new byte[canvas.Width * canvas.Height * 4];
 		int left = frame.Flipped ? frame.Patch.LeftOffset - frame.Patch.Width : -frame.Patch.LeftOffset;
@@ -67,21 +75,6 @@ public sealed class SpriteFrameTextureLoader( Palette palette, SpriteFrame frame
 				int from = (y * picture.Width + sx) * 4;
 				int to = ((y0 + y) * canvas.Width + x0 + x) * 4;
 				source.AsSpan( from, 4 ).CopyTo( data.AsSpan( to, 4 ) );
-			}
-		}
-
-		if ( fuzz )
-		{
-			// Flat normals leave the transparent padding undistorted. Inside the silhouette,
-			// neighbouring texels shift the background up or down and slightly darken it.
-			var noise = new Random( frame.Patch.Width * 31 + frame.Patch.Height );
-			for ( int i = 0; i < data.Length; i += 4 )
-			{
-				bool covered = data[i + 3] != 0;
-				data[i] = 128;
-				data[i + 1] = covered ? (byte)(noise.Next( 2 ) * 255) : (byte)128;
-				data[i + 2] = 128;
-				data[i + 3] = covered ? (byte)48 : (byte)0;
 			}
 		}
 

@@ -220,13 +220,12 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 				renderer.Size = new Vector2( Math.Max( c.Width, c.Height ) ) * scale;
 				renderer.TextureFilter = Sandbox.Rendering.FilterMode.Point;
 				renderer.Billboard = SpriteRenderer.BillboardMode.YOnly;
-				renderer.Opaque = true;
-				if ( type.Id == 58 ) FuzzSprite.Apply( renderer );
+				renderer.Opaque = type.Id != 58;
 				renderer.IsSorted = true;
 				renderer.Shadows = type.Category is not (ThingCategory.Projectile or ThingCategory.Effect) && type.Id != 58;
 
 				// Full bright frames ignore sector light; maps tint the rest by their sector's light.
-				renderer.Lighting = !bright;
+				renderer.Lighting = !bright && type.Id != 58;
 
 				if ( (type.Flags & ThingTypeFlags.Solid) != 0 )
 				{

@@ -22,7 +22,8 @@ public abstract class Beast : Monster
 	}
 }
 
-public sealed class Demon : Beast { }
+public class Demon : Beast { }
+public sealed class Spectre : Demon { }
 
 public sealed class Cacodemon : Beast
 {

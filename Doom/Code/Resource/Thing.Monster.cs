@@ -54,7 +54,8 @@ partial class ThingPrefabLoader
 			3005 => go.AddComponent<Cacodemon>(),
 			3001 => go.AddComponent<Imp>(),
 			3003 or 69 => go.AddComponent<Baron>(),
-			3002 or 58 => go.AddComponent<Demon>(),
+			3002 => go.AddComponent<Demon>(),
+			58 => go.AddComponent<Spectre>(),
 			84 => go.AddComponent<WolfensteinSoldier>(),
 			_ => LegacyOfRust.Actors.Create( go, type.Id ) ?? go.AddComponent<Soldier>()
 		};
