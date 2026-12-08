@@ -5,9 +5,12 @@ public sealed class MapMusic : Component
 	[Property] public string Track { get; set; }
 	private SoundHandle playback;
 
-	protected override void OnStart()
+	protected override void OnStart() => Play( Track );
+
+	internal void Play( string track )
 	{
-		if ( Application.IsHeadless || Track is null || SoundFile.Load( Track ) is not { } file ) return;
+		if ( Application.IsHeadless || track is null || SoundFile.Load( track ) is not { } file ) return;
+		playback?.Stop();
 		playback = Sound.PlayFile( file );
 		if ( playback is null ) return;
 		playback.SpacialBlend = 0;

@@ -16,25 +16,54 @@ public abstract class Monster : BaseCombatNpc
 	protected virtual void OnPain() { }
 	internal abstract int Frame( int tic, bool moving );
 
-	[Property] public SoundEvent AlertSound { get; set; }
+	[Property] public SoundEvent[] AlertSounds { get; set; } = [];
+	protected void PlayAlert()
+	{
+		if ( AlertSounds is { Length: > 0 } ) MapAudio.Play( Game.Random.FromArray( AlertSounds ), WorldPosition );
+	}
+
+	[Property] public bool Ambush { get; set; }
+	private float? originalView;
 	private GameObject lastEnemy;
 
 	protected override BaseSchedule SelectSchedule()
 	{
+		if ( Ambush )
+		{
+			if ( !Senses.IsValid() ) return null;
+			if ( !Senses.FindBestTarget().IsValid() )
+			{
+				if ( !originalView.HasValue && Senses.Disturbance is { } noise && noise.Source.IsValid() && GetDisposition( noise.Source ) == Disposition.Hostile )
+				{
+					originalView = Senses.FieldOfView;
+					Senses.FieldOfView = 360;
+				}
+				return null;
+			}
+			Wake();
+		}
 		var schedule = base.SelectSchedule();
 		var enemy = (schedule as CombatEngageSchedule)?.Target;
-		if ( enemy.IsValid() && enemy != lastEnemy && AlertSound is not null ) MapAudio.Play( AlertSound, WorldPosition );
+		if ( enemy.IsValid() && enemy != lastEnemy ) PlayAlert();
 		lastEnemy = enemy;
 		return schedule;
 	}
 
 	protected override void OnDamaged( IDamageable.DamageEvent hit )
 	{
+		if ( Ambush && hit.AcceptedDamage > 0 ) Wake();
 		base.OnDamaged( hit );
 		if ( Health <= 0 || hit.AcceptedDamage <= 0 || Game.Random.Int( 0, 255 ) >= PainChance ) return;
 		PainUntil = PainTics / 35f;
 		OnPain();
 		if ( PainSound is not null ) MapAudio.Play( PainSound, WorldPosition );
+	}
+
+	private void Wake()
+	{
+		Ambush = false;
+		if ( originalView is float view && Senses.IsValid() ) Senses.FieldOfView = view;
+		originalView = null;
 	}
 
 	protected virtual void DropItem() { }

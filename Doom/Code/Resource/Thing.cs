@@ -17,12 +17,13 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 		float scale = Host.UnitScale;
 		var sprite = spritePath is null ? null : GameResource.Load<Sprite>( spritePath );
 
-		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", type.Name );
+		var builder = new PrefabBuilder().WithName( Path );
 		using ( builder.Scope() )
 		{
 			Game.ActiveScene.Enabled = false;
 
 			var go = new GameObject( true, type.Name );
+			var title = type.Name;
 
 			switch ( type.Category )
 			{
@@ -43,7 +44,7 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 					break;
 
 				case ThingCategory.Weapon when type.Id is StarterWeapon.Fist or StarterWeapon.Pistol || Weapon.IsPickup( type.Id ):
-					AddWeapon( go );
+					title = AddWeapon( go ).DisplayName;
 					break;
 
 				case ThingCategory.Decoration when type.Id == 89:
@@ -171,7 +172,7 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 
 				case ThingCategory.Key:
 					var key = go.AddComponent<KeyPickup>();
-					key.Color = type.Key;
+					key.Item = type.Key;
 					key.PickupSound = LoadSound( "DSITEMUP" );
 					break;
 
@@ -254,6 +255,8 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 					box.Static = !go.Components.TryGet<Rigidbody>( out _ );
 				}
 			}
+
+			builder.WithMetadata( "Title", title );
 
 			if ( (type.Flags & ThingTypeFlags.Explosive) != 0 )
 			{

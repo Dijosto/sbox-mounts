@@ -12,6 +12,16 @@ partial class MapData
 	{
 		var vertices = Read( "VERTEXES", 4, ParseVertex );
 		var data = Lumps.GetValueOrDefault( "NODES" )?.ReadAllBytes() ?? [];
+		if ( data.AsSpan().StartsWith( "xNd4\0\0\0\0"u8 ) )
+		{
+			var segs = Read( "SEGS", 16, r => new Seg( I32( r, 0 ), I32( r, 4 ), U16( r, 10 ), I16( r, 12 ) != 0 ) );
+			var leaves = Read( "SSECTORS", 6, r => new Subsector( U16( r, 0 ), I32( r, 2 ) ) );
+			foreach ( var seg in segs )
+				if ( (uint)seg.StartVertex >= vertices.Length || (uint)seg.EndVertex >= vertices.Length ) throw new InvalidDataException( "Invalid BSP seg vertex." );
+			foreach ( var leaf in leaves )
+				if ( leaf.FirstSeg < 0 || leaf.FirstSeg > segs.Length - leaf.SegCount ) throw new InvalidDataException( "Invalid BSP subsector range." );
+			return new( vertices, segs, leaves, ReadWideNodes( data.AsSpan( 8 ), leaves.Length ) );
+		}
 		if ( data.AsSpan().StartsWith( "XNOD"u8 ) ) return ReadExtendedBsp( data.AsSpan( 4 ), vertices );
 		if ( data.AsSpan().StartsWith( "ZNOD"u8 ) )
 		{
@@ -85,6 +95,12 @@ partial class MapData
 			return new Seg( start, end, U16( r, 8 ), r[10] != 0 );
 		} );
 		var nodeData = Table( ref data, 32 );
+		return new( vertices, segs, leaves, ReadWideNodes( nodeData, leaves.Length ) );
+	}
+
+	private static Node[] ReadWideNodes( ReadOnlySpan<byte> nodeData, int leafCount )
+	{
+		if ( nodeData.Length % 32 != 0 ) throw new InvalidDataException( "Truncated BSP node." );
 		var nodes = new Node[nodeData.Length / 32];
 		for ( int i = 0; i < nodes.Length; i++ )
 		{
@@ -93,9 +109,9 @@ partial class MapData
 			if ( !ValidChild( right, i ) || !ValidChild( left, i ) ) throw new InvalidDataException( "Invalid extended BSP child." );
 			nodes[i] = ParseNode( row, right, left );
 		}
-		return new( vertices, segs, leaves, nodes );
+		return nodes;
 
-		bool ValidChild( int child, int parent ) => child < 0 ? (child & ~Node.SubsectorFlag) < leaves.Length : child < parent;
+		bool ValidChild( int child, int parent ) => child < 0 ? (child & ~Node.SubsectorFlag) < leafCount : child < parent;
 	}
 
 	private static int I32( ReadOnlySpan<byte> bytes, int at ) => BinaryPrimitives.ReadInt32LittleEndian( bytes[at..] );

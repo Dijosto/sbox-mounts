@@ -7,6 +7,7 @@ internal sealed class MapInfo
 {
 	public string Title, Next, NextSecret, Sky, Music, EndPicture;
 	public bool Finale;
+	public string Ending, InterText, InterTextSecret, InterBackdrop, InterMusic;
 	public List<(string Actor, int Special, int Tag)> BossActions;
 
 	internal static Dictionary<string, MapInfo> Read( IReadOnlyList<WadFile> layers )
@@ -37,10 +38,26 @@ internal sealed class MapInfo
 						case "levelname": info.Title = value; break;
 						case "next": info.Next = value.ToUpperInvariant(); break;
 						case "nextsecret": info.NextSecret = value.ToUpperInvariant(); break;
-						case "endgame" or "endcast" or "endbunny": info.Finale = value.Equals( "true", StringComparison.OrdinalIgnoreCase ); break;
+						case "endgame" or "endcast" or "endbunny":
+							info.Finale = value.Equals( "true", StringComparison.OrdinalIgnoreCase );
+							info.Ending = info.Finale ? key.ToLowerInvariant() : null;
+							info.EndPicture = null;
+							break;
+						case "intertext" or "intertextsecret":
+							{
+								var lines = new StringBuilder( value );
+								while ( tokens.TryComma() ) lines.Append( '\n' ).Append( tokens.Next() );
+								var story = value.Equals( "clear", StringComparison.OrdinalIgnoreCase ) ? "" : lines.ToString();
+								if ( key.Equals( "intertext", StringComparison.OrdinalIgnoreCase ) ) info.InterText = story;
+								else info.InterTextSecret = story;
+							}
+							break;
+						case "interbackdrop": info.InterBackdrop = value.ToUpperInvariant(); break;
+						case "intermusic": info.InterMusic = value.ToUpperInvariant(); break;
 						case "endpic":
 							info.EndPicture = value.Equals( "clear", StringComparison.OrdinalIgnoreCase ) ? null : value.ToUpperInvariant();
 							info.Finale = info.EndPicture is not null;
+							info.Ending = null;
 							break;
 					}
 					while ( tokens.TryComma() ) tokens.Next();

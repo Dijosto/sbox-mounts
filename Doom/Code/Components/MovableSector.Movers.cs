@@ -5,7 +5,6 @@ namespace Doom;
 /// <summary>
 /// Moves sector doors, floors, ceilings and lifts.
 /// Speeds are map units per tic.
-/// Crushing and blocked movers reversing aren't simulated.
 /// </summary>
 partial class MovableSector
 {
@@ -31,12 +30,14 @@ partial class MovableSector
 	/// Starts a tagged special on this sector.
 	/// Returns false if the sector is already busy or the action isn't a mover.
 	/// </summary>
-	public bool Start( SectorAction action, int amount = 0 )
+	public bool Start( SectorAction action, int amount = 0, MovableSector front = null, string frontMaterial = null )
 	{
 		switch ( action )
 		{
+			case SectorAction.GeneralizedCrusher when ResumeCrusher(): return true;
 			case SectorAction.CeilingCrushStop: return StopCrusher();
 			case SectorAction.PlatStop: return StopPlat();
+			case SectorAction.GeneralizedLift when SectorMoves.Lift.FromLine( amount ).Target == SectorMoves.LiftTarget.Perpetual && ResumePlat(): return true;
 			case SectorAction.Stairs8: return BuildStairs( 8, FloorSpeed / 4 );
 			case SectorAction.Stairs16Turbo: return BuildStairs( 16, FloorSpeed * 4 );
 			case SectorAction.Donut: return StartDonut();
@@ -44,8 +45,28 @@ partial class MovableSector
 
 		if ( IsBusy ) return false;
 
-		_mover = CreateMover( action, amount );
-		return _mover is not null;
+		_mover = action == SectorAction.ElevatorToFloor
+			? new FloorMover( this, front.IsValid() ? front.FloorHeight : amount, 4, clearance: CeilingHeight - FloorHeight )
+			: CreateMover( action, amount );
+		if ( _mover is null || !LineSpecials.ChangesFlat( action, amount ) ) return _mover is not null;
+		var plane = new SectorMoves.Plane( amount );
+		bool ceiling = action == SectorAction.GeneralizedPlane && plane.Ceiling;
+		if ( Surface( ceiling ) is not { } surface ) return true;
+		var path = front.IsValid() ? front.Surface( ceiling )?.CurrentPath ?? frontMaterial : frontMaterial;
+		if ( action == SectorAction.PlatRaiseAndChange )
+		{
+			if ( path is not null ) surface.Replacement = path;
+			return true;
+		}
+		if ( (amount & 32) != 0 )
+		{
+			var target = plane.Destination( Heights, NeighbourHeights.ToArray(), ceiling ? ShortestUpperTexture : ShortestLowerTexture );
+			path = surface.ModelAt( target, ceiling, ((amount >> 7) & 7) is 3 or 4 );
+		}
+		pendingMaterial = path;
+		pendingSurface = surface;
+		clearSpecialOnFinish = path is not null && (amount & 0xc00) == 0x400;
+		return true;
 	}
 
 	/// <summary>
@@ -79,37 +100,39 @@ partial class MovableSector
 
 		switch ( action )
 		{
-			case SectorAction.DoorRaise or SectorAction.DoorOpen or SectorAction.DoorBlazeRaise or SectorAction.DoorBlazeOpen:
+			case SectorAction.GeneralizedDoor or SectorAction.DoorRaise or SectorAction.DoorOpen or SectorAction.DoorClose
+				or SectorAction.DoorCloseWaitOpen or SectorAction.DoorBlazeRaise or SectorAction.DoorBlazeOpen or SectorAction.DoorBlazeClose:
 			{
-				bool blaze = action is SectorAction.DoorBlazeRaise or SectorAction.DoorBlazeOpen;
 				var kind = action switch
 				{
-					SectorAction.DoorRaise => DoorMover.Kind.Raise,
-					SectorAction.DoorOpen => DoorMover.Kind.Open,
-					SectorAction.DoorBlazeRaise => DoorMover.Kind.BlazeRaise,
-					_ => DoorMover.Kind.BlazeOpen,
+					SectorAction.GeneralizedDoor => (DoorMover.Kind)((amount >> 5) & 3),
+					SectorAction.DoorOpen or SectorAction.DoorBlazeOpen => DoorMover.Kind.Open,
+					SectorAction.DoorClose or SectorAction.DoorBlazeClose => DoorMover.Kind.Close,
+					SectorAction.DoorCloseWaitOpen => DoorMover.Kind.CloseWaitOpen,
+					_ => DoorMover.Kind.Raise
 				};
-
-				var door = new DoorMover( this, kind, blaze ? VDoorSpeed * 4 : VDoorSpeed ) { Direction = 1, Top = SectorMoves.DoorTop( self, neighbours ) };
-				if ( door.Top != self.Ceiling )
-					Play( blaze ? BlazeOpenSound : DoorOpenSound, true );
+				bool blaze = action is SectorAction.DoorBlazeRaise or SectorAction.DoorBlazeOpen or SectorAction.DoorBlazeClose;
+				float speed = action == SectorAction.GeneralizedDoor ? VDoorSpeed * (1 << ((amount >> 3) & 3)) : VDoorSpeed * (blaze ? 4 : 1);
+				float wait = action == SectorAction.GeneralizedDoor
+					? (((amount >> 8) & 3) switch { 0 => 35, 1 => 150, 2 => 300, _ => 1050 }) / TicRate
+					: kind == DoorMover.Kind.CloseWaitOpen ? 30f : DoorWait;
+				var door = new DoorMover( this, kind, speed, wait )
+				{
+					Top = kind == DoorMover.Kind.CloseWaitOpen ? self.Ceiling : SectorMoves.DoorTop( self, neighbours ),
+					Direction = kind is DoorMover.Kind.Close or DoorMover.Kind.CloseWaitOpen ? -1 : 1,
+					BlazeCloseAtBottom = blaze
+				};
+				if ( door.Direction < 0 || door.Top != self.Ceiling ) door.PlayMovement();
 				return door;
 			}
 
-			case SectorAction.DoorClose or SectorAction.DoorBlazeClose:
+			case SectorAction.GeneralizedPlane:
 			{
-				bool blaze = action == SectorAction.DoorBlazeClose;
-				Play( blaze ? BlazeCloseSound : DoorCloseSound, true );
-				return new DoorMover( this, blaze ? DoorMover.Kind.BlazeClose : DoorMover.Kind.Close, blaze ? VDoorSpeed * 4 : VDoorSpeed )
-				{
-					Direction = -1,
-					Top = SectorMoves.DoorTop( self, neighbours ),
-				};
+				var plane = new SectorMoves.Plane( amount );
+				float target = plane.Destination( self, neighbours, plane.Ceiling ? ShortestUpperTexture : ShortestLowerTexture );
+				return plane.Ceiling ? new CeilingMover( this, plane.Speed ) { Top = target, Bottom = target, Direction = plane.Direction }
+					: new FloorMover( this, target, plane.Speed, plane.Direction );
 			}
-
-			case SectorAction.DoorCloseWaitOpen:
-				Play( DoorCloseSound, true );
-				return new DoorMover( this, DoorMover.Kind.CloseWaitOpen, VDoorSpeed ) { Direction = -1, Top = self.Ceiling };
 
 			case SectorAction.FloorLowerToHighest:
 				return new FloorMover( this, SectorMoves.HighestFloor( neighbours ), FloorSpeed );
@@ -129,6 +152,11 @@ partial class MovableSector
 
 			case SectorAction.FloorRaiseToNearest:
 				return new FloorMover( this, SectorMoves.NextHigherFloor( self.Floor, neighbours ), FloorSpeed );
+			case SectorAction.FloorLowerToNearest:
+				return new FloorMover( this, SectorMoves.NextLowerFloor( self.Floor, neighbours ), FloorSpeed );
+			case SectorAction.ElevatorUp or SectorAction.ElevatorDown:
+				float stop = action == SectorAction.ElevatorUp ? SectorMoves.NextHigherFloor( self.Floor, neighbours ) : SectorMoves.NextLowerFloor( self.Floor, neighbours );
+				return new FloorMover( this, stop, 4, clearance: self.Ceiling - self.Floor );
 
 			case SectorAction.FloorRaiseTurbo:
 				return new FloorMover( this, SectorMoves.NextHigherFloor( self.Floor, neighbours ), FloorSpeed * 4 );
@@ -143,53 +171,41 @@ partial class MovableSector
 				return ShortestLowerTexture > 0 ? new FloorMover( this, self.Floor + ShortestLowerTexture, FloorSpeed ) : null;
 
 			case SectorAction.CeilingLowerToFloor:
-				return new CeilingMover( this, CeilingMover.Kind.LowerToFloor, CeilingSpeed ) { Bottom = self.Floor, Direction = -1 };
+				return new CeilingMover( this, CeilingSpeed ) { Bottom = self.Floor, Direction = -1 };
 
 			case SectorAction.CeilingLowerAndCrush:
-				return new CeilingMover( this, CeilingMover.Kind.LowerAndCrush, CeilingSpeed ) { Bottom = self.Floor + SectorMoves.CrushGap, Direction = -1 };
+				return new CeilingMover( this, CeilingSpeed ) { SlowOnContact = true, Bottom = self.Floor + SectorMoves.CrushGap, Direction = -1 };
 
 			case SectorAction.CeilingRaiseToHighest:
-				return new CeilingMover( this, CeilingMover.Kind.RaiseToHighest, CeilingSpeed ) { Top = SectorMoves.HighestCeiling( neighbours ), Direction = 1 };
+				return new CeilingMover( this, CeilingSpeed ) { Top = SectorMoves.HighestCeiling( neighbours ), Direction = 1 };
 
-			case SectorAction.CeilingCrushAndRaise or SectorAction.CeilingFastCrushAndRaise or SectorAction.CeilingSilentCrushAndRaise:
+			case SectorAction.CeilingCrushAndRaise or SectorAction.CeilingFastCrushAndRaise or SectorAction.CeilingSilentCrushAndRaise or SectorAction.GeneralizedCrusher:
 			{
-				var kind = action switch
+				bool general = action == SectorAction.GeneralizedCrusher;
+				float speed = general ? CeilingSpeed * (1 << ((amount >> 3) & 3)) : action == SectorAction.CeilingFastCrushAndRaise ? CeilingSpeed * 2 : CeilingSpeed;
+				bool silent = action == SectorAction.CeilingSilentCrushAndRaise;
+				return new CeilingMover( this, speed )
 				{
-					SectorAction.CeilingFastCrushAndRaise => CeilingMover.Kind.FastCrushAndRaise,
-					SectorAction.CeilingSilentCrushAndRaise => CeilingMover.Kind.SilentCrushAndRaise,
-					_ => CeilingMover.Kind.CrushAndRaise,
-				};
-
-				return new CeilingMover( this, kind, kind == CeilingMover.Kind.FastCrushAndRaise ? CeilingSpeed * 2 : CeilingSpeed )
-				{
-					Top = self.Ceiling,
-					Bottom = self.Floor + SectorMoves.CrushGap,
-					Direction = -1,
+					Cycles = true, Top = self.Ceiling, Bottom = self.Floor + SectorMoves.CrushGap, Direction = -1,
+					Quiet = silent || (general && (amount & 64) != 0),
+					PlayStop = silent,
+					SlowOnContact = general ? speed <= CeilingSpeed * 2 : action != SectorAction.CeilingFastCrushAndRaise
 				};
 			}
 
-			case SectorAction.PlatDownWaitUpStay or SectorAction.PlatBlazeDownWaitUpStay:
+			case SectorAction.GeneralizedLift or SectorAction.PlatDownWaitUpStay or SectorAction.PlatBlazeDownWaitUpStay or SectorAction.PlatPerpetualRaise:
 			{
-				bool blaze = action == SectorAction.PlatBlazeDownWaitUpStay;
+				var lift = action == SectorAction.GeneralizedLift ? SectorMoves.Lift.FromLine( amount )
+					: new SectorMoves.Lift( action == SectorAction.PlatPerpetualRaise ? SectorMoves.LiftTarget.Perpetual : SectorMoves.LiftTarget.LowestFloor, action == SectorAction.PlatBlazeDownWaitUpStay ? 8 : 4, PlatWait );
+				var (low, high) = lift.Range( self, neighbours );
+				bool perpetual = lift.Target == SectorMoves.LiftTarget.Perpetual;
 				Play( PlatStartSound, false );
-				return new PlatMover( this, blaze ? PlatMover.Kind.BlazeDownWaitUpStay : PlatMover.Kind.DownWaitUpStay, PlatSpeed * (blaze ? 8 : 4) )
+				return new PlatMover( this, perpetual ? PlatMover.Kind.PerpetualRaise : PlatMover.Kind.DownWaitUpStay, lift.Speed )
 				{
-					Low = MathF.Min( SectorMoves.LowestFloor( self, neighbours ), self.Floor ),
-					High = self.Floor,
-					Wait = PlatWait,
-					Status = PlatMover.State.Down,
+					Low = low, High = high, Wait = lift.Wait,
+					Status = perpetual && Random.Shared.Next( 2 ) == 0 ? PlatMover.State.Up : PlatMover.State.Down,
 				};
 			}
-
-			case SectorAction.PlatPerpetualRaise:
-				Play( PlatStartSound, false );
-				return new PlatMover( this, PlatMover.Kind.PerpetualRaise, PlatSpeed * 4 )
-				{
-					Low = MathF.Min( SectorMoves.LowestFloor( self, neighbours ), self.Floor ),
-					High = MathF.Max( SectorMoves.HighestFloor( neighbours ), self.Floor ),
-					Wait = PlatWait,
-					Status = Random.Shared.Next( 2 ) == 0 ? PlatMover.State.Up : PlatMover.State.Down,
-				};
 
 			case SectorAction.PlatRaiseAndChange or SectorAction.PlatRaiseToNearestAndChange:
 				Play( StoneMoveSound, false );
@@ -289,96 +305,61 @@ partial class MovableSector
 	}
 
 	/// <summary>Direction: 1 opening, -1 closing, 0 waiting open, 2 waiting closed.</summary>
-	private sealed class DoorMover( MovableSector sector, DoorMover.Kind kind, float speed ) : Mover( sector, speed )
+	private sealed class DoorMover( MovableSector sector, DoorMover.Kind kind, float speed, float wait = DoorWait ) : Mover( sector, speed )
 	{
-		public enum Kind { Raise, Open, Close, CloseWaitOpen, RaiseIn5Minutes, BlazeRaise, BlazeOpen, BlazeClose }
+		public enum Kind { Raise, Open, CloseWaitOpen, Close, RaiseIn5Minutes }
 
-		public Kind Type = kind;
 		public int Direction;
-		public float Top;
-		public float Countdown;
+		public float Top, Countdown;
+		public bool BlazeCloseAtBottom;
+
+		public void PlayMovement()
+		{
+			bool fast = Speed >= VDoorSpeed * 4;
+			Sector.Play( Direction > 0 ? (fast ? Sector.BlazeOpenSound : Sector.DoorOpenSound)
+				: (fast ? Sector.BlazeCloseSound : Sector.DoorCloseSound), true );
+		}
 
 		public override bool Tick( float delta )
 		{
-
-			switch ( Direction )
+			if ( Direction is 0 or 2 )
 			{
-				case 0:
-					Countdown -= delta;
-					if ( Countdown > 0 ) return true;
-
-					switch ( Type )
-					{
-						case Kind.BlazeRaise:
-							Direction = -1;
-							Sector.Play( Sector.BlazeCloseSound, true );
-							break;
-						case Kind.Raise:
-							Direction = -1;
-							Sector.Play( Sector.DoorCloseSound, true );
-							break;
-						case Kind.CloseWaitOpen:
-							Direction = 1;
-							Sector.Play( Sector.DoorOpenSound, true );
-							break;
-					}
-					return true;
-
-				case 2:
-					Countdown -= delta;
-					if ( Countdown > 0 ) return true;
-
-					if ( Type == Kind.RaiseIn5Minutes )
-					{
-						Direction = 1;
-						Type = Kind.Raise;
-						Sector.Play( Sector.DoorOpenSound, true );
-					}
-					return true;
-
-				case -1:
-					if ( !Sector.MovePlane( true, Sector.FloorHeight, Speed, delta ) ) return true;
-
-					switch ( Type )
-					{
-						case Kind.BlazeRaise or Kind.BlazeClose:
-							Sector.Play( Sector.BlazeCloseSound, true );
-							return false;
-						case Kind.Raise or Kind.Close:
-							return false;
-						case Kind.CloseWaitOpen:
-							Direction = 0;
-							Countdown = 30f;
-							return true;
-					}
-					return true;
-
-				case 1:
-					if ( !Sector.MovePlane( true, Top, Speed, delta ) ) return true;
-
-					switch ( Type )
-					{
-						case Kind.BlazeRaise or Kind.Raise:
-							Direction = 0;
-							Countdown = DoorWait;
-							return true;
-						case Kind.CloseWaitOpen or Kind.BlazeOpen or Kind.Open:
-							return false;
-					}
-					return true;
+				Countdown -= delta;
+				if ( Countdown > 0 ) return true;
+				Direction = kind is Kind.RaiseIn5Minutes or Kind.CloseWaitOpen ? 1 : -1;
+				if ( kind == Kind.RaiseIn5Minutes ) kind = Kind.Raise;
+				PlayMovement();
+				return true;
 			}
-
-			return false;
+			bool closing = Direction < 0;
+			if ( closing && Sector.CeilingBlocked( Sector.FloorHeight, Speed, delta ) )
+			{
+				if ( kind != Kind.Close )
+				{
+					Direction = 1;
+					PlayMovement();
+				}
+				return true;
+			}
+			if ( !Sector.MovePlane( true, closing ? Sector.FloorHeight : Top, Speed, delta ) ) return true;
+			if ( closing && BlazeCloseAtBottom ) PlayMovement();
+			if ( closing ? kind != Kind.CloseWaitOpen : kind != Kind.Raise ) return false;
+			Direction = 0;
+			Countdown = wait;
+			return true;
 		}
 	}
 
-	private sealed class FloorMover( MovableSector sector, float destination, float speed ) : Mover( sector, speed )
+	private sealed class FloorMover( MovableSector sector, float destination, float speed, int direction = 0, float? clearance = null ) : Mover( sector, speed )
 	{
 		public override bool Tick( float delta )
 		{
 			GrindSound( delta, false );
 
-			if ( !Sector.MovePlane( false, destination, Speed, delta ) ) return true;
+			if ( clearance is float gap && Sector.CeilingBlocked( destination + gap, Speed, delta ) ) return true;
+			bool arrived = Sector.MovePlane( false, destination, Speed, delta, direction );
+			if ( clearance.HasValue ) Sector.CeilingHeight = Sector.FloorHeight + clearance.Value;
+			if ( !arrived ) return true;
 
 			Sector.Play( Sector.PlatStopSound, false );
 			return false;
@@ -386,66 +367,44 @@ partial class MovableSector
 	}
 
 	/// <summary>Direction: 1 up, -1 down, 0 stopped (in stasis).</summary>
-	private sealed class CeilingMover( MovableSector sector, CeilingMover.Kind kind, float speed ) : Mover( sector, speed )
+	private sealed class CeilingMover( MovableSector sector, float speed ) : Mover( sector, speed )
 	{
-		public enum Kind { LowerToFloor, RaiseToHighest, LowerAndCrush, CrushAndRaise, FastCrushAndRaise, SilentCrushAndRaise }
-
-		public float Top;
-		public float Bottom;
-		public int Direction;
-		public int OldDirection;
+		public float Top, Bottom;
+		public int Direction, OldDirection;
+		public bool Cycles, Quiet, PlayStop, SlowOnContact;
+		private readonly float normalSpeed = speed;
+		private long lastDamageInterval = -1;
 
 		public override bool Tick( float delta )
 		{
 			if ( Direction == 0 ) return true;
+			if ( !Quiet ) GrindSound( delta, true );
 
-			if ( kind != Kind.SilentCrushAndRaise )
-				GrindSound( delta, true );
-
-			if ( Direction == 1 )
+			bool descending = Direction < 0;
+			if ( descending )
 			{
-				if ( !Sector.MovePlane( true, Top, Speed, delta ) ) return true;
-
-				switch ( kind )
+				long interval = (long)(Time.Now * TicRate / 4);
+				bool blocked = Sector.CeilingBlocked( Bottom, Speed, delta, Cycles && interval != lastDamageInterval );
+				lastDamageInterval = interval;
+				if ( blocked )
 				{
-					case Kind.RaiseToHighest:
-						return false;
-					case Kind.SilentCrushAndRaise:
-						Sector.Play( Sector.PlatStopSound, true );
-						Direction = -1;
-						return true;
-					case Kind.FastCrushAndRaise or Kind.CrushAndRaise:
-						Direction = -1;
-						return true;
+					if ( SlowOnContact ) Speed = CeilingSpeed / 8;
+					if ( !Cycles ) return true;
 				}
-				return true;
 			}
 
-			if ( !Sector.MovePlane( true, Bottom, Speed, delta ) ) return true;
-
-			switch ( kind )
-			{
-				case Kind.SilentCrushAndRaise:
-					Sector.Play( Sector.PlatStopSound, true );
-					Speed = CeilingSpeed;
-					Direction = 1;
-					return true;
-				case Kind.CrushAndRaise:
-					Speed = CeilingSpeed;
-					Direction = 1;
-					return true;
-				case Kind.FastCrushAndRaise:
-					Direction = 1;
-					return true;
-				default:
-					return false;
-			}
+			if ( !Sector.MovePlane( true, descending ? Bottom : Top, Speed, delta, Direction ) ) return true;
+			if ( !Cycles ) return false;
+			if ( PlayStop ) Sector.Play( Sector.PlatStopSound, true );
+			Direction = -Direction;
+			Speed = normalSpeed;
+			return true;
 		}
 	}
 
 	private sealed class PlatMover( MovableSector sector, PlatMover.Kind kind, float speed ) : Mover( sector, speed )
 	{
-		public enum Kind { PerpetualRaise, DownWaitUpStay, BlazeDownWaitUpStay, RaiseAndChange }
+		public enum Kind { PerpetualRaise, DownWaitUpStay, RaiseAndChange }
 		public enum State { Up, Down, Waiting, Stasis }
 
 		public float Low;

@@ -2,45 +2,62 @@ using Sandbox.Rendering;
 
 namespace Doom;
 
-public sealed class EpisodeEnding : Component
+public sealed partial class EpisodeEnding : Component
 {
+	[Property] public bool Secret { get; set; }
+	[Property] public string Destination { get; set; }
+	[Property] public string ArtworkDirectory { get; set; }
 	[Property] public bool Scroll { get; set; }
 	[Property] public SoundEvent TitleSound { get; set; }
+	[Property] public string Music { get; set; }
+	private bool opened;
 	[Property] public string PicturePath { get; set; }
 	private Texture picture;
 	private bool dismissed;
-	private TimeSince age = 0;
+	[Sync( SyncFlags.FromHost )] public bool Started { get; private set; }
+	[Sync( SyncFlags.FromHost )] private TimeSince age { get; set; }
 	private Texture panorama, title;
 	private int titleFrame = -1;
 
-	internal static bool Exit( Component trigger, string destination, string endPicture, bool scroll = false, SoundEvent titleSound = null )
+	internal static bool Exit( Component trigger, string destination, bool secret = false )
 	{
-		if ( !Networking.IsHost || trigger.GetComponentInParent<MapInstance>() is not { IsLoaded: true, UseMapFromLaunch: true } ) return false;
-		if ( !string.IsNullOrEmpty( destination ) )
+		if ( !Networking.IsHost || trigger.GetComponentInParent<MapInstance>() is not { IsLoaded: true, UseMapFromLaunch: true } map ) return false;
+		var endings = map.GetComponentsInChildren<EpisodeEnding>();
+		if ( endings.Any( e => e.Started ) ) return true;
+		var ending = endings.FirstOrDefault( e => e.Secret == secret && e.Destination == destination );
+		if ( ending is null )
 		{
+			if ( string.IsNullOrEmpty( destination ) ) return false;
 			LaunchArguments.Map = destination;
 			Game.Load( Game.Ident, keepClients: true );
 			return true;
 		}
-		if ( string.IsNullOrEmpty( endPicture ) ) return false;
-		if ( trigger.Scene.GetAllComponents<EpisodeEnding>().Any() ) return true;
-		var screen = trigger.Scene.CreateObject();
-		screen.Name = "Episode ending";
-		var ending = screen.AddComponent<EpisodeEnding>();
-		ending.PicturePath = endPicture;
-		ending.Scroll = scroll;
-		ending.TitleSound = titleSound;
-		if ( Networking.IsActive ) screen.NetworkSpawn();
+		ending.age = 0;
+		ending.Started = true;
 		return true;
 	}
 
 	protected override void OnUpdate()
 	{
-		if ( dismissed || Application.IsHeadless || !Scene.Camera.IsValid() ) return;
-		if ( picture is not null && Input.Pressed( "use" ) ) { dismissed = true; return; }
+		if ( !Started || dismissed || Application.IsHeadless || !Scene.Camera.IsValid() ) return;
+		if ( !opened )
+		{
+			opened = true;
+			storyDone = string.IsNullOrWhiteSpace( Story );
+			stageAge = 0;
+			GetComponentInParent<MapMusic>()?.Play( storyDone ? Music : StoryMusic );
+		}
+
+		using var painter = Scene.Camera.BeginOverlay();
+		if ( !storyDone )
+		{
+			DrawStory( painter );
+			return;
+		}
+		if ( Destination is not null ) return;
 		picture ??= Texture.Load( PicturePath, false );
 		if ( picture is not { IsError: false, Height: > 0 } ) return;
-		using var painter = Scene.Camera.BeginOverlay();
+		if ( Input.Pressed( "use" ) ) { dismissed = true; return; }
 		var bounds = painter.Bounds;
 		float scale = System.MathF.Min( bounds.Height / (picture.Height * 1.2f), bounds.Width / 320f );
 		var size = new Vector2( picture.Width, picture.Height * 1.2f ) * scale;
@@ -49,7 +66,7 @@ public sealed class EpisodeEnding : Component
 		var origin = bounds.Center - size / 2;
 		if ( Scroll )
 		{
-			int tic = (int)(age * 35);
+			int tic = (int)((string.IsNullOrWhiteSpace( Story ) ? age : stageAge) * 35);
 			panorama ??= LoadSibling( "pfub2" );
 			if ( panorama is { IsError: false } )
 			{
@@ -75,7 +92,17 @@ public sealed class EpisodeEnding : Component
 			return;
 		}
 		painter.Texture( picture, new Rect( origin, size ), Color.White, FilterMode.Point );
+		if ( Cast is { Length: > 0 } ) DrawCast( painter, new Vector2( bounds.Center.x - 160 * scale, origin.y ), scale );
 	}
 
-	private Texture LoadSibling( string name ) => Texture.Load( PicturePath[..(PicturePath.LastIndexOf( '/' ) + 1)] + name + ".vtex", false );
+	[Rpc.Host]
+	private void ContinueCampaign()
+	{
+		if ( !Started || dismissed || Destination is null ) return;
+		dismissed = true;
+		LaunchArguments.Map = Destination;
+		Game.Load( Game.Ident, keepClients: true );
+	}
+
+	private Texture LoadSibling( string name ) => Texture.Load( $"{ArtworkDirectory}/{name}.vtex", false );
 }

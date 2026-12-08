@@ -67,8 +67,17 @@ partial class GameMount
 				}
 			}
 
-			context.Add( ResourceType.PrefabFile, prefabPath,
-				new ThingPrefabLoader( stack, type, frames, canvas, frames is null ? null : Url( ThingSpritePath( spriteOwner.Name, type ) ) ) );
+			var prefab = new ThingPrefabLoader( stack, type, frames, canvas, frames is null ? null : Url( ThingSpritePath( spriteOwner.Name, type ) ) );
+			switch ( type.Category )
+			{
+				case ThingCategory.Weapon: prefab.Tags.Add( "weapon" ); break;
+				case ThingCategory.Monster when Monster.Supports( type.Id ): prefab.Tags.Add( "npc" ); break;
+				case ThingCategory.Ammo or ThingCategory.Health or ThingCategory.Armor or ThingCategory.Key:
+				case ThingCategory.Powerup when SupplyPickup.HandlesPowerup( type.Id ):
+					prefab.Tags.Add( "item" );
+					break;
+			}
+			context.Add( ResourceType.PrefabFile, prefabPath, prefab );
 		}
 	}
 

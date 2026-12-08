@@ -40,8 +40,8 @@ partial class MapLoader
 	/// Adds a convex polygon as a triangle fan. Counter-clockwise seen from the front is the front face.
 	/// A null material adds collision only.
 	/// </summary>
-	private static void AddPolygon( Batch batch, Material material, ReadOnlySpan<Vector3> positions, ReadOnlySpan<Vector4> uvs,
-		Vector3 normal, Vector3 tangent, bool collide, bool reverse, FaceLight light )
+	private static void AddPolygon( Batch batch, Material material, ReadOnlySpan<Vector3> positions, ReadOnlySpan<Vector2> uvs,
+		Vector3 normal, Vector3 tangent, bool collide, bool reverse, FaceLight light, Vector2 scroll = default )
 	{
 		if ( material is not null )
 		{
@@ -57,8 +57,8 @@ partial class MapLoader
 					Color = new Color32( 255, 255, 255, 255 ),
 					Normal = normal,
 					Tangent = new Vector4( tangent, 1 ),
-					TexCoord = new Vector2( uvs[i].x, uvs[i].y ),
-					Scroll = new Vector2( uvs[i].z, 0 ),
+					TexCoord = uvs[i],
+					Scroll = scroll,
 					LightA = light.A,
 					LightB = light.B,
 				} );

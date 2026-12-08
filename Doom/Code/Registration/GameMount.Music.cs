@@ -65,6 +65,11 @@ partial class GameMount
 			else if ( map.StartsWith( "MAP", StringComparison.Ordinal ) && int.TryParse( map.AsSpan( 3 ), out int n ) && n >= 1 && n <= SequelTracks.Length )
 				name = "D_" + SequelTracks[n - 1];
 		}
+		return MusicRecording( stack, name );
+	}
+
+	internal string MusicRecording( WadStack stack, string name )
+	{
 		if ( name is null || stack.Wads.Select( w => w.FindLump( name ) ).FirstOrDefault( l => l is not null ) is not { } score ) return null;
 		if ( recordings.TryGetValue( score, out var direct ) ) return direct;
 		if ( soundtracks.Count == 0 ) return null;

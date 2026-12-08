@@ -15,7 +15,7 @@ public sealed class Banshee : Monster
 		if ( !Enemy.IsValid() ) nextCry = 36f / 35;
 		else if ( nextCry <= 0 )
 		{
-			MapAudio.Play( AlertSound, WorldPosition );
+			PlayAlert();
 			nextCry = 36f / 35;
 		}
 	}

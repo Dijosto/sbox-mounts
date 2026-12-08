@@ -1,3 +1,5 @@
+using System;
+
 namespace Doom;
 
 /// <summary>
@@ -41,6 +43,7 @@ public sealed partial class MovableSector : Component
 
 	/// <summary>Height of the shortest lower texture on the sector's lines, for raise-to-texture.</summary>
 	[Property, ReadOnly, Group( "Specials" )] public float ShortestLowerTexture { get; set; }
+	[Property, ReadOnly, Group( "Specials" )] public float ShortestUpperTexture { get; set; }
 
 	/// <summary>The next step when this sector is part of a staircase.</summary>
 	[Property, ReadOnly, Group( "Specials" )] public MovableSector StairNext { get; set; }
@@ -96,7 +99,7 @@ public sealed partial class MovableSector : Component
 		switch ( SectorSpecials.Type( Special ) )
 		{
 			case SectorSpecial.DoorCloseIn30:
-				_mover = new DoorMover( this, DoorMover.Kind.Raise, VDoorSpeed ) { Direction = 0, Countdown = 30f };
+				_mover = new DoorMover( this, DoorMover.Kind.Raise, VDoorSpeed ) { Direction = 0, Countdown = 30f, Top = CeilingHeight };
 				break;
 
 			case SectorSpecial.DoorRaiseIn5Minutes:
@@ -110,24 +113,73 @@ public sealed partial class MovableSector : Component
 		}
 	}
 
+	private PlaneMaterial pendingSurface;
+	private string pendingMaterial;
+	private bool clearSpecialOnFinish;
+	internal PlaneMaterial Surface( bool ceiling ) => (ceiling ? Ceiling : Floor)?.GetComponent<PlaneMaterial>();
+
 	protected override void OnFixedUpdate()
 	{
 		if ( IsProxy || _mover is null ) return;
 
-		if ( !_mover.Tick( Time.Delta ) )
-			_mover = null;
+		if ( _mover.Tick( Time.Delta ) ) return;
+		_mover = null;
+		if ( pendingSurface.IsValid() && pendingMaterial is not null ) pendingSurface.Replacement = pendingMaterial;
+		if ( clearSpecialOnFinish )
+		{
+			Special = 0;
+			var hazard = Floor?.GetComponentInChildren<DamageFloor>();
+			if ( hazard.IsValid() ) hazard.GameObject.Enabled = false;
+			clearSpecialOnFinish = false;
+		}
+		pendingMaterial = null;
+		pendingSurface = null;
 	}
 
 	/// <summary>Moves a plane toward a height at a speed in map units per tic. True once it gets there.</summary>
-	private bool MovePlane( bool ceiling, float destination, float speed, float delta )
+	private bool MovePlane( bool ceiling, float destination, float speed, float delta, int direction = 0 )
 	{
+		if ( ceiling && direction < 0 ) destination = MathF.Max( destination, FloorHeight );
+		if ( !ceiling && direction > 0 ) destination = MathF.Min( destination, CeilingHeight );
 		float current = ceiling ? CeilingHeight : FloorHeight;
-		float next = MathX.Approach( current, destination, speed * TicRate * delta );
+		float next = (destination - current) * direction < 0 ? destination : MathX.Approach( current, destination, speed * TicRate * delta );
 
 		if ( ceiling ) CeilingHeight = next;
 		else FloorHeight = next;
 
 		return next == destination;
+	}
+
+	private ModelCollider ceilingCollider;
+
+	private bool CeilingBlocked( float destination, float speed, float delta, bool damage = false )
+	{
+		float step = MathF.Min( CeilingHeight - destination, speed * TicRate * delta ) * Scale;
+		if ( step <= 0 || !Ceiling.IsValid() ) return false;
+		if ( !ceilingCollider.IsValid() ) ceilingCollider = Ceiling.GetComponent<ModelCollider>();
+		if ( ceilingCollider?.Model is not { } model ) return false;
+
+		float underside = RestCeiling * Scale - CeilingOrigin.z;
+		var bounds = model.Bounds;
+		var slab = new BBox( bounds.Mins.WithZ( underside - step ), bounds.Maxs.WithZ( underside ) );
+		var transform = Ceiling.WorldTransform;
+		var travel = transform.PointToWorld( Vector3.Up * step ) - transform.Position;
+		bool blocked = false;
+		foreach ( var obj in Scene.FindInPhysics( slab.Transform( transform ) ) )
+		{
+			var body = obj.GetComponent<Rigidbody>()?.PhysicsBody;
+			if ( !body.IsValid() ) continue;
+			if ( !obj.GetComponentInParent<PlayerController>().IsValid() && obj.GetComponentInParent<Sandbox.Npcs.BaseNpc>() is not { Health: > 0 }
+				&& obj.GetComponent<ExplosiveBarrel>() is not { Health: > 0 } ) continue;
+
+			// Sweep the actor toward the ceiling by the distance the plane would travel.
+			if ( !Scene.Trace.Body( body, body.Position + travel ).IgnoreStatic().RunAll().Any( hit => hit.GameObject == Ceiling ) ) continue;
+			if ( !damage ) return true;
+			blocked = true;
+			if ( obj.GetComponentInParent<IDamageable>() is { Health: > 0 } target )
+				target.OnDamage( new DamageInfo { Damage = 10, Attacker = GameObject, Origin = Ceiling.WorldPosition, Position = body.Position } );
+		}
+		return blocked;
 	}
 
 	private void Play( SoundEvent sound, bool ceiling )

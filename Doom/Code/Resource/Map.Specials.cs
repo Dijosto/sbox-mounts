@@ -29,6 +29,13 @@ partial class MapLoader
 		return GameResource.Load<SoundEvent>( Host.Url( GameMount.SoundEventPath( owner.Name, lump ) ) );
 	}
 
+	private string PlaneMaterialPath( int sector, bool ceiling )
+	{
+		var s = _sectors[sector];
+		var flat = ceiling ? s.CeilingFlat : s.FloorFlat;
+		return (IsSkyFlat( flat ) ? SkyMaterial( sector ) : FlatMaterial( flat )).ResourcePath;
+	}
+
 	private void BuildSectors()
 	{
 		_sectorComponents = new MovableSector[_sectors.Count];
@@ -51,6 +58,7 @@ partial class MapLoader
 			sector.RestFloor = s.FloorHeight;
 			sector.RestCeiling = s.CeilingHeight;
 			sector.ShortestLowerTexture = _shortestLower[i];
+			sector.ShortestUpperTexture = _shortestUpper[i];
 			sector.DoorOpenSound = LoadSound( "DSDOROPN" );
 			sector.DoorCloseSound = LoadSound( "DSDORCLS" );
 			sector.BlazeOpenSound = LoadSound( "DSBDOPN" );
@@ -64,6 +72,17 @@ partial class MapLoader
 		{
 			var sector = _sectorComponents[i];
 			if ( sector is null ) continue;
+
+			foreach ( var (action, amount) in _actions[i] ?? [] )
+			{
+				if ( !LineSpecials.ChangesFlat( action, amount ) ) continue;
+				bool ceiling = action == SectorAction.GeneralizedPlane && new SectorMoves.Plane( amount ).Ceiling;
+				var surface = (ceiling ? sector.Ceiling : sector.Floor).GetOrAddComponent<PlaneMaterial>();
+				surface.OriginalPath ??= PlaneMaterialPath( i, ceiling );
+				if ( action != SectorAction.GeneralizedPlane || (amount & 32) == 0 || surface.Neighbours is not null ) continue;
+				surface.Neighbours = _neighbours[i].Select( n => new PlaneMaterial.Source( _sectorComponents[n],
+					_sectors[n].FloorHeight, _sectors[n].CeilingHeight, PlaneMaterialPath( n, ceiling ) ) ).ToArray();
+			}
 
 			foreach ( int n in _neighbours[i] )
 			{
@@ -88,6 +107,7 @@ partial class MapLoader
 	/// </summary>
 	private void BuildLines()
 	{
+		System.Linq.ILookup<ushort, int> exits = null;
 		for ( int i = 0; i < _lines.Count; i++ )
 		{
 			var special = _lineSpecials[i];
@@ -99,7 +119,7 @@ partial class MapLoader
 			int front = SectorOf( i, true );
 			int back = SectorOf( i, false );
 			if ( front < 0 ) continue;
-			if ( special.Trigger == LineTrigger.Door && (back < 0 || _sectorComponents[back] is null) ) continue;
+			if ( special.Trigger == LineTrigger.Push && (back < 0 || _sectorComponents[back] is null) ) continue;
 
 			var v1 = _vertexes[line.StartVertex];
 			var v2 = _vertexes[line.EndVertex];
@@ -141,19 +161,51 @@ partial class MapLoader
 			component.Repeat = special.Repeat;
 			component.Action = special.Action;
 			component.Secondary = special.Secondary;
+			component.SecondaryIfIdle = special.SecondaryIfIdle;
 			component.Amount = special.Amount;
 			component.Key = special.Key;
-			component.FrontOnly = special.Action == SectorAction.Teleport;
+			if ( special.Action == SectorAction.ElevatorToFloor ) component.Front = _sectorComponents[front];
+			if ( LineSpecials.ChangesFlat( special.Action, special.Amount ) )
+			{
+				bool changesCeiling = special.Action == SectorAction.GeneralizedPlane && new SectorMoves.Plane( special.Amount ).Ceiling;
+				component.Front = _sectorComponents[front];
+				component.FrontMaterial = PlaneMaterialPath( front, changesCeiling );
+			}
+			component.FrontOnly = special.Action is SectorAction.Teleport or SectorAction.SilentTeleport or SectorAction.LineTeleport;
+			component.MonstersTelefrag = component.FrontOnly && Map.Name == "MAP30";
+			if ( special.Action is SectorAction.SilentTeleport or SectorAction.LineTeleport )
+			{
+				component.Front = _sectorComponents[front];
+				component.EntryFloorOffsets = new Vector2( _sectors[front].FloorHeight, _sectors[back >= 0 ? back : front].FloorHeight ) * _scale - new Vector2( center.z );
+			}
+			if ( special.Action == SectorAction.LineTeleport )
+			{
+				exits ??= Enumerable.Range( 0, _lines.Count )
+					.Where( n => _lines[n].Tag != 0 && SectorOf( n, true ) >= 0 && SectorOf( n, false ) >= 0 )
+					.ToLookup( n => _lines[n].Tag );
+				foreach ( int n in exits[line.Tag] )
+				{
+					if ( n == i ) continue;
+					var target = _lines[n];
+					var first = _vertexes[target.StartVertex];
+					var last = _vertexes[target.EndVertex];
+					int right = SectorOf( n, true ), left = SectorOf( n, false );
+					var exit = go.AddComponent<LineTeleportExit>();
+					exit.Start = World( first.X, first.Y, _sectors[right].FloorHeight );
+					exit.End = World( last.X, last.Y, _sectors[left].FloorHeight );
+					exit.Front = _sectorComponents[right];
+					exit.Back = _sectorComponents[left];
+					exit.Reversed = line.Special is >= 262 and <= 265;
+					break;
+				}
+			}
 			component.Monsters = special.Monsters;
 			component.Back = back >= 0 ? _sectorComponents[back] : null;
 			component.Start = a;
 			component.End = b;
 			component.SwitchSound = LoadSound( "DSSWTCHN" );
 			if ( special.Action is SectorAction.Exit or SectorAction.SecretExit )
-			{
 				component.DestinationMap = ExitDestination( special.Action == SectorAction.SecretExit );
-				if ( component.DestinationMap is null && special.Action == SectorAction.Exit ) component.EndPicture = EndPicturePath();
-			}
 			component.ExitSwitchSound = LoadSound( "DSSWTCHX" );
 
 			if ( _switches.TryGetValue( i, out var face ) ) component.Switch = face.Surface;
@@ -192,10 +244,7 @@ partial class MapLoader
 			DamageFloor hazard = exits ? go.AddComponent<ExitDamageFloor>() : go.AddComponent<DamageFloor>();
 			hazard.Damage = damage;
 			if ( exits )
-			{
 				hazard.DestinationMap = ExitDestination( false );
-				if ( hazard.DestinationMap is null ) hazard.EndPicture = EndPicturePath();
-			}
 		}
 	}
 }

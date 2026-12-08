@@ -4,7 +4,7 @@ namespace Doom;
 
 partial class ThingPrefabLoader
 {
-	private void AddWeapon( GameObject go )
+	private Weapon AddWeapon( GameObject go )
 	{
 		if ( type.Id is StarterWeapon.Pistol or StarterWeapon.Fist )
 		{
@@ -18,7 +18,7 @@ partial class ThingPrefabLoader
 				starter.AttackDamageTags = ["melee", "blunt"];
 			}
 			starter.Frames = LoadFrames( pistol ? ["PISGA0", "PISGB0", "PISGC0", "PISFA0"] : ["PUNGA0", "PUNGB0", "PUNGC0", "PUNGD0"] );
-			return;
+			return starter;
 		}
 		if ( type.Id == 2003 )
 		{
@@ -27,7 +27,7 @@ partial class ThingPrefabLoader
 			launcher.PrimaryAutomatic = true;
 			launcher.ProjectilePath = Host.ThingPrefab( stack, Projectile.Rocket.Id );
 			launcher.Frames = LoadFrames( ["MISGA0", "MISGB0", "MISFA0", "MISFB0", "MISFC0", "MISFD0"] );
-			return;
+			return launcher;
 		}
 		if ( type.Id == 2004 && stack.Patch.ReadySprite( 5 ) == "FLMG" )
 		{
@@ -37,7 +37,7 @@ partial class ThingPrefabLoader
 			burner.PrimaryAutomatic = true;
 			burner.ProjectilePath = Host.ThingPrefab( stack, Projectile.IncineratorFlame.Id );
 			burner.Frames = LoadFrames( ["FLMGA0", "FLMFA0", "FLMFB0"] );
-			return;
+			return burner;
 		}
 		if ( type.Id == 2004 )
 		{
@@ -46,7 +46,7 @@ partial class ThingPrefabLoader
 			plasma.PrimaryAutomatic = true;
 			plasma.ProjectilePath = Host.ThingPrefab( stack, Projectile.Plasma.Id );
 			plasma.Frames = LoadFrames( ["PLSGA0", "PLSGB0", "PLSFA0", "PLSFB0"] );
-			return;
+			return plasma;
 		}
 		if ( type.Id == 2006 && stack.Patch.ReadySprite( 6 ) == "HETG" )
 		{
@@ -56,7 +56,7 @@ partial class ThingPrefabLoader
 			blade.ReleaseSound = LoadSound( "DSHETSHT" );
 			blade.WavePath = Host.ThingPrefab( stack, Projectile.Heatwave.Id );
 			blade.Frames = LoadFrames( ["HETGA0", "HETGB0", "HETGC0", "HETGD0", "HETFA0", "HETFB0", .. "ABCDEFGHIJKLMNOPQRST".Select( frame => $"HETC{frame}0" )] );
-			return;
+			return blade;
 		}
 		if ( type.Id == 2006 )
 		{
@@ -65,7 +65,7 @@ partial class ThingPrefabLoader
 			bfg.PrimaryAutomatic = true;
 			bfg.ProjectilePath = Host.ThingPrefab( stack, Projectile.BfgBall.Id );
 			bfg.Frames = LoadFrames( ["BFGGA0", "BFGGB0", "BFGFA0", "BFGFB0"] );
-			return;
+			return bfg;
 		}
 		if ( type.Id == 2005 )
 		{
@@ -77,14 +77,14 @@ partial class ThingPrefabLoader
 			saw.IdleSound = LoadSound( "DSSAWIDL" );
 			saw.ContactSound = LoadSound( "DSSAWHIT" );
 			saw.Frames = LoadFrames( ["SAWGA0", "SAWGB0", "SAWGC0", "SAWGD0"] );
-			return;
+			return saw;
 		}
 		if ( type.Id == 2002 )
 		{
 			var chain = go.AddComponent<Chaingun>();
 			Configure( chain, "Chaingun", "rifle", 3, "bullets", 8, "DSPISTOL", 1 );
 			chain.Frames = LoadFrames( ["CHGGA0", "CHGGB0", "CHGFA0", "CHGFB0"] );
-			return;
+			return chain;
 		}
 
 		var weapon = go.AddComponent<Shotgun>();
@@ -101,6 +101,7 @@ partial class ThingPrefabLoader
 			? [.. "ABCDEFGHIJ".Select( frame => $"SHT2{frame}0" )]
 			: [ "SHTGA0", "SHTGB0", "SHTGC0", "SHTGD0", "SHTFA0", "SHTFB0" ];
 		weapon.Frames = LoadFrames( names );
+		return weapon;
 	}
 
 	private void Configure( Weapon weapon, string title, string hold, int slot, string ammo, int tics, string sound, int pellets )
@@ -114,7 +115,7 @@ partial class ThingPrefabLoader
 		{
 			var pool = stack.Ammo.First( pool => pool.Name == ammo );
 			weapon.PrimaryAmmoType = GameResource.Load<BaseAmmoResource>( Host.Url( pool.Path ) );
-			weapon.PickupAmmo = type.Id == StarterWeapon.Pistol ? 50 : (int)System.Math.Min( int.MaxValue, 2L * pool.Clip );
+			weapon.PickupAmmo = type.Id == StarterWeapon.Pistol ? stack.Patch.InitialBullets : (int)System.Math.Min( int.MaxValue, 2L * pool.Clip );
 		}
 		weapon.ThingId = type.Id;
 		weapon.PrimaryDelay = tics / 35f;

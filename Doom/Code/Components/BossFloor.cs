@@ -5,9 +5,6 @@ public sealed class BossFloor : Component
 	public sealed record Rule( int Actor, int Tag, SectorAction Action, int Amount = 0 );
 	[Property] public Rule[] Rules { get; set; } = [];
 	[Property] public string DestinationMap { get; set; }
-	[Property] public string EndPicture { get; set; }
-	[Property] public bool ScrollEnding { get; set; }
-	[Property] public SoundEvent TitleSound { get; set; }
 	private readonly HashSet<int> activated = [];
 
 	internal async void BossDied( int deathTics, int actor )
@@ -24,7 +21,7 @@ public sealed class BossFloor : Component
 			if ( rule.Actor != actor ) continue;
 			if ( rule.Action == SectorAction.Exit )
 			{
-				EpisodeEnding.Exit( this, DestinationMap, EndPicture, ScrollEnding, TitleSound );
+				EpisodeEnding.Exit( this, DestinationMap );
 				return;
 			}
 			foreach ( var sector in GetComponentsInChildren<MovableSector>() )

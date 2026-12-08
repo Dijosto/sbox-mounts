@@ -70,7 +70,7 @@ public sealed record ThingAnimation( string Sprite, string Frames, int Tics, str
 /// <param name="Death">The death animation, for things that can be killed. Always full bright here.</param>
 public record ThingType( int Id, string Name, ThingCategory Category, string Sprite, string Frames = "A",
 	int Tics = 0, int Radius = 20, int Height = 16, ThingTypeFlags Flags = ThingTypeFlags.None,
-	int Health = 0, ThingAnimation Death = null, KeyColor Key = KeyColor.None );
+	int Health = 0, ThingAnimation Death = null, Keys Key = Keys.None );
 
 public static class ThingTypes
 {
@@ -161,12 +161,12 @@ public static class ThingTypes
 		new( 2045, "light_amplification", ThingCategory.Powerup, "PVIS", "AB", 6, Flags: Bright ),
 
 		// Keys
-		new( 5, "blue_keycard", ThingCategory.Key, "BKEY", "AB", 10, Flags: Bright, Key: KeyColor.Blue ),
-		new( 6, "yellow_keycard", ThingCategory.Key, "YKEY", "AB", 10, Flags: Bright, Key: KeyColor.Yellow ),
-		new( 13, "red_keycard", ThingCategory.Key, "RKEY", "AB", 10, Flags: Bright, Key: KeyColor.Red ),
-		new( 40, "blue_skull_key", ThingCategory.Key, "BSKU", "AB", 10, Flags: Bright, Key: KeyColor.Blue ),
-		new( 39, "yellow_skull_key", ThingCategory.Key, "YSKU", "AB", 10, Flags: Bright, Key: KeyColor.Yellow ),
-		new( 38, "red_skull_key", ThingCategory.Key, "RSKU", "AB", 10, Flags: Bright, Key: KeyColor.Red ),
+		new( 5, "blue_keycard", ThingCategory.Key, "BKEY", "AB", 10, Flags: Bright, Key: Keys.BlueCard ),
+		new( 6, "yellow_keycard", ThingCategory.Key, "YKEY", "AB", 10, Flags: Bright, Key: Keys.YellowCard ),
+		new( 13, "red_keycard", ThingCategory.Key, "RKEY", "AB", 10, Flags: Bright, Key: Keys.RedCard ),
+		new( 40, "blue_skull_key", ThingCategory.Key, "BSKU", "AB", 10, Flags: Bright, Key: Keys.BlueSkull ),
+		new( 39, "yellow_skull_key", ThingCategory.Key, "YSKU", "AB", 10, Flags: Bright, Key: Keys.YellowSkull ),
+		new( 38, "red_skull_key", ThingCategory.Key, "RSKU", "AB", 10, Flags: Bright, Key: Keys.RedSkull ),
 
 		// Obstacles and decorations
 		// Frames A, B, C for 5 tics each, then D and E for 10.

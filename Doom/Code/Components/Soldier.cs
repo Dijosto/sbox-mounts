@@ -41,7 +41,7 @@ public class Soldier : Monster
 		if ( DropPath is null || PrefabFile.Load( DropPath ) is not { } prefab ) return;
 		var drop = GameObject.Clone( prefab, WorldTransform );
 		if ( !drop.IsValid() ) return;
-		if ( drop.GetComponent<AmmoPickup>() is { } ammo ) ammo.Amount = 5;
+		if ( drop.GetComponent<AmmoPickup>() is { } ammo ) ammo.Amount /= 2;
 		if ( drop.GetComponent<Weapon>() is { } weapon ) weapon.PickupAmmo /= 2;
 		if ( Networking.IsActive ) drop.NetworkSpawn();
 	}

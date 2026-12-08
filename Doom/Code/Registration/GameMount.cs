@@ -10,7 +10,6 @@ public sealed partial class GameMount : BaseGameMount
 	public override string Title => "DOOM + DOOM II";
 	public override long? SteamAppId => AppId;
 
-	public IReadOnlyDictionary<int, LineSpecial> LineSpecialTable => LineSpecials.Vanilla;
 	public IReadOnlyDictionary<int, ThingType> ThingTable => ThingTypes.All;
 	public IReadOnlyList<TextureAnimation> AnimationTable => TextureAnimations.Vanilla;
 
@@ -50,6 +49,7 @@ public sealed partial class GameMount : BaseGameMount
 		AmmoPools.Register( context, AmmoPools.Defaults );
 
 		var errors = new List<string>();
+		ReadFinaleText( errors );
 		foreach ( var (path, layers) in WadLibrary.Open( FileSystem, errors ) )
 		{
 			var stack = new WadStack( layers, AnimationTable );

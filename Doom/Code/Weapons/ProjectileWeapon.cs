@@ -13,6 +13,7 @@ public abstract class ProjectileWeapon : Weapon
 		if ( !IsActive || !Attacker.IsValid() || ProjectilePath is null || !(direction.LengthSquared is > 0.99f and < 1.01f) ) return;
 		if ( !HasPrimaryAmmo() || !TakePrimaryAmmo( AmmoCost ) ) return;
 		Projectile.Launch( ProjectilePath, Attacker, new Ray( AimRay.Position, direction ) );
+		AlertMonsters();
 		OnLaunched();
 	}
 }

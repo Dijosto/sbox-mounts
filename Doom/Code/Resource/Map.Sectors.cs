@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Doom.Wad;
 
 namespace Doom;
@@ -19,7 +19,8 @@ partial class MapLoader
 	private (float Min, float Max)[] _ceilingRange;
 	private int[] _stairNext;
 	private (int Ring, float Height)[] _donuts;
-	private float[] _shortestLower;
+	private float[] _shortestLower, _shortestUpper;
+	private readonly List<(int Sector, int Front)> _elevatorTargets = [];
 
 	/// <summary>
 	/// Which sectors become movable objects. By default, those a supported special can move.
@@ -49,7 +50,7 @@ partial class MapLoader
 		foreach ( var (actor, special, tag) in actions )
 		{
 			int id = Wads.BossActorId( actor );
-			if ( id == 0 || !Host.LineSpecialTable.TryGetValue( special, out var line ) ) continue;
+			if ( id == 0 || LineSpecials.Find( special ) is not { } line ) continue;
 			rules.Add( new( id, tag, line.Action, line.Amount ) );
 			if ( line.Secondary != SectorAction.None ) rules.Add( new( id, tag, line.Secondary, line.Amount ) );
 		}
@@ -69,7 +70,7 @@ partial class MapLoader
 		_stairReach = [];
 
 		FindNeighbours();
-		FindShortestLowerTextures();
+		FindShortestTextures();
 		FindLineTargets();
 		bossRules = BossRules();
 		bool hasKeen = Map.Things.Any( thing => thing.Type == 72 );
@@ -108,7 +109,7 @@ partial class MapLoader
 	/// </summary>
 	private void FindNeighbours()
 	{
-		var neighbours = new HashSet<int>[_sectors.Count];
+		var neighbours = new List<int>[_sectors.Count];
 
 		for ( int i = 0; i < _lines.Count; i++ )
 		{
@@ -122,57 +123,149 @@ partial class MapLoader
 			(neighbours[b] ??= []).Add( a );
 		}
 
-		_neighbours = neighbours.Select( n => n?.Order().ToArray() ?? [] ).ToArray();
+		_neighbours = neighbours.Select( n => n?.Distinct().ToArray() ?? [] ).ToArray();
 	}
 
 	/// <summary>For raise-to-texture (30, 96): the shortest lower texture on any two-sided line of the sector.</summary>
-	private void FindShortestLowerTextures()
+	private void FindShortestTextures()
 	{
 		_shortestLower = new float[_sectors.Count];
-		Array.Fill( _shortestLower, float.MaxValue );
-
+		_shortestUpper = new float[_sectors.Count];
 		for ( int i = 0; i < _lines.Count; i++ )
 		{
 			if ( !_lines[i].Has( LinedefFlags.TwoSided ) ) continue;
-
-			float shortest = float.MaxValue;
-			foreach ( bool front in (bool[])[true, false] )
-			{
-				if ( TryGetSide( i, front, out var side, out _, out _ ) && Sidedef.IsSet( side.Lower ) )
-					shortest = MathF.Min( shortest, TextureSize( side.Lower ).Height );
-			}
-
-			foreach ( bool front in (bool[])[true, false] )
-			{
-				int sector = SectorOf( i, front );
-				if ( sector >= 0 ) _shortestLower[sector] = MathF.Min( _shortestLower[sector], shortest );
-			}
+			int front = SectorOf( i, true ), back = SectorOf( i, false );
+			if ( front < 0 || back < 0 ) continue;
+			ReadSide( i, true, front, back );
+			ReadSide( i, false, front, back );
 		}
 
-		for ( int i = 0; i < _shortestLower.Length; i++ )
-			if ( _shortestLower[i] == float.MaxValue ) _shortestLower[i] = 0;
+		void ReadSide( int line, bool front, int a, int b )
+		{
+			if ( !TryGetSide( line, front, out var side, out _, out _ ) ) return;
+			Include( side.Lower, _shortestLower, a, b );
+			Include( side.Upper, _shortestUpper, a, b );
+		}
+
+		void Include( string texture, float[] heights, int a, int b )
+		{
+			if ( !Sidedef.IsSet( texture ) ) return;
+			float height = TextureSize( texture ).Height;
+			if ( heights[a] == 0 || height < heights[a] ) heights[a] = height;
+			if ( heights[b] == 0 || height < heights[b] ) heights[b] = height;
+		}
 	}
 
 	private void FindLineTargets()
 	{
-		var table = Host.LineSpecialTable;
 		var unknown = new HashSet<int>();
+		ILookup<ushort, int> linesByTag = null;
+		_wallScroll.Clear();
+		_planeLightSources.Clear();
+		_planeScroll.Clear();
+		_planeOffsets.Clear();
+		_carryVelocity.Clear();
+		_carryControls.Clear();
+		_floorFriction.Clear();
+		_elevatorTargets.Clear();
 
 		for ( int i = 0; i < _lines.Count; i++ )
 		{
 			var line = _lines[i];
 			if ( line.Special == 0 ) continue;
+			if ( line.Special == 223 )
+			{
+				if ( line.StartVertex >= _vertexes.Count || line.EndVertex >= _vertexes.Count ) continue;
+				var a = _vertexes[line.StartVertex];
+				var b = _vertexes[line.EndVertex];
+				float x = MathF.Abs( b.X - a.X ), y = MathF.Abs( b.Y - a.Y );
+				int length = (int)(MathF.Max( x, y ) + MathF.Min( x, y ) / 2);
+				int retained = (int)Math.Min( 65536, 0xd000 + 0x1eb8L * length / 128 );
+				// Scale the native floor grip by the loss of momentum relative to an ordinary floor.
+				_floorFriction[line.Tag] = (Surface.FindByName( "default" )?.Friction ?? 1f) * (65536 - retained) / (65536 - 0xe800);
+				continue;
+			}
+			if ( line.Special is >= 2048 and <= 2050 )
+			{
+				if ( line.StartVertex >= _vertexes.Count || line.EndVertex >= _vertexes.Count ) continue;
+				var a = _vertexes[line.StartVertex];
+				var b = _vertexes[line.EndVertex];
+				var offset = new Vector2( a.X - b.X, b.Y - a.Y ) / FlatSize;
+				if ( line.Special != 2049 ) _planeOffsets[(line.Tag, false)] = _planeOffsets.GetValueOrDefault( (line.Tag, false) ) + offset;
+				if ( line.Special != 2048 ) _planeOffsets[(line.Tag, true)] = _planeOffsets.GetValueOrDefault( (line.Tag, true) ) + offset;
+				continue;
+			}
+			if ( line.Special is 271 or 272 )
+			{
+				skyTransfers[line.Tag] = i;
+				continue;
+			}
+			if ( line.Special is 254 or 1024 or 2084 )
+			{
+				linesByTag ??= Enumerable.Range( 0, _lines.Count ).ToLookup( index => _lines[index].Tag );
+				AddTaggedWallScroll( i, linesByTag[line.Tag] );
+				continue;
+			}
+			if ( line.Special is 216 or >= 246 and <= 248 or >= 250 and <= 253 )
+			{
+				if ( line.StartVertex >= _vertexes.Count || line.EndVertex >= _vertexes.Count ) continue;
+				var a = _vertexes[line.StartVertex];
+				var b = _vertexes[line.EndVertex];
+				var step = new Vector2( b.X - a.X, b.Y - a.Y ) / 32f;
+				if ( line.Special is 216 or >= 246 and <= 248 )
+				{
+					int source = SectorOf( i, true );
+					if ( source < 0 ) continue;
+					if ( !_carryControls.TryGetValue( line.Tag, out var controls ) ) _carryControls[line.Tag] = controls = [];
+					var mode = line.Special switch
+					{
+						216 => Conveyor.Effect.AccelerateCarry,
+						246 => Conveyor.Effect.Scroll,
+						247 => Conveyor.Effect.Carry,
+						_ => Conveyor.Effect.ScrollAndCarry
+					};
+					controls.Add( (source, step, mode) );
+					continue;
+				}
+				if ( line.Special != 252 )
+				{
+					var key = (line.Tag, line.Special == 250);
+					_planeScroll[key] = _planeScroll.GetValueOrDefault( key ) + new Vector2( -step.x, step.y ) / FlatSize;
+				}
+				if ( line.Special is 252 or 253 )
+					_carryVelocity[line.Tag] = _carryVelocity.GetValueOrDefault( line.Tag ) + new Vector3( step.x, step.y, 0 ) * (_scale * MovableSector.TicRate);
+				continue;
+			}
+			if ( line.Special == 260 )
+			{
+				if ( line.Tag != 0 ) _translucentTags.Add( line.Tag );
+				continue;
+			}
 
-			if ( !table.TryGetValue( line.Special, out var special ) )
+			// A light transfer takes its level and animation from the sector on the line’s front side.
+			if ( line.Special is 213 or 261 )
+			{
+				int source = SectorOf( i, true );
+				if ( source >= 0 ) _planeLightSources[(line.Tag, line.Special == 261)] = source;
+				continue;
+			}
+
+			if ( LineSpecials.Find( line.Special ) is not { } special )
 			{
 				if ( unknown.Add( line.Special ) )
 					Log.Trace( $"Doom: {Map.Name} uses line special {line.Special}, which isn't supported" );
 				continue;
 			}
 
+			if ( special.Action == SectorAction.ElevatorToFloor )
+			{
+				int front = SectorOf( i, true );
+				if ( front < 0 ) continue;
+				special = special with { Amount = _sectors[front].FloorHeight };
+			}
 			_lineSpecials[i] = special;
 
-			if ( special.Trigger == LineTrigger.Door )
+			if ( special.Trigger == LineTrigger.Push )
 			{
 				int back = SectorOf( i, false );
 				if ( back >= 0 ) AddAction( back, special.Action, special.Amount );
@@ -185,14 +278,15 @@ partial class MapLoader
 			for ( int s = 0; s < _sectors.Count; s++ )
 			{
 				if ( _sectors[s].Tag != line.Tag ) continue;
+				if ( special.Action == SectorAction.ElevatorToFloor ) _elevatorTargets.Add( (s, SectorOf( i, true )) );
 
 				foreach ( var action in (SectorAction[])[special.Action, special.Secondary] )
 				{
 					switch ( action )
 					{
-						case SectorAction.None or SectorAction.Teleport or SectorAction.Exit or SectorAction.SecretExit
+						case SectorAction.None or SectorAction.Teleport or SectorAction.SilentTeleport or SectorAction.LineTeleport or SectorAction.Exit or SectorAction.SecretExit
 							or SectorAction.LightTurnOn or SectorAction.LightTurnOff or SectorAction.LightStartStrobing
-							or SectorAction.CeilingCrushStop or SectorAction.PlatStop or SectorAction.ScrollTextureLeft:
+							or SectorAction.CeilingCrushStop or SectorAction.PlatStop or SectorAction.ScrollWall:
 							break;
 
 						case SectorAction.Stairs8 or SectorAction.Stairs16Turbo:
@@ -209,6 +303,45 @@ partial class MapLoader
 					}
 				}
 			}
+		}
+	}
+
+	private void AddTaggedWallScroll( int control, IEnumerable<int> targets )
+	{
+		var line = _lines[control];
+		var step = LineVector( line ) / 32f;
+		if ( line.Special != 254 )
+		{
+			if ( line.Tag == 0 || !TryGetSide( control, true, out var side, out _, out _ ) ) return;
+			step = new Vector2( -side.OffsetX, side.OffsetY ) / 8f;
+		}
+
+		foreach ( int index in targets )
+		{
+			if ( index == control ) continue;
+			var target = _lines[index];
+			var scroll = step;
+			if ( line.Special == 254 )
+			{
+				var axis = LineVector( target ).Normal;
+				scroll = new Vector2( -Vector2.Dot( step, axis ), step.y * axis.x - step.x * axis.y );
+			}
+			Add( target.RightSidedef, scroll );
+			if ( line.Special == 2084 ) Add( target.LeftSidedef, new Vector2( -scroll.x, scroll.y ) );
+		}
+
+		void Add( ushort side, Vector2 scroll )
+		{
+			if ( side != Linedef.NoSidedef && side < _sides.Count )
+				_wallScroll[side] = _wallScroll.GetValueOrDefault( side ) + scroll;
+		}
+
+		Vector2 LineVector( Linedef edge )
+		{
+			if ( edge.StartVertex >= _vertexes.Count || edge.EndVertex >= _vertexes.Count ) return Vector2.Zero;
+			var a = _vertexes[edge.StartVertex];
+			var b = _vertexes[edge.EndVertex];
+			return new Vector2( b.X - a.X, b.Y - a.Y );
 		}
 	}
 
@@ -301,13 +434,31 @@ partial class MapLoader
 			var neighbours = RestNeighbours( i ).ToArray();
 			foreach ( var (action, amount) in _actions[i] )
 			{
-				foreach ( var (ceiling, height) in SectorMoves.Reach( action, amount, rest, neighbours, _shortestLower[i] ) )
+				foreach ( var (ceiling, height) in SectorMoves.Reach( action, amount, rest, neighbours, _shortestLower[i], _shortestUpper[i] ) )
 					Extend( i, ceiling, height );
 			}
 		}
 
 		foreach ( var (sector, height) in _stairReach )
 			Extend( sector, false, height );
+
+		// A switch can itself ride an elevator. Follow linked floor ranges until they stop growing.
+		bool changed;
+		do
+		{
+			changed = false;
+			foreach ( var (sector, front) in _elevatorTargets )
+			{
+				var before = _floorRange[sector];
+				var (low, high) = _floorRange[front];
+				var gap = _sectors[sector].CeilingHeight - _sectors[sector].FloorHeight;
+				Extend( sector, false, low );
+				Extend( sector, false, high );
+				Extend( sector, true, low + gap );
+				Extend( sector, true, high + gap );
+				changed |= before != _floorRange[sector];
+			}
+		} while ( changed );
 	}
 
 	private void Extend( int sector, bool ceiling, float height )

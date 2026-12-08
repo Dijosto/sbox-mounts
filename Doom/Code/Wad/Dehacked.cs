@@ -48,21 +48,26 @@ internal sealed partial class Dehacked
 		return type with { Sprite = sprite, Frames = ((char)('A' + letter)).ToString(), Flags = type.Flags | ((frame.Frame & 0x8000) != 0 ? ThingTypeFlags.Bright : 0) };
 	}
 
-	private enum Section { None, Ammo, Thing, Frame, Weapon, Sprites, Sounds, CodePointers }
+	internal int InitialBullets { get; private set; } = 50;
+	internal readonly Dictionary<string, string> FinaleTexts = new( StringComparer.OrdinalIgnoreCase );
+
+	private enum Section { None, Misc, Ammo, Thing, Frame, Weapon, Sprites, Sounds, CodePointers, Strings }
 
 	private void Read( string patch )
 	{
 		var section = Section.None;
 		int slot = -1;
 		Actor actor = null;
-		foreach ( var line in patch.AsSpan().EnumerateLines() )
+		var lines = patch.AsSpan().EnumerateLines();
+		while ( lines.MoveNext() )
 		{
-			var text = line.Trim();
+			var text = lines.Current.Trim();
 			if ( text.IsEmpty || text[0] == '#' ) continue;
 			int eq = text.IndexOf( '=' );
 			if ( eq < 0 )
 			{
 				section = Section.None;
+				if ( text.Equals( "[STRINGS]", StringComparison.OrdinalIgnoreCase ) ) { section = Section.Strings; continue; }
 				if ( text.Equals( "[SPRITES]", StringComparison.OrdinalIgnoreCase ) ) { section = Section.Sprites; continue; }
 				if ( text.Equals( "[SOUNDS]", StringComparison.OrdinalIgnoreCase ) ) { section = Section.Sounds; continue; }
 				if ( text.Equals( "[CODEPTR]", StringComparison.OrdinalIgnoreCase ) ) { section = Section.CodePointers; continue; }
@@ -79,6 +84,7 @@ internal sealed partial class Dehacked
 					int title = number.IndexOf( '(' );
 					if ( title >= 0 && number[^1] == ')' ) actor.Title = number[(title + 1)..^1].Trim().ToString();
 				}
+				else if ( name.Equals( "Misc", StringComparison.OrdinalIgnoreCase ) ) section = Section.Misc;
 				else if ( name.Equals( "Weapon", StringComparison.OrdinalIgnoreCase ) ) section = Section.Weapon;
 				else if ( name.Equals( "Frame", StringComparison.OrdinalIgnoreCase ) ) section = Section.Frame;
 				else if ( name.Equals( "Ammo", StringComparison.OrdinalIgnoreCase ) && slot < Ammo.Length )
@@ -93,6 +99,19 @@ internal sealed partial class Dehacked
 
 			var key = text[..eq].TrimEnd();
 			var rhs = text[(eq + 1)..].TrimStart();
+			if ( section == Section.Strings )
+			{
+				bool finale = key.Length == 6 && key.EndsWith( "TEXT", StringComparison.OrdinalIgnoreCase );
+				var valueText = finale ? new StringBuilder() : null;
+				while ( rhs.EndsWith( "\\" ) )
+				{
+					valueText?.Append( rhs[..^1] );
+					if ( !lines.MoveNext() ) { rhs = default; break; }
+					rhs = lines.Current.Trim();
+				}
+				if ( finale ) FinaleTexts[key.ToString()] = valueText.Append( rhs ).ToString().Replace( "\\n", "\n" );
+				continue;
+			}
 			if ( section == Section.Sprites && rhs.Length == 4 && int.TryParse( key, out int sprite ) ) sprites[sprite] = rhs.ToString();
 			if ( section == Section.Sounds && rhs.Length is > 0 and <= 6 && int.TryParse( key, out int sound ) ) sounds[sound] = "DS" + rhs.ToString();
 			if ( section == Section.CodePointers && key.StartsWith( "FRAME ", StringComparison.OrdinalIgnoreCase ) && int.TryParse( key[6..], out int state ) )
@@ -104,6 +123,9 @@ internal sealed partial class Dehacked
 			if ( !int.TryParse( rhs, out int value ) ) continue;
 			switch ( section )
 			{
+				case Section.Misc when value >= 0 && key.Equals( "Initial Bullets", StringComparison.OrdinalIgnoreCase ):
+					InitialBullets = value;
+					break;
 				case Section.Ammo when value >= 0:
 					if ( key.Equals( "Max ammo", StringComparison.OrdinalIgnoreCase ) ) Ammo[slot] = Ammo[slot] with { Capacity = value };
 					if ( key.Equals( "Per ammo", StringComparison.OrdinalIgnoreCase ) ) Ammo[slot] = Ammo[slot] with { Clip = value };

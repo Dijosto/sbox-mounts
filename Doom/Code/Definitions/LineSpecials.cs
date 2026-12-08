@@ -15,11 +15,19 @@ public enum LineTrigger
 	/// <summary>G: the player shoots the line.</summary>
 	Shoot,
 
-	/// <summary>D: a door used directly. Acts on the sector behind the line, not on a tag.</summary>
-	Door,
+	/// <summary>Push the front of the line to operate its back sector.</summary>
+	Push,
 }
 
-public enum KeyColor { None, Blue, Yellow, Red }
+[System.Flags]
+public enum Keys
+{
+	None = 0,
+	RedCard = 1, BlueCard = 2, YellowCard = 4,
+	RedSkull = 8, BlueSkull = 16, YellowSkull = 32,
+	Red = RedCard | RedSkull, Blue = BlueCard | BlueSkull, Yellow = YellowCard | YellowSkull,
+	All = Red | Blue | Yellow
+}
 
 /// <summary>
 /// Actions available to lines. Moving sectors resolve their destination from neighbouring heights.
@@ -45,6 +53,10 @@ public enum SectorAction
 	FloorRaiseToLowestCeiling,
 	FloorRaiseCrush,
 	FloorRaiseToNearest,
+	FloorLowerToNearest,
+	ElevatorUp,
+	ElevatorDown,
+	ElevatorToFloor,
 	FloorRaiseTurbo,
 	FloorRaise24,
 	FloorRaise24AndChange,
@@ -67,12 +79,18 @@ public enum SectorAction
 	PlatRaiseAndChange,
 	PlatRaiseToNearestAndChange,
 	PlatStop,
+	GeneralizedPlane,
+	GeneralizedCrusher,
+	GeneralizedLift,
+	GeneralizedDoor,
 
 	// Everything else.
 	Stairs8,
 	Stairs16Turbo,
 	Donut,
 	Teleport,
+	SilentTeleport,
+	LineTeleport,
 	Exit,
 	SecretExit,
 
@@ -84,11 +102,12 @@ public enum SectorAction
 
 	LightStartStrobing,
 
-	/// <summary>Not an action: the wall's texture scrolls left one unit per tic.</summary>
-	ScrollTextureLeft,
+	/// <summary>Scroll the front wall by the given amount per tic, or by the sidedef offsets when zero.</summary>
+	ScrollWall,
 }
 
 /// <summary>A linedef special, including its trigger and target action.</summary>
+/// <param name="SecondaryIfIdle">Only try the secondary action if the first did not start.</param>
 /// <param name="Id">The special number stored on the linedef.</param>
 /// <param name="Trigger">How it is set off.</param>
 /// <param name="Repeat">If false the special is cleared after it fires (once for walk lines, once it succeeds for switches).</param>
@@ -98,27 +117,27 @@ public enum SectorAction
 /// <param name="Monsters">Monsters can trigger it too.</param>
 /// <param name="Key">Key needed to use it.</param>
 public sealed record LineSpecial( int Id, LineTrigger Trigger, bool Repeat, SectorAction Action,
-	SectorAction Secondary = SectorAction.None, int Amount = 0, bool Monsters = false, KeyColor Key = KeyColor.None )
+	SectorAction Secondary = SectorAction.None, int Amount = 0, bool Monsters = false, Keys Key = Keys.None, bool SecondaryIfIdle = false )
 {
 	/// <summary>True if the special acts on tagged sectors, so it is meaningless without a tag.</summary>
-	public bool UsesTag => Trigger is not LineTrigger.Door and not LineTrigger.None
+	public bool UsesTag => Trigger is not LineTrigger.Push and not LineTrigger.None
 		&& Action is not (SectorAction.Exit or SectorAction.SecretExit);
 }
 
 public static class LineSpecials
 {
-	/// <summary>Every vanilla Doom and Doom II linedef special (1 to 141).</summary>
-	public static readonly IReadOnlyDictionary<int, LineSpecial> Vanilla = Build(
+	/// <summary>Supported map actions indexed by linedef type.</summary>
+	public static readonly IReadOnlyDictionary<int, LineSpecial> ById = Build(
 	[
 		// Doors used directly
 		D( 1, true, SectorAction.DoorRaise, monsters: true ),
-		D( 26, true, SectorAction.DoorRaise, key: KeyColor.Blue ),
-		D( 27, true, SectorAction.DoorRaise, key: KeyColor.Yellow ),
-		D( 28, true, SectorAction.DoorRaise, key: KeyColor.Red ),
+		D( 26, true, SectorAction.DoorRaise, key: Keys.Blue ),
+		D( 27, true, SectorAction.DoorRaise, key: Keys.Yellow ),
+		D( 28, true, SectorAction.DoorRaise, key: Keys.Red ),
 		D( 31, false, SectorAction.DoorOpen ),
-		D( 32, false, SectorAction.DoorOpen, key: KeyColor.Blue ),
-		D( 33, false, SectorAction.DoorOpen, key: KeyColor.Red ),
-		D( 34, false, SectorAction.DoorOpen, key: KeyColor.Yellow ),
+		D( 32, false, SectorAction.DoorOpen, key: Keys.Blue ),
+		D( 33, false, SectorAction.DoorOpen, key: Keys.Red ),
+		D( 34, false, SectorAction.DoorOpen, key: Keys.Yellow ),
 		D( 117, true, SectorAction.DoorBlazeRaise ),
 		D( 118, false, SectorAction.DoorBlazeOpen ),
 
@@ -158,11 +177,20 @@ public static class LineSpecials
 		W( 109, false, SectorAction.DoorBlazeOpen ),
 		W( 110, false, SectorAction.DoorBlazeClose ),
 		W( 119, false, SectorAction.FloorRaiseToNearest ),
+		W( 219, false, SectorAction.FloorLowerToNearest ),
+		W( 220, true, SectorAction.FloorLowerToNearest ),
+		W( 227, false, SectorAction.ElevatorUp ),
+		W( 228, true, SectorAction.ElevatorUp ),
+		W( 231, false, SectorAction.ElevatorDown ),
+		W( 232, true, SectorAction.ElevatorDown ),
+		W( 235, false, SectorAction.ElevatorToFloor ),
+		W( 236, true, SectorAction.ElevatorToFloor ),
 		W( 121, false, SectorAction.PlatBlazeDownWaitUpStay ),
 		W( 124, false, SectorAction.SecretExit ),
 		W( 125, false, SectorAction.Teleport, monsters: true ),
 		W( 130, false, SectorAction.FloorRaiseTurbo ),
 		W( 141, false, SectorAction.CeilingSilentCrushAndRaise ),
+		W( 207, false, SectorAction.SilentTeleport, monsters: true ),
 
 		// Walk over, repeatable
 		W( 72, true, SectorAction.CeilingLowerAndCrush ),
@@ -195,6 +223,17 @@ public static class LineSpecials
 		W( 107, true, SectorAction.DoorBlazeClose ),
 		W( 120, true, SectorAction.PlatBlazeDownWaitUpStay ),
 		W( 126, true, SectorAction.Teleport, monsters: true ),
+		W( 208, true, SectorAction.SilentTeleport, monsters: true ),
+		W( 243, false, SectorAction.LineTeleport, monsters: true ),
+		W( 244, true, SectorAction.LineTeleport, monsters: true ),
+		W( 262, false, SectorAction.LineTeleport, monsters: true ),
+		W( 263, true, SectorAction.LineTeleport, monsters: true ),
+		W( 264, false, SectorAction.LineTeleport, monsters: true ),
+		W( 265, true, SectorAction.LineTeleport, monsters: true ),
+		W( 266, false, SectorAction.LineTeleport, monsters: true ),
+		W( 267, true, SectorAction.LineTeleport, monsters: true ),
+		W( 268, false, SectorAction.SilentTeleport, monsters: true ),
+		W( 269, true, SectorAction.SilentTeleport, monsters: true ),
 		W( 128, true, SectorAction.FloorRaiseToNearest ),
 		W( 129, true, SectorAction.FloorRaiseTurbo ),
 
@@ -205,6 +244,14 @@ public static class LineSpecials
 		S( 14, false, SectorAction.PlatRaiseAndChange, amount: 32 ),
 		S( 15, false, SectorAction.PlatRaiseAndChange, amount: 24 ),
 		S( 18, false, SectorAction.FloorRaiseToNearest ),
+		S( 221, false, SectorAction.FloorLowerToNearest ),
+		S( 222, true, SectorAction.FloorLowerToNearest ),
+		S( 229, false, SectorAction.ElevatorUp ),
+		S( 230, true, SectorAction.ElevatorUp ),
+		S( 233, false, SectorAction.ElevatorDown ),
+		S( 234, true, SectorAction.ElevatorDown ),
+		S( 237, false, SectorAction.ElevatorToFloor ),
+		S( 238, true, SectorAction.ElevatorToFloor ),
 		S( 20, false, SectorAction.PlatRaiseToNearestAndChange ),
 		S( 21, false, SectorAction.PlatDownWaitUpStay ),
 		S( 23, false, SectorAction.FloorLowerToLowest ),
@@ -224,9 +271,9 @@ public static class LineSpecials
 		S( 122, false, SectorAction.PlatBlazeDownWaitUpStay ),
 		S( 127, false, SectorAction.Stairs16Turbo ),
 		S( 131, false, SectorAction.FloorRaiseTurbo ),
-		S( 133, false, SectorAction.DoorBlazeOpen, key: KeyColor.Blue ),
-		S( 135, false, SectorAction.DoorBlazeOpen, key: KeyColor.Red ),
-		S( 137, false, SectorAction.DoorBlazeOpen, key: KeyColor.Yellow ),
+		S( 133, false, SectorAction.DoorBlazeOpen, key: Keys.Blue ),
+		S( 135, false, SectorAction.DoorBlazeOpen, key: Keys.Red ),
+		S( 137, false, SectorAction.DoorBlazeOpen, key: Keys.Yellow ),
 		S( 140, false, SectorAction.FloorRaise512 ),
 
 		// Switches, repeatable
@@ -244,16 +291,56 @@ public static class LineSpecials
 		S( 68, true, SectorAction.PlatRaiseToNearestAndChange ),
 		S( 69, true, SectorAction.FloorRaiseToNearest ),
 		S( 70, true, SectorAction.FloorTurboLower ),
-		S( 99, true, SectorAction.DoorBlazeOpen, key: KeyColor.Blue ),
+		S( 99, true, SectorAction.DoorBlazeOpen, key: Keys.Blue ),
 		S( 114, true, SectorAction.DoorBlazeRaise ),
 		S( 115, true, SectorAction.DoorBlazeOpen ),
 		S( 116, true, SectorAction.DoorBlazeClose ),
 		S( 123, true, SectorAction.PlatBlazeDownWaitUpStay ),
 		S( 132, true, SectorAction.FloorRaiseTurbo ),
-		S( 134, true, SectorAction.DoorBlazeOpen, key: KeyColor.Red ),
-		S( 136, true, SectorAction.DoorBlazeOpen, key: KeyColor.Yellow ),
+		S( 134, true, SectorAction.DoorBlazeOpen, key: Keys.Red ),
+		S( 136, true, SectorAction.DoorBlazeOpen, key: Keys.Yellow ),
 		S( 138, true, SectorAction.LightTurnOn, amount: 255 ),
 		S( 139, true, SectorAction.LightTurnOn, amount: 35 ),
+
+		// Extended switches
+		S( 158, false, SectorAction.FloorRaiseToTexture ),
+		S( 159, false, SectorAction.FloorLowerAndChange ),
+		S( 160, false, SectorAction.FloorRaise24AndChange ),
+		S( 161, false, SectorAction.FloorRaise24 ),
+		S( 162, false, SectorAction.PlatPerpetualRaise ),
+		S( 163, false, SectorAction.PlatStop ),
+		S( 164, false, SectorAction.CeilingFastCrushAndRaise ),
+		S( 165, false, SectorAction.CeilingSilentCrushAndRaise ),
+		new( 166, LineTrigger.Use, false, SectorAction.CeilingRaiseToHighest, SectorAction.FloorLowerToLowest, SecondaryIfIdle: true ),
+		S( 167, false, SectorAction.CeilingLowerAndCrush ),
+		S( 168, false, SectorAction.CeilingCrushStop ),
+		S( 169, false, SectorAction.LightTurnOn ),
+		S( 170, false, SectorAction.LightTurnOn, amount: 35 ),
+		S( 171, false, SectorAction.LightTurnOn, amount: 255 ),
+		S( 172, false, SectorAction.LightStartStrobing ),
+		S( 173, false, SectorAction.LightTurnOff ),
+		S( 174, false, SectorAction.Teleport ),
+		S( 175, false, SectorAction.DoorCloseWaitOpen ),
+		S( 209, false, SectorAction.SilentTeleport ),
+		S( 176, true, SectorAction.FloorRaiseToTexture ),
+		S( 177, true, SectorAction.FloorLowerAndChange ),
+		S( 178, true, SectorAction.FloorRaise512 ),
+		S( 179, true, SectorAction.FloorRaise24AndChange ),
+		S( 180, true, SectorAction.FloorRaise24 ),
+		S( 181, true, SectorAction.PlatPerpetualRaise ),
+		S( 182, true, SectorAction.PlatStop ),
+		S( 183, true, SectorAction.CeilingFastCrushAndRaise ),
+		S( 184, true, SectorAction.CeilingCrushAndRaise ),
+		S( 185, true, SectorAction.CeilingSilentCrushAndRaise ),
+		new( 186, LineTrigger.Use, true, SectorAction.CeilingRaiseToHighest, SectorAction.FloorLowerToLowest, SecondaryIfIdle: true ),
+		S( 187, true, SectorAction.CeilingLowerAndCrush ),
+		S( 188, true, SectorAction.CeilingCrushStop ),
+		S( 192, true, SectorAction.LightTurnOn ),
+		S( 193, true, SectorAction.LightStartStrobing ),
+		S( 194, true, SectorAction.LightTurnOff ),
+		S( 195, true, SectorAction.Teleport ),
+		S( 196, true, SectorAction.DoorCloseWaitOpen ),
+		S( 210, true, SectorAction.SilentTeleport ),
 
 		// Shoot
 		G( 24, false, SectorAction.FloorRaiseToLowestCeiling ),
@@ -261,18 +348,48 @@ public static class LineSpecials
 		G( 47, false, SectorAction.PlatRaiseToNearestAndChange ),
 
 		// Continuous
-		new( 48, LineTrigger.None, true, SectorAction.ScrollTextureLeft ),
+		new( 48, LineTrigger.None, true, SectorAction.ScrollWall, Amount: 1 ),
+		new( 85, LineTrigger.None, true, SectorAction.ScrollWall, Amount: -1 ),
+		new( 255, LineTrigger.None, true, SectorAction.ScrollWall ),
+		new( 2082, LineTrigger.None, true, SectorAction.ScrollWall, Amount: 1 ),
+		new( 2083, LineTrigger.None, true, SectorAction.ScrollWall, Amount: -1 ),
 	] );
+
+	internal static LineSpecial Find( int id )
+	{
+		var action = id switch
+		{
+			>= 0x2f80 and < 0x3000 => SectorAction.GeneralizedCrusher,
+			>= 0x3400 and < 0x3800 => SectorAction.GeneralizedLift,
+			>= 0x3800 and < 0x4000 => SectorAction.GeneralizedDoor,
+			>= 0x4000 and < 0x8000 when (id & 0x1c00) is 0 or 0x400 or 0x800 => SectorAction.GeneralizedPlane,
+			_ => SectorAction.None
+		};
+		if ( action == SectorAction.None ) return ById.GetValueOrDefault( id );
+		var trigger = ((id >> 1) & 3) switch { 0 => LineTrigger.Walk, 1 => LineTrigger.Use, 2 => LineTrigger.Shoot, _ => LineTrigger.Push };
+		if ( IsLockedDoor( id ) )
+		{
+			// Locked doors share the movement settings of a door with a 150-tic wait.
+			return new( id, trigger, (id & 1) != 0, action, Amount: 0x3d00 | (id & 63), Key: Keys.All );
+		}
+		return new( id, trigger, (id & 1) != 0, action, Amount: id, Monsters: !ChangesFlat( action, id ) && (id & (action == SectorAction.GeneralizedDoor ? 128 : 32)) != 0 );
+	}
+
+	internal static bool ChangesFlat( SectorAction action, int amount ) =>
+		action == SectorAction.PlatRaiseAndChange || (action == SectorAction.GeneralizedPlane && (amount & 0xc00) != 0);
+
+	internal static bool IsGeneralized( int id ) => id is >= 0x2f80 and < 0x8000;
+	internal static bool IsLockedDoor( int id ) => id is >= 0x3800 and < 0x3c00;
 
 	private static IReadOnlyDictionary<int, LineSpecial> Build( LineSpecial[] specials ) => specials.ToDictionary( s => s.Id );
 
-	private static LineSpecial D( int id, bool repeat, SectorAction action, bool monsters = false, KeyColor key = KeyColor.None )
-		=> new( id, LineTrigger.Door, repeat, action, Monsters: monsters, Key: key );
+	private static LineSpecial D( int id, bool repeat, SectorAction action, bool monsters = false, Keys key = Keys.None )
+		=> new( id, LineTrigger.Push, repeat, action, Monsters: monsters, Key: key );
 
 	private static LineSpecial W( int id, bool repeat, SectorAction action, SectorAction secondary = SectorAction.None, int amount = 0, bool monsters = false )
 		=> new( id, LineTrigger.Walk, repeat, action, secondary, amount, monsters );
 
-	private static LineSpecial S( int id, bool repeat, SectorAction action, int amount = 0, KeyColor key = KeyColor.None )
+	private static LineSpecial S( int id, bool repeat, SectorAction action, int amount = 0, Keys key = Keys.None )
 		=> new( id, LineTrigger.Use, repeat, action, Amount: amount, Key: key );
 
 	private static LineSpecial G( int id, bool repeat, SectorAction action )

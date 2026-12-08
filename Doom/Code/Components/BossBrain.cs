@@ -6,7 +6,6 @@ public sealed class BossBrain : Component, Component.IDamageable
 	[Property] public SoundEvent PainSound { get; set; }
 	[Property] public SoundEvent DeathSound { get; set; }
 	[Property] public string DestinationMap { get; set; }
-	[Property] public string EndPicture { get; set; }
 	[Sync( SyncFlags.FromHost )] private TimeUntil PainUntil { get; set; }
 	[Property] public string ExplosionPath { get; set; }
 	[Property] public float UnitScale { get; set; }
@@ -49,7 +48,7 @@ public sealed class BossBrain : Component, Component.IDamageable
 		if ( Networking.IsHost && exit is { } delay && delay <= 0 )
 		{
 			exit = null;
-			EpisodeEnding.Exit( this, DestinationMap, EndPicture );
+			EpisodeEnding.Exit( this, DestinationMap );
 		}
 	}
 }

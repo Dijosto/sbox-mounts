@@ -63,6 +63,7 @@ public sealed class CalamityBlade : Weapon
 			Projectile.Launch( WavePath, Attacker, new Ray( ray.Position, Rotation.FromYaw( angle ) * forward ) );
 		}
 		if ( ReleaseSound is not null ) MapAudio.Play( ReleaseSound, WorldPosition );
+		AlertMonsters();
 		Charge = 0;
 		Recovery = StageTime;
 	}

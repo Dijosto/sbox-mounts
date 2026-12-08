@@ -12,7 +12,6 @@ public class DamageFloor : Component, Component.ITriggerListener
 {
 	private bool ExitsLevel => this is ExitDamageFloor;
 	[Property] public string DestinationMap { get; set; }
-	[Property] public string EndPicture { get; set; }
 	private bool exited;
 	protected bool Contains( IDamageable target ) => target is not null && _inside.ContainsKey( target );
 	[Property] public float Damage { get; set; } = 10f;
@@ -57,7 +56,7 @@ public class DamageFloor : Component, Component.ITriggerListener
 			foreach ( var player in _inside.Keys )
 			{
 				if ( player is not Component c || !c.IsValid() || player.Health is <= 0 or > 10 ) continue;
-				exited = EpisodeEnding.Exit( this, DestinationMap, EndPicture );
+				exited = EpisodeEnding.Exit( this, DestinationMap );
 				if ( exited ) return;
 				break;
 			}

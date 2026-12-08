@@ -16,13 +16,19 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	[Property, ReadOnly, Group( "Special" )] public bool Repeat { get; set; }
 	[Property, ReadOnly, Group( "Special" )] public SectorAction Action { get; set; }
 	[Property, ReadOnly, Group( "Special" )] public SectorAction Secondary { get; set; }
+	[Property, ReadOnly, Group( "Special" )] public bool SecondaryIfIdle { get; set; }
 	[Property, ReadOnly, Group( "Special" )] public int Amount { get; set; }
-	[Property, ReadOnly, Group( "Special" )] public KeyColor Key { get; set; }
+	[Property, ReadOnly, Group( "Special" )] public Keys Key { get; set; }
 
 	[Property, ReadOnly, Group( "Special" )] public bool Monsters { get; set; }
 
 	/// <summary>Only fires when crossed from the front.</summary>
 	[Property, ReadOnly, Group( "Special" )] public bool FrontOnly { get; set; }
+
+	[Property, Hide] public MovableSector Front { get; set; }
+	[Property, Hide] public string FrontMaterial { get; set; }
+	[Property, Hide] public Vector2 EntryFloorOffsets { get; set; }
+	[Property, Hide] public bool MonstersTelefrag { get; set; }
 
 	/// <summary>The sector behind the line: the one a door used directly opens.</summary>
 	[Property, ReadOnly] public MovableSector Back { get; set; }
@@ -45,7 +51,6 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 
 	[Property, Hide] public SoundEvent SwitchSound { get; set; }
 	[Property, ReadOnly] public string DestinationMap { get; set; }
-	[Property, Hide] public string EndPicture { get; set; }
 	[Property, Hide] public SoundEvent ExitSwitchSound { get; set; }
 
 	/// <summary>Line start, world space. The front of the line is on the right going from start to end.</summary>
@@ -121,7 +126,7 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	{
 		if ( FrontOnly && !fromFront ) return;
 
-		if ( !Fire( actor ) && Action is SectorAction.Exit or SectorAction.SecretExit ) return;
+		if ( !Fire( actor ) && (LineSpecials.IsGeneralized( Special ) || Action is SectorAction.Exit or SectorAction.SecretExit or SectorAction.SilentTeleport or SectorAction.LineTeleport) ) return;
 
 		if ( !Repeat )
 			GameObject.Destroy();
@@ -130,11 +135,9 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	/// <summary>Switches are only used up if they did something.</summary>
 	private bool Use( GameObject user )
 	{
-		if ( Key != KeyColor.None && !(user.IsValid() && user.GetComponent<KeyRing>() is { } ring && ring.Has( Key )) )
-			return false;
 		if ( !Fire( user ) ) return false;
 
-		if ( Trigger != LineTrigger.Door )
+		if ( Trigger != LineTrigger.Push )
 			PressSwitch();
 
 		// The switch face is its own object, so it keeps its flipped texture after this line is gone.
@@ -177,29 +180,30 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	/// </summary>
 	private bool Fire( GameObject activator )
 	{
+		if ( Key != Keys.None && !(activator.IsValid() && activator.GetComponent<KeyRing>() is { } ring && ring.Opens( Special, Key )) ) return false;
 		bool started = Run( Action, activator );
-		if ( Secondary != SectorAction.None )
+		if ( Secondary != SectorAction.None && (!SecondaryIfIdle || !started) )
 			started |= Run( Secondary, activator );
 		return started;
 	}
 
 	private bool Run( SectorAction action, GameObject activator )
 	{
-		if ( Trigger == LineTrigger.Door )
-			return Back.IsValid() && Back.UseDoor( action, Repeat, activator );
+		if ( Trigger == LineTrigger.Push )
+			return Back.IsValid() && (LineSpecials.IsGeneralized( Special ) ? Back.Start( action, Amount, Front, FrontMaterial ) : Back.UseDoor( action, Repeat, activator ));
 
 		switch ( action )
 		{
-			case SectorAction.Teleport:
-				return Teleport( activator );
+			case SectorAction.Teleport or SectorAction.SilentTeleport or SectorAction.LineTeleport:
+				return Teleport( activator, action );
 
 			case SectorAction.Exit or SectorAction.SecretExit:
-				return EpisodeEnding.Exit( this, DestinationMap, EndPicture );
+				return EpisodeEnding.Exit( this, DestinationMap, secret: action == SectorAction.SecretExit );
 
 			case SectorAction.LightTurnOn or SectorAction.LightTurnOff or SectorAction.LightStartStrobing:
 				return GetComponentInParent<MapLights>()?.Trigger( Tag, action, Amount ) == true;
 
-			case SectorAction.ScrollTextureLeft:
+			case SectorAction.ScrollWall:
 				return false;
 		}
 
@@ -216,19 +220,38 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 		};
 
 		foreach ( var sector in targets )
-			started |= sector.Start( action, Amount );
+			started |= sector.Start( action, Amount, Front, FrontMaterial );
 
 		return started;
 	}
 
 	/// <summary>To the destination, facing its angle.</summary>
-	private bool Teleport( GameObject activator )
+	private bool Teleport( GameObject activator, SectorAction action )
 	{
-		var destination = Destination;
-		if ( !destination.IsValid() || !activator.IsValid() ) return false;
-
+		if ( !activator.IsValid() ) return false;
 		var player = activator.GetComponent<PlayerController>();
-		var point = destination.WorldPosition;
+		var silent = action != SectorAction.Teleport;
+		TeleportDestination destination = null;
+		Vector3 point;
+		var turn = Rotation.Identity;
+		if ( action == SectorAction.LineTeleport )
+		{
+			var exit = GetComponent<LineTeleportExit>();
+			if ( !exit.IsValid() || !exit.Resolve( this, activator.WorldPosition, player.IsValid(), out point, out turn ) ) return false;
+		}
+		else
+		{
+			destination = Destination;
+			if ( !destination.IsValid() ) return false;
+			point = destination.WorldPosition;
+			if ( silent ) turn = Rotation.FromYaw( (End - Start).EulerAngles.yaw - destination.WorldRotation.Yaw() + 90f );
+		}
+		if ( silent )
+		{
+			float front = Front.IsValid() ? Front.FloorHeight * Front.Scale : WorldPosition.z + EntryFloorOffsets.x;
+			float back = Back.IsValid() ? Back.FloorHeight * Back.Scale : WorldPosition.z + EntryFloorOffsets.y;
+			point.z += activator.WorldPosition.z - System.MathF.Max( front, back );
+		}
 		if ( player.IsValid() )
 		{
 			var half = new Vector3( player.BodyRadius, player.BodyRadius, 0 );
@@ -237,17 +260,17 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 		else if ( activator.GetComponent<BoxCollider>() is { } hull )
 		{
 			var local = Monster.Hull( hull );
-			if ( !TeleportDestination.Clear( activator, new BBox( point + local.Mins, point + local.Maxs ), destination.MonstersTelefrag ) ) return false;
+			if ( !TeleportDestination.Clear( activator, new BBox( point + local.Mins, point + local.Maxs ), MonstersTelefrag ) ) return false;
 		}
-		destination.PlayEffects( activator.WorldPosition );
+		if ( !silent ) destination.PlayEffects( activator.WorldPosition );
 
-		activator.WorldPosition = destination.WorldPosition;
-		activator.WorldRotation = destination.WorldRotation;
-
-		if ( player.IsValid() ) player.EyeAngles = destination.WorldRotation.Angles();
+		var facing = silent ? turn * activator.WorldRotation : destination.WorldRotation;
+		if ( player.IsValid() ) player.EyeAngles = silent ? (turn * player.EyeAngles.ToRotation()).Angles() : facing.Angles();
+		activator.WorldPosition = point;
+		activator.WorldRotation = facing;
 		var body = player.IsValid() ? player.Body : activator.GetComponent<Rigidbody>();
-		if ( body.IsValid() ) body.Velocity = Vector3.Zero;
-		if ( activator.GetComponent<NavMeshAgent>() is { } agent ) agent.SetAgentPosition( destination.WorldPosition );
+		if ( body.IsValid() ) body.Velocity = silent ? turn * body.Velocity : Vector3.Zero;
+		if ( activator.GetComponent<NavMeshAgent>() is { } agent ) agent.SetAgentPosition( point );
 
 		activator.Transform.ClearInterpolation();
 		return true;
@@ -256,7 +279,7 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	private GameObject CrossingActor( GameObject other )
 	{
 		if ( !other.IsValid() ) return null;
-		if ( PlayerOf( other ) is { } player ) return Special is 125 or 126 ? null : player;
+		if ( PlayerOf( other ) is { } player ) return Special is 125 or 126 or (>= 264 and <= 269) ? null : player;
 		return Monsters ? other.GetComponentInParent<Monster>()?.GameObject : null;
 	}
 
@@ -271,15 +294,16 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	}
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e )
-		=> Trigger is LineTrigger.Use or LineTrigger.Door ? new IPressable.Tooltip( "Use", "touch_app", null ) : null;
+		=> Trigger is LineTrigger.Use or LineTrigger.Push ? new IPressable.Tooltip( "Use", "touch_app", null ) : null;
 
-	bool IPressable.CanPress( IPressable.Event e ) => !_switchPressed && ( Trigger is LineTrigger.Use or LineTrigger.Door );
+	private bool CanUseFrom( GameObject user ) => user.IsValid() && Trigger is (LineTrigger.Use or LineTrigger.Push) && OnFront( user.WorldPosition );
+
+	bool IPressable.CanPress( IPressable.Event e ) => !_switchPressed && e.Source.IsValid() && CanUseFrom( PlayerOf( e.Source.GameObject ) );
 
 	bool IPressable.Press( IPressable.Event e )
 	{
-		if ( Trigger is not (LineTrigger.Use or LineTrigger.Door) ) return false;
 		var user = e.Source.IsValid() ? PlayerOf( e.Source.GameObject ) : null;
-		if ( !user.IsValid() ) return false;
+		if ( !CanUseFrom( user ) ) return false;
 		if ( Networking.IsHost ) return Use( user );
 		RequestUse( user );
 		return true;
@@ -288,7 +312,7 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 	[Rpc.Host]
 	private void RequestUse( GameObject user )
 	{
-		if ( !user.IsValid() || user.Network.Owner != Rpc.Caller || Trigger is not (LineTrigger.Use or LineTrigger.Door) ) return;
+		if ( !CanUseFrom( user ) || user.Network.Owner != Rpc.Caller ) return;
 		var player = user.GetComponent<PlayerController>();
 		if ( !player.IsValid() || !_collider.IsValid() ) return;
 		var point = _collider.FindClosestPoint( player.EyePosition );
@@ -299,7 +323,10 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 
 	void IDamageable.OnDamage( in DamageInfo damage )
 	{
-		if ( Trigger == LineTrigger.Shoot )
-			Use( PlayerOf( damage.Attacker ) ?? damage.Attacker );
+		if ( Trigger != LineTrigger.Shoot ) return;
+		var player = PlayerOf( damage.Attacker );
+		if ( LineSpecials.IsGeneralized( Special ) && !player.IsValid() &&
+			(!Monsters || !damage.Attacker.IsValid() || !damage.Attacker.GetComponentInParent<Monster>().IsValid()) ) return;
+		Use( player ?? damage.Attacker );
 	}
 }

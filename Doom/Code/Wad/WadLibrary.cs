@@ -13,7 +13,7 @@ internal static class WadLibrary
 	{
 		if ( wad.FindLump( "GAMECONF" ) is not { } lump ) return null;
 		using var doc = JsonDocument.Parse( lump.ReadAllBytes().AsMemory().TrimEnd( (byte)0 ) );
-		if ( doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty( "data", out var data ) )
+		if ( doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty( "data", out var data ) || data.ValueKind != JsonValueKind.Object )
 			throw new InvalidDataException( "GAMECONF has no data object." );
 		return data.Deserialize<GameConfig>( JsonOptions );
 	}
@@ -22,6 +22,7 @@ internal static class WadLibrary
 	{
 		var archives = new Dictionary<string, WadFile>( StringComparer.OrdinalIgnoreCase );
 		var stacks = new Dictionary<string, WadFile[]>( StringComparer.OrdinalIgnoreCase );
+		var failed = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 		var visiting = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 		foreach ( var path in files.FindFile( "/", "*.wad", recursive: true ).Order( StringComparer.OrdinalIgnoreCase ) )
 		{
@@ -53,6 +54,7 @@ internal static class WadLibrary
 		WadFile[] Resolve( string path )
 		{
 			if ( stacks.TryGetValue( path, out var loaded ) ) return loaded;
+			if ( failed.Contains( path ) ) throw new InvalidDataException( $"Cannot use invalid WAD {path}." );
 			if ( !visiting.Add( path ) ) throw new InvalidDataException( $"Circular WAD dependency at {path}." );
 			try
 			{
@@ -73,6 +75,11 @@ internal static class WadLibrary
 				var stack = layers.Distinct().ToArray();
 				wad.Classify( stack.Skip( 1 ).FirstOrDefault( w => w.PatchNames.Count > 0 ) );
 				return stacks[path] = stack;
+			}
+			catch
+			{
+				failed.Add( path );
+				throw;
 			}
 			finally { visiting.Remove( path ); }
 		}

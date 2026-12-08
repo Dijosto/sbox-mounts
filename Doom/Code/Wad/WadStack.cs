@@ -30,8 +30,11 @@ public sealed class WadStack
 	}
 
 	private static readonly string[] DefaultEndPictures = ["CREDIT", "HELP2", "BOSSBACK", "VICTORY2", "ENDPIC", "PFUB1", "PFUB2", "END0", "END1", "END2", "END3", "END4", "END5", "END6"];
-	internal IEnumerable<string> MusicNames => MapInfos.Values.Select( m => m.Music ).Where( n => n is not null ).Distinct();
-	internal IEnumerable<string> EndPictures => MapInfos.Values.Select( m => m.EndPicture ).Where( p => p is not null ).Concat( DefaultEndPictures ).Distinct();
+	private static readonly string[] HudFont = Enumerable.Range( '!', '_' - '!' + 1 ).Select( i => $"STCFN{i:000}" ).ToArray();
+	internal IEnumerable<string> MusicNames => MapInfos.Values.Select( m => m.Music ).Concat( MapInfos.Values.Select( m => m.InterMusic ) ).Where( n => n is not null ).Distinct();
+	internal IEnumerable<string> Backdrops => MapInfos.Values.Select( m => m.InterBackdrop ).Where( n => n is not null )
+		.Concat( ["FLOOR4_8", "SFLR6_1", "MFLR8_4", "MFLR8_3", "RROCK17", "FLOOR4_6", "SLIME16", "RROCK14", "RROCK07", "RROCK13", "RROCK19"] ).Distinct();
+	internal IEnumerable<string> EndPictures => MapInfos.Values.Select( m => m.EndPicture ).Where( p => p is not null ).Concat( DefaultEndPictures ).Concat( HudFont ).Distinct();
 
 	internal Lump InvulnerabilityMap => Wads.Select( w => w.FindLump( "COLORMAP" ) ).FirstOrDefault( l => l is not null ) is { Size: >= 33 * 256 } map ? map : null;
 

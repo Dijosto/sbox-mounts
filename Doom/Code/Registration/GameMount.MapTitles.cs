@@ -5,7 +5,7 @@ namespace Doom;
 partial class GameMount
 {
 	/// <summary>The titles the intermission screens and automap give each map.</summary>
-	public string GetMapTitle( string wad, string mapName ) => GetWads( wad )?.Info( mapName )?.Title ?? wad.ToLowerInvariant() switch
+	internal static string DefaultMapTitle( string campaign, string mapName ) => campaign switch
 	{
 		"doom" => mapName.ToUpperInvariant() switch
 		{
@@ -214,6 +214,6 @@ partial class GameMount
 	};
 
 	/// <summary>The number of a MAPxx map, or 0 for any other name.</summary>
-	private int MapNumber( string mapName )
+	private static int MapNumber( string mapName )
 		=> mapName.StartsWith( "MAP", StringComparison.OrdinalIgnoreCase ) && int.TryParse( mapName[3..], out int number ) ? number : 0;
 }

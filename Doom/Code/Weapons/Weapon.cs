@@ -1,3 +1,5 @@
+using Sandbox.Npcs;
+
 namespace Doom;
 
 public abstract class Weapon : BaseCombatWeapon
@@ -7,7 +9,7 @@ public abstract class Weapon : BaseCombatWeapon
 	[Property, Sync( SyncFlags.FromHost )] public int PickupAmmo { get; set; }
 
 	private bool AlreadyOwned( BaseInventoryComponent inventory ) =>
-		inventory.GetComponentsInChildren<Weapon>( true ).Any( gun => gun != this && gun.Inventory == inventory && gun.ThingId == ThingId && !gun.GameObject.IsDestroyed );
+		inventory.Items.OfType<Weapon>().Any( gun => gun != this && gun.ThingId == ThingId && gun.GetType() == GetType() && !gun.GameObject.IsDestroyed );
 
 	protected override bool OnCanPickup( BaseInventoryComponent inventory ) =>
 		!AlreadyOwned( inventory ) || (PickupAmmo > 0 && PrimaryAmmoType is not null
@@ -33,6 +35,21 @@ public abstract class Weapon : BaseCombatWeapon
 	private Texture[] textures;
 
 	public override bool CanSecondaryAttack() => false;
+
+	private TimeUntil nextNoise;
+
+	protected void AlertMonsters()
+	{
+		if ( !Networking.IsHost || nextNoise > 0 || !Owner.IsValid() ) return;
+		nextNoise = 0.25f;
+		Scene.GetSystem<NpcSystem>()?.EmitStimulus( StimulusKinds.Gunshot, Owner.WorldPosition, Owner.GameObject, radius: 3000, lifetime: 1.5f );
+	}
+
+	protected override void OnShootEffects( ShotEffect shot )
+	{
+		base.OnShootEffects( shot );
+		if ( !shot.NoEvents ) AlertMonsters();
+	}
 
 	protected override void OnParentChanged( GameObject oldParent, GameObject newParent )
 	{

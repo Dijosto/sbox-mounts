@@ -6,7 +6,7 @@ namespace Doom;
 
 /// <summary>
 /// Things: player starts, teleport destinations, and everything else as a sprite playing its
-/// spawn animation. A thing standing in a movable sector rides its floor (or ceiling, if it hangs).
+/// spawn animation. Fixed things ride their sector's floor or hang from its ceiling.
 /// </summary>
 partial class MapLoader
 {
@@ -62,33 +62,27 @@ partial class MapLoader
 		bool hanging = (type.Flags & ThingTypeFlags.Hanging) != 0;
 		bool moving = sector >= 0 && _dynamic[sector];
 
-		if ( moving )
-			parent = hanging ? _ceilingObjects[sector] : _floorObjects[sector];
-
 		float z = sector < 0 ? 0 : hanging ? _sectors[sector].CeilingHeight - type.Height : _sectors[sector].FloorHeight;
 		var go = GameObject.Clone( prefab, Transform.Zero, parent );
 		if ( !go.IsValid() ) return null;
 
-		// Clone treats a transform as local to the parent, and movable planes sit away from the origin,
-		// so place the thing in world space once it's parented.
+		// Physics carries loose objects only while they're standing on the platform.
+		if ( moving && !go.GetComponent<Rigidbody>().IsValid() )
+			go.Parent = hanging ? _ceilingObjects[sector] : _floorObjects[sector];
+
 		go.WorldPosition = World( thing.X, thing.Y, z );
-		go.WorldRotation = Rotation.FromYaw( thing.Angle );
+		// Binary maps place things facing one of eight compass directions.
+		go.WorldRotation = Rotation.FromYaw( thing.Angle / 45 * 45 );
+		if ( (thing.Flags & ThingFlags.Ambush) != 0 && go.GetComponent<Monster>() is { } monster )
+			monster.Ambush = true;
 		if ( go.GetComponent<BossBrain>() is { } brain )
-		{
 			brain.DestinationMap = ExitDestination( false );
-			if ( brain.DestinationMap is null ) brain.EndPicture = EndPicturePath();
-		}
 		if ( go.GetComponent<FloorBoss>() is { } boss && bossRules.Any( r => r.Actor == type.Id ) )
 		{
 			boss.BossFloor = Root.GetOrAddComponent<BossFloor>();
 			boss.BossFloor.Rules = bossRules;
 			if ( bossRules.Any( r => r.Actor == type.Id && r.Action == SectorAction.Exit ) )
-			{
-				boss.BossFloor.ScrollEnding = Map.Name == "E3M8" && Wads.Info( Map.Name )?.EndPicture is null;
-				if ( boss.BossFloor.ScrollEnding ) boss.BossFloor.TitleSound = LoadSound( "DSPISTOL" );
 				boss.BossFloor.DestinationMap = ExitDestination( false );
-				if ( boss.BossFloor.DestinationMap is null ) boss.BossFloor.EndPicture = EndPicturePath();
-			}
 		}
 
 		if ( sector >= 0 && go.Components.TryGet<TeleportDestination>( out var destination ) )
@@ -96,7 +90,6 @@ partial class MapLoader
 			destination.FogPath = Host.ThingPrefab( Wads, TeleportDestination.Fog.Id );
 			destination.FogOffset = 20 * _scale;
 			destination.TeleportSound = LoadSound( "DSTELEPT" );
-			destination.MonstersTelefrag = Map.Name == "MAP30";
 			go.Tags.Add( TeleportDestination.TagFor( _sectors[sector].Tag ) );
 		}
 

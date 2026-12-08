@@ -12,8 +12,6 @@ public sealed class TeleportDestination : Component
 	/// <summary>The object tag for destinations in sectors with this tag.</summary>
 	public static string TagFor( int sectorTag ) => $"teleport.{sectorTag}";
 
-	[Property] public bool MonstersTelefrag { get; set; }
-
 	internal static readonly ThingType Fog = new( -18, "teleport_fog", ThingCategory.Effect, "TFOG", "ABABCDEFGHIJ", 6, Flags: ThingTypeFlags.Bright );
 
 	[Property, Hide] public string FogPath { get; set; }

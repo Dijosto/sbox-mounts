@@ -79,7 +79,7 @@ partial class MapLoader
 			var go = BuildOnCarrier( face.Carrier, $"Switch {line}", face.Batch, $"{ModelPrefix}/switch{line}" );
 			go.NetworkMode = NetworkMode.Object;
 			face.Surface = go.AddComponent<SwitchSurface>();
-			face.Surface.ActiveMaterial = WallMaterial( face.Partner );
+			face.Surface.ActiveMaterial = WallMaterial( face.Partner, face.Part == WallPart.Middle && SectorOf( line, false ) >= 0 && TranslucentMiddle( line ) );
 		}
 	}
 }

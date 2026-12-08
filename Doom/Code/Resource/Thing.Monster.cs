@@ -5,6 +5,8 @@ namespace Doom;
 
 partial class ThingPrefabLoader
 {
+	private SoundEvent[] LoadSounds( params string[] names ) => names.Select( LoadSound ).OfType<SoundEvent>().ToArray();
+
 	private void AddMonster( GameObject go, float scale )
 	{
 		go.NetworkMode = NetworkMode.Object;
@@ -74,7 +76,7 @@ partial class ThingPrefabLoader
 			vile.RaiseSound = LoadSound( "DSSLOP" );
 			vile.Reach = 50 * scale;
 			monster.PainChance = 10;
-			monster.AlertSound = LoadSound( "DSVILSIT" );
+			monster.AlertSounds = LoadSounds( "DSVILSIT" );
 			monster.PainSound = LoadSound( "DSVIPAIN" );
 			monster.DeathSound = LoadSound( "DSVILDTH" );
 			var attack = new GameObject( go, true, "Fire attack" ).AddComponent<FlameAttack>();
@@ -95,7 +97,7 @@ partial class ThingPrefabLoader
 			banshee.DisplayName = "Banshee";
 			banshee.UnitScale = scale;
 			banshee.PainChance = 64;
-			banshee.AlertSound = LoadSound( "DSBANACT" );
+			banshee.AlertSounds = LoadSounds( "DSBANACT" );
 			banshee.PainSound = LoadSound( "DSBANPAI" );
 			banshee.DeathSound = LoadSound( "DSBANDTH" );
 			var attack = new GameObject( go, true, "Detonate" ).AddComponent<BansheeAttack>();
@@ -108,7 +110,7 @@ partial class ThingPrefabLoader
 		{
 			elemental.DisplayName = "Pain Elemental";
 			elemental.PainChance = 128;
-			elemental.AlertSound = LoadSound( "DSPESIT" );
+			elemental.AlertSounds = LoadSounds( "DSPESIT" );
 			elemental.PainSound = LoadSound( "DSPEPAIN" );
 			elemental.DeathSound = LoadSound( "DSPEDTH" );
 			elemental.SoulPath = Host.ThingPrefab( stack, 3006 );
@@ -139,7 +141,7 @@ partial class ThingPrefabLoader
 		{
 			monster.DisplayName = "Revenant";
 			monster.PainChance = 100;
-			monster.AlertSound = LoadSound( "DSSKESIT" );
+			monster.AlertSounds = LoadSounds( "DSSKESIT" );
 			monster.PainSound = LoadSound( "DSPOPAIN" );
 			monster.DeathSound = LoadSound( "DSSKEDTH" );
 			var attack = new GameObject( go, true, "Fist and launcher" ).AddComponent<RevenantAttack>();
@@ -165,7 +167,7 @@ partial class ThingPrefabLoader
 			};
 			monster.DisplayName = title;
 			monster.PainChance = chaingun ? 40 : 128;
-			monster.AlertSound = LoadSound( alert );
+			monster.AlertSounds = LoadSounds( alert );
 			monster.PainSound = LoadSound( "DSDMPAIN" );
 			monster.DeathSound = LoadSound( death );
 			var gunMount = new GameObject( go, true, chaingun ? "Chaingun" : "Plasma gun" );
@@ -194,7 +196,7 @@ partial class ThingPrefabLoader
 			};
 			monster.DisplayName = title;
 			monster.PainChance = chance;
-			if ( alert is not null ) monster.AlertSound = LoadSound( alert );
+			if ( alert is not null ) monster.AlertSounds = LoadSounds( alert );
 			monster.PainSound = LoadSound( pain );
 			monster.DeathSound = LoadSound( death );
 			var mount = new GameObject( go, true, weaponName );
@@ -227,7 +229,7 @@ partial class ThingPrefabLoader
 			};
 			monster.DisplayName = title;
 			monster.PainChance = pain;
-			monster.AlertSound = LoadSound( sight );
+			monster.AlertSounds = monster is Imp ? LoadSounds( sight, "DSBGSIT2" ) : LoadSounds( sight );
 			monster.PainSound = LoadSound( monster switch { Vassago => "DSVASPAI", Ghoul => "DSGHLPAI", Imp => "DSPOPAIN", _ => "DSDMPAIN" } );
 			monster.DeathSound = LoadSound( death );
 			var attack = new GameObject( go, true, monster switch { Vassago => "Flame", Ghoul => "Fireball", Demon => "Bite", Cacodemon => "Bite and fireball", _ => "Claw and fireball" } ).AddComponent<BeastAttack>();
@@ -267,7 +269,7 @@ partial class ThingPrefabLoader
 		npc.PainSound = LoadSound( "DSPOPAIN" );
 		npc.DeathSound = LoadSound( type.Id switch { 84 => "DSSSDTH", 3004 => "DSPODTH1", _ => "DSPODTH2" } );
 
-		if ( npc is WolfensteinSoldier guard ) guard.AlertSound = LoadSound( "DSSSSIT" );
+		npc.AlertSounds = npc is WolfensteinSoldier ? LoadSounds( "DSSSSIT" ) : LoadSounds( "DSPOSIT1", "DSPOSIT2", "DSPOSIT3" );
 
 		var gun = new GameObject( go, true, "Rifle" ).AddComponent<MonsterRifle>();
 		gun.UsesAmmo = gun.UsesClips = false;

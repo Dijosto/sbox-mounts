@@ -1,3 +1,5 @@
+using System;
+
 namespace Doom;
 
 /// <summary>
@@ -7,6 +9,8 @@ namespace Doom;
 partial class MapLoader
 {
 	private readonly Dictionary<string, Material> _flatMaterials = [];
+	private readonly HashSet<ushort> _translucentTags = [];
+	private readonly Dictionary<string, Material> _translucentMaterials = [];
 	private readonly Dictionary<string, Material> _wallMaterials = [];
 	private readonly Dictionary<string, (float Width, float Height)> _textureSizes = [];
 	private Material _skyMaterial;
@@ -24,7 +28,11 @@ partial class MapLoader
 	{
 		_flatMaterials.Clear();
 		_wallMaterials.Clear();
+		_translucentTags.Clear();
+		_translucentMaterials.Clear();
 		_textureSizes.Clear();
+		skyTransfers.Clear();
+		transferMaterials.Clear();
 		_skyMaterial = null;
 	}
 
@@ -64,14 +72,51 @@ partial class MapLoader
 		return material;
 	}
 
-	private Material WallMaterial( string name )
+	private bool TranslucentMiddle( int line ) => _lines[line].Special == 260 || _translucentTags.Contains( _lines[line].Tag );
+
+	private Material WallMaterial( string name, bool translucent = false )
 	{
 		if ( !_wallMaterials.TryGetValue( name, out var material ) )
 			_wallMaterials[name] = material = GetWallMaterial( name );
-		return material;
+		if ( !translucent || material is null || material.IsError ) return material;
+		if ( !_translucentMaterials.TryGetValue( name, out var blended ) )
+		{
+			blended = material.CreateCopy();
+			blended.SetFeature( "F_TRANSLUCENT", 1 );
+			_translucentMaterials[name] = blended;
+		}
+		return blended;
 	}
 
-	private Material SkyMaterial() => _skyMaterial ??= GetSkyMaterial();
+	private readonly Dictionary<ushort, int> skyTransfers = [];
+	private readonly Dictionary<int, Material> transferMaterials = [];
+
+	private Material SkyMaterial( int sector )
+	{
+		if ( skyTransfers.TryGetValue( _sectors[sector].Tag, out int line ) )
+		{
+			if ( !transferMaterials.TryGetValue( line, out var material ) )
+				transferMaterials[line] = material = Material.Load( $"{Path}/sky-{line}.vmat" );
+			if ( material is { IsError: false } ) return material;
+		}
+		return _skyMaterial ??= GetSkyMaterial();
+	}
+
+	protected override ResourceLoader ResolveChild( string name, out ResourceType type )
+	{
+		type = ResourceType.Material;
+		if ( !name.StartsWith( "sky-", StringComparison.Ordinal ) || !name.EndsWith( ".vmat", StringComparison.Ordinal )
+			|| !int.TryParse( name.AsSpan( 4, name.Length - 9 ), out int index ) || (uint)index >= Map.Linedefs.Count ) return null;
+
+		var line = Map.Linedefs[index];
+		if ( line.Special is not (271 or 272) || line.RightSidedef >= Map.Sidedefs.Count ) return null;
+		var side = Map.Sidedefs[line.RightSidedef];
+		var stack = Host.GetWads( WadName );
+		if ( stack?.FindTexture( side.Upper, out _ ) is null ) return null;
+		var owner = stack.SurfaceOwner( side.Upper, true );
+		return new SkyMaterialLoader( Host.Url( GameMount.TexturePath( owner.Name, side.Upper ), "vtex" ),
+			new Vector3( line.Special == 271 ? -1 : 1, side.OffsetX / 64f, side.OffsetY ) );
+	}
 
 	private (float Width, float Height) TextureSize( string name )
 	{

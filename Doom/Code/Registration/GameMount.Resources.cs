@@ -63,10 +63,10 @@ partial class GameMount
 				RegisterSky( context, wad.Name, texture.Name );
 		}
 
-		foreach ( var sprite in wad.Sprites )
+		foreach ( var sprite in wad.Sprites.Unique )
 			context.Add( ResourceType.Texture, SpritePath( wad.Name, sprite.Name ), new PictureTextureLoader( palette, [() => sprite.Picture], array: false ) );
 
-		foreach ( var sound in wad.Sounds )
+		foreach ( var sound in wad.Sounds.Unique )
 		{
 			var path = SoundPath( wad.Name, sound.Name );
 			context.Add( ResourceType.Sound, path, new SoundLoader( sound ) );
@@ -78,6 +78,15 @@ partial class GameMount
 			if ( stack.FindPatch( name ) is not { } patch ) continue;
 			context.Add( ResourceType.Texture, EndPicturePath( wad.Name, name ),
 				new PictureTextureLoader( palette, [() => patch.Picture], array: false ) );
+		}
+
+		foreach ( var name in stack.Backdrops )
+		{
+			Func<Picture> image;
+			if ( stack.FindFlat( name, out _ ) is { } flat ) image = () => flat.Picture;
+			else if ( stack.FindPatch( name ) is { } patch ) image = () => patch.Picture;
+			else continue;
+			context.Add( ResourceType.Texture, $"{wad.Name}/backdrops/{ResourceName( name )}", new PictureTextureLoader( palette, [image], array: false ) );
 		}
 
 		if ( stack.InvulnerabilityMap is { } colormap )

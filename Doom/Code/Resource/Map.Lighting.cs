@@ -21,12 +21,12 @@ partial class MapLoader
 	private readonly record struct FaceLight( Vector4 A, Vector4 B );
 
 	private SectorLight[] _lights;
+	private readonly Dictionary<(ushort Tag, bool Ceiling), int> _planeLightSources = [];
 	private MapLights _switchableLights;
 
 	private void BuildSwitchableLights()
 	{
-		var tags = _lines.Where( line => line.Tag != 0 && Host.LineSpecialTable.TryGetValue( line.Special, out var special )
-			&& special.Action is SectorAction.LightTurnOn or SectorAction.LightTurnOff or SectorAction.LightStartStrobing )
+		var tags = _lines.Where( (line, i) => line.Tag != 0 && _lineSpecials[i]?.Action is SectorAction.LightTurnOn or SectorAction.LightTurnOff or SectorAction.LightStartStrobing )
 			.Select( line => line.Tag ).ToHashSet();
 		_switchableLights = null;
 		if ( tags.Count == 0 ) return;

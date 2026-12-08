@@ -22,6 +22,7 @@ public sealed class Chainsaw : PairedAttackWeapon
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
 	private void PlayCut( bool contact )
 	{
+		AlertMonsters();
 		idleAt = 4f / 35;
 		PlayMotor( contact ? ContactSound : AttackSound );
 	}

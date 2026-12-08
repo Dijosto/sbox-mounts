@@ -37,6 +37,8 @@ public sealed class WadFile : IDisposable
 	/// <summary>File name without extension, lower case. Used as the WAD's folder in mount paths.</summary>
 	public string Name { get; }
 
+	internal string CampaignName => Type == WadType.IWAD ? Path.GetFileName( Name ) : Name;
+
 	public WadType Type { get; private set; }
 
 	/// <summary>Every lump in directory order, classified. Names can repeat.</summary>
