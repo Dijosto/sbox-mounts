@@ -235,7 +235,7 @@ internal static class ParticlePrefab
 		ParticleFloat? radiusScale = null;
 		Curve? alphaScale = null;
 		ParticleAlphaCurve.ControlPointInput? initialAlpha = null;
-		Vector4? speedRange = null, spinRange = null;
+		Vector4? speedRange = null, spinRange = null, secondaryOpacity = null;
 		float speedBlend = 1, opacityBlend = 1;
 		Curve? speedOpacity = null;
 		Func<GameObject, ParticleSimpleFade> alphaNoise = null;
@@ -272,13 +272,12 @@ internal static class ParticlePrefab
 					frame.Evaluation = ParticleFloat.EvaluationType.Life;
 					manualFrame = frame;
 					break;
+				case "C_OP_SetFloat" when !move && secondaryOpacity is null && Number( entry, "m_nOutputField", 3 ) == 16
+					&& (renderers.Length == 0 || renderers is [Dictionary<string, object> projection] && projection.GetValueOrDefault( "_class" ) is "C_OP_RenderProjected"):
+					if ( !TrySpeedRange( entry, out secondaryOpacity, out var secondaryBlend ) || secondaryBlend != 1 ) return null;
+					break;
 				case "C_OP_SetFloat" when move && speedRange is null && Number( entry, "m_nOutputField", 3 ) == 26:
-					if ( !ReadReplacement( entry, out var speed, out speedBlend )
-						|| speed.GetValueOrDefault( "m_nType" ) is not "PF_TYPE_PARTICLE_SPEED"
-						|| speed.GetValueOrDefault( "m_nMapType" ) is not "PF_MAP_TYPE_REMAP"
-						|| speed.GetValueOrDefault( "m_nInputMode" ) is not (null or "PF_INPUT_MODE_CLAMPED") ) return null;
-					speedRange = new( Number( speed, "m_flInput0", 0 ), Number( speed, "m_flInput1", 1 ),
-						Number( speed, "m_flOutput0", 0 ), Number( speed, "m_flOutput1", 1 ) );
+					if ( !TrySpeedRange( entry, out speedRange, out speedBlend ) ) return null;
 					break;
 				case "C_OP_SetFloat" when speedRange.HasValue && speedOpacity is null && alphaScale is null && alphaNoise is null
 					&& Number( entry, "m_nOutputField", 3 ) == 7 && entry.GetValueOrDefault( "m_InputValue" ) is Dictionary<string, object> scratch
@@ -904,10 +903,11 @@ internal static class ParticlePrefab
 			}
 			positionNoise?.Invoke( go );
 			configureContact?.Invoke( go );
-			if ( speedRange.HasValue || spinRange.HasValue )
+			if ( speedRange.HasValue || spinRange.HasValue || secondaryOpacity.HasValue )
 			{
 				var speed = go.AddComponent<ParticleSpeedField>();
 				speed.Range = speedRange;
+				speed.SecondaryOpacity = secondaryOpacity;
 				speed.SpinRange = spinRange;
 				speed.InitialSpin = rollSpeed;
 				speed.Blend = speedBlend;
@@ -1175,6 +1175,18 @@ internal static class ParticlePrefab
 			draw.Scale = scale * 0.5f; // ParticleEffect stores diameter, model scale uses radius.
 			draw.CastShadows = renderer.GetValueOrDefault( "m_bDisableShadows" ) is not true;
 		};
+	}
+
+	static bool TrySpeedRange( Dictionary<string, object> entry, out Vector4? range, out float blend )
+	{
+		range = null;
+		if ( !ReadReplacement( entry, out var input, out blend )
+			|| input.GetValueOrDefault( "m_nType" ) is not "PF_TYPE_PARTICLE_SPEED"
+			|| input.GetValueOrDefault( "m_nMapType" ) is not "PF_MAP_TYPE_REMAP"
+			|| input.GetValueOrDefault( "m_nInputMode" ) is not (null or "PF_INPUT_MODE_CLAMPED") ) return false;
+		range = new( Number( input, "m_flInput0", 0 ), Number( input, "m_flInput1", 1 ),
+			Number( input, "m_flOutput0", 0 ), Number( input, "m_flOutput1", 1 ) );
+		return true;
 	}
 
 	static bool ReadReplacement( Dictionary<string, object> entry, out Dictionary<string, object> value, out float blend )

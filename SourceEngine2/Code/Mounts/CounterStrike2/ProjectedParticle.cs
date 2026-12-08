@@ -77,7 +77,7 @@ public sealed class ProjectedParticle : Component
 			var rotation = Rotation.LookAt( Vector3.Down, Vector3.Forward ) * Rotation.FromRoll( particle.Angles.roll );
 			var transform = new Transform( position, rotation, 1 );
 			var size = new Vector2( particle.Size.x, particle.Size.y );
-			var tint = particle.Color.WithAlpha( particle.Color.a * particle.Alpha );
+			var tint = particle.Color.WithAlpha( particle.Color.a * particle.Alpha * ParticleSpeedField.Alpha2( particle ) );
 			if ( draw.WorldTransform != transform ) draw.WorldTransform = transform;
 			if ( draw.Size != size ) draw.Size = size;
 			if ( draw.ColorTint.ConstantA != tint ) draw.ColorTint = tint;

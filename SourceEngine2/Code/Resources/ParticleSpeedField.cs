@@ -7,6 +7,7 @@ namespace SourceEngine2;
 public sealed class ParticleSpeedField : ParticleController
 {
 	[Property] public Vector4? Range { get; set; }
+	[Property] public Vector4? SecondaryOpacity { get; set; }
 	[Property] public Vector4? SpinRange { get; set; }
 	[Property] public ParticleFloat InitialSpin { get; set; }
 	[Property] public float Blend { get; set; } = 1;
@@ -18,6 +19,8 @@ public sealed class ParticleSpeedField : ParticleController
 	const string StateKey = "SourceEngine2.SpeedField";
 
 	internal static float Value( Particle p ) => p.Get<Speed>( StateKey )?.Scratch ?? 0;
+
+	internal static float Alpha2( Particle p ) => p.Get<Speed>( StateKey )?.Alpha2 ?? 1;
 
 	protected override void OnEnabled()
 	{
@@ -37,14 +40,15 @@ public sealed class ParticleSpeedField : ParticleController
 	void Initialize( Particle p )
 	{
 		if ( Opacity.HasValue ) p.Alpha = ParticleEffect.Alpha.Evaluate( p, 8525 );
-		var state = new Speed( this, p.Position, SpinRange.HasValue ? InitialSpin.Evaluate( p, 6285 ) : 0 );
-		if ( Range.HasValue ) p.Set( StateKey, state );
+		var state = new Speed( this, p.Position, SecondaryOpacity.HasValue ? p.Velocity.Length : 0, SpinRange.HasValue ? InitialSpin.Evaluate( p, 6285 ) : 0 );
+		if ( Range.HasValue || SecondaryOpacity.HasValue ) p.Set( StateKey, state );
 		p.AddListener( state, this );
 	}
 
-	sealed class Speed( ParticleSpeedField source, Vector3 previousPosition, float initialSpin ) : Particle.BaseListener
+	sealed class Speed( ParticleSpeedField source, Vector3 previousPosition, float previousSpeed, float initialSpin ) : Particle.BaseListener
 	{
 		float multiplier = 1;
+		public float Alpha2 { get; private set; } = 1;
 		public float Scratch { get; private set; }
 
 		public override void OnEnabled( Particle p ) { }
@@ -55,6 +59,12 @@ public sealed class ParticleSpeedField : ParticleController
 			if ( source.step <= 0 ) return;
 			float speed = p.Position.Distance( previousPosition ) / source.step;
 			previousPosition = p.Position;
+			if ( source.SecondaryOpacity is { } opacity )
+			{
+				// The opacity operator precedes movement and sees the last completed displacement.
+				Alpha2 = Remap( previousSpeed, opacity );
+				previousSpeed = speed;
+			}
 			if ( source.SpinRange is { } spinRange )
 			{
 				// SpinUpdate precedes RemapSpeed, so the measured speed affects the next step.
