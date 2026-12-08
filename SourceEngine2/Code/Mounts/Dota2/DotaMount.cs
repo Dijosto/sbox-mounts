@@ -1,3 +1,4 @@
+using Sandbox;
 using Sandbox.Mounting;
 using System.Collections.Generic;
 
@@ -11,6 +12,18 @@ public sealed class DotaMount : SourceEngine2.Source2GameMount
 	protected override string MapDirectory => "game/dota/maps";
 	protected override string PackagePath => "game/dota/pak01_dir.vpk";
 	protected override IReadOnlyList<string> FallbackPackagePaths => ["game/core/pak01_dir.vpk"];
+
+	protected override bool CreateMapObject( GameObject go, MapLoader.ObjectEntry entity )
+	{
+		if ( entity.TypeName != "env_global_light" ) return false;
+
+		var sun = go.AddComponent<DirectionalLight>();
+		sun.LightColor = entity.GetValue( "color", Color.White ).ToLinear().WithAlpha( 1 );
+		sun.Intensity = entity.GetValue( "lightscale", 1f );
+		sun.Shadows = entity.GetValue( "enableshadows", true );
+		sun.Enabled = !entity.GetValue<bool>( "startdisabled" );
+		return true;
+	}
 
 	protected override string ResolveShader( string shader ) => shader switch
 	{
