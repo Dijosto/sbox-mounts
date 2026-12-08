@@ -21,6 +21,8 @@ public sealed class NamedList<T> : IReadOnlyList<T> where T : class
 		_items.Add( item );
 	}
 
+	internal IEnumerable<T> Unique => _byName.Values.Select( index => _items[index] );
+
 	public int Count => _items.Count;
 
 	public T this[int index] => _items[index];

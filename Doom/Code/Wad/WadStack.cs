@@ -12,6 +12,15 @@ public sealed record TextureCycle( string[] Frames, int Tics );
 /// </summary>
 public sealed class WadStack
 {
+	private Dictionary<string, MapInfo> maps;
+	private Dictionary<string, MapInfo> MapInfos => maps ??= MapInfo.Read( Wads );
+	internal MapInfo Info( string map ) => MapInfos.GetValueOrDefault( map );
+	private static readonly string[] DefaultEndPictures = ["CREDIT", "HELP2", "BOSSBACK", "VICTORY2", "ENDPIC", "PFUB1", "PFUB2", "END0", "END1", "END2", "END3", "END4", "END5", "END6"];
+	internal IEnumerable<string> MusicNames => MapInfos.Values.Select( m => m.Music ).Where( n => n is not null ).Distinct();
+	internal IEnumerable<string> EndPictures => MapInfos.Values.Select( m => m.EndPicture ).Where( p => p is not null ).Concat( DefaultEndPictures ).Distinct();
+
+	internal Lump InvulnerabilityMap => Wads.Select( w => w.FindLump( "COLORMAP" ) ).FirstOrDefault( l => l is not null ) is { Size: >= 33 * 256 } map ? map : null;
+
 	private Dictionary<(bool IsTexture, string Name), TextureCycle> _animations;
 
 	public WadStack( IReadOnlyList<WadFile> wads, IReadOnlyList<TextureAnimation> defaultAnimations )
@@ -40,8 +49,41 @@ public sealed class WadStack
 
 	public DmxSound FindSound( string name, out WadFile owner ) => Find( w => w.Sounds.Get( name ), out owner );
 
+	// A material belongs to the active mod if any layer changes its palette, frame list or pixels.
+	// Otherwise maps can share the base game's registered material and GPU texture.
+	internal WadFile SurfaceOwner( string name, bool wall )
+	{
+		var iwad = Wads[^1];
+		if ( Wads.Count == 1 ) return iwad;
+
+		var frames = GetAnimation( wall, name )?.Frames;
+		foreach ( var layer in Wads )
+		{
+			if ( layer == iwad ) break;
+			if ( layer.FindLump( "PLAYPAL" ) is not null || layer.FindLump( "ANIMATED" ) is not null )
+				return Primary;
+			if ( frames is null ? ChangesFrame( layer, name ) : frames.Any( frame => ChangesFrame( layer, frame ) ) )
+				return Primary;
+		}
+		return iwad;
+
+		bool ChangesFrame( WadFile layer, string frame )
+		{
+			if ( !wall ) return layer.Flats.Contains( frame );
+			if ( layer.Textures.Contains( frame ) ) return true;
+			var texture = iwad.Textures.Get( frame );
+			if ( texture is null ) return false;
+			foreach ( var part in texture.Patches )
+			{
+				if ( part.PatchName is not null && layer.FindLump( part.PatchName ) is { Size: > 8, Kind: LumpKind.Patch or LumpKind.Unknown or LumpKind.Sprite } )
+					return true;
+			}
+			return false;
+		}
+	}
+
 	/// <summary>
-	/// A patch for a wall texture. Doom looks patch names up with W_CheckNumForName, so a lump outside
+	/// A patch for a wall texture. Doom resolves patches by lump name, so a lump outside
 	/// the P_START/P_END markers counts too.
 	/// </summary>
 	public Patch FindPatch( string name )
@@ -57,20 +99,16 @@ public sealed class WadStack
 		return null;
 	}
 
-	/// <summary>Finds the lump drawing a sprite frame, preferring the all-angles rotation, then the front.</summary>
-	public bool TryFindSpriteFrame( string sprite, char frame, out SpriteFrame result, out WadFile owner )
+	/// <summary>Finds the lump drawing a sprite frame, using the all-angles picture when the requested view is absent.</summary>
+	public bool TryFindSpriteFrame( string sprite, char frame, int rotation, out SpriteFrame result )
 	{
 		foreach ( var wad in Wads )
 		{
-			if ( wad.TryGetSpriteFrame( sprite, frame, 0, out result ) || wad.TryGetSpriteFrame( sprite, frame, 1, out result ) )
-			{
-				owner = wad;
+			if ( wad.TryGetSpriteFrame( sprite, frame, rotation, out result ) || wad.TryGetSpriteFrame( sprite, frame, 0, out result ) )
 				return true;
-			}
 		}
 
 		result = default;
-		owner = null;
 		return false;
 	}
 

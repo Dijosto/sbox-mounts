@@ -1,21 +1,18 @@
 namespace Doom;
 
 /// <summary>
-/// The exploding barrel. Takes damage like any shootable thing and, once its health runs out, runs
-/// vanilla's death states (S_BEXP to S_BEXP5): the explosion sound after 5 tics, the blast
-/// (A_Explode) after 15, and it's gone after 35. The blast goes through the engine's radius damage,
-/// which falls off linearly to zero at the edge the way P_RadiusAttack's "128 minus distance" does,
-/// and needs line of sight. Other barrels caught in it go off in turn.
+/// Plays the explosion sound 5 tics after death, deals radial damage at 15, and disappears at 35.
+/// Blast damage requires line of sight and can set off nearby barrels.
 /// </summary>
-[Title( "Doom Explosive Barrel" )]
+[Title( "Explosive Barrel" )]
 [Category( "Doom" )]
 [Icon( "local_fire_department" )]
-public sealed class DoomExplosiveBarrel : Component, Component.IDamageable
+public sealed class ExplosiveBarrel : Component, Component.IDamageable
 {
-	/// <summary>Spawn health (mobjinfo: 20).</summary>
+	/// <summary>Spawn health.</summary>
 	[Property] public float Health { get; set; } = 20f;
 
-	/// <summary>Damage at the centre of the blast, falling to zero at <see cref="Radius"/> (A_Explode: 128).</summary>
+	/// <summary>Damage at the centre of the blast, falling to zero at <see cref="Radius"/>.</summary>
 	[Property, Group( "Explosion" )] public float Damage { get; set; } = 128f;
 
 	/// <summary>Blast radius in world units: 128 map units.</summary>
@@ -26,7 +23,7 @@ public sealed class DoomExplosiveBarrel : Component, Component.IDamageable
 
 	[Property, Group( "Explosion" )] public SoundEvent ExplodeSound { get; set; }
 
-	/// <summary>Tics from death to the sound (A_Scream on S_BEXP2), the blast (A_Explode on S_BEXP4) and removal.</summary>
+	/// <summary>Tics from death to the sound, the blast and removal.</summary>
 	private const int SoundTic = 5, ExplodeTic = 15, RemoveTic = 35;
 
 	public bool IsDead { get; private set; }
@@ -47,7 +44,7 @@ public sealed class DoomExplosiveBarrel : Component, Component.IDamageable
 		Kill( damage.Attacker );
 	}
 
-	/// <summary>P_KillMobj: switch to the death animation and start the countdown.</summary>
+	/// <summary>Switch to the death animation and start the countdown.</summary>
 	public void Kill( GameObject killer = null )
 	{
 		if ( IsDead ) return;
@@ -69,13 +66,13 @@ public sealed class DoomExplosiveBarrel : Component, Component.IDamageable
 	{
 		if ( IsProxy || !IsDead ) return;
 
-		float tics = _sinceDeath * DoomSector.TicRate;
+		float tics = _sinceDeath * MovableSector.TicRate;
 
 		if ( !_played && tics >= SoundTic )
 		{
 			_played = true;
 			if ( ExplodeSound is not null )
-				Sound.Play( ExplodeSound, WorldPosition );
+				MapAudio.Play( ExplodeSound, WorldPosition );
 		}
 
 		if ( !_exploded && tics >= ExplodeTic )

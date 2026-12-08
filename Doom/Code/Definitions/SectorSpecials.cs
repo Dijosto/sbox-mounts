@@ -7,13 +7,13 @@ public enum SectorSpecial : ushort
 {
 	Normal = 0,
 
-	/// <summary>Light flashes randomly (P_SpawnLightFlash).</summary>
+	/// <summary>Light flashes randomly.</summary>
 	LightFlicker = 1,
 
-	/// <summary>Light strobes, 0.5 seconds dark (P_SpawnStrobeFlash, FASTDARK).</summary>
+	/// <summary>Light strobes, 0.5 seconds dark.</summary>
 	LightStrobeFast = 2,
 
-	/// <summary>Light strobes, 1 second dark (SLOWDARK).</summary>
+	/// <summary>Light strobes, 1 second dark.</summary>
 	LightStrobeSlow = 3,
 
 	/// <summary>20% damage per second plus fast strobe.</summary>
@@ -58,7 +58,7 @@ public static class SectorSpecials
 	/// <summary>The vanilla part of a special. Boom generalised specials keep it in the low 5 bits.</summary>
 	public static SectorSpecial Type( int special ) => (SectorSpecial)(special & 0x1F);
 
-	/// <summary>Damage dealt every 32 tics to a player standing on the floor (P_PlayerInSpecialSector).</summary>
+	/// <summary>Damage dealt every 32 tics to a player standing on the floor.</summary>
 	public static int Damage( int special )
 	{
 		// Boom generalised: bits 5 and 6 hold 0, 5, 10 or 20.
@@ -83,24 +83,23 @@ public static class SectorSpecials
 public readonly record struct SectorHeights( float Floor, float Ceiling );
 
 /// <summary>
-/// Where vanilla's movers send a floor or ceiling, worked out from the sector and its neighbours
-/// (the P_Find* functions in p_spec.c). Shared by the map loader, which needs to know how far
-/// planes can travel, and by <see cref="DoomSector"/>, which moves them.
+/// Where vanilla's movers send a floor or ceiling, worked out from the sector and its neighbours. Shared by the map loader, which needs to know how far
+/// planes can travel, and by <see cref="MovableSector"/>, which moves them.
 /// </summary>
 public static class SectorMoves
 {
 	public const float DoorGap = 4f;
 	public const float CrushGap = 8f;
 
-	/// <summary>P_FindLowestFloorSurrounding: includes the sector's own floor.</summary>
+	/// <summary>Includes the sector's own floor.</summary>
 	public static float LowestFloor( SectorHeights self, IEnumerable<SectorHeights> neighbours )
 		=> neighbours.Aggregate( self.Floor, ( min, n ) => MathF.Min( min, n.Floor ) );
 
-	/// <summary>P_FindHighestFloorSurrounding: neighbours only, -500 if there are none.</summary>
+	/// <summary>Neighbours only, -500 if there are none.</summary>
 	public static float HighestFloor( IEnumerable<SectorHeights> neighbours )
 		=> neighbours.Aggregate( -500f, ( max, n ) => MathF.Max( max, n.Floor ) );
 
-	/// <summary>P_FindNextHighestFloor: the lowest neighbouring floor above <paramref name="height"/>, else the height itself.</summary>
+	/// <summary>The lowest neighbouring floor above <paramref name="height"/>, else the height itself.</summary>
 	public static float NextHigherFloor( float height, IEnumerable<SectorHeights> neighbours )
 	{
 		float next = float.MaxValue;
@@ -109,11 +108,11 @@ public static class SectorMoves
 		return next == float.MaxValue ? height : next;
 	}
 
-	/// <summary>P_FindLowestCeilingSurrounding: neighbours only, MAXINT if there are none.</summary>
+	/// <summary>Neighbours only, int.MaxValue if there are none.</summary>
 	public static float LowestCeiling( IEnumerable<SectorHeights> neighbours )
 		=> neighbours.Aggregate( float.MaxValue, ( min, n ) => MathF.Min( min, n.Ceiling ) );
 
-	/// <summary>P_FindHighestCeilingSurrounding: neighbours only, 0 if there are none.</summary>
+	/// <summary>Neighbours only, 0 if there are none.</summary>
 	public static float HighestCeiling( IEnumerable<SectorHeights> neighbours )
 		=> neighbours.Aggregate( 0f, ( max, n ) => MathF.Max( max, n.Ceiling ) );
 
@@ -200,7 +199,7 @@ public static class SectorMoves
 		}
 	}
 
-	/// <summary>raiseFloor / raiseFloorCrush: the lowest neighbouring ceiling, no higher than its own, 8 lower if crushing.</summary>
+	/// <summary>RaiseFloor / raiseFloorCrush: the lowest neighbouring ceiling, no higher than its own, 8 lower if crushing.</summary>
 	public static float RaiseFloorTarget( SectorHeights self, IEnumerable<SectorHeights> neighbours, bool crush )
 	{
 		float target = MathF.Min( LowestCeiling( neighbours ), self.Ceiling );

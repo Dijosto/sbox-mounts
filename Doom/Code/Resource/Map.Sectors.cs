@@ -29,6 +29,10 @@ partial class MapLoader
 
 	public bool IsSectorDynamic( int sector ) => _dynamic[sector];
 
+	private int LowerFloorBoss => Map.Name switch { "E1M8" => 3003, "MAP07" => 67, "E4M6" => 16, "E4M8" => 7, _ => 0 };
+
+	private SectorAction LowerTagAction => Map.Name == "E4M6" ? SectorAction.DoorBlazeOpen : SectorAction.FloorLowerToLowest;
+
 	private void AnalyseSectors()
 	{
 		int count = _sectors.Count;
@@ -44,9 +48,13 @@ partial class MapLoader
 		FindNeighbours();
 		FindShortestLowerTextures();
 		FindLineTargets();
+		bool hasKeen = Map.Things.Any( thing => thing.Type == 72 );
 
 		for ( int i = 0; i < count; i++ )
 		{
+			if ( LowerFloorBoss != 0 && _sectors[i].Tag == BossFloor.LowerTag ) AddAction( i, LowerTagAction, 0 );
+			if ( Map.Name == "MAP07" && _sectors[i].Tag == BossFloor.RaiseTag ) AddAction( i, SectorAction.FloorRaiseToTexture, 0 );
+			if ( hasKeen && _sectors[i].Tag == CommanderKeen.DoorTag ) AddAction( i, SectorAction.DoorOpen, 0 );
 			switch ( SectorSpecials.Type( _sectors[i].Special ) )
 			{
 				case SectorSpecial.DoorCloseIn30 or SectorSpecial.DoorRaiseIn5Minutes:
@@ -125,7 +133,6 @@ partial class MapLoader
 	{
 		var table = Host.LineSpecialTable;
 		var unknown = new HashSet<int>();
-		var unsupported = new HashSet<SectorAction>();
 
 		for ( int i = 0; i < _lines.Count; i++ )
 		{
@@ -140,9 +147,6 @@ partial class MapLoader
 			}
 
 			_lineSpecials[i] = special;
-
-			if ( special.Action is SectorAction.LightTurnOn or SectorAction.LightTurnOff or SectorAction.LightStartStrobing && unsupported.Add( special.Action ) )
-				Log.Trace( $"Doom: {Map.Name} has light-changing specials, which aren't simulated (sector light is baked into the geometry)" );
 
 			if ( special.Trigger == LineTrigger.Door )
 			{
@@ -185,7 +189,7 @@ partial class MapLoader
 	}
 
 	/// <summary>
-	/// EV_BuildStairs' chain: the next step is behind the first two-sided line (in line order) that
+	/// The next step is behind the first two-sided line (in line order) that
 	/// has this step in front and the same floor flat behind. Each step rises one step size higher.
 	/// </summary>
 	private void AddStairs( int start, float stepSize )
@@ -224,7 +228,7 @@ partial class MapLoader
 	private List<(int Sector, float Height)> _stairReach;
 
 	/// <summary>
-	/// EV_DoDonut: the ring is the sector across the pillar's first line; the target height is the
+	/// the ring is the sector across the pillar's first line; the target height is the
 	/// floor behind the first of the ring's lines whose back isn't the pillar.
 	/// </summary>
 	private void AddDonut( int pillar )

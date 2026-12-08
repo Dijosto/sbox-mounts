@@ -27,11 +27,25 @@ struct PixelInput
 #if ( PROGRAM == VFX_PROGRAM_VS )
 #include "sbox/vertex.slangh"
 
+StructuredBuffer<float4> g_SectorLights < Attribute( "SectorLights" ); >;
+int g_SectorLightCount < Attribute( "SectorLightCount" ); Default( 0 ); >;
+
 [shader( "vertex" )] PixelInput MainVs( VertexInput v )
 {
 	PixelInput i = ProcessVertex( v );
+	i.vTextureCoords.x += frac( floor( g_flTime * 35.0 ) * v.vTexCoord2.x );
 	i.vLightA = v.vLightA;
 	i.vLightB = v.vLightB;
+	uint sector = (uint)round( v.vLightB.z );
+	if ( sector < g_SectorLightCount )
+	{
+		float4 light = g_SectorLights[sector];
+		if ( light.x > 0 )
+		{
+			i.vLightA = float4( light.x == 2 ? 2 : 0, light.yzw );
+			i.vLightB.xy = float2( 5, 35 );
+		}
+	}
 	return FinalizeVertex( i );
 }
 #endif
@@ -39,6 +53,7 @@ struct PixelInput
 #if ( PROGRAM == VFX_PROGRAM_PS )
 #include "sbox/pixel.slangh"
 
+bool g_SectorFullbright < Attribute( "SectorFullbright" ); Default( 0 ); >;
 float4 g_SheetData < Attribute( "BaseTextureSheet" ); >;
 SamplerState g_sSampler0 < Filter( Point ); AddressU( WRAP ); AddressV( WRAP ); >;
 
@@ -111,6 +126,7 @@ float EvalSectorLight( float4 a, float4 b )
 
 	float4 color = g_tColor.Sample( g_sSampler0, float3( i.vTextureCoords.xy, slice ) );
 	clip( color.a - 0.5 );
+	if ( g_SectorFullbright ) return float4( color.rgb, 1 );
 
 	float light = saturate( ( EvalSectorLight( i.vLightA, i.vLightB ) + i.vLightB.w ) / 255.0 );
 	m.Albedo = color.rgb;

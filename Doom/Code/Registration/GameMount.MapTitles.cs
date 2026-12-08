@@ -2,10 +2,10 @@ using System;
 
 namespace Doom;
 
-partial class DoomMount
+partial class GameMount
 {
 	/// <summary>The titles the intermission screens and automap give each map.</summary>
-	public override string GetMapTitle( string wad, string mapName ) => wad.ToLowerInvariant() switch
+	public string GetMapTitle( string wad, string mapName ) => GetWads( wad )?.Info( mapName )?.Title ?? wad.ToLowerInvariant() switch
 	{
 		"doom" => mapName.ToUpperInvariant() switch
 		{

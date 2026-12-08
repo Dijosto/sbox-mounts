@@ -3,11 +3,11 @@
 namespace Doom;
 
 /// <summary>
-/// The vanilla thinkers that move sectors: T_VerticalDoor, T_MoveFloor, T_MoveCeiling and
-/// T_PlatRaise, with the speeds and waits from p_spec.h. Speeds are map units per tic.
+/// Moves sector doors, floors, ceilings and lifts.
+/// Speeds are map units per tic.
 /// Crushing and blocked movers reversing aren't simulated.
 /// </summary>
-partial class DoomSector
+partial class MovableSector
 {
 	public const float TicRate = 35f;
 
@@ -16,7 +16,7 @@ partial class DoomSector
 	const float VDoorSpeed = 2f;
 	const float PlatSpeed = 1f;
 
-	/// <summary>VDOORWAIT, 150 tics.</summary>
+	/// <summary>Time a raised door stays open, in tics.</summary>
 	const float DoorWait = 150 / TicRate;
 
 	/// <summary>PLATWAIT, 3 seconds.</summary>
@@ -28,8 +28,8 @@ partial class DoomSector
 	private Mover _mover;
 
 	/// <summary>
-	/// Starts a tagged special on this sector (EV_DoDoor, EV_DoFloor, EV_DoCeiling, EV_DoPlat,
-	/// EV_BuildStairs, EV_DoDonut). False if the sector is already busy or the action isn't a mover.
+	/// Starts a tagged special on this sector.
+	/// Returns false if the sector is already busy or the action isn't a mover.
 	/// </summary>
 	public bool Start( SectorAction action, int amount = 0 )
 	{
@@ -49,7 +49,7 @@ partial class DoomSector
 	}
 
 	/// <summary>
-	/// EV_VerticalDoor: a door used directly. Using a raising door while it's open or opening closes
+	/// a door used directly. Using a raising door while it's open or opening closes
 	/// it again, and using it while it closes reopens it. Only players close doors this way.
 	/// </summary>
 	public bool UseDoor( SectorAction action, bool repeatable, GameObject user )
@@ -204,7 +204,7 @@ partial class DoomSector
 		return null;
 	}
 
-	/// <summary>EV_BuildStairs: each step of the staircase rises one step higher than the last.</summary>
+	/// <summary>Each step of the staircase rises one step higher than the last.</summary>
 	private bool BuildStairs( float stepSize, float speed )
 	{
 		if ( IsBusy ) return false;
@@ -221,7 +221,7 @@ partial class DoomSector
 		return true;
 	}
 
-	/// <summary>EV_DoDonut: the pillar sinks and the ring around it rises, both to the floor beyond the ring.</summary>
+	/// <summary>The pillar sinks and the ring around it rises, both to the floor beyond the ring.</summary>
 	private bool StartDonut()
 	{
 		if ( IsBusy || !DonutRing.IsValid() || DonutRing.IsBusy ) return false;
@@ -231,7 +231,6 @@ partial class DoomSector
 		return true;
 	}
 
-	/// <summary>EV_CeilingCrushStop.</summary>
 	private bool StopCrusher()
 	{
 		if ( _mover is not CeilingMover { Direction: not 0 } ceiling ) return false;
@@ -241,7 +240,6 @@ partial class DoomSector
 		return true;
 	}
 
-	/// <summary>P_ActivateInStasisCeiling.</summary>
 	public bool ResumeCrusher()
 	{
 		if ( _mover is not CeilingMover { Direction: 0 } ceiling ) return false;
@@ -250,7 +248,6 @@ partial class DoomSector
 		return true;
 	}
 
-	/// <summary>EV_StopPlat.</summary>
 	private bool StopPlat()
 	{
 		if ( _mover is not PlatMover plat || plat.Status == PlatMover.State.Stasis ) return false;
@@ -260,7 +257,6 @@ partial class DoomSector
 		return true;
 	}
 
-	/// <summary>P_ActivateInStasis.</summary>
 	public bool ResumePlat()
 	{
 		if ( _mover is not PlatMover { Status: PlatMover.State.Stasis } plat ) return false;
@@ -273,9 +269,9 @@ partial class DoomSector
 	// Thinkers
 	// ------------------------------------------------------------------
 
-	private abstract class Mover( DoomSector sector, float speed )
+	private abstract class Mover( MovableSector sector, float speed )
 	{
-		protected readonly DoomSector Sector = sector;
+		protected readonly MovableSector Sector = sector;
 		public float Speed = speed;
 		private float _stoneTimer;
 
@@ -292,8 +288,8 @@ partial class DoomSector
 		}
 	}
 
-	/// <summary>T_VerticalDoor. Direction: 1 opening, -1 closing, 0 waiting open, 2 waiting closed.</summary>
-	private sealed class DoorMover( DoomSector sector, DoorMover.Kind kind, float speed ) : Mover( sector, speed )
+	/// <summary>Direction: 1 opening, -1 closing, 0 waiting open, 2 waiting closed.</summary>
+	private sealed class DoorMover( MovableSector sector, DoorMover.Kind kind, float speed ) : Mover( sector, speed )
 	{
 		public enum Kind { Raise, Open, Close, CloseWaitOpen, RaiseIn5Minutes, BlazeRaise, BlazeOpen, BlazeClose }
 
@@ -376,8 +372,7 @@ partial class DoomSector
 		}
 	}
 
-	/// <summary>T_MoveFloor.</summary>
-	private sealed class FloorMover( DoomSector sector, float destination, float speed ) : Mover( sector, speed )
+	private sealed class FloorMover( MovableSector sector, float destination, float speed ) : Mover( sector, speed )
 	{
 		public override bool Tick( float delta )
 		{
@@ -390,8 +385,8 @@ partial class DoomSector
 		}
 	}
 
-	/// <summary>T_MoveCeiling. Direction: 1 up, -1 down, 0 stopped (in stasis).</summary>
-	private sealed class CeilingMover( DoomSector sector, CeilingMover.Kind kind, float speed ) : Mover( sector, speed )
+	/// <summary>Direction: 1 up, -1 down, 0 stopped (in stasis).</summary>
+	private sealed class CeilingMover( MovableSector sector, CeilingMover.Kind kind, float speed ) : Mover( sector, speed )
 	{
 		public enum Kind { LowerToFloor, RaiseToHighest, LowerAndCrush, CrushAndRaise, FastCrushAndRaise, SilentCrushAndRaise }
 
@@ -448,8 +443,7 @@ partial class DoomSector
 		}
 	}
 
-	/// <summary>T_PlatRaise.</summary>
-	private sealed class PlatMover( DoomSector sector, PlatMover.Kind kind, float speed ) : Mover( sector, speed )
+	private sealed class PlatMover( MovableSector sector, PlatMover.Kind kind, float speed ) : Mover( sector, speed )
 	{
 		public enum Kind { PerpetualRaise, DownWaitUpStay, BlazeDownWaitUpStay, RaiseAndChange }
 		public enum State { Up, Down, Waiting, Stasis }

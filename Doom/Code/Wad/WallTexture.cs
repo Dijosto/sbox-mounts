@@ -30,13 +30,13 @@ public sealed class WallTexture
 	public override string ToString() => $"{Name} ({Width}x{Height})";
 
 	/// <summary>
-	/// Builds the texture the way vanilla's r_data.c does. A column covered by a single patch is
+	/// A column covered by a single patch is
 	/// drawn straight from that patch, so the patch's Y origin is ignored. A column covered by
 	/// several is composited, and a post that starts above the top is clipped by its length
 	/// only, not its source, so it slides down (the classic composite bug some textures show).
 	/// Anything no patch covers stays transparent.
 	/// </summary>
-	/// <param name="resolvePatch">Finds a patch by name, the way W_CheckNumForName would. Null if missing.</param>
+	/// <param name="resolvePatch">Finds a patch by name. Null if missing.</param>
 	public Picture Compose( Func<string, Patch> resolvePatch )
 	{
 		var pixels = new byte[Width * Height];

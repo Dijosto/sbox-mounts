@@ -3,10 +3,10 @@ namespace Doom;
 /// <summary>
 /// A sector whose floor or ceiling can move.
 /// </summary>
-[Title( "Doom Sector" )]
+[Title( "Sector" )]
 [Category( "Doom" )]
 [Icon( "layers" )]
-public sealed partial class DoomSector : Component
+public sealed partial class MovableSector : Component
 {
 	/// <summary>The object tag for movable sectors with this sector tag. Line specials find their sectors by it.</summary>
 	public static string TagFor( int sectorTag ) => $"sector.{sectorTag}";
@@ -34,7 +34,7 @@ public sealed partial class DoomSector : Component
 	[Property, ReadOnly, Group( "Planes" )] public float RestCeiling { get; set; }
 
 	/// <summary>Neighbouring sectors that can move, so their live heights count.</summary>
-	[Property, ReadOnly, Group( "Neighbours" )] public List<DoomSector> Neighbours { get; set; } = [];
+	[Property, ReadOnly, Group( "Neighbours" )] public List<MovableSector> Neighbours { get; set; } = [];
 
 	/// <summary>Floor (x) and ceiling (y) of neighbouring sectors that never move.</summary>
 	[Property, ReadOnly, Group( "Neighbours" )] public List<Vector2> StaticNeighbours { get; set; } = [];
@@ -43,10 +43,10 @@ public sealed partial class DoomSector : Component
 	[Property, ReadOnly, Group( "Specials" )] public float ShortestLowerTexture { get; set; }
 
 	/// <summary>The next step when this sector is part of a staircase.</summary>
-	[Property, ReadOnly, Group( "Specials" )] public DoomSector StairNext { get; set; }
+	[Property, ReadOnly, Group( "Specials" )] public MovableSector StairNext { get; set; }
 
 	/// <summary>The ring around this sector when it is the pillar of a donut.</summary>
-	[Property, ReadOnly, Group( "Specials" )] public DoomSector DonutRing { get; set; }
+	[Property, ReadOnly, Group( "Specials" )] public MovableSector DonutRing { get; set; }
 
 	/// <summary>The floor height a donut's pillar and ring move to.</summary>
 	[Property, ReadOnly, Group( "Specials" )] public float DonutHeight { get; set; }
@@ -91,7 +91,8 @@ public sealed partial class DoomSector : Component
 
 	protected override void OnStart()
 	{
-		// Timed doors from sector specials (P_SpawnSpecials).
+		if ( !Networking.IsHost ) return;
+		// Timed doors from sector specials.
 		switch ( SectorSpecials.Type( Special ) )
 		{
 			case SectorSpecial.DoorCloseIn30:
@@ -133,6 +134,6 @@ public sealed partial class DoomSector : Component
 	{
 		var plane = ceiling ? Ceiling : Floor;
 		if ( sound is not null && plane.IsValid() )
-			Sound.Play( sound, plane.WorldPosition );
+			MapAudio.Play( sound, plane.WorldPosition );
 	}
 }

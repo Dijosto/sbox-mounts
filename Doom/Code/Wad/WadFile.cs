@@ -58,8 +58,7 @@ public sealed class WadFile : IDisposable
 
 	/// <param name="name">Name to identify this WAD by, normally its file name without extension.</param>
 	/// <param name="stream">Readable and seekable. The WAD is read from offset 0 and owned by the WadFile.</param>
-	/// <param name="baseWad">The IWAD a PWAD is loaded on top of. Its PNAMES are used if this WAD has textures but no PNAMES.</param>
-	public WadFile( string name, Stream stream, WadFile baseWad = null )
+	internal WadFile( string name, Stream stream )
 	{
 		ArgumentNullException.ThrowIfNull( stream );
 		if ( !stream.CanRead || !stream.CanSeek )
@@ -71,7 +70,6 @@ public sealed class WadFile : IDisposable
 		try
 		{
 			ReadDirectory();
-			Classify( baseWad );
 		}
 		catch
 		{
@@ -89,7 +87,7 @@ public sealed class WadFile : IDisposable
 
 	public override string ToString() => $"{Name} ({Type})";
 
-	/// <summary>The last lump with this name, in any namespace (W_CheckNumForName). Null if none.</summary>
+	/// <summary>The last lump with this name, in any namespace. Null if none.</summary>
 	public Lump FindLump( string name ) => _lastByName.GetValueOrDefault( name );
 
 	/// <summary>
@@ -122,7 +120,7 @@ public sealed class WadFile : IDisposable
 	// Classification
 	// -----------------------------------------------------------------------
 
-	private void Classify( WadFile baseWad )
+	internal void Classify( WadFile baseWad )
 	{
 		// The current marker-delimited namespace (Flat, Sprite or Patch), or Unknown if none.
 		var current = LumpKind.Unknown;
@@ -411,7 +409,7 @@ public sealed class WadFile : IDisposable
 		}
 	}
 
-	private void ReadExactly( long offset, Span<byte> buffer )
+	internal void ReadExactly( long offset, Span<byte> buffer )
 	{
 		ObjectDisposedException.ThrowIf( _disposed, this );
 

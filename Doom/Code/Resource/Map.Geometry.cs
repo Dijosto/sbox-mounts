@@ -4,7 +4,7 @@ using Doom.Wad;
 namespace Doom;
 
 /// <summary>
-/// Floors, ceilings and walls. Texture alignment always comes from vanilla's rules (r_segs.c) at
+/// Floors, ceilings and walls. Texture alignment always comes from vanilla's rules at
 /// the sectors' starting heights; only how far a wall piece extends depends on what can move.
 /// A piece bordering a moving plane rides on that plane and is built long enough to cover every
 /// height the plane can reach, so the wall never opens up as it moves.
@@ -55,8 +55,8 @@ partial class MapLoader
 			if ( !_dynamic[i] ) continue;
 
 			var sector = _sectorObjects[i] = new GameObject( true, $"Sector {i}" ) { Parent = Root };
-			_floorObjects[i] = new GameObject( true, "Floor" ) { Parent = sector };
-			_ceilingObjects[i] = new GameObject( true, "Ceiling" ) { Parent = sector };
+			_floorObjects[i] = new GameObject( true, "Floor" ) { Parent = sector, NetworkMode = NetworkMode.Object };
+			_ceilingObjects[i] = new GameObject( true, "Ceiling" ) { Parent = sector, NetworkMode = NetworkMode.Object };
 		}
 	}
 
@@ -132,7 +132,7 @@ partial class MapLoader
 		return batch;
 	}
 
-	private string ModelPrefix => $"doom/{Host.Ident}/{WadName}/{Map.Name.ToLowerInvariant()}";
+	private string ModelPrefix => $"{Host.Ident}/{WadName}/{Map.Name.ToLowerInvariant()}";
 
 	private Carrier PlaneCarrier( int sector, bool ceiling ) => _dynamic[sector] ? new Carrier( sector, ceiling ) : Carrier.Static;
 
@@ -215,7 +215,7 @@ partial class MapLoader
 				floor[i] = World( x, y, sector.FloorHeight );
 				ceiling[i] = World( x, y, ceilingZ );
 
-				// R_MapPlane samples flats at (x, -y), 64 units per repeat. V=0 is the image's top row.
+				// Flat textures repeat at (x, -y), 64 units per repeat. V=0 is the image's top row.
 				uvs[i] = new Vector4( x / FlatSize, -y / FlatSize, 0, 0 );
 			}
 
@@ -349,7 +349,7 @@ partial class MapLoader
 
 	/// <summary>
 	/// An impassable two-sided line blocks movement through its whole height, whether or not it has
-	/// a middle texture (P_CheckPosition treats ML_BLOCKING lines as solid).
+	/// a middle texture.
 	/// </summary>
 	private void EmitBlocker( int lineIndex )
 	{
@@ -403,7 +403,7 @@ partial class MapLoader
 		float vBottom = (texTop - bottom) / height;
 
 		// Special 48 moves the texture offset one unit left per tic.
-		float scroll = wall.Scrolls ? DoomSector.TicRate / width : 0f;
+		float scroll = wall.Scrolls ? 1f / width : 0f;
 
 		Span<Vector3> positions = [World( wall.A.X, wall.A.Y, bottom ), World( wall.B.X, wall.B.Y, bottom ), World( wall.B.X, wall.B.Y, top ), World( wall.A.X, wall.A.Y, top )];
 		Span<Vector4> uvs = [new( u0, vBottom, scroll, 0 ), new( u1, vBottom, scroll, 0 ), new( u1, vTop, scroll, 0 ), new( u0, vTop, scroll, 0 )];

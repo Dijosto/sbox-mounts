@@ -10,7 +10,7 @@ namespace Doom;
 /// Turns a Doom map into a scene. Sector floors and ceilings are triangulated from their outlines,
 /// walls are built with vanilla's pegging rules, and everything that never moves is batched into
 /// one static model. Sectors that line specials can move get their own floor and ceiling objects,
-/// carrying the wall pieces that travel with them, and a <see cref="DoomSector"/> that runs
+/// carrying the wall pieces that travel with them, and a <see cref="MovableSector"/> that runs
 /// vanilla's movers. Override the virtual members to change scale, sky, lighting or things.
 /// </summary>
 public partial class MapLoader( string wadName, MapData map ) : SceneLoader<GameMount>
@@ -61,10 +61,16 @@ public partial class MapLoader( string wadName, MapData map ) : SceneLoader<Game
 
 		Root = new GameObject( true, Map.Name );
 
+		if ( Host.MapMusic( Wads, Map.Name ) is { } track ) Root.AddComponent<MapMusic>().Track = track;
+		var automap = Root.AddComponent<Automap>();
+		automap.WadName = WadName;
+		automap.MapName = Map.Name;
+		BuildSwitchableLights();
 		CreateSectorObjects();
 		BuildGeometry();
 
 		// Things first: teleport lines link to the destinations they place.
+		if ( Map.Things.Any( t => Monster.Supports( t.Type ) && !Monster.Flies( t.Type ) ) ) Root.Scene.NavMesh.IsEnabled = true;
 		SpawnThings();
 		BuildSpecials();
 
@@ -97,7 +103,7 @@ public partial class MapLoader( string wadName, MapData map ) : SceneLoader<Game
 		return sector >= 0;
 	}
 
-	/// <summary>The sector containing a map point, found by walking the BSP the way R_PointInSubsector does.</summary>
+	/// <summary>The sector containing a map point, found by walking the BSP.</summary>
 	public int SectorAt( float x, float y )
 	{
 		if ( _nodes.Count == 0 )
@@ -115,7 +121,7 @@ public partial class MapLoader( string wadName, MapData map ) : SceneLoader<Game
 		return SectorOfSubsector( child & ~Node.SubsectorFlag );
 	}
 
-	/// <summary>R_PointOnSide: the front (right) of a partition line.</summary>
+	/// <summary>The front (right) of a partition line.</summary>
 	private static bool OnRight( Node node, double x, double y ) => node.DX * (y - node.Y) - node.DY * (x - node.X) < 0;
 
 	private int SectorOfSubsector( int index )

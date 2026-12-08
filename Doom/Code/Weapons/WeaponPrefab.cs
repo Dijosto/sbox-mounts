@@ -1,0 +1,109 @@
+using Doom.Wad;
+
+namespace Doom;
+
+partial class ThingPrefabLoader
+{
+	private void AddWeapon( GameObject go )
+	{
+		if ( type.Id is StarterWeapon.Pistol or StarterWeapon.Fist )
+		{
+			var starter = go.AddComponent<StarterWeapon>();
+			bool pistol = type.Id == StarterWeapon.Pistol;
+			Configure( starter, pistol ? "Pistol" : "Fist", pistol ? "pistol" : "punch", pistol ? 1 : 0,
+				pistol ? "bullets" : null, pistol ? 50 : 0, pistol ? 14 : 17, pistol ? "DSPISTOL" : "DSPUNCH", 1 );
+			if ( !pistol )
+			{
+				starter.Ballistics = new() { Range = 64 * Host.UnitScale, Radius = 0, Force = 0, Damage = 20, Pellets = 1 };
+				starter.AttackDamageTags = ["melee", "blunt"];
+			}
+			starter.Frames = LoadFrames( pistol ? ["PISGA0", "PISGB0", "PISGC0", "PISFA0"] : ["PUNGA0", "PUNGB0", "PUNGC0", "PUNGD0"] );
+			return;
+		}
+		if ( type.Id == 2003 )
+		{
+			var launcher = go.AddComponent<RocketLauncher>();
+			Configure( launcher, "Rocket Launcher", "rpg", 4, "rockets", 2, 20, "DSRLAUNC", 1 );
+			launcher.PrimaryAutomatic = true;
+			launcher.ProjectilePath = Host.ThingPrefab( stack, Projectile.Rocket.Id );
+			launcher.Frames = LoadFrames( ["MISGA0", "MISGB0", "MISFA0", "MISFB0", "MISFC0", "MISFD0"] );
+			return;
+		}
+		if ( type.Id == 2004 )
+		{
+			var plasma = go.AddComponent<PlasmaRifle>();
+			Configure( plasma, "Plasma Rifle", "rifle", 5, "cells", 40, 3, "DSPLASMA", 1 );
+			plasma.PrimaryAutomatic = true;
+			plasma.ProjectilePath = Host.ThingPrefab( stack, Projectile.Plasma.Id );
+			plasma.Frames = LoadFrames( ["PLSGA0", "PLSGB0", "PLSFA0", "PLSFB0"] );
+			return;
+		}
+		if ( type.Id == 2006 )
+		{
+			var bfg = go.AddComponent<Bfg9000>();
+			Configure( bfg, "BFG9000", "rpg", 6, "cells", 40, 40, "DSBFG", 1 );
+			bfg.PrimaryAutomatic = true;
+			bfg.ProjectilePath = Host.ThingPrefab( stack, Projectile.BfgBall.Id );
+			bfg.Frames = LoadFrames( ["BFGGA0", "BFGGB0", "BFGFA0", "BFGFB0"] );
+			return;
+		}
+		if ( type.Id == 2005 )
+		{
+			var saw = go.AddComponent<Chainsaw>();
+			Configure( saw, "Chainsaw", "holditem", 0, null, 0, 8, "DSSAWFUL", 1 );
+			saw.Ballistics = new() { Range = 64 * Host.UnitScale, Radius = 0, Force = 0, Damage = 20, Pellets = 1 };
+			saw.AttackDamageTags = ["melee", "slash"];
+			saw.StartSound = LoadSound( "DSSAWUP" );
+			saw.IdleSound = LoadSound( "DSSAWIDL" );
+			saw.ContactSound = LoadSound( "DSSAWHIT" );
+			saw.Frames = LoadFrames( ["SAWGA0", "SAWGB0", "SAWGC0", "SAWGD0"] );
+			return;
+		}
+		if ( type.Id == 2002 )
+		{
+			var chain = go.AddComponent<Chaingun>();
+			Configure( chain, "Chaingun", "rifle", 3, "bullets", 20, 8, "DSPISTOL", 1 );
+			chain.Frames = LoadFrames( ["CHGGA0", "CHGGB0", "CHGFA0", "CHGFB0"] );
+			return;
+		}
+
+		var weapon = go.AddComponent<Shotgun>();
+		weapon.DoubleBarrel = type.Id == 82;
+		Configure( weapon, weapon.DoubleBarrel ? "Super Shotgun" : "Shotgun", "shotgun", 2, "shells", 8,
+			weapon.DoubleBarrel ? 51 : 37, weapon.DoubleBarrel ? "DSDSHTGN" : "DSSHOTGN", weapon.DoubleBarrel ? 20 : 7 );
+		if ( weapon.DoubleBarrel )
+		{
+			weapon.OpenSound = LoadSound( "DSDBOPN" );
+			weapon.LoadSound = LoadSound( "DSDBLOAD" );
+			weapon.CloseSound = LoadSound( "DSDBCLS" );
+		}
+		string[] names = weapon.DoubleBarrel
+			? [.. "ABCDEFGHIJ".Select( frame => $"SHT2{frame}0" )]
+			: [ "SHTGA0", "SHTGB0", "SHTGC0", "SHTGD0", "SHTFA0", "SHTFB0" ];
+		weapon.Frames = LoadFrames( names );
+	}
+
+	private void Configure( Weapon weapon, string title, string hold, int slot, string ammo, int amount, int tics, string sound, int pellets )
+	{
+		weapon.DisplayName = title;
+		weapon.HoldType = hold;
+		weapon.PreferredSlot = slot;
+		weapon.UsesClips = false;
+		weapon.UsesAmmo = ammo is not null;
+		if ( ammo is not null ) weapon.PrimaryAmmoType = GameResource.Load<BaseAmmoResource>( Host.Url( $"ammo/{ammo}.ammo" ) );
+		weapon.ThingId = type.Id;
+		weapon.PickupAmmo = amount;
+		weapon.PrimaryDelay = tics / 35f;
+		weapon.AttackSound = LoadSound( sound );
+		weapon.Ballistics = new() { Range = 2048 * Host.UnitScale, Radius = 0, Force = 0, Pellets = pellets, Damage = 15 };
+	}
+
+	private Weapon.Frame[] LoadFrames( string[] names ) =>
+		names.Select( name =>
+		{
+			foreach ( var wad in stack.Wads )
+				if ( wad.Sprites.Get( name ) is { } patch )
+					return new Weapon.Frame( Host.Url( GameMount.SpritePath( wad.Name, name ), "vtex" ), new Vector2( patch.LeftOffset, patch.TopOffset ) );
+			return default;
+		} ).ToArray();
+}

@@ -19,17 +19,16 @@ public enum LineTrigger
 	Door,
 }
 
-public enum DoomKey { None, Blue, Yellow, Red }
+public enum KeyColor { None, Blue, Yellow, Red }
 
 /// <summary>
-/// What a special does, named after vanilla's EV_* calls and their floor_e, ceiling_e, vldoor_e and
-/// plattype_e types. <see cref="DoomSector"/> runs them; <see cref="SectorMoves"/> works out where they go.
+/// Actions available to lines. Moving sectors resolve their destination from neighbouring heights.
 /// </summary>
 public enum SectorAction
 {
 	None,
 
-	// Doors (EV_DoDoor / EV_VerticalDoor). Doors move the ceiling.
+	// Doors. Doors move the ceiling.
 	DoorRaise,
 	DoorOpen,
 	DoorClose,
@@ -38,7 +37,7 @@ public enum SectorAction
 	DoorBlazeOpen,
 	DoorBlazeClose,
 
-	// Floors (EV_DoFloor).
+	// Floors.
 	FloorLowerToHighest,
 	FloorLowerToLowest,
 	FloorTurboLower,
@@ -52,7 +51,7 @@ public enum SectorAction
 	FloorRaise512,
 	FloorRaiseToTexture,
 
-	// Ceilings (EV_DoCeiling, EV_CeilingCrushStop).
+	// Ceilings.
 	CeilingLowerToFloor,
 	CeilingLowerAndCrush,
 	CeilingRaiseToHighest,
@@ -61,7 +60,7 @@ public enum SectorAction
 	CeilingSilentCrushAndRaise,
 	CeilingCrushStop,
 
-	// Lifts (EV_DoPlat, EV_StopPlat). Amount is the raise height for PlatRaiseAndChange.
+	// Lifts. Amount is the raise height for PlatRaiseAndChange.
 	PlatDownWaitUpStay,
 	PlatBlazeDownWaitUpStay,
 	PlatPerpetualRaise,
@@ -77,10 +76,10 @@ public enum SectorAction
 	Exit,
 	SecretExit,
 
-	/// <summary>Light to Amount, or to the brightest neighbour when Amount is 0 (EV_LightTurnOn).</summary>
+	/// <summary>Light to Amount, or to the brightest neighbour when Amount is 0.</summary>
 	LightTurnOn,
 
-	/// <summary>Light to the darkest neighbour (EV_TurnTagLightsOff).</summary>
+	/// <summary>Light to the darkest neighbour.</summary>
 	LightTurnOff,
 
 	LightStartStrobing,
@@ -89,7 +88,7 @@ public enum SectorAction
 	ScrollTextureLeft,
 }
 
-/// <summary>A linedef special, the way vanilla's p_spec.c and p_switch.c treat it.</summary>
+/// <summary>A linedef special, including its trigger and target action.</summary>
 /// <param name="Id">The special number stored on the linedef.</param>
 /// <param name="Trigger">How it is set off.</param>
 /// <param name="Repeat">If false the special is cleared after it fires (once for walk lines, once it succeeds for switches).</param>
@@ -99,7 +98,7 @@ public enum SectorAction
 /// <param name="Monsters">Monsters can trigger it too.</param>
 /// <param name="Key">Key needed to use it.</param>
 public sealed record LineSpecial( int Id, LineTrigger Trigger, bool Repeat, SectorAction Action,
-	SectorAction Secondary = SectorAction.None, int Amount = 0, bool Monsters = false, DoomKey Key = DoomKey.None )
+	SectorAction Secondary = SectorAction.None, int Amount = 0, bool Monsters = false, KeyColor Key = KeyColor.None )
 {
 	/// <summary>True if the special acts on tagged sectors, so it is meaningless without a tag.</summary>
 	public bool UsesTag => Trigger is not LineTrigger.Door and not LineTrigger.None
@@ -113,13 +112,13 @@ public static class LineSpecials
 	[
 		// Doors used directly
 		D( 1, true, SectorAction.DoorRaise, monsters: true ),
-		D( 26, true, SectorAction.DoorRaise, key: DoomKey.Blue ),
-		D( 27, true, SectorAction.DoorRaise, key: DoomKey.Yellow ),
-		D( 28, true, SectorAction.DoorRaise, key: DoomKey.Red ),
+		D( 26, true, SectorAction.DoorRaise, key: KeyColor.Blue ),
+		D( 27, true, SectorAction.DoorRaise, key: KeyColor.Yellow ),
+		D( 28, true, SectorAction.DoorRaise, key: KeyColor.Red ),
 		D( 31, false, SectorAction.DoorOpen ),
-		D( 32, false, SectorAction.DoorOpen, key: DoomKey.Blue ),
-		D( 33, false, SectorAction.DoorOpen, key: DoomKey.Red ),
-		D( 34, false, SectorAction.DoorOpen, key: DoomKey.Yellow ),
+		D( 32, false, SectorAction.DoorOpen, key: KeyColor.Blue ),
+		D( 33, false, SectorAction.DoorOpen, key: KeyColor.Red ),
+		D( 34, false, SectorAction.DoorOpen, key: KeyColor.Yellow ),
 		D( 117, true, SectorAction.DoorBlazeRaise ),
 		D( 118, false, SectorAction.DoorBlazeOpen ),
 
@@ -225,9 +224,9 @@ public static class LineSpecials
 		S( 122, false, SectorAction.PlatBlazeDownWaitUpStay ),
 		S( 127, false, SectorAction.Stairs16Turbo ),
 		S( 131, false, SectorAction.FloorRaiseTurbo ),
-		S( 133, false, SectorAction.DoorBlazeOpen, key: DoomKey.Blue ),
-		S( 135, false, SectorAction.DoorBlazeOpen, key: DoomKey.Red ),
-		S( 137, false, SectorAction.DoorBlazeOpen, key: DoomKey.Yellow ),
+		S( 133, false, SectorAction.DoorBlazeOpen, key: KeyColor.Blue ),
+		S( 135, false, SectorAction.DoorBlazeOpen, key: KeyColor.Red ),
+		S( 137, false, SectorAction.DoorBlazeOpen, key: KeyColor.Yellow ),
 		S( 140, false, SectorAction.FloorRaise512 ),
 
 		// Switches, repeatable
@@ -245,14 +244,14 @@ public static class LineSpecials
 		S( 68, true, SectorAction.PlatRaiseToNearestAndChange ),
 		S( 69, true, SectorAction.FloorRaiseToNearest ),
 		S( 70, true, SectorAction.FloorTurboLower ),
-		S( 99, true, SectorAction.DoorBlazeOpen, key: DoomKey.Blue ),
+		S( 99, true, SectorAction.DoorBlazeOpen, key: KeyColor.Blue ),
 		S( 114, true, SectorAction.DoorBlazeRaise ),
 		S( 115, true, SectorAction.DoorBlazeOpen ),
 		S( 116, true, SectorAction.DoorBlazeClose ),
 		S( 123, true, SectorAction.PlatBlazeDownWaitUpStay ),
 		S( 132, true, SectorAction.FloorRaiseTurbo ),
-		S( 134, true, SectorAction.DoorBlazeOpen, key: DoomKey.Red ),
-		S( 136, true, SectorAction.DoorBlazeOpen, key: DoomKey.Yellow ),
+		S( 134, true, SectorAction.DoorBlazeOpen, key: KeyColor.Red ),
+		S( 136, true, SectorAction.DoorBlazeOpen, key: KeyColor.Yellow ),
 		S( 138, true, SectorAction.LightTurnOn, amount: 255 ),
 		S( 139, true, SectorAction.LightTurnOn, amount: 35 ),
 
@@ -267,13 +266,13 @@ public static class LineSpecials
 
 	private static IReadOnlyDictionary<int, LineSpecial> Build( LineSpecial[] specials ) => specials.ToDictionary( s => s.Id );
 
-	private static LineSpecial D( int id, bool repeat, SectorAction action, bool monsters = false, DoomKey key = DoomKey.None )
+	private static LineSpecial D( int id, bool repeat, SectorAction action, bool monsters = false, KeyColor key = KeyColor.None )
 		=> new( id, LineTrigger.Door, repeat, action, Monsters: monsters, Key: key );
 
 	private static LineSpecial W( int id, bool repeat, SectorAction action, SectorAction secondary = SectorAction.None, int amount = 0, bool monsters = false )
 		=> new( id, LineTrigger.Walk, repeat, action, secondary, amount, monsters );
 
-	private static LineSpecial S( int id, bool repeat, SectorAction action, int amount = 0, DoomKey key = DoomKey.None )
+	private static LineSpecial S( int id, bool repeat, SectorAction action, int amount = 0, KeyColor key = KeyColor.None )
 		=> new( id, LineTrigger.Use, repeat, action, Amount: amount, Key: key );
 
 	private static LineSpecial G( int id, bool repeat, SectorAction action )

@@ -57,7 +57,8 @@ partial class MapLoader
 					Color = new Color32( 255, 255, 255, 255 ),
 					Normal = normal,
 					Tangent = new Vector4( tangent, 1 ),
-					TexCoord = uvs[i],
+					TexCoord = new Vector2( uvs[i].x, uvs[i].y ),
+					Scroll = new Vector2( uvs[i].z, 0 ),
 					LightA = light.A,
 					LightB = light.B,
 				} );
@@ -100,7 +101,11 @@ partial class MapLoader
 		go.LocalPosition = center;
 
 		if ( batch.Meshes.Count > 0 )
-			go.AddComponent<ModelRenderer>().Model = model;
+		{
+			var renderer = go.AddComponent<ModelRenderer>();
+			renderer.Model = model;
+			_switchableLights?.Surfaces.Add( renderer );
+		}
 
 		if ( batch.CollisionIndices.Count > 0 )
 		{
@@ -157,9 +162,11 @@ partial class MapLoader
 		[VertexLayout.Normal]
 		public Vector3 Normal;
 
-		/// <summary>UV, then UV scroll per second (scrolling walls).</summary>
 		[VertexLayout.TexCoord]
-		public Vector4 TexCoord;
+		public Vector2 TexCoord;
+
+		[VertexLayout.TexCoord( 1 )]
+		public Vector2 Scroll;
 
 		[VertexLayout.Tangent]
 		public Vector4 Tangent;

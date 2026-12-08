@@ -7,7 +7,7 @@ namespace Doom;
 /// </summary>
 partial class MapLoader
 {
-	private DoomSector[] _sectorComponents;
+	private MovableSector[] _sectorComponents;
 
 	/// <summary>Half the thickness of a walk-over line's trigger, in map units. A crossing is seen while a player is inside it.</summary>
 	private const float WalkTriggerDepth = 16f;
@@ -31,17 +31,17 @@ partial class MapLoader
 
 	private void BuildSectors()
 	{
-		_sectorComponents = new DoomSector[_sectors.Count];
+		_sectorComponents = new MovableSector[_sectors.Count];
 
 		for ( int i = 0; i < _sectors.Count; i++ )
 		{
 			if ( !_dynamic[i] ) continue;
 
 			var s = _sectors[i];
-			var sector = _sectorComponents[i] = _sectorObjects[i].AddComponent<DoomSector>();
+			var sector = _sectorComponents[i] = _sectorObjects[i].AddComponent<MovableSector>();
 			sector.Scale = _scale;
 			sector.Index = i;
-			if ( s.Tag != 0 ) _sectorObjects[i].Tags.Add( DoomSector.TagFor( s.Tag ) );
+			if ( s.Tag != 0 ) _sectorObjects[i].Tags.Add( MovableSector.TagFor( s.Tag ) );
 			sector.Tag = s.Tag;
 			sector.Special = s.Special;
 			sector.Floor = _floorObjects[i];
@@ -133,7 +133,7 @@ partial class MapLoader
 			box.IsTrigger = special.Trigger is not LineTrigger.Shoot;
 			box.Scale = new Vector3( length, depth, MathF.Max( 1f, ceiling - floor ) * _scale );
 
-			var component = go.AddComponent<DoomLine>();
+			var component = go.AddComponent<SpecialLine>();
 			component.Index = i;
 			component.Special = line.Special;
 			component.Tag = line.Tag;
@@ -144,24 +144,25 @@ partial class MapLoader
 			component.Amount = special.Amount;
 			component.Key = special.Key;
 			component.FrontOnly = special.Action == SectorAction.Teleport;
+			component.Monsters = special.Monsters;
 			component.Back = back >= 0 ? _sectorComponents[back] : null;
 			component.Start = a;
 			component.End = b;
 			component.SwitchSound = LoadSound( "DSSWTCHN" );
-			component.ExitSwitchSound = LoadSound( "DSSWTCHX" );
-			component.TeleportSound = LoadSound( "DSTELEPT" );
-
-			if ( _switches.TryGetValue( i, out var face ) && face.Renderer.IsValid() )
+			if ( special.Action is SectorAction.Exit or SectorAction.SecretExit )
 			{
-				component.SwitchRenderer = face.Renderer;
-				component.SwitchMaterial = WallMaterial( face.Partner );
+				component.DestinationMap = ExitDestination( special.Action == SectorAction.SecretExit );
+				if ( component.DestinationMap is null && special.Action == SectorAction.Exit ) component.EndPicture = EndPicturePath();
 			}
+			component.ExitSwitchSound = LoadSound( "DSSWTCHX" );
+
+			if ( _switches.TryGetValue( i, out var face ) ) component.Switch = face.Surface;
 		}
 	}
 
 	/// <summary>
 	/// A trigger volume over every floor triangle of each damaging sector, sharing one
-	/// <see cref="DoomDamageFloor"/>. Floors that move carry their volumes with them.
+	/// <see cref="DamageFloor"/>. Floors that move carry their volumes with them.
 	/// </summary>
 	private void BuildPainFloors()
 	{
@@ -187,7 +188,14 @@ partial class MapLoader
 				hull.IsTrigger = true;
 			}
 
-			go.AddComponent<DoomDamageFloor>().Damage = damage;
+			bool exits = _sectors[i].Special == (int)SectorSpecial.ExitDamage20;
+			DamageFloor hazard = exits ? go.AddComponent<ExitDamageFloor>() : go.AddComponent<DamageFloor>();
+			hazard.Damage = damage;
+			if ( exits )
+			{
+				hazard.DestinationMap = ExitDestination( false );
+				if ( hazard.DestinationMap is null ) hazard.EndPicture = EndPicturePath();
+			}
 		}
 	}
 }

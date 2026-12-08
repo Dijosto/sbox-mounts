@@ -10,5 +10,10 @@ public sealed class SoundLoader( DmxSound sound ) : ResourceLoader<GameMount>
 /// <summary>A sound event wrapping one DMX sound, so components can play it.</summary>
 public sealed class SoundEventLoader( string soundFile ) : ResourceLoader<GameMount>
 {
-	protected override object Load() => new SoundEvent { Sounds = [SoundFile.Load( soundFile )] };
+	protected override object Load()
+	{
+		if ( Application.IsHeadless ) return new SoundEvent();
+		var sample = SoundFile.Load( soundFile );
+		return sample is null ? null : new SoundEvent { Sounds = [sample] };
+	}
 }

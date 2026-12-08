@@ -13,7 +13,7 @@ partial class MapLoader
 	private Material _defaultMaterial;
 
 	/// <summary>The sky texture for this map. Default asks the mount, which follows vanilla's episode and map rules.</summary>
-	protected virtual string GetSkyTexture() => Host.GetSkyTexture( Map.Name );
+	protected virtual string GetSkyTexture() => Wads.Info( Map.Name )?.Sky ?? Host.GetSkyTexture( Map.Name );
 
 	/// <summary>The flat that marks a ceiling (or floor) as open sky.</summary>
 	protected virtual bool IsSkyFlat( string name ) => name == "F_SKY1";
@@ -30,31 +30,31 @@ partial class MapLoader
 
 	protected virtual Material GetFlatMaterial( string name )
 	{
-		if ( Wads.FindFlat( name, out var owner ) is null )
+		if ( Wads.FindFlat( name, out _ ) is null )
 			return DefaultMaterial;
 
-		return Material.Load( Host.Url( GameMount.FlatPath( owner.Name, name ), "vmat" ) ) ?? DefaultMaterial;
+		return Material.Load( Host.Url( GameMount.FlatPath( Wads.SurfaceOwner( name, false ).Name, name ), "vmat" ) ) ?? DefaultMaterial;
 	}
 
 	protected virtual Material GetWallMaterial( string name )
 	{
-		if ( Wads.FindTexture( name, out var owner ) is null )
+		if ( Wads.FindTexture( name, out _ ) is null )
 			return DefaultMaterial;
 
-		return Material.Load( Host.Url( GameMount.TexturePath( owner.Name, name ), "vmat" ) ) ?? DefaultMaterial;
+		return Material.Load( Host.Url( GameMount.TexturePath( Wads.SurfaceOwner( name, true ).Name, name ), "vmat" ) ) ?? DefaultMaterial;
 	}
 
 	protected virtual Material GetSkyMaterial()
 	{
 		var name = GetSkyTexture();
-		if ( Wads.FindTexture( name, out var owner ) is null )
+		if ( Wads.FindTexture( name, out _ ) is null )
 		{
 			name = "SKY1";
-			if ( Wads.FindTexture( name, out owner ) is null )
+			if ( Wads.FindTexture( name, out _ ) is null )
 				return DefaultMaterial;
 		}
 
-		return Material.Load( Host.Url( GameMount.SkyPath( owner.Name, name ), "vmat" ) ) ?? DefaultMaterial;
+		return Material.Load( Host.Url( GameMount.SkyPath( Wads.SurfaceOwner( name, true ).Name, name ), "vmat" ) ) ?? DefaultMaterial;
 	}
 
 	private Material FlatMaterial( string name )

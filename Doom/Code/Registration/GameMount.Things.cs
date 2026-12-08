@@ -1,0 +1,93 @@
+using Doom.Wad;
+
+namespace Doom;
+
+partial class GameMount
+{
+	private readonly Dictionary<(WadStack, int), string> thingPrefabs = [];
+
+	internal string ThingPrefab( WadStack stack, int id ) => thingPrefabs.GetValueOrDefault( (stack, id) );
+
+	private void RegisterThings( MountContext context, WadStack stack, Palette palette )
+	{
+		var wad = stack.Primary;
+		var baseWad = stack.Wads[^1];
+		// The starting weapons have no map editor numbers or pickup sprites.
+		foreach ( var type in ThingTable.Values.Concat( StarterWeapon.Types ).Concat( Projectile.Types ).Append( SpawnCube.Cube ).Append( SpawnCube.Fire ).Append( BrainExplosion.Type ).Append( FlameAttack.Flame ).Append( TeleportDestination.Fog ) )
+		{
+			var frames = ReadFrames( stack, type.Sprite, type.Frames );
+			if ( type.Sprite is not null && frames is null ) continue;
+			var death = type.Death is { } d ? ReadFrames( stack, d.Sprite, d.Frames ) : null;
+			var views = type.Category is ThingCategory.Monster or ThingCategory.Projectile ? ReadViews( stack, type, frames ) : null;
+			var idle = views is null ? frames : views.SelectMany( v => v ).ToArray();
+			SpriteFrame[] all = death is null ? idle : [.. idle, .. death];
+			bool localSprite = frames is not null && (wad == baseWad || palette != baseWad.Palettes.FirstOrDefault()
+				|| all.Any( frame => frame.Patch.Lump.Wad != baseWad ));
+			var spriteOwner = localSprite ? wad : baseWad;
+			// Pickups and barrels also resolve sounds or first-person artwork through this stack.
+			bool localPrefab = localSprite || SupplyPickup.HandlesPowerup( type.Id ) || type == SpawnCube.Cube || type.Id is 8 or 72 or 88 or 89 || Monster.Supports( type.Id ) || type.Category is ThingCategory.Projectile or ThingCategory.Weapon or ThingCategory.Key or ThingCategory.Health or ThingCategory.Armor
+				|| type.Flags.HasFlag( ThingTypeFlags.Explosive );
+			var prefabOwner = localPrefab ? wad : baseWad;
+			var prefabPath = ThingPrefabPath( prefabOwner.Name, type );
+			thingPrefabs[(stack, type.Id)] = Url( prefabPath );
+			if ( prefabOwner != wad ) continue;
+
+			SpriteCanvas? canvas = null;
+			if ( frames is not null )
+			{
+				// Every picture of the thing shares one canvas, so the sprite's size and origin fit all of them.
+				var shared = SpriteCanvas.Around( all );
+
+				// Standing things rest on the floor; the idle frames decide how far to lift, so a bigger
+				// death animation doesn't make them float.
+				if ( type.Category is not (ThingCategory.Projectile or ThingCategory.Effect) && (type.Flags & ThingTypeFlags.Hanging) == 0 )
+					shared = shared.OnFloor( idle );
+				canvas = shared;
+
+				if ( localSprite )
+				{
+					// One texture per distinct lump (and mirroring), however many times the animations repeat it.
+					var textures = new Dictionary<(string Lump, bool Flipped), string>();
+					foreach ( var f in all )
+					{
+						var key = (f.Patch.Name, f.Flipped);
+						if ( textures.ContainsKey( key ) ) continue;
+
+						var framePath = ThingFramePath( wad.Name, type, f.Patch.Name, f.Flipped );
+						context.Add( ResourceType.Texture, framePath, new SpriteFrameTextureLoader( palette, f, shared, type.Id == 58 ) );
+						textures[key] = Url( framePath, "vtex" );
+					}
+
+					string[] Paths( SpriteFrame[] sequence ) => sequence.Select( f => textures[(f.Patch.Name, f.Flipped)] ).ToArray();
+					var idleTextures = views?.Select( Paths ).ToArray() ?? [Paths( frames )];
+					context.Add( ResourceType.GameResource, ThingSpritePath( wad.Name, type ), new SpriteLoader( type, idleTextures, death is null ? null : Paths( death ), shared ) );
+				}
+			}
+
+			context.Add( ResourceType.PrefabFile, prefabPath,
+				new ThingPrefabLoader( stack, type, frames, canvas, frames is null ? null : Url( ThingSpritePath( spriteOwner.Name, type ) ) ) );
+		}
+	}
+
+	private static SpriteFrame[][] ReadViews( WadStack stack, ThingType type, SpriteFrame[] front )
+	{
+		var views = new SpriteFrame[8][];
+		views[0] = front;
+		bool directional = false;
+		for ( int i = 1; i < views.Length; i++ )
+		{
+			views[i] = ReadFrames( stack, type.Sprite, type.Frames, i + 1 ) ?? front;
+			directional |= !views[i].SequenceEqual( front );
+		}
+		return directional ? views : null;
+	}
+
+	private static SpriteFrame[] ReadFrames( WadStack stack, string sprite, string letters, int rotation = 1 )
+	{
+		if ( sprite is null ) return null;
+		var frames = new SpriteFrame[letters.Length];
+		for ( int i = 0; i < frames.Length; i++ )
+			if ( !stack.TryFindSpriteFrame( sprite, letters[i], rotation, out frames[i] ) ) return null;
+		return frames;
+	}
+}
