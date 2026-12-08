@@ -30,7 +30,7 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 			{
 				case ThingCategory.Ammo when type.Id == 8:
 					var pack = go.AddComponent<Backpack>();
-					pack.DisplayName = "Backpack";
+					pack.DisplayName = title = AmmoPools.PickupVariant( type.Id, stack.Ammo ) ?? "Backpack";
 					pack.Amounts = stack.Ammo.Select( pool => pool.Clip ).ToArray();
 					pack.Pools = stack.Ammo.Select( pool =>
 						GameResource.Load<BaseAmmoResource>( Host.Url( pool.Path ) ) ).ToArray();
@@ -42,7 +42,7 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 					pickup.PickupSound = LoadSound( "DSITEMUP" );
 					pickup.AmmoType = GameResource.Load<BaseAmmoResource>( Host.Url( stack.Ammo[ammo.Slot].Path ) );
 					pickup.Amount = (int)Math.Min( int.MaxValue, (long)ammo.Clips * stack.Ammo[ammo.Slot].Clip );
-					pickup.DisplayName = type.Name.Replace( '_', ' ' );
+					pickup.DisplayName = title = AmmoPools.PickupVariant( type.Id, stack.Ammo ) ?? type.Name.Replace( '_', ' ' );
 					break;
 
 				case ThingCategory.Weapon when type.Id is StarterWeapon.Fist or StarterWeapon.Pistol || Weapon.IsPickup( type.Id ):

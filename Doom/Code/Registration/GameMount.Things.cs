@@ -6,6 +6,7 @@ namespace Doom;
 partial class GameMount
 {
 	private readonly Dictionary<(WadStack, int), string> thingPrefabs = [];
+	private readonly HashSet<(int Id, System.Type Replacement, string Ammo)> menuThings = [];
 
 	internal string ThingPrefab( WadStack stack, int id ) => thingPrefabs.GetValueOrDefault( (stack, id) );
 
@@ -70,14 +71,20 @@ partial class GameMount
 			}
 
 			var prefab = new ThingPrefabLoader( stack, type, frames, canvas, frames is null ? null : Url( ThingSpritePath( spriteOwner.Name, type ) ) );
-			switch ( type.Category )
+			var tag = type.Category switch
 			{
-				case ThingCategory.Weapon: prefab.Tags.Add( "weapon" ); break;
-				case ThingCategory.Monster when Monster.Supports( type.Id ): prefab.Tags.Add( "npc" ); break;
-				case ThingCategory.Ammo or ThingCategory.Health or ThingCategory.Armor or ThingCategory.Key:
-				case ThingCategory.Powerup when SupplyPickup.HandlesPowerup( type.Id ):
-					prefab.Tags.Add( "item" );
-					break;
+				ThingCategory.Weapon => "weapon",
+				ThingCategory.Monster when Monster.Supports( type.Id ) => "npc",
+				ThingCategory.Ammo or ThingCategory.Health or ThingCategory.Armor or ThingCategory.Key => "item",
+				ThingCategory.Powerup when SupplyPickup.HandlesPowerup( type.Id ) => "item",
+				_ => null
+			};
+			if ( tag is not null )
+			{
+				var id = type.Category == ThingCategory.Monster ? Actors.SpawnMenuId( type.Id ) : type.Id;
+				var replacement = type.Category == ThingCategory.Weapon ? ThingPrefabLoader.WeaponReplacement( stack, id ) : null;
+				var ammo = type.Category == ThingCategory.Ammo ? AmmoPools.PickupVariant( id, stack.Ammo ) : null;
+				if ( menuThings.Add( (id, replacement, ammo) ) ) prefab.Tags.Add( tag );
 			}
 			context.Add( ResourceType.PrefabFile, prefabPath, prefab );
 		}

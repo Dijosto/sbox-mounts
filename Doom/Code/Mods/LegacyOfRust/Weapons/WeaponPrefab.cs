@@ -4,9 +4,17 @@ namespace Doom;
 
 partial class ThingPrefabLoader
 {
+	internal static System.Type WeaponReplacement( Wad.WadStack stack, int id ) => id switch
+	{
+		2004 when stack.Patch.ReadySprite( 5 ) == "FLMG" => typeof( Incinerator ),
+		2006 when stack.Patch.ReadySprite( 6 ) == "HETG" => typeof( CalamityBlade ),
+		_ => null
+	};
+
 	private Weapon AddLegacyWeapon( GameObject go )
 	{
-		if ( type.Id == 2004 && stack.Patch.ReadySprite( 5 ) == "FLMG" )
+		var replacement = WeaponReplacement( stack, type.Id );
+		if ( replacement == typeof( Incinerator ) )
 		{
 			var burner = go.AddComponent<Incinerator>();
 			Configure( burner, "Incinerator", "rifle", 5, "cells", 3, "DSINCFI1", 1 );
@@ -16,7 +24,7 @@ partial class ThingPrefabLoader
 			burner.Frames = LoadFrames( ["FLMGA0", "FLMFA0", "FLMFB0"] );
 			return burner;
 		}
-		if ( type.Id == 2006 && stack.Patch.ReadySprite( 6 ) == "HETG" )
+		if ( replacement == typeof( CalamityBlade ) )
 		{
 			var blade = go.AddComponent<CalamityBlade>();
 			Configure( blade, "Calamity Blade", "rpg", 6, "cells", 20, "DSHETCHG", 1 );

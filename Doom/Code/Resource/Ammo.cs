@@ -21,6 +21,21 @@ internal static class AmmoPools
 			context.Add( ResourceType.GameResource, pool.Path, new AmmoLoader( pool.Title, pool.Capacity ) );
 	}
 
+	// Map copies can use different resource paths for the same authored ammo settings.
+	internal static string PickupVariant( int id, AmmoPool[] pools )
+	{
+		if ( id == 8 )
+		{
+			var changes = pools.Where( p => p.Directory != "ammo" ).Select( p => $"{p.Title} +{p.Clip}/{p.Capacity}" );
+			var label = string.Join( ", ", changes );
+			return label.Length == 0 ? null : $"Backpack ({label})";
+		}
+
+		var (slot, clips) = Pickup( id );
+		var pool = pools[slot];
+		return clips == 0 || pool.Directory == "ammo" ? null : $"{pool.Title} (+{(long)clips * pool.Clip}/{pool.Capacity})";
+	}
+
 	internal static (int Slot, int Clips) Pickup( int thing ) => thing switch
 	{
 		2007 => (0, 1), 2048 => (0, 5),

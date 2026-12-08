@@ -17,6 +17,8 @@ internal static class Actors
 		BreakableLamp.Type,
 	];
 
+	internal static int SpawnMenuId( int id ) => id is 3013 or 3014 ? 3012 : id;
+
 	internal static bool Supports( int id ) => id is >= 3007 and <= 3014;
 	internal static bool Flies( int id ) => id is 3007 or 3008;
 
