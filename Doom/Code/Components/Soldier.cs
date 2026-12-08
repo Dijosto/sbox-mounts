@@ -39,8 +39,15 @@ public class Soldier : Monster
 	protected override void DropItem()
 	{
 		if ( DropPath is null || PrefabFile.Load( DropPath ) is not { } prefab ) return;
-		var drop = GameObject.Clone( prefab, WorldTransform );
+		var ground = Scene.Trace.Ray( WorldPosition + Vector3.Up, WorldPosition + Vector3.Down * 131072f )
+			.IgnoreGameObjectHierarchy( GameObject ).IgnoreDynamic().WithoutTags( "trigger" ).Run();
+		var drop = GameObject.Clone( prefab, WorldTransform.WithPosition( ground.Hit ? ground.HitPosition : WorldPosition ) );
 		if ( !drop.IsValid() ) return;
+		if ( ground.GameObject.IsValid() && ground.GameObject.GetComponentInParent<MovableSector>().IsValid() )
+		{
+			drop.SetParent( ground.GameObject, true );
+			if ( drop.GetComponent<BoxCollider>() is { } collider ) collider.Static = false;
+		}
 		if ( drop.GetComponent<AmmoPickup>() is { } ammo ) ammo.Amount /= 2;
 		if ( drop.GetComponent<Weapon>() is { } weapon ) weapon.PickupAmmo /= 2;
 		if ( Networking.IsActive ) drop.NetworkSpawn();
