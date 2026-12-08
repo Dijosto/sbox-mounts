@@ -1,6 +1,9 @@
 import sbox.surface.v1;
+#include "sbox/classes/light.slangh"
 #include "cubemap_fog.slangh"
 #include "surface_layers.slangh"
+
+static float3 directTransmission;
 
 SamplerState WrapUClampV < Filter( ANISOTROPIC ); MaxAniso( 8 ); AddressU( WRAP ); AddressV( CLAMP ); >;
 SamplerState MirrorUWrapV < Filter( ANISOTROPIC ); MaxAniso( 8 ); AddressU( MIRROR ); AddressV( WRAP ); >;
@@ -47,6 +50,7 @@ public struct ComplexSurface : ISurface
 	[Feature] bool SelfIllum;
 	[Feature] bool TransmissiveBackfaceNdotl;
 	[Feature] bool UseAlbedoForTransmissive;
+	[Feature] bool DisableTransmissiveShadows;
 	[Feature, ParameterKey( "DetailTexture" ), Range( 0, 4 )] int DetailMode;
 	[Feature, AlphaTest] bool AlphaTest;
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
@@ -181,8 +185,14 @@ public struct ComplexSurface : ISurface
 		}
 		if ( TransmissiveBackfaceNdotl )
 		{
-			o.BackfaceTransmission = true;
-			o.Transmission = UseAlbedoForTransmissive ? o.Albedo : i.Sample( TransmissiveColor, uv, TransmissionSampler ).rgb * tint;
+			float3 transmission = UseAlbedoForTransmissive ? o.Albedo : i.Sample( TransmissiveColor, uv, TransmissionSampler ).rgb * tint;
+			if ( LightmappedLight::UsesLightmaps() )
+				directTransmission = transmission;
+			else
+			{
+				o.BackfaceTransmission = true;
+				o.Transmission = transmission;
+			}
 		}
 		o.Opacity = pow( i.VertexTint.a * i.Varyings.Tint.a, FadeExponent ) * ( AlphaTest || Translucent ? color.a : 1 );
 		if ( Translucent ) o.Opacity *= OpacityScale;
@@ -192,6 +202,15 @@ public struct ComplexSurface : ISurface
 		o.Unlit = Unlit;
 		o.Additive = AdditiveBlend;
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
+	}
+
+	public float3 Light( SurfaceOutput o, SurfaceInput<Varyings> i, LightSample light )
+	{
+		if ( !TransmissiveBackfaceNdotl || !LightmappedLight::UsesLightmaps() ) return 0;
+		float3 normal = DontFlipBackfaceNormals && !i.FrontFace ? -i.Normal : i.Normal;
+		float back = saturate( -dot( normal, light.Direction ) );
+		float visibility = light.Sun && DisableTransmissiveShadows ? 1 : light.Visibility;
+		return directTransmission * light.Color * ( back * light.Attenuation * visibility );
 	}
 
 	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<Varyings> i )
