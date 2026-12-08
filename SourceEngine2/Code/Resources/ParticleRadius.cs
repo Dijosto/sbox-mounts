@@ -15,11 +15,13 @@ internal static class ParticleRadius
 			if ( key is not ("m_flStartScale" or "m_flEndScale" or "m_flStartTime" or "m_flEndTime" or "m_flBias")
 				|| value is not (float or double or int or long) ) return false;
 		}
-		if ( Number( "m_flStartTime", 0 ) != 0 || Number( "m_flEndTime", 1 ) != 1 ) return false;
-
+		float startTime = Number( "m_flStartTime", 0 ), endTime = Number( "m_flEndTime", 1 );
 		float start = Number( "m_flStartScale", 1 ), end = Number( "m_flEndScale", 1 );
 		float bias = Number( "m_flBias", 0.5f );
 		bool ease = op.GetValueOrDefault( "m_bEaseInAndOut" ) is true;
+		if ( !(startTime >= 0 && startTime < endTime && endTime <= 1) ) return false;
+		// Outside its range the curve holds its endpoint. Before a delayed operator starts the radius is unscaled.
+		if ( startTime > 0 && (start != 1 || bias >= 1) || endTime < 1 && ease ) return false;
 		if ( start == end || (!ease && bias is < 0 or >= 1) )
 		{
 			scale = !ease && bias >= 1 ? end : start;
@@ -33,6 +35,7 @@ internal static class ParticleRadius
 			curve = new Curve( new Curve.Frame( 0, start ) { Mode = mode }, new Curve.Frame( 1, end ) { Mode = mode } );
 		}
 		else curve = BiasedCurve( start, end, bias );
+		curve.TimeRange = new( startTime, endTime );
 		scale = new ParticleFloat { Type = ParticleFloat.ValueType.Curve, Evaluation = ParticleFloat.EvaluationType.Life, CurveA = curve };
 		return true;
 
