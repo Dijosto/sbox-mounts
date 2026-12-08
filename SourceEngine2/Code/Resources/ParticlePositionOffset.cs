@@ -11,7 +11,7 @@ public class ParticlePositionOffset : Component
 	[Property] public int ControlPoint { get; set; }
 	[Property] public bool LocalSpace { get; set; }
 
-	internal static bool TryRead( Dictionary<string, object> entry, out ParticleVector3 offset, out bool localSpace, out int controlPoint )
+	internal static bool TryRead( Dictionary<string, object> entry, out ParticleVector3 offset, out bool localSpace, out int controlPoint, bool normal = false )
 	{
 		Vector3 min = default, max = default;
 		localSpace = false;
@@ -19,7 +19,7 @@ public class ParticlePositionOffset : Component
 		offset = default;
 		foreach ( var (key, parameter) in entry )
 		{
-			if ( key == "_class" ) continue;
+			if ( key == "_class" || normal && key == "m_bNormalize" && parameter is bool ) continue;
 			if ( key == "m_nControlPointNumber" && int.TryParse( parameter?.ToString(), out controlPoint ) && controlPoint >= 0 ) continue;
 			if ( key == "m_OffsetMin" && ParticleLiteral.Vector( parameter, out min ) ) continue;
 			if ( key == "m_OffsetMax" && ParticleLiteral.Vector( parameter, out max ) ) continue;
@@ -41,9 +41,10 @@ public class ParticlePositionOffset : Component
 
 	protected virtual void Initialize( Particle particle )
 	{
-		var rotation = LocalSpace ? ParticleControlPoints.Axes( inputs, ControlPoint, WorldRotation ) : Rotation.Identity;
-		Apply( particle, Offset, rotation );
+		Apply( particle, Offset, OffsetRotation );
 	}
+
+	protected Rotation OffsetRotation => LocalSpace ? ParticleControlPoints.Axes( inputs, ControlPoint, WorldRotation ) : Rotation.Identity;
 
 	internal static void Apply( Particle particle, ParticleVector3 range, Rotation rotation )
 	{

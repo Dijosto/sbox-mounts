@@ -39,7 +39,7 @@ internal static class ParticleLiteral
 		return true;
 	}
 
-	internal static bool RemappedScalar( object value, int attribute, out ParticleFloat result )
+	internal static bool RemappedScalar( object value, int? attribute, out ParticleFloat result )
 	{
 		result = 0;
 		if ( Scalar( value, out float constant ) )
@@ -50,7 +50,9 @@ internal static class ParticleLiteral
 		if ( value is not Dictionary<string, object> input || input.GetValueOrDefault( "m_nInputMode" ) is not (null or "PF_INPUT_MODE_CLAMPED")
 			|| input.GetValueOrDefault( "m_nMapType" ) is not ("PF_MAP_TYPE_REMAP" or "PF_MAP_TYPE_REMAP_BIASED") ) return false;
 		bool literal = input.GetValueOrDefault( "m_nType" ) is "PF_TYPE_LITERAL";
-		if ( !literal && (input.GetValueOrDefault( "m_nType" ) is not "PF_TYPE_PARTICLE_FLOAT" || Number( "m_nScalarAttribute", 3 ) != attribute) ) return false;
+		if ( !literal && (attribute.HasValue
+			? input.GetValueOrDefault( "m_nType" ) is not "PF_TYPE_PARTICLE_FLOAT" || Number( "m_nScalarAttribute", 3 ) != attribute
+			: input.GetValueOrDefault( "m_nType" ) is not "PF_TYPE_PARTICLE_AGE_NORMALIZED") ) return false;
 		float low = Number( "m_flInput0", 0 ), high = Number( "m_flInput1", 1 );
 		if ( !(low < high) ) return false;
 		float start = Number( "m_flOutput0", 0 ), end = Number( "m_flOutput1", 1 );

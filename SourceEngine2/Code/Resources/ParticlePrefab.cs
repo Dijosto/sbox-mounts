@@ -49,7 +49,8 @@ internal static class ParticlePrefab
 		RangedFloat sizeFade = default, distanceFade = default;
 		Vector2 distanceAlpha = default;
 		float? animationRate = null;
-		bool fitToLife = false;
+		bool fitToLife = false, manualSheet = false;
+		ParticleFloat? manualFrame = null;
 		bool snapToFrame = false;
 		if ( ident == "cs2" && renderers.FirstOrDefault() is Dictionary<string, object> firstRenderer
 			&& firstRenderer.GetValueOrDefault( "m_bOnlyRenderInEffectsWaterPass" ) is true )
@@ -138,7 +139,17 @@ internal static class ParticlePrefab
 			if ( !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flOverbrightFactor" ) ?? 1, out brightness ) ) return null;
 			if ( !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out spriteScale ) ) return null;
 			var animation = renderer.GetValueOrDefault( "m_nAnimationType" );
-			if ( animation is "ANIMATION_TYPE_FIT_LIFETIME" || (animation is null or "ANIMATION_TYPE_FIXED_RATE"
+			if ( animation is "ANIMATION_TYPE_MANUAL_FRAMES" )
+			{
+				if ( layered || trail || refraction.HasValue || renderer.GetValueOrDefault( "m_bAnimateInFPS" ) is true
+					|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flAlphaScale" ) ?? 1, out spriteAlpha ) || !float.IsFinite( spriteAlpha )
+					|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flAnimationRate" ) ?? 1, out var manualRate ) || manualRate != 1 ) return null;
+				manualSheet = true;
+				snapToFrame = renderer.GetValueOrDefault( "m_bBlendFramesSeq0" ) is false;
+				if ( renderer.GetValueOrDefault( "m_nFeatheringMode" ) is "PARTICLE_DEPTH_FEATHERING_ON_OPTIONAL"
+					&& !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flFeatheringMaxDist" ) ?? 15, out feather ) ) return null;
+			}
+			else if ( animation is "ANIMATION_TYPE_FIT_LIFETIME" || (animation is null or "ANIMATION_TYPE_FIXED_RATE"
 				&& renderer.GetValueOrDefault( "m_bAnimateInFPS" ) is not true) )
 			{
 				if ( renderer.GetValueOrDefault( "m_bAnimateInFPS" ) is true
@@ -157,6 +168,7 @@ internal static class ParticlePrefab
 			}
 		}
 
+		if ( manualSheet ) spriteTint = spriteTint.WithAlphaMultiplied( spriteAlpha );
 		if ( !trail && !layered && !additive && refraction is null && texture is not null && renderers is [Dictionary<string, object> cardRenderer]
 			&& cardRenderer.GetValueOrDefault( "m_nOrientationType" ) is null or "PARTICLE_ORIENTATION_SCREEN_ALIGNED"
 			&& ParticleLiteral.Scalar( cardRenderer.GetValueOrDefault( "m_flDiffuseAmount" ), out var diffuse ) && diffuse == 0
@@ -238,6 +250,12 @@ internal static class ParticlePrefab
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
 				case "C_OP_Decay": decay = true; break;
+				case "C_OP_SetFloat" when manualSheet && !manualFrame.HasValue && Number( entry, "m_nOutputField", 3 ) == 38:
+					if ( !ReadReplacement( entry, out var frameInput, out var frameBlend ) || frameBlend != 1
+						|| !ParticleLiteral.RemappedScalar( frameInput, null, out var frame ) ) return null;
+					frame.Evaluation = ParticleFloat.EvaluationType.Life;
+					manualFrame = frame;
+					break;
 				case "C_OP_SetFloat" when move && speedRange is null && Number( entry, "m_nOutputField", 3 ) == 26:
 					if ( !ReadReplacement( entry, out var speed, out speedBlend )
 						|| speed.GetValueOrDefault( "m_nType" ) is not "PF_TYPE_PARTICLE_SPEED"
@@ -380,7 +398,10 @@ internal static class ParticlePrefab
 		int velocityCP = 0;
 		ParticleSphere sphere = null;
 		ParticleRingWave.Definition ring = null;
-		ParticleVector3? positionOffset = null;
+		ParticleVector3? positionOffset = null, normalOffset = null;
+		int normalCP = 0;
+		bool localNormal = false, normalize = false;
+		var defaultNormal = Vector3.Up;
 		Func<GameObject, ParticleGroundPlacement> placeOnGround = null;
 		bool localOffset = false;
 		int offsetCP = 0;
@@ -527,6 +548,12 @@ internal static class ParticlePrefab
 					placeOnGround = ParticleGroundPlacement.Read( entry );
 					if ( placeOnGround is null ) return null;
 					break;
+				case "C_INIT_NormalOffset" when normalOffset is null:
+					if ( !ParticlePositionOffset.TryRead( entry, out var offsetNormal, out localNormal, out normalCP, normal: true )
+						|| root.TryGetValue( "m_ConstantNormal", out var constantNormal ) && !ParticleLiteral.Vector( constantNormal, out defaultNormal ) ) return null;
+					normalOffset = offsetNormal;
+					normalize = entry.GetValueOrDefault( "m_bNormalize" ) is true;
+					break;
 				case "C_INIT_PositionOffset" when positionOffset is null && placeOnGround is null:
 					if ( !ParticlePositionOffset.TryRead( entry, out var offset, out localOffset, out offsetCP ) ) return null;
 					positionOffset = offset;
@@ -629,6 +656,15 @@ internal static class ParticlePrefab
 				initializer.Bindings = snapshotFields.ToArray();
 				initializer.RadiusScale = snapshotRadiusScale;
 			}
+			if ( normalOffset is { } offsetNormal )
+			{
+				var modifier = go.AddComponent<ParticleNormalOffset>();
+				modifier.Offset = offsetNormal;
+				modifier.ControlPoint = normalCP;
+				modifier.LocalSpace = localNormal;
+				modifier.DefaultNormal = defaultNormal;
+				modifier.Normalize = normalize;
+			}
 			if ( stopTime is { } limit )
 			{
 				var stop = go.AddComponent<ParticleEmissionStop>();
@@ -670,12 +706,13 @@ internal static class ParticlePrefab
 				initializer.SpatialFrequency = noise.Space;
 				initializer.TemporalFrequency = noise.Time;
 			}
-			if ( animationRate is { } rate )
+			if ( manualSheet || animationRate.HasValue )
 			{
+				var rate = animationRate.GetValueOrDefault();
 				effect.SheetSequence = true;
 				effect.SnapToFrame = snapToFrame;
-				effect.SequenceTime = fitToLife ? new ParticleFloat( 0, rate ) { Evaluation = ParticleFloat.EvaluationType.Life } : 0f;
-				effect.SequenceSpeed = fitToLife ? 0f : rate;
+				effect.SequenceTime = manualSheet ? manualFrame.GetValueOrDefault() : fitToLife ? new ParticleFloat( 0, rate ) { Evaluation = ParticleFloat.EvaluationType.Life } : 0f;
+				effect.SequenceSpeed = fitToLife || manualSheet ? 0f : rate;
 				if ( sequence is { } ids ) effect.SequenceId = ParticleSequence.SeededId( ids.Min, ids.Max, sequenceChoices );
 			}
 			else if ( sequence is { } range )
@@ -825,6 +862,7 @@ internal static class ParticlePrefab
 				draw.Alignment = ParticleSpriteRenderer.BillboardAlignment.Particle;
 				go.AddComponent<ParticleSpriteNormal>().DefaultNormal = normal;
 			}
+			if ( manualSheet ) draw.DepthFeather = feather;
 			draw.WrapSheetSequences = ident != "hlalyx";
 			draw.Sprite = sprite;
 			draw.VelocityStretch = trail;
