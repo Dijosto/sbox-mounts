@@ -33,7 +33,7 @@ public sealed class ParticleLocalVelocity : Component
 		var velocity = Minimum;
 		if ( Minimum != Maximum )
 			velocity += (Maximum - Minimum) * new Vector3( Game.Random.Float(), Game.Random.Float(), Game.Random.Float() );
-		var axes = inputs?.Find( ControlPoint )?.Orientation ?? (ControlPoint == 0 ? WorldRotation : Rotation.Identity);
+		var axes = ParticleControlPoints.Axes( inputs, ControlPoint, WorldRotation );
 		particle.Velocity += axes * velocity;
 	}
 }

@@ -14,8 +14,14 @@ public sealed class ParticleRingWave : Component
 
 	[Property] public ParticleVector3? PositionOffset { get; set; }
 	[Property] public bool LocalOffset { get; set; }
+	[Property] public int OffsetControlPoint { get; set; }
+	ParticleControlPoints inputs;
 
-	protected override void OnEnabled() => Effect.OnParticleCreated += Initialize;
+	protected override void OnEnabled()
+	{
+		if ( LocalOffset ) inputs = Components.GetInAncestorsOrSelf<ParticleControlPoints>();
+		Effect.OnParticleCreated += Initialize;
+	}
 	protected override void OnDisabled() => Effect.OnParticleCreated -= Initialize;
 
 	void Initialize( Particle particle )
@@ -34,7 +40,7 @@ public sealed class ParticleRingWave : Component
 		particle.Velocity += outward * speed;
 
 		if ( PositionOffset is { } offset )
-			ParticlePositionOffset.Apply( particle, offset, LocalOffset ? WorldRotation : Rotation.Identity );
+			ParticlePositionOffset.Apply( particle, offset, LocalOffset ? ParticleControlPoints.Axes( inputs, OffsetControlPoint, WorldRotation ) : Rotation.Identity );
 	}
 
 	internal sealed class Definition
@@ -68,7 +74,7 @@ public sealed class ParticleRingWave : Component
 
 		static bool Scalar( object input, out float value ) => ParticleLiteral.Scalar( input, out value ) && float.IsFinite( value );
 
-		internal ParticleRingEmitter Create( GameObject go, bool move, ParticleVector3? offset, bool localOffset )
+		internal ParticleRingEmitter Create( GameObject go, bool move, ParticleVector3? offset, bool localOffset, int offsetControlPoint )
 		{
 			var emitter = go.AddComponent<ParticleRingEmitter>();
 			emitter.Radius = radius;
@@ -80,6 +86,7 @@ public sealed class ParticleRingWave : Component
 				wave.Orientation = orientation;
 				wave.PositionOffset = offset;
 				wave.LocalOffset = localOffset;
+				wave.OffsetControlPoint = offsetControlPoint;
 				wave.HorizontalSpeed = horizontal;
 				wave.RadialSpeed = move ? new Vector2( minimum, maximum ) : Vector2.Zero;
 			}

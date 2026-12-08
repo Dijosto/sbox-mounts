@@ -4,20 +4,23 @@ using System.Collections.Generic;
 namespace SourceEngine2;
 
 [Hide]
-public sealed class ParticlePositionOffset : Component
+public class ParticlePositionOffset : Component
 {
 	[RequireComponent] public ParticleEffect Effect { get; set; }
 	[Property] public ParticleVector3 Offset { get; set; }
+	[Property] public int ControlPoint { get; set; }
 	[Property] public bool LocalSpace { get; set; }
 
-	internal static bool TryRead( Dictionary<string, object> entry, out ParticleVector3 offset, out bool localSpace )
+	internal static bool TryRead( Dictionary<string, object> entry, out ParticleVector3 offset, out bool localSpace, out int controlPoint )
 	{
 		Vector3 min = default, max = default;
 		localSpace = false;
+		controlPoint = 0;
 		offset = default;
 		foreach ( var (key, parameter) in entry )
 		{
 			if ( key == "_class" ) continue;
+			if ( key == "m_nControlPointNumber" && int.TryParse( parameter?.ToString(), out controlPoint ) && controlPoint >= 0 ) continue;
 			if ( key == "m_OffsetMin" && ParticleLiteral.Vector( parameter, out min ) ) continue;
 			if ( key == "m_OffsetMax" && ParticleLiteral.Vector( parameter, out max ) ) continue;
 			if ( key == "m_bLocalCoords" && parameter is bool local ) { localSpace = local; continue; }
@@ -27,10 +30,20 @@ public sealed class ParticlePositionOffset : Component
 		return true;
 	}
 
-	protected override void OnEnabled() => Effect.OnParticleCreated += Initialize;
+	ParticleControlPoints inputs;
+
+	protected override void OnEnabled()
+	{
+		if ( LocalSpace ) inputs = Components.GetInAncestorsOrSelf<ParticleControlPoints>();
+		Effect.OnParticleCreated += Initialize;
+	}
 	protected override void OnDisabled() => Effect.OnParticleCreated -= Initialize;
 
-	void Initialize( Particle particle ) => Apply( particle, Offset, LocalSpace ? WorldRotation : Rotation.Identity );
+	protected virtual void Initialize( Particle particle )
+	{
+		var rotation = LocalSpace ? ParticleControlPoints.Axes( inputs, ControlPoint, WorldRotation ) : Rotation.Identity;
+		Apply( particle, Offset, rotation );
+	}
 
 	internal static void Apply( Particle particle, ParticleVector3 range, Rotation rotation )
 	{
