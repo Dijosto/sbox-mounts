@@ -108,6 +108,9 @@ public sealed partial class Bloon
 	// Sounds waiting to play, and when its armour may next sound hit.
 	readonly List<(TimeUntil At, string[] Sounds)> sounding = [];
 	TimeUntil armourSounds;
+	// How many of the Diamondback's middles its skulls have broken off, and how long the last leaves it untouchable.
+	[Sync( SyncFlags.FromHost )] public int MiddlesBroken { get; set; }
+	TimeUntil skullSafe;
 	TimeUntil nextRocks;
 
 	float shield;
@@ -132,7 +135,7 @@ public sealed partial class Bloon
 	float nextBleed;
 
 	// Of the moves, the first of a kind.
-	GameModel.BossMove Move( string kind ) => BossMoves.FirstOrDefault( m => m.Kind == kind );
+	GameModel.BossMove Move( string kind, GameModel.BossMove[] of = null ) => (of ?? BossMoves).FirstOrDefault( m => m.Kind == kind );
 
 	float Share => MaxHealth > 0 ? Health / MaxHealth : 1;
 	const float Reached = 1e-5f;
@@ -156,6 +159,7 @@ public sealed partial class Bloon
 		immuneTo = 0;
 		(invulnerable, pace, armour, shield, tail, heat, heatFired, ethereal) = (false, 1, 0, 0, 0, 0, 0, false);
 		(ArmourLeft, TailLeft, Phased) = (-1, -1, false);
+		(MiddlesBroken, skullSafe) = (0, 0);
 		foreach ( var move in BossMoves )
 		{
 			switch ( move.Kind )
@@ -180,8 +184,7 @@ public sealed partial class Bloon
 					entering = move.Number( "spawnTime" );
 					Play( move.Text( "spawn" ) );
 					break;
-				case "BloonSpeedUpZoneModel":
-					// All the game keeps of it is what shows as the boss is placed.
+				case "BloonSpawnEffectModel":
 					if ( move.Effect( "effect" ) is not { } placed ) break;
 					// It is shown where the boss is put on its track, which it isn't yet.
 					var (put, facing) = (WorldPosition, WorldRotation);
@@ -256,6 +259,7 @@ public sealed partial class Bloon
 				if ( next < shares.Length ) nextShare[move] = shares[next];
 				else nextShare.Remove( move );
 			}
+			if ( Move( "DiamondbackBehaviorModel" ) is { } skulled ) DiamondbackSkull( skulled );
 			Act( move.Texts( "actions" ) );
 		}
 
@@ -459,14 +463,14 @@ public sealed partial class Bloon
 	/// <summary>
 	/// Its armour or shield sounds hit, so many times a second at most, and sounds broken once gone.
 	/// </summary>
-	void ArmourHit( bool broken )
+	void ArmourHit( bool broken, GameModel.BossMove[] of = null )
 	{
 		if ( broken )
 		{
-			Hear( Move( "CreateSoundOnBreakArmourModel" )?.Texts( "sounds" ) ?? [] );
+			Hear( Move( "CreateSoundOnBreakArmourModel", of )?.Texts( "sounds" ) ?? [] );
 			return;
 		}
-		if ( Move( "CreateSoundOnDamageArmourModel" ) is not { } hit || !armourSounds ) return;
+		if ( Move( "CreateSoundOnDamageArmourModel", of ) is not { } hit || !armourSounds ) return;
 		armourSounds = 1f / Math.Max( 1, hit.Count( "limit" ) );
 		Hear( hit.Texts( "sounds" ) );
 	}
@@ -498,7 +502,6 @@ public sealed partial class Bloon
 		var bloon = Release( stats, distance, move.Yes( "invulnerable" ) ? move.Number( "animation" ) : 0, stats.Health * move.Number( "healthPercent" ) );
 		if ( bloon is null ) return;
 		if ( raisingSouls ) souls.Add( bloon );
-		if ( Move( "BloonSpawnEffectModel" )?.Effect( "effect" ) is { } effect ) Projectile.Shown( effect.Asset, bloon.WorldPosition, WorldRotation, effect.Lifespan, effect.Scale );
 	}
 
 	/// <summary>
@@ -698,6 +701,27 @@ public sealed partial class Bloon
 	}
 
 	/// <summary>
+	/// A skull of the Diamondback's: its front middle breaks off and the rest close up behind the head, every
+	/// segment does what it does at a skull (each middle left lets out bloons), its tail's shield comes back whole,
+	/// and nothing touches it for a while.
+	/// </summary>
+	void DiamondbackSkull( GameModel.BossMove diamondback )
+	{
+		int middles = diamondback.Count( "middles" );
+		if ( MiddlesBroken < middles ) MiddlesBroken++;
+		string skull = diamondback.Text( "skull" );
+		Act( [skull] );
+		var middle = BloonKind.Stats( diamondback.Text( "middle" ) )?.Moves ?? [];
+		for ( int i = MiddlesBroken; i < middles; i++ )
+		{
+			foreach ( var move in middle ) if ( move.Id == skull ) Do( move );
+		}
+		(tailBroken, tail, TailLeft) = (false, tailAll, 1);
+		Act( [diamondback.Text( "shieldRegrown" )] );
+		skullSafe = diamondback.Number( "skullInvulnerable" );
+	}
+
+	/// <summary>
 	/// What of a hit a boss takes: none while it can't be touched; its shields and armour take it first. A hit
 	/// can't take it past the next share of its health it does something at, if the game says so.
 	/// </summary>
@@ -705,7 +729,7 @@ public sealed partial class Bloon
 	{
 		if ( !untouchable ) return false;
 		if ( BossMoves.Length == 0 ) return true;
-		if ( Dying || invulnerable || !entering ) return false;
+		if ( Dying || invulnerable || !entering || !skullSafe ) return false;
 		// Its armour shrugs off the towers of the set it is immune to, and the boss under it with it.
 		if ( armour > 0 && (immuneTo & set) != 0 )
 		{
@@ -732,6 +756,8 @@ public sealed partial class Bloon
 			tail -= taken;
 			damage -= taken / diamondback.Number( "tailDamage" );
 			TailLeft = tail / tailAll;
+			// The tail's shield sounds as its own segment says.
+			ArmourHit( tail <= 0, BloonKind.Stats( diamondback.Text( "tail" ) )?.Moves );
 			if ( tail <= 0 )
 			{
 				tailBroken = true;
@@ -799,7 +825,12 @@ public sealed partial class Bloon
 	void ShowBoss()
 	{
 		if ( BossMoves.Length == 0 && !IsTieredBoss ) return;
-		if ( Networking.IsHost && Dying && dyingFor ) FinishDeath();
+		if ( Networking.IsHost && Dying && dyingFor )
+		{
+			// What is left of it shows as it goes.
+			if ( Move( "BloonDeathEffectModel" )?.Effect( "effect" ) is { } left ) Projectile.Shown( left.Asset, WorldPosition, WorldRotation, left.Lifespan, left.Scale );
+			FinishDeath();
+		}
 
 		if ( IsTieredBoss && shown != Stats.Id )
 		{
@@ -861,12 +892,12 @@ public sealed partial class Bloon
 	{
 		if ( BossName != "Diamondback" || Move( "DiamondbackBehaviorModel" ) is not { } diamondback ) return;
 		var scale = BloonsTD6Mount.Scale;
-		if ( segmentsFor != Stats.Id )
+		if ( segmentsFor != $"{Stats.Id}/{MiddlesBroken}" )
 		{
-			segmentsFor = Stats.Id;
+			segmentsFor = $"{Stats.Id}/{MiddlesBroken}";
 			foreach ( var (old, _, _) in segments ) if ( old.IsValid() ) old.GameObject.Destroy();
 			segments.Clear();
-			int middles = diamondback.Count( "middles" );
+			int middles = Math.Max( 0, diamondback.Count( "middles" ) - MiddlesBroken );
 			for ( int i = 0; i <= middles; i++ )
 			{
 				string part = i < middles ? "Middle" : "Tail";

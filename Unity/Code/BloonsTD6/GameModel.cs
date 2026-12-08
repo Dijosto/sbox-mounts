@@ -1125,8 +1125,9 @@ internal sealed partial class GameModel
 			("AddHeatActionModel", "AgeingDestroyModel", 16),
 			("RemoveAllDotActionModel", "PsiBloonBehaviorModel", 6),
 			("DiamondbackBehaviorModel", "DamageStateModel", 7),
-			("BloonSpeedUpZoneModel", "DamageOverTimeModel", -22),
-			("BloonSpawnEffectModel", "AgeingDestroyModel", 22),
+			// The Diamondback's: how it comes in, and what is left of it once gone.
+			("BloonDeathEffectModel", "AgeingDestroyModel", 22),
+			("BloonSpawnEffectModel", "AgeingDestroyModel", 23),
 			("OverheatTriggerModel", "MoabBarrageBloonBehaviorModel", 7),
 			("BadImmunityModel", "AgeingDestroyModel", 18),
 			("MinibossImmunityModel", "MoabBarrageBloonBehaviorModel", -1),
@@ -3412,7 +3413,8 @@ internal sealed partial class GameModel
 				Text( ref fields, false );
 				float speed = F32( fields + 97 );
 				int health = I32( fields + 54 );
-				if ( !(speed > 0 && speed < 10000) || health <= 0 ) continue;
+				// The Diamondback's segments and the Lych's tombstones don't go anywhere of themselves.
+				if ( !(speed >= 0 && speed < 10000) || health <= 0 ) continue;
 				found.Add( (new( id, baseId, speed, health, I32( fields + 24 ), [], [] ) { Behaviours = I32( fields + 8 ) }, I32( fields + 4 )) );
 				at = fields + Fixed - 1;
 			}
@@ -3500,7 +3502,7 @@ internal sealed partial class GameModel
 			["AddHeatActionModel"] = "z:id|f:heat",
 			["RemoveAllDotActionModel"] = "z:id|s:effect f:height f:lifespan",
 			["DiamondbackBehaviorModel"] = "z:head z:middle z:tail i:middles f:spacing f:headSpacing f:tailSpacing f:shieldRegrow z:shieldBroken z:shieldRegrown s:repair f:skullInvulnerable f:bleed z:skull S:shieldStates f:shieldHealth f:tailDamage b:intro",
-			["BloonSpeedUpZoneModel"] = "E:effect",
+			["BloonDeathEffectModel"] = "E:effect",
 			["BloonSpawnEffectModel"] = "E:effect",
 			["OverheatTriggerModel"] = "s:explosion s:stun s:fullscreen N:sounds f:maxHeat f:effectCooldown f:effectTime f:immuneHeat f:damagedHeat f:idleDelay f:abilityCooldown f:passive f:idle f:ice f:burn f:decay f:stun f:abilityHeat S:abilityTowers z:animation b:fillOnSpawn",
 			["BadImmunityModel"] = "",
