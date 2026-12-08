@@ -798,6 +798,12 @@ internal sealed class ScriptedMotion
 	/// </summary>
 	public Color FirstColour = Color.White, LastColour = Color.White;
 	public System.Numerics.Vector2 Scroll;
+
+	/// <summary>
+	/// Where a sliding picture starts and the offset past which it goes back there (the game's ScrollTexture min and
+	/// max), and whether its picture is mirrored across and up.
+	/// </summary>
+	public System.Numerics.Vector2 ScrollRange = new( 0, 1 ), ScrollFlip;
 }
 
 /// <summary>
@@ -806,9 +812,16 @@ internal sealed class ScriptedMotion
 internal sealed record MaterialChange( Vector2 Scroll, bool Pulses, Color First, Color Last, float[] Points, float Length, bool Loops )
 {
 	/// <summary>
+	/// A slide as the game's ScrollTexture keeps it, in Unity's offsets: <see cref="Scroll"/> is how fast along one
+	/// axis; it starts at x, going back to x as it passes y; the picture mirrored on the axes <see cref="ScrollFlip"/> has.
+	/// </summary>
+	public Vector2 ScrollRange { get; init; } = new( 0, 1 );
+	public Vector2 ScrollFlip { get; init; }
+
+	/// <summary>
 	/// How many points of the curve the material keeps.
 	/// </summary>
 	public const int PointCount = 32;
 
-	public string Key => $"{Scroll}|{Pulses}|{First}|{Last}|{Length}|{Loops}|{string.Join( ",", Points ?? [] )}";
+	public string Key => $"{Scroll}|{ScrollRange}|{ScrollFlip}|{Pulses}|{First}|{Last}|{Length}|{Loops}|{string.Join( ",", Points ?? [] )}";
 }

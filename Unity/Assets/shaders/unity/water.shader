@@ -1,5 +1,6 @@
 // The water of Bloons TD 6's maps, worked out as the game's own shaders work it out: panning sea and lakes, waterfalls
-// (and the sulfur one), splashes, ripples, shore foam and pools. F_WATER says which. Every value is the material's
+// (and the sulfur one), splashes, ripples, shore foam, pools, whirlpools, the puke wave and the moonlit terrains
+// whose water is distorted under a moon's light. F_WATER says which. Every value is the material's
 // property of the same name with g in front of it (g_Water_Speed for _Water_Speed), its colours made linear; the
 // pictures are g_tWater0 to g_tWater2 in the order the game's shader names them. Unity's UVs run up where ours run
 // down, so the sums are done in Unity's and every picture is read the other way up.
@@ -11,7 +12,7 @@ Mode( Depth, S_MODE_DEPTH );
 #include "sbox/features.slangh"
 Feature( F_TRANSLUCENT, 0..1, "Blending" );
 Feature( F_UNITY_ADDITIVE, 0..1, "Blending" );
-Feature( F_WATER, 0..6( 0="Panning", 1="Waterfall", 2="Sulfur Waterfall", 3="Splash", 4="Ripples", 5="Shore Foam", 6="Pool" ), "Water" );
+Feature( F_WATER, 0..9( 0="Panning", 1="Waterfall", 2="Sulfur Waterfall", 3="Splash", 4="Ripples", 5="Shore Foam", 6="Pool", 7="Whirlpool", 8="Puke", 9="Moon" ), "Water" );
 
 StaticCombo( S_TRANSLUCENT, F_TRANSLUCENT, Sys( ALL ) );
 StaticCombo( S_WATER, F_WATER, Sys( ALL ) );
@@ -164,8 +165,16 @@ SamplerState g_sWaterClampV < Filter( BILINEAR ); AddressU( WRAP ); AddressV( CL
 	#define WATER_SAMPLER g_sBilinearWrap
 #endif
 
-// A picture read at a Unity UV.
+// A picture read at a Unity UV; the whirlpool and the puke read theirs at the middle of a texel, at full size.
 #define PICTURE( texture, at ) Tex2DS( texture, WATER_SAMPLER, float2( ( at ).x, 1.0 - ( at ).y ) )
+#define PICTURE_CLAMPED( texture, at ) Tex2DS( texture, g_sBilinearClamp, float2( ( at ).x, 1.0 - ( at ).y ) )
+#define PICTURE_TEXEL( texture, at ) texture.SampleLevel( WATER_SAMPLER, float2( ( at ).x, 1.0 - ( at ).y ), 0 )
+
+// The middle of the texel a Unity UV falls in, as Shader Graph's point reads take it (its V half a texel the other way).
+float2 TexelMiddle( float2 at, float4 size )
+{
+	return float2( ( floor( at.x * size.z - 0.5 ) + 0.5 ) * size.x, ( floor( at.y * size.w + 0.5 ) + 0.5 ) * size.y );
+}
 
 // Overlay blending, by Shader Graph's Blend node: the base's dark half multiplied, its light half screened.
 float3 Overlay( float3 base, float3 blend )
@@ -232,6 +241,39 @@ float4 g_FoamColor;
 float4 g_Tint;
 float g_DepthContrast < Default( 1.0 ); >;
 float g_DepthRange < Default( 1.0 ); >;
+// Whirlpools
+float g_Swirl_Scale;
+float g_Swirl_Length_Scale;
+float g_Swirl_Rotation_Speed;
+float g_Swirl_Brightness;
+float4 g_Water_Colour_Rim;
+float4 g_Water_Colour_Centre;
+float4 g_Swirl_Colour;
+float4 g_Swirl_Texture_TexelSize < Default4( 1.0, 1.0, 1.0, 1.0 ); >;
+// The puke wave
+float4 g_Noise01UVTile;
+float4 g_Noise02UVTile;
+float4 g_Tex1SpeedXY;
+float4 g_Tex2SpeedXY;
+float g_1stTexStep;
+float g_2ndTexStep;
+float4 g_Color_0;
+float4 g_Color_1;
+float4 g_Color_2;
+float g_VerticalMaskOffset;
+float g_VerticalMaskDistribution;
+float4 g_Noise01_TexelSize < Default4( 1.0, 1.0, 1.0, 1.0 ); >;
+float4 g_Noise02_TexelSize < Default4( 1.0, 1.0, 1.0, 1.0 ); >;
+// Moonlit terrain: its mask held at its edges, or repeating, as the material's picture is set.
+float g_DistortSpeed;
+float4 g_DistortTiling;
+float4 g_DistortOffset;
+float g_DistortionIntensity;
+float4 g_MoonColor;
+float4 g_MoonTIlingXY;
+float4 g_MoonOffsetXY;
+float g_MoonIntensity;
+float g_flWater2Clamped;
 // The pool's pictures' tiling and offset (Unity's _ST).
 float4 g_vWater0ST < Default4( 1.0, 1.0, 0.0, 0.0 ); >;
 float4 g_vWater1ST < Default4( 1.0, 1.0, 0.0, 0.0 ); >;
@@ -315,6 +357,35 @@ float4 g_vWater1ST < Default4( 1.0, 1.0, 0.0, 0.0 ); >;
 	float grey = dot( pool.rgb, float3( 0.299, 0.587, 0.114 ) );
 	float3 tinted = ( pool.rgb + ( grey - pool.rgb ) * 0.91 ) * 1.3 * g_Tint.rgb;
 	colour = lerp( pool.rgb, lerp( pool.rgb, tinted, g_Lerp ), 1.0 - abs( sign( g_DoTint - 1.0 ) ) );
+#elif ( S_WATER == 7 )
+	// A whirlpool: its picture wound round the middle, turning, lit in streaks travelling inward, over water from
+	// the centre's colour out to the rim's.
+	float2 from = uv - 0.5;
+	float around = atan2( from.x, from.y ) * g_Swirl_Length_Scale;
+	float out_ = length( from ), wound = out_ * g_Swirl_Scale;
+	float2 at = float2( t * g_Swirl_Rotation_Speed + wound * 1.5, around * 0.159154952 + wound * 1.5 );
+	float swirl = step( 0.23, PICTURE_TEXEL( g_tWater0, TexelMiddle( at, g_Swirl_Texture_TexelSize ) ).r );
+	float fade = pow( abs( wound * 1.03092778 ), 0.77 );
+	float reach = min( out_ * 2.38095236, 1.0 );
+	float streak = frac( t * g_Swirl_Rotation_Speed * 3.0 + wound * 6.0 ) * reach;
+	float amount = swirl * ( 1.0 - fade ) * streak * min( fade, 1.0 ) * g_Swirl_Brightness;
+	float3 water = lerp( g_Water_Colour_Centre.rgb, g_Water_Colour_Rim.rgb, pow( reach, g_Colour_Blend_Point ) );
+	colour = lerp( water, g_Swirl_Colour.rgb, abs( amount ) );
+#elif ( S_WATER == 8 )
+	// Two noises scrolling, each cut at a step: the second's cut shows the wave, the first's adds a colour to it.
+	float2 first = uv * g_Noise01UVTile.xy + t * g_Tex1SpeedXY.xy, second = uv * g_Noise02UVTile.xy + t * g_Tex2SpeedXY.xy;
+	float inverse = 1.0 - PICTURE_TEXEL( g_tWater0, TexelMiddle( first, g_Noise01_TexelSize ) ).r;
+	float cut = step( PICTURE_TEXEL( g_tWater1, TexelMiddle( second, g_Noise02_TexelSize ) ).r, g_2ndTexStep );
+	float marked = step( inverse, g_1stTexStep );
+	alpha = saturate( ( uv.y - g_VerticalMaskOffset ) * g_VerticalMaskDistribution * ( cut + marked ) );
+	colour = lerp( g_Color_1.rgb, g_Color_0.rgb, inverse ) + g_Color_2.rgb * marked;
+#elif ( S_WATER == 9 )
+	// The terrain's picture, with the moon's light laid over it through a mask that a drifting picture bends.
+	float bend = PICTURE( g_tWater1, uv * g_DistortTiling.xy + g_DistortOffset.xy + float2( 0.0, g_DistortSpeed * t ) ).x;
+	float2 moon = uv * g_MoonTIlingXY.xy + g_MoonOffsetXY.xy + bend * g_DistortionIntensity;
+	float mask = lerp( PICTURE( g_tWater2, moon ).x, PICTURE_CLAMPED( g_tWater2, moon ).x, g_flWater2Clamped );
+	float lit = moon.y * mask;
+	colour = PICTURE( g_tWater0, uv ).rgb + saturate( lit ) * lit * g_MoonColor.rgb * g_MoonIntensity;
 #endif
 
 	FinalCombinerInput_t surface = PS_CommonProcessing( i );

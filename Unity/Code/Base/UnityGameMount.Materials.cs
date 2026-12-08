@@ -78,7 +78,14 @@ public abstract partial class UnityGameMount
 		}
 
 		var copy = material.CreateCopy( $"{material.Name}/changed{changedMaterials.Count}" );
-		if ( change.Scroll != default ) copy.Set( "g_vTexCoordScrollSpeed", change.Scroll );
+		if ( change.Scroll != default )
+		{
+			copy.Set( "g_flScrollHeld", 1f );
+			copy.Set( "g_flScrollRate", change.Scroll.x + change.Scroll.y );
+			copy.Set( "g_vScrollAxis", change.Scroll.x != 0 ? new Vector2( 1, 0 ) : new Vector2( 0, 1 ) );
+			copy.Set( "g_vScrollRange", change.ScrollRange );
+			copy.Set( "g_vScrollFlip", change.ScrollFlip );
+		}
 		if ( change.Pulses )
 		{
 			copy.SetFeature( "F_UNITY_PULSE", 1 );
@@ -181,11 +188,12 @@ public abstract partial class UnityGameMount
 	// The game's water shaders, in the order of water.shader's F_WATER, and the pictures each reads, in the order of
 	// its g_tWater slots.
 	static readonly string[] WaterShaders = ["Shader Graphs/WaterPanning", "Shader Graphs/Waterfall", "Shader Graphs/WaterfallSulfur",
-		"Shader Graphs/WaterSplash", "Shader Graphs/WaterRipples", "Shader Graphs/ShoreFoam", "NinjaKiwi/BTD6/Pool"];
+		"Shader Graphs/WaterSplash", "Shader Graphs/WaterRipples", "Shader Graphs/ShoreFoam", "NinjaKiwi/BTD6/Pool",
+		"Shader Graphs/Swirl", "Shader Graphs/Puke", "NinjaKiwi/BTD6/MoonDistort"];
 	static readonly string[][] WaterPictures = [["_Water_Texture"], ["_Foam_Noise_Texture", "_Water_Noise_Texture"], ["_Foam_Noise_Texture", "_Water_Noise_Texture"],
 		["_Noise_Texture"], ["_Noise_Texture"],
 		["_SampleTexture2D_8f16b3254c0c4ba4bb7e69aca5ae4986_Texture_1_Texture2D", "_SampleTexture2D_ae18947572464f7899e224625f88de5f_Texture_1_Texture2D", "_SampleTexture2D_f112c068983b43cf9082332f98d22981_Texture_1_Texture2D"],
-		["_DistortionTex", "_NoiseTex"]];
+		["_DistortionTex", "_NoiseTex"], ["_Swirl_Texture"], ["_Noise01", "_Noise02"], ["_MainTex", "_DistortTex", "_MaskTex"]];
 
 	// Water whose vertices move in its own object's space: each renderer of it gets a copy that knows that space.
 	readonly HashSet<Material> framedWater = [];
@@ -200,9 +208,9 @@ public abstract partial class UnityGameMount
 	{
 		var material = Material.Create( name, WaterShader );
 		material.SetFeature( "F_WATER", kind );
-		// The waterfalls, splashes, ripples and foam lie over what is behind them (as their shaders blend); the sea and
-		// pools hide it.
-		material.SetFeature( "F_TRANSLUCENT", kind is >= 1 and <= 5 ? 1 : 0 );
+		// The waterfalls, splashes, ripples, foam and the puke wave lie over what is behind them (as their shaders
+		// blend); the sea, pools, whirlpools and moonlit terrain hide it.
+		material.SetFeature( "F_TRANSLUCENT", kind is >= 1 and <= 5 or 8 ? 1 : 0 );
 		material.SetFeature( "F_UNITY_ADDITIVE", 0 );
 		material.SetFeature( "F_RENDER_BACKFACES", state.Cull.Of( floats ) == 0 ? 1 : 0 );
 		material.Set( "g_flAlphaRef", -1f );
@@ -240,7 +248,16 @@ public abstract partial class UnityGameMount
 			int slot = Array.IndexOf( pictures, entry.String( "first" ) );
 			if ( slot < 0 ) continue;
 			var picture = entry.Struct( "second" );
-			if ( !picture.Pointer( "m_Texture" ).IsNull && LoadTexture( asset.Resolve( picture.Pointer( "m_Texture" ) ) ) is { } texture ) material.Set( $"g_tWater{slot}", texture );
+			var image = picture.Pointer( "m_Texture" ).IsNull ? default : asset.Resolve( picture.Pointer( "m_Texture" ) );
+			if ( image.IsValid && LoadTexture( image ) is { } texture ) material.Set( $"g_tWater{slot}", texture );
+			if ( image.IsValid && image.ClassId == ClassId.Texture2D )
+			{
+				// What Unity gives a shader of its texture's size, and whether the picture is held at its edges.
+				var read = image.Read();
+				float width = read.Int( "m_Width" ), height = read.Int( "m_Height" );
+				material.Set( $"g{entry.String( "first" )}_TexelSize", new Vector4( 1 / width, 1 / height, width, height ) );
+				material.Set( $"g_flWater{slot}Clamped", read.Struct( "m_TextureSettings" )?.Int( "m_WrapU" ) == 1 ? 1f : 0f );
+			}
 			var scale = picture.Struct( "m_Scale" );
 			var offset = picture.Struct( "m_Offset" );
 			material.Set( $"g_vWater{slot}ST", new Vector4( scale.Float( "x" ), scale.Float( "y" ), offset.Float( "x" ), offset.Float( "y" ) ) );
@@ -279,6 +296,23 @@ public abstract partial class UnityGameMount
 		}
 	}
 
+	// The game's shaders that a ScrollTexture slides, by their _ScrollX and _ScrollY.
+	static readonly string[] ScrolledShaders = ["NinjaKiwi/BTD6/UnlitWithDiffuseScrolling", "NinjaKiwi/BTD6/UnlitWithDiffuseTransparent",
+		"NinjaKiwi/BTD6/LitTransparentScroll"];
+
+	/// <summary>
+	/// Whether a material's shader is one the game's ScrollTexture slides.
+	/// </summary>
+	internal bool ReadsScroll( UnityAsset material )
+	{
+		if ( !material.IsValid || material.ClassId != ClassId.Material ) return false;
+		return Array.IndexOf( ScrolledShaders, ReadShaderState( material.Resolve( material.Read().Pointer( "m_Shader" ) ) ).Name ) >= 0;
+	}
+
+	// The game's shaders that leave out their picture's tiling and offset.
+	static readonly string[] UnscaledShaders = ["NinjaKiwi/BTD6/UnlitWithDiffuse", "NinjaKiwi/BTD6/UnlitWithDiffuseScrolling",
+		"NinjaKiwi/BTD6/UnlitWithDiffuseTransparent", "NinjaKiwi/BTD6/LitTransparentScroll"];
+
 	// Unity's texture formats that hold no alpha: RGB24, RGB565, DXT1, ETC and ETC2.
 	internal static readonly int[] OpaqueFormats = [3, 7, 10, 34, 45];
 
@@ -306,6 +340,20 @@ public abstract partial class UnityGameMount
 			// Textures are turned upright, so their V axis runs the other way.
 			material.Set( "g_vTexCoordScale", new Vector2( scale.Float( "x" ), scale.Float( "y" ) ) );
 			material.Set( "g_vTexCoordOffset", new Vector2( offset.Float( "x" ), 1 - scale.Float( "y" ) - offset.Float( "y" ) ) );
+			// The game's own unlit shaders read the mesh's UV as it is, moved only by their _ScrollX and _ScrollY.
+			var shaderName = ReadShaderState( asset.Resolve( data.Pointer( "m_Shader" ) ) ).Name;
+			if ( Array.IndexOf( UnscaledShaders, shaderName ) >= 0 )
+			{
+				float x = floats.GetValueOrDefault( "_ScrollX" ), y = floats.GetValueOrDefault( "_ScrollY" );
+				// The lit one adds both to both.
+				if ( shaderName == "NinjaKiwi/BTD6/LitTransparentScroll" )
+				{
+					x = y = x + y;
+					material.Set( "g_flScrollBoth", 1f );
+				}
+				material.Set( "g_vTexCoordScale", Vector2.One );
+				material.Set( "g_vTexCoordOffset", new Vector2( x, -y ) );
+			}
 		}
 
 		var tint = Color.White;

@@ -728,9 +728,12 @@ public abstract partial class UnityGameMount
 				var before = changed.GetValueOrDefault( part.Renderer );
 				if ( motion.Kind == UnityMotion.Kinds.Scroll )
 				{
-					// The engine's pictures are the other way up, so sliding up is sliding down.
-					var scroll = new Vector2( motion.Scroll.X, -motion.Scroll.Y );
-					changed[part.Renderer] = before is null ? new MaterialChange( scroll, false, Color.White, Color.White, null, 1, true ) : before with { Scroll = scroll };
+					var scroll = new Vector2( motion.Scroll.X, motion.Scroll.Y );
+					var range = new Vector2( motion.ScrollRange.X, motion.ScrollRange.Y );
+					var flip = new Vector2( motion.ScrollFlip.X, motion.ScrollFlip.Y );
+					changed[part.Renderer] = before is null
+						? new MaterialChange( scroll, false, Color.White, Color.White, null, 1, true ) { ScrollRange = range, ScrollFlip = flip }
+						: before with { Scroll = scroll, ScrollRange = range, ScrollFlip = flip };
 					continue;
 				}
 				var points = new float[MaterialChange.PointCount];
@@ -1112,7 +1115,14 @@ public abstract partial class UnityGameMount
 					: painted ? Host.LoadPaintedMaterial( part.Renderer.Resolve( pointer ) )
 					: Host.LoadMaterial( part.Renderer.Resolve( pointer ) );
 				material = Host.PlaceMaterial( material, placement );
-				if ( changed.TryGetValue( part.Renderer, out var change ) ) material = Host.ChangeMaterial( material, change );
+				if ( changed.TryGetValue( part.Renderer, out var change ) )
+				{
+					// The game slides only the renderer's first material, and only where its shader reads the slide.
+					int slot = Math.Min( s - firstSubMesh, materials.Length - 1 );
+					if ( change.Scroll != default && (slot != 0 || !Host.ReadsScroll( part.Renderer.Resolve( pointer ) )) )
+						change = change with { Scroll = default };
+					if ( change.Scroll != default || change.Pulses ) material = Host.ChangeMaterial( material, change );
+				}
 				Color32 Paint( int vertex ) => painted ? (Color32)new Color( source.Colors[vertex].x, source.Colors[vertex].y, source.Colors[vertex].z, 1 ) : Color32.White;
 				drawn = drawn is { } so ? so.AddBBox( bounds ) : bounds;
 				var mesh = new Mesh( material ) { Bounds = bounds };

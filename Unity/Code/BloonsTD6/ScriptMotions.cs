@@ -102,16 +102,17 @@ public sealed partial class BloonsTD6Mount
 
 			case "ScrollTexture":
 			{
-				// The picture slides one way, or the other where it is flipped.
+				// The picture slides along one axis from min, going back to min past max; flipping mirrors the picture.
 				float rate = script.Float( "rate" );
 				bool across = script.Bool( "horizontal" );
-				float sign = across ? (script.Bool( "flipUVX" ) ? -1 : 1) : (script.Bool( "flipUVY" ) ? -1 : 1);
 				return new ScriptedMotion
 				{
 					Kind = UnityMotion.Kinds.Scroll,
 					Target = node.Index,
 					Renderer = node.Components.Find( c => c.ClassId is ClassId.MeshRenderer or ClassId.SkinnedMeshRenderer or ClassId.SpriteRenderer ),
-					Scroll = across ? new( rate * sign, 0 ) : new( 0, rate * sign )
+					Scroll = across ? new( rate, 0 ) : new( 0, rate ),
+					ScrollRange = new( script.Float( "min" ), script.Float( "max" ) ),
+					ScrollFlip = new( script.Bool( "flipUVX" ) ? 1 : 0, script.Bool( "flipUVY" ) ? 1 : 0 )
 				};
 			}
 

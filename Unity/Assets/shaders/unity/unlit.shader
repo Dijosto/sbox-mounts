@@ -32,9 +32,28 @@ struct PS_INPUT
 #if ( PROGRAM == VFX_PROGRAM_VS )
 #include "sbox/standard_vertex_processing.slangh"
 
+// A picture the game's ScrollTexture slides (where g_flScrollHeld says so), worked out in Unity's UV: the slide
+// starts at the range's first value and moves at the rate along one axis, going back to the start once it passes the
+// range's second value (which only a rising slide can); the picture is mirrored on the flipped axes, and the slide
+// added on its axis, or on both for the lit shader that adds both its offsets to both.
+float g_flScrollHeld < Default( 0.0 ); >;
+float g_flScrollRate;
+float2 g_vScrollAxis;
+float2 g_vScrollRange < Default2( 0.0, 1.0 ); >;
+float2 g_vScrollFlip;
+float g_flScrollBoth;
+
 [shader( "vertex" )] PS_INPUT MainVs( VS_INPUT i )
 {
 	PS_INPUT o = VS_SharedStandardProcessing( i );
+	float travel = g_flScrollRate * g_flTime;
+	float span = g_vScrollRange.y - g_vScrollRange.x;
+	float wraps = step( 0.0, g_flScrollRate ) * step( 0.0001, span );
+	float slide = g_vScrollRange.x + travel - wraps * span * floor( travel / max( span, 0.0001 ) );
+	slide = lerp( slide, g_vScrollRange.x, step( span, 0.0 ) * step( 0.0, travel ) );
+	float2 unity = float2( i.vTexCoord.x, 1.0 - i.vTexCoord.y );
+	unity = lerp( unity, 1.0 - unity, g_vScrollFlip ) + lerp( g_vScrollAxis, float2( 1.0, 1.0 ), g_flScrollBoth ) * slide;
+	o.vTextureCoords.xy = lerp( o.vTextureCoords.xy, float2( unity.x, 1.0 - unity.y ), g_flScrollHeld );
 	o.vVertexColor.rgb *= SrgbGammaToLinear( i.vColor.rgb );
 	return VS_CommonProcessing_Post( o );
 }
