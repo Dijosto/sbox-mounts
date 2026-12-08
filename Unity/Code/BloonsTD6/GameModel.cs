@@ -36,6 +36,12 @@ internal sealed partial class GameModel
 		/// </summary>
 		internal int Behaviours { get; init; }
 
+		/// <summary>
+		/// Which of an overlay's pictures fits the bloon (the game's BloonOverlayClass: 0 for a red, up to the bosses
+		/// and the wild bloon), or -1 for none.
+		/// </summary>
+		public int OverlayClass { get; init; } = -1;
+
 		public bool IsBoss => Has( BossTag );
 	}
 
@@ -189,6 +195,11 @@ internal sealed partial class GameModel
 		/// </summary>
 		public float SlowTo = 1, SlowFor;
 		public bool Freezes, SlowsBlimps;
+
+		/// <summary>
+		/// The game's overlay laid over a bloon it slows or freezes, for as long as that lasts.
+		/// </summary>
+		public string HoldOverlay;
 
 		public bool SeesCamo;
 		public List<Made> Makes = [];
@@ -3311,8 +3322,9 @@ internal sealed partial class GameModel
 					break;
 				}
 				case "FreezeModel":
-					if ( Holds( section, id ) is var (frozenFor, _, blimps) )
+					if ( Holds( section, id ) is var (frozenFor, _, blimps, frost) )
 					{
+						projectile.HoldOverlay = frost;
 						projectile.SlowTo = 0;
 						projectile.SlowFor = frozenFor;
 						projectile.Freezes = true;
@@ -3320,8 +3332,9 @@ internal sealed partial class GameModel
 					}
 					break;
 				case "SlowModel":
-					if ( Holds( section, id ) is var (slowFor, slowTo, _) && !projectile.Freezes )
+					if ( Holds( section, id ) is var (slowFor, slowTo, _, slows) && !projectile.Freezes )
 					{
+						projectile.HoldOverlay = slows;
 						projectile.SlowTo = slowTo;
 						projectile.SlowFor = slowFor;
 					}
@@ -3400,13 +3413,14 @@ internal sealed partial class GameModel
 			return madeOnPierce.TryGetValue( id, out int found ) ? found : null;
 		}
 
-		readonly Dictionary<Section, Dictionary<int, (float Lasts, float Speed, bool Blimps)>> holds = [];
+		readonly Dictionary<Section, Dictionary<int, (float Lasts, float Speed, bool Blimps, string Overlay)>> holds = [];
 
 		/// <summary>
 		/// What a freeze or a slow does: how long it lasts, what it leaves of a bloon's speed, and whether
-		/// it takes a blimp. Their objects aren't all the same size, so the section is read through once.
+		/// it takes a blimp, and the overlay it lays over the bloon. Their objects aren't all the same size, so the
+		/// section is read through once.
 		/// </summary>
-		(float Lasts, float Speed, bool Blimps)? Holds( Section section, int id )
+		(float Lasts, float Speed, bool Blimps, string Overlay)? Holds( Section section, int id )
 		{
 			if ( !holds.TryGetValue( section, out var all ) )
 			{
@@ -3414,7 +3428,8 @@ internal sealed partial class GameModel
 				bool freeze = section.Known == "FreezeModel";
 				// The pass of each comes first, then the overlay each shows, then the rest of each.
 				int at = section.Body + Pass * section.Count;
-				for ( int i = 0; i < section.Count; i++ ) Text( ref at, true );
+				var overlays = new string[section.Count];
+				for ( int i = 0; i < section.Count; i++ ) overlays[i] = Text( ref at, true );
 				for ( int i = 0; i < section.Count; i++ )
 				{
 					if ( freeze )
@@ -3422,14 +3437,14 @@ internal sealed partial class GameModel
 						at += 8;
 						Text( ref at, true );
 						bool blimps = data[at + 9] != 0;
-						all[section.First + i] = (F32( at + 17 ), 0, blimps);
+						all[section.First + i] = (F32( at + 17 ), 0, blimps, overlays[i]);
 						at += 21;
 					}
 					else
 					{
 						at += 21;
 						Text( ref at, true );
-						all[section.First + i] = (F32( at + 1 ), F32( at + 5 ), false);
+						all[section.First + i] = (F32( at + 1 ), F32( at + 5 ), false, overlays[i]);
 						at += 15;
 					}
 				}
@@ -3539,7 +3554,7 @@ internal sealed partial class GameModel
 				int health = I32( fields + 54 );
 				// The Diamondback's segments and the Lych's tombstones don't go anywhere of themselves.
 				if ( !(speed >= 0 && speed < 10000) || health <= 0 ) continue;
-				found.Add( (new( id, baseId, speed, health, I32( fields + 24 ), [], [] ) { Behaviours = I32( fields + 8 ) }, I32( fields + 4 )) );
+				found.Add( (new( id, baseId, speed, health, I32( fields + 24 ), [], [] ) { Behaviours = I32( fields + 8 ), OverlayClass = I32( fields ) }, I32( fields + 4 )) );
 				at = fields + Fixed - 1;
 			}
 

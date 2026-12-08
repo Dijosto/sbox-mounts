@@ -186,9 +186,50 @@ public sealed partial class BloonsTD6Mount : UnityGameMount
 		}
 	}
 
+	// The game's overlays by name ("Fire", "GlueBasic"): the layer each is drawn in, and for each class of bloon the
+	// GUID of the prefab laid over one.
+	static readonly Dictionary<string, (int Layer, Dictionary<int, string> ByClass)> overlays = new( StringComparer.Ordinal );
+
+	/// <summary>
+	/// The prefab the game lays over a bloon of an overlay class while an overlay of a name is on it, by GUID, and
+	/// the layer it is drawn in: one in a higher layer is drawn over one in a lower. None if the game draws nothing
+	/// of it over such a bloon.
+	/// </summary>
+	internal static (string Guid, int Layer)? OverlayOf( string name, int overlayClass ) =>
+		name is not null && overlays.TryGetValue( name, out var overlay ) && overlay.ByClass.TryGetValue( overlayClass, out var guid ) ? (guid, overlay.Layer) : null;
+
+	// The game's table of overlays is a script object of its own, which names one for each overlay.
+	void ReadOverlays()
+	{
+		overlays.Clear();
+		foreach ( var (file, table) in ScriptsWith( "overlayTypes" ) )
+		{
+			var listed = table.Struct( "overlayTypes" );
+			if ( listed is null ) continue;
+			var names = listed.Array( "keys" );
+			var each = listed.Array( "values" );
+			for ( int i = 0; i < Math.Min( names.Length, each.Length ); i++ )
+			{
+				if ( names[i] is not string name || each[i] is not UnityStruct pointer ) continue;
+				var overlay = file.Resolve( pointer.AsPointer() );
+				if ( !overlay.IsValid || overlay.Read().Struct( "assets" ) is not { } assets ) continue;
+				var classes = assets.Array<int>( "keys" );
+				var prefabs = assets.Array( "values" );
+				var byClass = new Dictionary<int, string>();
+				for ( int j = 0; j < Math.Min( classes.Length, prefabs.Length ); j++ )
+				{
+					if ( prefabs[j] is UnityStruct reference && reference.String( "guidRef" ) is { Length: > 0 } guid ) byClass[classes[j]] = guid;
+				}
+				overlays[name] = (overlay.Read().Int( "displayLayer" ), byClass);
+			}
+		}
+		if ( overlays.Count == 0 ) Log.Warning( "Bloons TD 6: the game's table of bloon overlays is missing, so what burns or glues a bloon isn't drawn on it." );
+	}
+
 	protected override void Shutdown()
 	{
 		Mounted = null;
+		overlays.Clear();
 		assets.Clear();
 		displays.Clear();
 		pictures.Clear();
@@ -210,6 +251,7 @@ public sealed partial class BloonsTD6Mount : UnityGameMount
 		Game = GameModel.Read( model.IsValid ? model.ReadText() : null, rounds.IsValid ? rounds.Read() : null, problems );
 		foreach ( var problem in problems ) Log.Warning( $"Bloons TD 6: the game's model isn't as this mount expects ({problem}). What depends on it is left out." );
 		ReadDisplays();
+		ReadOverlays();
 		ReadWords( words.IsValid ? words.ReadText() : null );
 		MonkeyKind.List( Game );
 

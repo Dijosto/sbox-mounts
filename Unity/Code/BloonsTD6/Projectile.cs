@@ -344,7 +344,7 @@ public sealed class Projectile : Component
 		bool blimp = bloon.IsBlimp;
 		// Ice holds only what it can pop.
 		bool holds = model.SlowFor > 0 && (!blimp || model.SlowsBlimps) && (!model.Freezes || (bloon.Stats.Immune & model.CantPop) == 0);
-		if ( holds ) bloon.Slow( model.SlowTo, model.SlowFor, model.Freezes );
+		if ( holds ) bloon.Slow( model.SlowTo, model.SlowFor, model.Freezes, model.HoldOverlay );
 		var freed = born ?? [];
 		int before = freed.Count;
 		bool hurt = !model.Damages || bloon.Hurt( model.DamageTo( bloon.Stats ), model.CantPop, thrower, freed );
@@ -358,7 +358,7 @@ public sealed class Projectile : Component
 			{
 				if ( (dot.OnlyIfHurt && !hurt) || !GameModel.BloonFilter.All( dot.Filters, on.Stats ) ) continue;
 				if ( dot.Chance > 0 && Game.Random.Float() >= dot.Chance ) continue;
-				on.Wear( dot.DamageTo( on.Stats ), dot.Every, dot.For, dot.CantPop, thrower, dot.Id, popped ? dot.Layers - 1 : dot.Layers, dot.Delay, dot.Now );
+				on.Wear( dot.DamageTo( on.Stats ), dot.Every, dot.For, dot.CantPop, thrower, dot.Id, popped ? dot.Layers - 1 : dot.Layers, dot.Delay, dot.Now, dot.Overlay );
 				if ( dot.Shown is { } shown ) Shown( shown.Asset, on.WorldPosition, on.WorldRotation, shown.Lifespan, shown.Scale );
 			}
 		}

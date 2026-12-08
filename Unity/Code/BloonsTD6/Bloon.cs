@@ -188,13 +188,105 @@ public sealed partial class Bloon : BaseNpc
 		unzoned = seconds;
 	}
 
-	public void Slow( float speed, float seconds, bool freezes )
+	public void Slow( float speed, float seconds, bool freezes, string overlay = null )
 	{
 		if ( Unstoppable ) return;
 		if ( !let && held < speed ) return;
 		held = Math.Clamp( speed, 0, 1 );
 		let = seconds;
 		frozen = freezes;
+		heldOverlay = overlay;
+	}
+
+	// The overlay of what holds it: glue, ice.
+	string heldOverlay;
+
+	/// <summary>
+	/// The game's overlays laid over it while something is on it, by the game's names for them, a comma between
+	/// each: what burns it, glues it or freezes it.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public string Overlays { get; set; } = "";
+
+	// The overlays drawn on it, by name, and what they were drawn for.
+	readonly Dictionary<string, GameObject> overlaid = [];
+	string overlaysShown = "";
+	int overlayClassShown = -1;
+
+	void Overlay()
+	{
+		if ( Networking.IsHost )
+		{
+			string now = "";
+			if ( !let && !string.IsNullOrEmpty( heldOverlay ) ) now = heldOverlay;
+			foreach ( var wear in wears )
+			{
+				if ( string.IsNullOrEmpty( wear.Overlay ) || ("," + now + ",").Contains( "," + wear.Overlay + ",", StringComparison.Ordinal ) ) continue;
+				now = now.Length == 0 ? wear.Overlay : $"{now},{wear.Overlay}";
+			}
+			if ( now != Overlays ) Overlays = now;
+		}
+
+		// Each kind of bloon has a picture of each overlay of its own, so a bloon that becomes another is drawn anew.
+		string want = Overlays ?? "";
+		int kind = Stats.OverlayClass;
+		if ( want == overlaysShown && kind == overlayClassShown ) return;
+		if ( kind != overlayClassShown ) ClearOverlays();
+		(overlaysShown, overlayClassShown) = (want, kind);
+		var names = want.Split( ',', StringSplitOptions.RemoveEmptyEntries );
+		foreach ( var (name, made) in overlaid.ToArray() )
+		{
+			if ( Array.IndexOf( names, name ) >= 0 ) continue;
+			if ( made.IsValid() ) made.Destroy();
+			overlaid.Remove( name );
+			overlayLayers.Remove( name );
+		}
+		foreach ( var name in names )
+		{
+			if ( overlaid.ContainsKey( name ) ) continue;
+			var overlay = BloonsTD6Mount.OverlayOf( name, kind );
+			overlaid[name] = overlay is { } found ? GameEffect.Make( found.Guid, Art.GameObject ) : null;
+			overlayLayers[name] = overlay?.Layer ?? 0;
+		}
+	}
+
+	readonly Dictionary<string, int> overlayLayers = [];
+
+	// How much nearer the camera than a flat bloon its lowest overlay is put, and each layer above that.
+	const float OverlayLift = 0.4f, OverlayLayerLift = 0.1f;
+
+	/// <summary>
+	/// The game sorts a flat bloon's overlays over it by their layers. Here they are drawn in its plane, translucent,
+	/// and what is translucent is drawn furthest first, by how near the camera its bounds come: the bloon's, tilted
+	/// to face the camera, can come nearer than a smaller overlay's, which would then be hidden under it. So each
+	/// overlay is put just far enough in front of the bloon, toward the camera it faces, for its bounds to come
+	/// nearer than the bloon's, and the overlay of a higher layer nearer still.
+	/// </summary>
+	protected override void OnPreRender()
+	{
+		base.OnPreRender();
+		if ( overlaid.Count == 0 || !Art.IsValid() || Art.GetComponent<FaceCamera>() is null || !Scene.Camera.IsValid() ) return;
+		var eye = Scene.Camera.WorldPosition;
+		float bloon = Nearest( Art.Bounds, eye );
+		foreach ( var (name, made) in overlaid )
+		{
+			if ( !made.IsValid() ) continue;
+			float want = bloon - OverlayLift - overlayLayers.GetValueOrDefault( name ) * OverlayLayerLift, behind = 0;
+			foreach ( var drawn in made.GetComponentsInChildren<ModelRenderer>() ) behind = MathF.Max( behind, Nearest( drawn.Bounds, eye ) - want );
+			// Moved toward the camera, its bounds come about as much nearer; what is left is made up the next frame.
+			float lift = MathF.Max( made.LocalPosition.x + behind, OverlayLift );
+			if ( behind < 0 ) lift = MathF.Max( made.LocalPosition.x + behind / 2, OverlayLift );
+			made.LocalPosition = Vector3.Forward * lift;
+		}
+	}
+
+	// How near a camera the bounds of something come.
+	static float Nearest( BBox bounds, Vector3 eye ) => (Vector3.Max( (eye - bounds.Center).Abs() - bounds.Size / 2, Vector3.Zero )).Length;
+
+	void ClearOverlays()
+	{
+		foreach ( var made in overlaid.Values ) if ( made.IsValid() ) made.Destroy();
+		overlaid.Clear();
+		overlayLayers.Clear();
 	}
 
 	// What has hold of it and carries it off its track, and when it lets go.
@@ -226,25 +318,27 @@ public sealed partial class Bloon : BaseNpc
 		public TimeSince Since;
 		public int CantPop, Layers;
 		public GameObject From;
+		public string Overlay;
 
-		public Wearing Next() => new() { Id = Id, Damage = Damage, Every = Every, Ends = Ends.Relative, Since = Since, CantPop = CantPop, Layers = Layers - 1, From = From };
+		public Wearing Next() => new() { Id = Id, Damage = Damage, Every = Every, Ends = Ends.Relative, Since = Since, CantPop = CantPop, Layers = Layers - 1, From = From, Overlay = Overlay };
 	}
 	readonly List<Wearing> wears = [];
 
 	/// <summary>
 	/// Leaves it taking damage again and again for a time, after a wait or at once. One of a name takes the
-	/// place of the last of that name. The bloons it lets out go on taking it, through so many layers.
+	/// place of the last of that name. The bloons it lets out go on taking it, through so many layers. The
+	/// game's overlay of it is drawn on it while it lasts.
 	/// </summary>
-	public void Wear( float damage, float every, float seconds, int cantPop, GameObject attacker, string id = null, int layers = int.MaxValue, float delay = 0, bool now = false )
+	public void Wear( float damage, float every, float seconds, int cantPop, GameObject attacker, string id = null, int layers = int.MaxValue, float delay = 0, bool now = false, string overlay = null )
 	{
 		if ( !Networking.IsHost || damage <= 0 || every <= 0 || seconds <= 0 || layers <= 0 ) return;
 		// Put on again, it lasts anew and keeps its own time between hurts.
 		if ( wears.Find( w => w.Id == id ) is { } again )
 		{
-			(again.Damage, again.Every, again.Ends, again.CantPop, again.Layers, again.From) = (damage, every, seconds, cantPop, layers, attacker);
+			(again.Damage, again.Every, again.Ends, again.CantPop, again.Layers, again.From, again.Overlay) = (damage, every, seconds, cantPop, layers, attacker, overlay);
 			return;
 		}
-		wears.Add( new() { Id = id, Damage = damage, Every = every, Ends = seconds, Since = now ? every : -delay, CantPop = cantPop, Layers = layers, From = attacker } );
+		wears.Add( new() { Id = id, Damage = damage, Every = every, Ends = seconds, Since = now ? every : -delay, CantPop = cantPop, Layers = layers, From = attacker, Overlay = overlay } );
 	}
 
 	/// <summary>
@@ -334,6 +428,7 @@ public sealed partial class Bloon : BaseNpc
 		base.OnUpdate();
 		Worn();
 		if ( !GameObject.IsValid() || Stats is null || !Art.IsValid() ) return;
+		Overlay();
 		ShowOverGround();
 		ShowBoss();
 		if ( IsTieredBoss ) return;
@@ -479,7 +574,7 @@ public sealed partial class Bloon : BaseNpc
 			bloon.Distance = MathF.Max( Distance - i * Spacing * BloonsTD6Mount.Scale, 0 );
 			bloon.Travelled = Travelled - (Distance - bloon.Distance);
 			bloon.tracks = tracks;
-			(bloon.held, bloon.let, bloon.frozen) = (held, let, frozen);
+			(bloon.held, bloon.let, bloon.frozen, bloon.heldOverlay) = (held, let, frozen, heldOverlay);
 			foreach ( var wear in wears ) if ( wear.Layers > 1 && !wear.Ends ) bloon.wears.Add( wear.Next() );
 			if ( left[i].Bloon.Has( RegrowTag ) ) bloon.grownFrom = grownFrom ?? Stats.Id;
 			child.Tags.Add( "removable" );

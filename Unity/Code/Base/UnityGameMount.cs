@@ -102,6 +102,22 @@ public abstract partial class UnityGameMount : BaseGameMount
 	/// </summary>
 	private protected virtual void Listed( string path, UnityAsset asset ) { }
 
+	/// <summary>
+	/// The script objects whose script has a field of a name, read, with the file each is in: for data a game
+	/// keeps in a script object that no path lists.
+	/// </summary>
+	private protected IEnumerable<(UnityFile File, UnityStruct Data)> ScriptsWith( string field )
+	{
+		foreach ( var file in content.Files )
+		{
+			foreach ( var info in file.Data.Objects )
+			{
+				if ( info.ClassId != ClassId.MonoBehaviour || System.Array.FindIndex( file.Data.TypeOf( info ).Children, c => c.Name == field ) < 0 ) continue;
+				yield return (file, file.Data.Read( info ));
+			}
+		}
+	}
+
 	Dictionary<string, UnityAsset> spritesNamed;
 
 	/// <summary>

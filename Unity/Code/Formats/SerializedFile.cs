@@ -25,6 +25,11 @@ internal sealed class SerializedFile : IDisposable
 
 	public IReadOnlyCollection<ObjectInfo> Objects => objects.Values;
 
+	/// <summary>
+	/// The type an object is read by, with its fields: a script object's are the script's own.
+	/// </summary>
+	public TypeTreeNode TypeOf( ObjectInfo info ) => types[info.TypeIndex];
+
 	public SerializedFile( Func<Stream> open )
 	{
 		stream = open();
