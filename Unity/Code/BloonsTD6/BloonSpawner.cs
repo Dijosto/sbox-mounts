@@ -7,7 +7,8 @@ namespace Unity.BloonsTD6;
 
 /// <summary>
 /// Sends the game's rounds of bloons down every track that starts in the scene, one after another.
-/// Pressing it starts and stops it.
+/// Pressing it starts it; the select tool's inspector stops it (holding use frees the cursor for its panel, so a press
+/// mustn't stop it).
 /// </summary>
 [Title( "Bloon Spawner" ), Category( "Bloons TD 6" ), Icon( "play_circle" )]
 public sealed class BloonSpawner : Component, Component.IPressable
@@ -170,13 +171,14 @@ public sealed class BloonSpawner : Component, Component.IPressable
 
 	bool IPressable.Press( IPressable.Event e )
 	{
+		if ( Running ) return false;
 		Toggle();
 		return true;
 	}
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e ) => new IPressable.Tooltip(
-		Running ? $"Round {Round}{(UpgradesCostCash ? $" · ${Cash}" : "")}{(BloonsCostLives ? $" · {Lives} lives" : "")}" : "Bloon Spawner", Running ? "stop_circle" : "play_circle",
-		Running ? "Stop the bloons" : Starts().Any() ? "Send the bloons" : "Needs a track: place a Bloon Start" );
+		Running ? $"Round {Round}{(UpgradesCostCash ? $" · ${Cash}" : "")}{(BloonsCostLives ? $" · {Lives} lives" : "")}" : "Bloon Spawner", Running ? "tune" : "play_circle",
+		Running ? "Stop with the select tool's Sending Bloons" : Starts().Any() ? "Send the bloons" : "Needs a track: place a Bloon Start" );
 
 	// How much faster the game's fast forward runs it.
 	const float FastForward = 3;
