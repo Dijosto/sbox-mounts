@@ -12,6 +12,7 @@ SamplerState WrapUBorderV < Filter( ANISOTROPIC ); MaxAniso( 8 ); AddressU( WRAP
 public struct ComplexUvs
 {
 	public float2 Primary;
+	public float2 DetailUv : TEXCOORD1;
 	public float4 Tint : COLOR0;
 	public float HasColor : HAS_COLOR0;
 }
@@ -116,6 +117,11 @@ public struct ComplexSurface : ISurface
 		if ( TextureAnimation )
 			uv = AnimatedTextureUv( uv, AnimationGrid, NumAnimationCells, TextureAnimationMode, AnimationFrame, v.Time + AnimationTimeOffset, AnimationTimePerFrame );
 		values.Primary = uv + TexCoordScrollSpeed * v.Time;
+		if ( DetailMode > 0 )
+		{
+			float2 detailUv = LayerUv( v.Uv, values.DetailUv, UseSecondaryUvForDetailTexture );
+			values.DetailUv = RotateTextureUv( detailUv, DetailTexCoordRotation ) * DetailTexCoordScale + DetailTexCoordOffset;
+		}
 	}
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
@@ -154,8 +160,7 @@ public struct ComplexSurface : ISurface
 
 		if ( DetailMode > 0 )
 		{
-			float2 detailUv = LayerUv( i.Uv, i.Uv2, UseSecondaryUvForDetailTexture );
-			detailUv = RotateTextureUv( detailUv - 0.5, DetailTexCoordRotation ) * DetailTexCoordScale + 0.5 + DetailTexCoordOffset;
+			float2 detailUv = i.Varyings.DetailUv;
 			float weight = max( i.Sample( DetailMask, LayerUv( uv, i.Uv2, UseSecondaryUvForDetailMask ) ).r, DetailBlendToFull ) * DetailBlendFactor;
 			if ( DetailMode == 1 ) o.Albedo *= lerp( 1, i.Sample( Detail, detailUv ).rgb * 1.9922, weight );
 			if ( DetailMode == 2 || DetailMode == 4 )
