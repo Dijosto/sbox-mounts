@@ -94,7 +94,7 @@ public sealed class WadStack
 			if ( texture is null ) return false;
 			foreach ( var part in texture.Patches )
 			{
-				if ( part.PatchName is not null && layer.FindLump( part.PatchName ) is { Size: > 8, Kind: LumpKind.Patch or LumpKind.Unknown or LumpKind.Sprite } )
+				if ( PictureLump( layer, part.PatchName ) is not null )
 					return true;
 			}
 			return false;
@@ -107,16 +107,22 @@ public sealed class WadStack
 	/// </summary>
 	public Patch FindPatch( string name )
 	{
-		if ( name is null ) return null;
-
 		foreach ( var wad in Wads )
 		{
-			if ( wad.Patches.Get( name ) is { } patch ) return patch;
-			if ( wad.FindLump( name ) is { Kind: LumpKind.Unknown or LumpKind.Sprite, Size: > 8 } lump ) return new Patch( lump );
+			if ( PictureLump( wad, name ) is not { } lump ) continue;
+			return lump.Kind switch
+			{
+				LumpKind.Patch => wad.Patches.Get( name ),
+				LumpKind.Sprite => wad.Sprites.Get( name ),
+				_ => new Patch( lump )
+			};
 		}
 
 		return null;
 	}
+
+	private static Lump PictureLump( WadFile wad, string name ) =>
+		wad.FindLump( name ) is { Size: > 8, Kind: LumpKind.Patch or LumpKind.Sprite or LumpKind.Unknown } lump ? lump : null;
 
 	/// <summary>Finds the lump drawing a sprite frame, using the all-angles picture when the requested view is absent.</summary>
 	public bool TryFindSpriteFrame( string sprite, char frame, int rotation, out SpriteFrame result )
