@@ -1128,7 +1128,18 @@ public abstract partial class UnityGameMount
 				// The game outlines what its outlined shader draws with a second pass of the same mesh, as wide as each
 				// vertex's alpha says (a mesh without colours is white to it).
 				var outline = sprite is null ? Host.LoadOutlineMaterial( part.Renderer.Resolve( pointer ) ) : null;
-				Color32 Width( int vertex ) => new( 255, 255, 255, source.Colors is null ? (byte)255 : (byte)Math.Clamp( MathF.Round( source.Colors[vertex].w * 255 ), 0, 255 ) );
+				bool evenWidth = false;
+				// Materials past the renderer's last part draw again over it: an outline, or a mark keeping outlines off it.
+				if ( sprite is null && s == lastSubMesh - 1 )
+				{
+					for ( int extra = s - firstSubMesh + 1; extra < materials.Length; extra++ )
+					{
+						var over = part.Renderer.Resolve( ((UnityStruct)materials[extra]).AsPointer() );
+						if ( Host.MarksOnly( over ) ) material = Host.MarkedMaterial( material );
+						else if ( outline is null && Host.LoadOutlineMaterial( over ) is { } around ) (outline, evenWidth) = (around, true);
+					}
+				}
+				Color32 Width( int vertex ) => new( 255, 255, 255, evenWidth || source.Colors is null ? (byte)255 : (byte)Math.Clamp( MathF.Round( source.Colors[vertex].w * 255 ), 0, 255 ) );
 				for ( int pass = 0; pass < (outline is null ? 1 : 2); pass++ )
 				{
 					bool outlining = pass == 1;

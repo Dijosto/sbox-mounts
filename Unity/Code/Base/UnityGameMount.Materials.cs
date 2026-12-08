@@ -16,8 +16,10 @@ public abstract partial class UnityGameMount
 	readonly Dictionary<UnityAsset, Material> outlineMaterials = [];
 
 	/// <summary>
-	/// The outline the game draws round what a material draws, when its shader has one: the material's own outline colour,
-	/// and its alpha for how wide. Null for every other material.
+	/// The outline the game draws round what a material draws, when its shader has one (an "Outline" pass, 0.7 of a unit
+	/// times the vertex's alpha and the outline colour's), or when the material is one drawn again over a mesh only to
+	/// outline it (_OutlineThickness units, whatever the vertex): the material's outline colour, its alpha how far the
+	/// outline reaches in inches. Null for every other material.
 	/// </summary>
 	internal Material LoadOutlineMaterial( UnityAsset asset )
 	{
@@ -27,17 +29,50 @@ public abstract partial class UnityGameMount
 			if ( outlineMaterials.TryGetValue( asset, out var made ) ) return made;
 		}
 		var data = asset.Read();
+		var properties = data.Struct( "m_SavedProperties" );
+		float? thickness = null;
+		foreach ( UnityStruct entry in properties.Array( "m_Floats" ) )
+			if ( entry.String( "first" ) == "_OutlineThickness" ) thickness = entry.Float( "second" );
 		Material material = null;
-		if ( ReadShaderState( asset.Resolve( data.Pointer( "m_Shader" ) ) ).Outlined )
+		bool outlined = ReadShaderState( asset.Resolve( data.Pointer( "m_Shader" ) ) ).Outlined;
+		if ( outlined || thickness is not null )
 		{
 			var colour = new Color( 0, 0, 0, 0 );
-			foreach ( UnityStruct entry in data.Struct( "m_SavedProperties" ).Array( "m_Colors" ) )
+			foreach ( UnityStruct entry in properties.Array( "m_Colors" ) )
 				if ( entry.String( "first" ) == "_OutlineColor" ) colour = entry.Rgba( "second" );
+			float reach = (outlined ? colour.a * 0.7f : thickness.Value) * UnitsToInches;
 			material = Material.Create( $"unity/{asset.Key}/outline", OutlineShader );
-			// Its alpha carries how far the outline reaches: 0.7 of a unit at full alpha, in inches.
-			material.Set( "g_vOutlineColor", new Vector4( LinearOf( colour.r ), LinearOf( colour.g ), LinearOf( colour.b ), colour.a * 0.7f * UnitsToInches ) );
+			material.Set( "g_vOutlineColor", new Vector4( LinearOf( colour.r ), LinearOf( colour.g ), LinearOf( colour.b ), reach ) );
 		}
 		lock ( outlineMaterials ) return outlineMaterials[asset] = material;
+	}
+
+	/// <summary>
+	/// Whether a material draws nothing but a mark in the stencil (no colour), as the game draws one again over a mesh to
+	/// keep outlines off it.
+	/// </summary>
+	internal bool MarksOnly( UnityAsset asset )
+	{
+		if ( !asset.IsValid || asset.ClassId != ClassId.Material ) return false;
+		var state = ReadShaderState( asset.Resolve( asset.Read().Pointer( "m_Shader" ) ) );
+		return state.MarksStencil && state.WritesNoColour;
+	}
+
+	readonly Dictionary<Material, Material> markedMaterials = [];
+
+	/// <summary>
+	/// A material that also marks the stencil where it draws, keeping outlines off it. Only the unlit materials mark.
+	/// </summary>
+	internal Material MarkedMaterial( Material material )
+	{
+		if ( material?.Shader?.ResourcePath != UnlitShader ) return material;
+		lock ( markedMaterials )
+		{
+			if ( markedMaterials.TryGetValue( material, out var made ) ) return made;
+		}
+		var copy = material.CreateCopy( $"{material.Name}/marked" );
+		copy.SetFeature( "F_UNITY_STENCIL", 1 );
+		lock ( markedMaterials ) return markedMaterials[material] = copy;
 	}
 
 	// Shaders for what Unity's draw with no picture of their own: a beam of light, and a pattern that flows.
@@ -62,6 +97,11 @@ public abstract partial class UnityGameMount
 		/// Whether the shader's first pass marks the stencil where it draws (the game's outlines keep off those pixels).
 		/// </summary>
 		public bool MarksStencil { get; init; }
+
+		/// <summary>
+		/// Whether the shader's first pass writes no colour at all (its colour mask is empty).
+		/// </summary>
+		public bool WritesNoColour { get; init; }
 
 		/// <summary>
 		/// Whether the shader has an "Outline" pass, which the game's Tower Outlines feature draws after everything solid.
@@ -563,7 +603,7 @@ public abstract partial class UnityGameMount
 					outlined |= tag.String( "first" ) == "LIGHTMODE" && tag.String( "second" ) == "Outline";
 		var state = new ShaderState( parsed?.String( "m_Name" ) ?? "",
 			Setting.Read( blend, "srcBlend", 1 ), Setting.Read( blend, "destBlend", 0 ), Setting.Read( pass, "zWrite", 1 ), Setting.Read( pass, "culling", 2 ) )
-		{ MarksStencil = marks, Outlined = outlined };
+		{ MarksStencil = marks, Outlined = outlined, WritesNoColour = blend?.Struct( "colMask" )?.Float( "val" ) == 0 };
 		lock ( shaderStates ) return shaderStates[shader] = state;
 	}
 
