@@ -234,6 +234,7 @@ internal static class ParticlePrefab
 		Vector3 gravity = default;
 		ParticleFloat? radiusScale = null;
 		Curve? alphaScale = null;
+		ParticleAlphaCurve.ControlPointInput? initialAlpha = null;
 		Vector4? speedRange = null, spinRange = null;
 		float speedBlend = 1, opacityBlend = 1;
 		Curve? speedOpacity = null;
@@ -414,7 +415,9 @@ internal static class ParticlePrefab
 		var tintMode = ParticleLightTint.BlendMode.Replace;
 		ParticleFloat diameter = 2 * Number( root, "m_flConstantRadius", 1 );
 		ParticleFloat lifetime = Number( root, "m_flConstantLifespan", 1 );
-		ParticleFloat? roll = null;
+		ParticleFloat? roll = null, rollRemap = null;
+		int rollCP = -1, rollAxis = 0;
+		float rollOffset = 0;
 		ParticleFloat? yaw = null;
 		(int Min, int Max)? sequence = null;
 		ParticleSequence.Choice[] sequenceChoices = null;
@@ -454,6 +457,7 @@ internal static class ParticlePrefab
 					snapshotFields ??= [];
 					snapshotFields.RemoveAll( b => b.Field == binding.Field );
 					snapshotFields.Add( binding );
+					if ( binding.Field == ParticleSnapshotInitializer.Field.Roll ) rollCP = -1;
 					if ( binding.Field == ParticleSnapshotInitializer.Field.Color && controlPointColor is not null ) return null;
 					if ( binding.Field == ParticleSnapshotInitializer.Field.Radius ) snapshotRadiusScale = 1;
 					break;
@@ -481,18 +485,40 @@ internal static class ParticlePrefab
 				case "C_INIT_InitFloat" when entry.Keys.All( key => key is "_class" or "m_InputValue" or "m_nOutputField" ):
 					int field = Convert.ToInt32( entry.GetValueOrDefault( "m_nOutputField" ) ?? 3 );
 					snapshotFields?.RemoveAll( b => (int)b.Field == field );
-					if ( entry.GetValueOrDefault( "m_InputValue" ) is not Dictionary<string, object> scalar
-						|| !TryScalar( scalar, field == 3 ? 2 : 1, out var value ) ) return null;
+					if ( entry.GetValueOrDefault( "m_InputValue" ) is not Dictionary<string, object> scalar ) return null;
+					if ( field == 7 && scalar.GetValueOrDefault( "m_nType" ) is "PF_TYPE_CONTROL_POINT_COMPONENT" )
+					{
+						int cp = Convert.ToInt32( scalar.GetValueOrDefault( "m_nControlPoint" ) );
+						int axis = Convert.ToInt32( scalar.GetValueOrDefault( "m_nVectorComponent" ) );
+						if ( !alphaScale.HasValue || cp < 0 || axis is < 0 or > 2 || !ParticleAlphaCurve.TryRead( scalar, out var initialCurve, out var limits ) ) return null;
+						initialAlpha = new( cp, axis, initialCurve, limits );
+						break;
+					}
+					if ( field == 4 && rollCP >= 0 && scalar.GetValueOrDefault( "m_nType" ) is "PF_TYPE_PARTICLE_FLOAT" )
+					{
+						if ( rollRemap.HasValue || !ParticleLiteral.RemappedScalar( scalar, 4, out var remap ) ) return null;
+						rollRemap = remap;
+						break;
+					}
+					if ( !TryScalar( scalar, field == 3 ? 2 : 1, out var value ) ) return null;
 					switch ( field )
 					{
 						case 1: lifetime = value; break;
 						case 3: diameter = value; break;
-						case 4: roll = value; break;
+						case 4: rollCP = -1; roll = value; break;
 						case 5: rollSpeed = value; break;
-						case 7: alpha = value; break;
+						case 7: initialAlpha = null; alpha = value; break;
 						case 18: scratchFloat = value; break;
 						default: return null;
 					}
+					break;
+				case "C_INIT_RemapInitialCPDirectionToRotation" when Number( entry, "m_nFieldOutput", 0 ) == 4:
+					if ( entry.Keys.Any( k => k is not ("_class" or "m_nFieldOutput" or "m_nCP" or "m_nAxis" or "m_flOffsetRot") )
+						|| !int.TryParse( (entry.GetValueOrDefault( "m_nCP" ) ?? 0).ToString(), out rollCP ) || rollCP < 0
+						|| !int.TryParse( (entry.GetValueOrDefault( "m_nAxis" ) ?? 0).ToString(), out rollAxis ) || rollAxis is < 0 or > 2
+						|| !ParticleLiteral.Scalar( entry.GetValueOrDefault( "m_flOffsetRot" ) ?? 0, out rollOffset ) || !float.IsFinite( rollOffset ) ) return null;
+					roll = 0;
+					rollRemap = null;
 					break;
 				case "C_INIT_RandomRotation" when Number( entry, "m_nFieldOutput", 4 ) is 4 or 12
 					&& Number( entry, "m_flRotationRandExponent", 1 ) == 1 && entry.GetValueOrDefault( "m_bRandomlyFlipDirection" ) is not true
@@ -506,7 +532,7 @@ internal static class ParticlePrefab
 					if ( !float.IsFinite( minDegrees ) || !float.IsFinite( maxDegrees ) || minDegrees > maxDegrees ) return null;
 					ParticleFloat rotation = minDegrees == maxDegrees ? (ParticleFloat)minDegrees : new ParticleFloat( minDegrees, maxDegrees );
 					if ( angleField == 12 ) yaw = rotation;
-					else roll = rotation;
+					else { rollCP = -1; roll = rotation; }
 					break;
 				case "C_INIT_RandomScalar" when Number( entry, "m_nFieldOutput", 3 ) == 5
 					&& entry.Keys.All( key => key is "_class" or "m_nFieldOutput" or "m_flMin" or "m_flMax" ):
@@ -516,6 +542,7 @@ internal static class ParticlePrefab
 					rollSpeed = new ParticleFloat( lowSpin, highSpin );
 					break;
 				case "C_INIT_RandomAlpha":
+					initialAlpha = null;
 					alpha = new( Number( entry, "m_nAlphaMin", 0 ) / 255, Number( entry, "m_nAlphaMax", 255 ) / 255 );
 					break;
 				case "C_INIT_InitVec" when Number( entry, "m_nOutputField", 6 ) == 6 && tintAmount == 0
@@ -727,6 +754,14 @@ internal static class ParticlePrefab
 			effect.ApplyRotation = yaw.HasValue || roll.HasValue || spin || yawSpeed != 0;
 			effect.InitialYaw = yaw.GetValueOrDefault();
 			effect.InitialRoll = roll.GetValueOrDefault();
+			if ( rollCP >= 0 )
+			{
+				var orientation = go.AddComponent<ParticleControlPointRoll>();
+				orientation.ControlPoint = rollCP;
+				orientation.Axis = rollAxis;
+				orientation.Offset = rollOffset;
+				orientation.Remap = rollRemap;
+			}
 			var ringEmitter = ring?.Create( go, move, positionOffset, localOffset, offsetCP );
 			ParticlePositionOffset placement = placeOnGround?.Invoke( go );
 			if ( ring is null && positionOffset is { } offset )
@@ -796,6 +831,7 @@ internal static class ParticlePrefab
 				var controller = go.AddComponent<ParticleAlphaCurve>();
 				controller.Scale = scale;
 				controller.Limits = alphaLimits;
+				controller.Initial = initialAlpha;
 			}
 			if ( fadeIn is not null || fadeOut is not null )
 			{
