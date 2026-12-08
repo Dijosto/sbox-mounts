@@ -98,7 +98,7 @@ partial class GameMount
 
 		foreach ( var map in stack.Wads.SelectMany( layer => layer.Maps.Unique ).DistinctBy( map => map.Name ) )
 		{
-			if ( map.Format != MapFormat.Doom )
+			if ( map.Format == MapFormat.Udmf )
 			{
 				Log.Trace( $"{Title}: {wad.Name} {map.Name} is a {map.Format} format map, which isn't supported" );
 				continue;

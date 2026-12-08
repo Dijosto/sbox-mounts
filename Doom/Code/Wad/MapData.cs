@@ -18,7 +18,7 @@ public enum MapFormat
 
 /// <summary>
 /// One level: a marker lump (E1M1, MAP01) and the data lumps that follow it.
-/// Records are parsed on first access and cached. Only <see cref="MapFormat.Doom"/> records are decoded.
+/// Binary records are parsed on first access and cached.
 /// </summary>
 public sealed partial class MapData
 {
@@ -51,11 +51,13 @@ public sealed partial class MapData
 	/// <summary>The raw data lumps of this map by name (THINGS, LINEDEFS, SIDEDEFS, NODES ...).</summary>
 	public IReadOnlyDictionary<string, Lump> Lumps { get; }
 
-	public IReadOnlyList<Thing> Things => _things ??= Read( "THINGS", 10, ParseThing );
-	public IReadOnlyList<Linedef> Linedefs => _linedefs ??= Read( "LINEDEFS", 14, ParseLinedef );
+	public IReadOnlyList<Thing> Things => _things ??= Format == MapFormat.Hexen
+		? Read( "THINGS", 20, ParseHexenThing ) : Read( "THINGS", 10, ParseThing );
+	public IReadOnlyList<Linedef> Linedefs => _linedefs ??= Format == MapFormat.Hexen
+		? Read( "LINEDEFS", 16, ParseHexenLine ) : Read( "LINEDEFS", 14, ParseLinedef );
 	public IReadOnlyList<Vertex> Vertexes => bsp.Value.Vertices;
 	public IReadOnlyList<Sidedef> Sidedefs => _sidedefs ??= Read( "SIDEDEFS", 30, ParseSidedef );
-	public IReadOnlyList<Sector> Sectors => _sectors ??= Read( "SECTORS", 26, ParseSector );
+	public IReadOnlyList<Sector> Sectors => _sectors ??= Read<Sector>( "SECTORS", 26, Format == MapFormat.Hexen ? ParseHexenSector : ParseSector );
 	public IReadOnlyList<Seg> Segs => bsp.Value.Segs;
 	public IReadOnlyList<Subsector> Subsectors => bsp.Value.Subsectors;
 	public IReadOnlyList<Node> Nodes => bsp.Value.Nodes;
@@ -64,7 +66,7 @@ public sealed partial class MapData
 
 	private T[] Read<T>( string lumpName, int recordSize, Parser<T> parse, bool optional = false )
 	{
-		if ( Format != MapFormat.Doom )
+		if ( Format == MapFormat.Udmf )
 			throw new NotSupportedException( $"{Name} is a {Format} format map." );
 
 		if ( !Lumps.TryGetValue( lumpName, out var lump ) )

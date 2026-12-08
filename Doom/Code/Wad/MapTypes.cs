@@ -42,7 +42,7 @@ public readonly record struct Sector(
 	ushort Tag );
 
 /// <summary>Angle is in degrees, 0 is east, counter-clockwise. <see cref="Type"/> is the editor number.</summary>
-public readonly record struct Thing( short X, short Y, short Angle, ushort Type, ThingFlags Flags );
+public readonly record struct Thing( short X, short Y, short Angle, ushort Type, ThingFlags Flags, short Height = 0 );
 
 /// <summary>
 /// A piece of a linedef produced by the node builder. Start/end are in the seg's own direction,

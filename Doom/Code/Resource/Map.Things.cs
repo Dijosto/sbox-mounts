@@ -70,7 +70,7 @@ partial class MapLoader
 		if ( moving && !go.GetComponent<Rigidbody>().IsValid() )
 			go.Parent = hanging ? _ceilingObjects[sector] : _floorObjects[sector];
 
-		go.WorldPosition = World( thing.X, thing.Y, z );
+		go.WorldPosition = World( thing.X, thing.Y, z + (hanging ? -thing.Height : thing.Height) );
 		// Binary maps place things facing one of eight compass directions.
 		go.WorldRotation = Rotation.FromYaw( thing.Angle / 45 * 45 );
 		if ( (thing.Flags & ThingFlags.Ambush) != 0 && go.GetComponent<Monster>() is { } monster )
