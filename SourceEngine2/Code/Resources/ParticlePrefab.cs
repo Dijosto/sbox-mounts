@@ -747,6 +747,7 @@ internal static class ParticlePrefab
 	static PrefabFile Build( string ident, string path, object[] children, int groupId, (int Group, int Count)? selection, Action<GameObject> configure )
 	{
 		PrefabFile[] prefabs = [];
+		int count = 0;
 		if ( children.Length > 0 )
 		{
 			loadingParents ??= new( StringComparer.OrdinalIgnoreCase );
@@ -754,13 +755,16 @@ internal static class ParticlePrefab
 			try
 			{
 				prefabs = new PrefabFile[children.Length];
-				for ( int i = 0; i < children.Length; i++ )
+				foreach ( var entry in children )
 				{
-					if ( children[i] is not Dictionary<string, object> { Count: 1 } child
+					if ( entry is not Dictionary<string, object> child ) return null;
+					if ( child.GetValueOrDefault( "m_bDisableChild" ) is true ) continue;
+					if ( child.Keys.Any( key => key is not ("m_ChildRef" or "m_bDisableChild") )
+						|| child.GetValueOrDefault( "m_bDisableChild" ) is not (null or false)
 						|| child.GetValueOrDefault( "m_ChildRef" ) is not string reference ) return null;
 					var childPath = $"mount://{ident}/{reference}.prefab";
 					if ( loadingParents.Contains( childPath ) || PrefabFile.Load( childPath ) is not { } prefab ) return null;
-					prefabs[i] = prefab;
+					prefabs[count++] = prefab;
 				}
 			}
 			finally
@@ -778,8 +782,9 @@ internal static class ParticlePrefab
 			var root = new GameObject( false, path[(path.LastIndexOf( '/' ) + 1)..] );
 			configure?.Invoke( root );
 			List<PrefabFile> candidates = null;
-			foreach ( var prefab in prefabs )
+			for ( int i = 0; i < count; i++ )
 			{
+				var prefab = prefabs[i];
 				if ( selectedGroup is not null && prefab.GetMetadata( groupKey, "0" ) == selectedGroup )
 					(candidates ??= []).Add( prefab );
 				else
