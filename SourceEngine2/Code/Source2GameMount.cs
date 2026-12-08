@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 namespace SourceEngine2;
 
-public abstract class Source2GameMount : Source2BaseMount
+public abstract partial class Source2GameMount : Source2BaseMount
 {
 	static readonly string[] PrefabExtensions = [".vpcf_c"];
 
