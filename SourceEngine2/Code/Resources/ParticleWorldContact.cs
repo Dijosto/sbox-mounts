@@ -11,12 +11,16 @@ public sealed class ParticleWorldContact : ParticleController
 	[Property] public Vector3 TraceOffset { get; set; }
 	[Property] public float RadiusScale { get; set; } = 1;
 	[Property] public ParticleFloat Slide { get; set; }
+	[Property] public ParticleFloat Bounce { get; set; }
+	[Property] public float Scatter { get; set; }
+	[Property] public bool DecayBounce { get; set; }
 	[Property] public float StopSpeed { get; set; }
 	[Property] public bool SetNormal { get; set; }
 
 	readonly record struct Sample( Line Ray, Vector3 Position, Vector3 Normal );
 	readonly Sample[] planes = new Sample[26];
 	Vector3 origin;
+	float step;
 	bool sampled;
 	bool alignSprite;
 
@@ -27,11 +31,14 @@ public sealed class ParticleWorldContact : ParticleController
 			|| op.GetValueOrDefault( "m_bWorldOnly" ) is not true || op.GetValueOrDefault( "m_CollisionGroupName" ) is not "DEBRIS"
 			|| op.GetValueOrDefault( "m_nStickOnCollisionField" ) is not ("30" or "17")
 			|| op.Keys.Any( k => k is not ("_class" or "m_nCollisionMode" or "m_bWorldOnly" or "m_CollisionGroupName"
-				or "m_nStickOnCollisionField" or "m_flRadiusScale" or "m_vecCpOffset" or "m_bSetNormal" or "m_flSlideAmount" or "m_flStopSpeed") )
+				or "m_nStickOnCollisionField" or "m_flBounceAmount" or "m_flRandomDirScale" or "m_bDecayBounce" or "m_flRadiusScale" or "m_vecCpOffset" or "m_bSetNormal" or "m_flSlideAmount" or "m_flStopSpeed") )
 			|| !ParticleLiteral.Scalar( op.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out var radius )
+			|| !ParticleLiteral.RemappedScalar( op.GetValueOrDefault( "m_flBounceAmount" ) ?? 0, 3, out var bounce )
+			|| !ParticleLiteral.Scalar( op.GetValueOrDefault( "m_flRandomDirScale" ) ?? 0, out var scatter )
 			|| !ParticleLiteral.RemappedScalar( op.GetValueOrDefault( "m_flSlideAmount" ) ?? 0, 3, out var slide )
 			|| !ParticleLiteral.RemappedScalar( op.GetValueOrDefault( "m_flStopSpeed" ) ?? 0, 3, out var stop ) || !stop.IsConstant
 			|| !ParticleLiteral.Vector( op.GetValueOrDefault( "m_vecCpOffset" ), out var offset ) ) return null;
+		bool decayBounce = op.GetValueOrDefault( "m_bDecayBounce" ) is true;
 		bool normal = op.GetValueOrDefault( "m_bSetNormal" ) is true;
 		return go =>
 		{
@@ -40,6 +47,9 @@ public sealed class ParticleWorldContact : ParticleController
 			contact.TraceOffset = offset;
 			contact.SetNormal = normal;
 			contact.Slide = slide;
+			contact.Bounce = bounce;
+			contact.Scatter = scatter;
+			contact.DecayBounce = decayBounce;
 			contact.StopSpeed = stop.ConstantValue;
 		};
 	}
@@ -62,6 +72,7 @@ public sealed class ParticleWorldContact : ParticleController
 
 	protected override void OnBeforeStep( float delta )
 	{
+		step = delta;
 		var start = WorldPosition + TraceOffset;
 		if ( ParticleEffect.ParticleCount == 0 || (sampled && (start - origin).LengthSquared < 25) ) return;
 		origin = start;
@@ -127,13 +138,23 @@ public sealed class ParticleWorldContact : ParticleController
 						if ( source.alignSprite ) ParticleSpriteNormal.Align( p, plane.Normal );
 					}
 					float slide = source.Slide.Evaluate( radius, 0 );
-					var tangent = Vector3.VectorPlaneProject( p.Velocity, plane.Normal );
-					p.Velocity = tangent * slide;
+					var reflected = Vector3.Zero;
+					float bounce = source.Bounce.Evaluate( radius, 0 );
+					if ( bounce != 0 && source.step > 0 )
+					{
+						var direction = travel.Normal;
+						reflected = direction - 2 * direction.Dot( plane.Normal ) * plane.Normal;
+						if ( source.Scatter > 0 )
+							reflected = (reflected + Random.Shared.VectorInSphere( source.Scatter )).Normal;
+						reflected *= bounce * (source.DecayBounce ? travel.Length : 1);
+					}
+					p.Velocity = Vector3.VectorPlaneProject( p.Velocity, plane.Normal ) * slide;
+					if ( source.step > 0 ) p.Velocity += reflected / source.step;
 					stuck = p.Velocity.LengthSquared <= source.StopSpeed * source.StopSpeed;
 					if ( !stuck )
 					{
 						var remaining = Vector3.VectorPlaneProject( travel, plane.Normal );
-						p.Position = previous + remaining * (slide * (1 - fraction));
+						p.Position = previous + (remaining * slide + reflected) * (1 - fraction);
 					}
 				}
 			}

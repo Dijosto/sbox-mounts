@@ -250,13 +250,18 @@ internal static class ParticlePrefab
 		Dictionary<string, object> fadeIn = null, fadeOut = null;
 		bool fadeInLast = false, normalizeNormal = false;
 		Vector4? normalBlend = null;
+		Func<GameObject, ParticleNormalRotation> rotateNormal = null;
 		foreach ( var op in Operators( root, "m_Operators" ) )
 		{
 			if ( op is not Dictionary<string, object> entry ) return null;
 			if ( speedOpacity.HasValue && entry.GetValueOrDefault( "_class" ) is ("C_OP_FadeIn" or "C_OP_FadeOut" or "C_OP_FadeInSimple" or "C_OP_FadeOutSimple") ) return null;
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
-				case "C_OP_LerpToOtherAttribute" when normalBlend is null && !normalizeNormal:
+				case "C_OP_RotateVector" when move && rotateNormal is null && normalBlend is null && !normalizeNormal:
+					rotateNormal = ParticleNormalRotation.Read( entry );
+					if ( rotateNormal is null ) return null;
+					break;
+				case "C_OP_LerpToOtherAttribute" when rotateNormal is null && normalBlend is null && !normalizeNormal:
 					if ( !ParticleNormalBlend.Read( entry, out var interpolation ) ) return null;
 					normalBlend = interpolation;
 					break;
@@ -698,7 +703,8 @@ internal static class ParticlePrefab
 				if ( burstCP != (int)Number( root, "m_nSnapshotControlPoint", 0 ) || tiers.HasValue
 					|| (rows is null && snapshotPath is not null) ) return null;
 				scheduledBurst = rows is null || !rows.GetScalars( "creation_time" ).IsEmpty;
-				if ( scheduledBurst && (sphere is not null || ring is not null || initial != 0) ) return null;
+				if ( sphere is null && ring is null && initial == 0 ) scheduledBurst = true;
+				else if ( scheduledBurst ) return null;
 				emission = rows?.Count ?? 0;
 			}
 		}
@@ -707,7 +713,7 @@ internal static class ParticlePrefab
 		{
 			var normal = Vector3.Up;
 			if ( root.TryGetValue( "m_ConstantNormal", out var value ) && !ParticleLiteral.Vector( value, out normal ) ) return null;
-			configureRenderer = ReadModelRenderer( ident, modelRenderer, normal, normalBlend.HasValue || initialNormal.HasValue || normalOffset.HasValue, manualFrame, snapshotFields?.Any( b => b.Field == ParticleSnapshotInitializer.Field.ScratchFloat ) == true );
+			configureRenderer = ReadModelRenderer( ident, modelRenderer, normal, normalBlend.HasValue || rotateNormal is not null || initialNormal.HasValue || normalOffset.HasValue, manualFrame, snapshotFields?.Any( b => b.Field == ParticleSnapshotInitializer.Field.ScratchFloat ) == true );
 			if ( configureRenderer is null ) return null;
 		}
 		if ( texture is not null && refraction is null && !layered )
@@ -740,7 +746,7 @@ internal static class ParticlePrefab
 				modifier.DefaultNormal = defaultNormal;
 				modifier.Normalize = normalize;
 			}
-			if ( normalBlend.HasValue || normalizeNormal )
+			if ( normalBlend.HasValue || normalizeNormal && rotateNormal is null )
 			{
 				var blend = go.AddComponent<ParticleNormalBlend>();
 				blend.Interpolation = normalBlend;
@@ -907,6 +913,7 @@ internal static class ParticlePrefab
 				detail.Amounts = instantaneous ? levels + new Vector4( initial, initial, initial, initial ) : levels;
 			}
 			positionNoise?.Invoke( go );
+			if ( rotateNormal is not null ) rotateNormal( go ).Normalize |= normalizeNormal;
 			configureContact?.Invoke( go );
 			if ( speedRange.HasValue || spinRange.HasValue || secondaryOpacity.HasValue )
 			{

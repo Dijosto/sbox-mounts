@@ -39,7 +39,7 @@ internal static class ParticleLiteral
 		return true;
 	}
 
-	internal static bool RemappedScalar( object value, int? attribute, out ParticleFloat result )
+	internal static bool RemappedScalar( object value, int? attribute, out ParticleFloat result, bool speed = false )
 	{
 		result = 0;
 		if ( Scalar( value, out float constant ) )
@@ -52,7 +52,7 @@ internal static class ParticleLiteral
 		bool literal = input.GetValueOrDefault( "m_nType" ) is "PF_TYPE_LITERAL";
 		if ( !literal && (attribute.HasValue
 			? input.GetValueOrDefault( "m_nType" ) is not "PF_TYPE_PARTICLE_FLOAT" || Number( "m_nScalarAttribute", 3 ) != attribute
-			: input.GetValueOrDefault( "m_nType" ) is not "PF_TYPE_PARTICLE_AGE_NORMALIZED") ) return false;
+			: !Equals( input.GetValueOrDefault( "m_nType" ), speed ? "PF_TYPE_PARTICLE_SPEED" : "PF_TYPE_PARTICLE_AGE_NORMALIZED" )) ) return false;
 		float low = Number( "m_flInput0", 0 ), high = Number( "m_flInput1", 1 );
 		if ( !(low < high) ) return false;
 		float start = Number( "m_flOutput0", 0 ), end = Number( "m_flOutput1", 1 );

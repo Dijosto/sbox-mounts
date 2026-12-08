@@ -47,8 +47,8 @@ public sealed class ParticleSnapshotInitializer : Component
 	protected override void OnEnabled()
 	{
 		cursor = 0;
-		var path = GetComponent<ParticleSnapshotBurst>()?.SnapshotPath ?? SnapshotPath
-			?? Components.GetInAncestorsOrSelf<ParticleControlPoints>()?.Find( SnapshotControlPoint )?.SnapshotPath;
+		var path = Components.GetInAncestorsOrSelf<ParticleControlPoints>()?.Find( SnapshotControlPoint )?.SnapshotPath
+			?? GetComponent<ParticleSnapshotBurst>()?.SnapshotPath ?? SnapshotPath;
 		snapshot = Load( path );
 		restoreColor = snapshot is not null && Effect.ApplyColor && Bindings.Any( binding => binding.Field == Field.Color )
 			&& !snapshot.GetVectors( "color" ).IsEmpty;
