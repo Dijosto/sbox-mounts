@@ -6,7 +6,9 @@ namespace SourceEngine2;
 [Hide]
 public sealed class ParticleSpeedField : ParticleController
 {
-	[Property] public Vector4 Range { get; set; }
+	[Property] public Vector4? Range { get; set; }
+	[Property] public Vector4? SpinRange { get; set; }
+	[Property] public ParticleFloat InitialSpin { get; set; }
 	[Property] public float Blend { get; set; } = 1;
 	[Property] public Curve? Opacity { get; set; }
 	[Property] public Vector2 OpacityLimits { get; set; }
@@ -35,13 +37,14 @@ public sealed class ParticleSpeedField : ParticleController
 	void Initialize( Particle p )
 	{
 		if ( Opacity.HasValue ) p.Alpha = ParticleEffect.Alpha.Evaluate( p, 8525 );
-		var state = new Speed( this, p.Position );
-		p.Set( StateKey, state );
+		var state = new Speed( this, p.Position, SpinRange.HasValue ? InitialSpin.Evaluate( p, 6285 ) : 0 );
+		if ( Range.HasValue ) p.Set( StateKey, state );
 		p.AddListener( state, this );
 	}
 
-	sealed class Speed( ParticleSpeedField source, Vector3 previousPosition ) : Particle.BaseListener
+	sealed class Speed( ParticleSpeedField source, Vector3 previousPosition, float initialSpin ) : Particle.BaseListener
 	{
+		float multiplier = 1;
 		public float Scratch { get; private set; }
 
 		public override void OnEnabled( Particle p ) { }
@@ -52,14 +55,27 @@ public sealed class ParticleSpeedField : ParticleController
 			if ( source.step <= 0 ) return;
 			float speed = p.Position.Distance( previousPosition ) / source.step;
 			previousPosition = p.Position;
-			var range = source.Range;
-			float fraction = range.x == range.y ? (speed >= range.x ? 1 : 0) : Math.Clamp( (speed - range.x) / (range.y - range.x), 0, 1 );
-			Scratch = float.Lerp( Scratch, float.Lerp( range.z, range.w, fraction ), Math.Clamp( source.Blend, 0, 1 ) );
+			if ( source.SpinRange is { } spinRange )
+			{
+				// SpinUpdate precedes RemapSpeed, so the measured speed affects the next step.
+				float rotation = initialSpin * multiplier * source.step * p.TimeScale;
+				p.StartAngles.roll += rotation;
+				p.Angles.roll += rotation;
+				multiplier = Remap( speed, spinRange );
+			}
+			if ( source.Range is not { } range ) return;
+			Scratch = float.Lerp( Scratch, Remap( speed, range ), Math.Clamp( source.Blend, 0, 1 ) );
 			if ( source.Opacity is { } curve )
 			{
 				float target = Math.Clamp( curve.Evaluate( Scratch ), source.OpacityLimits.x, source.OpacityLimits.y );
 				p.Alpha = Math.Clamp( float.Lerp( p.Alpha, target, Math.Clamp( source.OpacityBlend, 0, 1 ) ), 0, 1 );
 			}
+		}
+
+		static float Remap( float speed, Vector4 range )
+		{
+			float fraction = range.x == range.y ? (speed >= range.x ? 1 : 0) : Math.Clamp( (speed - range.x) / (range.y - range.x), 0, 1 );
+			return float.Lerp( range.z, range.w, fraction );
 		}
 	}
 }

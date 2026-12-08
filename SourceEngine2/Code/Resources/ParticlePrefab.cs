@@ -211,7 +211,7 @@ internal static class ParticlePrefab
 		Vector3 gravity = default;
 		ParticleFloat? radiusScale = null;
 		Curve? alphaScale = null;
-		Vector4? speedRange = null;
+		Vector4? speedRange = null, spinRange = null;
 		float speedBlend = 1, opacityBlend = 1;
 		Curve? speedOpacity = null;
 		Func<GameObject, ParticleSimpleFade> alphaNoise = null;
@@ -281,6 +281,17 @@ internal static class ParticlePrefab
 					break;
 				case "C_OP_SpinYaw" when entry.Keys.All( key => key is "_class" or "m_nSpinRateDegrees" ):
 					yawSpeed += Number( entry, "m_nSpinRateDegrees", 0 );
+					break;
+				case "C_OP_RemapSpeed" when move && spin && spinRange is null && Number( entry, "m_nFieldOutput", 0 ) == 5:
+					if ( entry.Keys.Any( key => key is not ("_class" or "m_nFieldOutput" or "m_flInputMin" or "m_flInputMax"
+						or "m_flOutputMin" or "m_flOutputMax" or "m_nSetMethod" or "m_bScaleInitialRange") ) ) return null;
+					if ( entry.GetValueOrDefault( "m_nSetMethod" ) is { } method ? !Equals( method, "PARTICLE_SET_SCALE_INITIAL_VALUE" )
+						: entry.GetValueOrDefault( "m_bScaleInitialRange" ) is not true ) return null;
+					if ( !ParticleLiteral.Scalar( entry.GetValueOrDefault( "m_flInputMin" ) ?? 0, out var inputSpeedMin )
+						|| !ParticleLiteral.Scalar( entry.GetValueOrDefault( "m_flInputMax" ) ?? 1, out var inputSpeedMax )
+						|| !ParticleLiteral.Scalar( entry.GetValueOrDefault( "m_flOutputMin" ) ?? 0, out var spinMin )
+						|| !ParticleLiteral.Scalar( entry.GetValueOrDefault( "m_flOutputMax" ) ?? 1, out var spinMax ) ) return null;
+					spinRange = new( inputSpeedMin, inputSpeedMax, spinMin, spinMax );
 					break;
 				case "C_OP_SpinUpdate" when entry.Count == 1 && !spin: spin = true; break;
 				case "C_OP_VectorNoise" when positionNoise is null:
@@ -621,7 +632,7 @@ internal static class ParticlePrefab
 				initializer.Max = range.Max;
 				initializer.Choices = sequenceChoices;
 			}
-			if ( spin || yawSpeed != 0 ) effect.AngularVelocity = new ParticleVector3 { Y = yawSpeed, Z = spin ? rollSpeed : 0 };
+			if ( spin || yawSpeed != 0 ) effect.AngularVelocity = new ParticleVector3 { Y = yawSpeed, Z = spin && spinRange is null ? rollSpeed : 0 };
 			effect.ApplyShape = true;
 			effect.ApplyColor = tintAmount == 0 && !snapshotColor;
 			if ( tintAmount > 0 )
@@ -711,10 +722,12 @@ internal static class ParticlePrefab
 			source.Burst = initial + (instantaneous ? emission : openingBurst);
 			source.Rate = instantaneous ? 0 : emission;
 			positionNoise?.Invoke( go );
-			if ( speedRange is { } speedLimits )
+			if ( speedRange.HasValue || spinRange.HasValue )
 			{
 				var speed = go.AddComponent<ParticleSpeedField>();
-				speed.Range = speedLimits;
+				speed.Range = speedRange;
+				speed.SpinRange = spinRange;
+				speed.InitialSpin = rollSpeed;
 				speed.Blend = speedBlend;
 				speed.Opacity = speedOpacity;
 				speed.OpacityLimits = alphaLimits;
