@@ -5,6 +5,7 @@ import sbox.surface.v1;
 public struct UnlitPaint
 {
 	public float2 Primary;
+	public float2 Secondary;
 	public float4 Color : COLOR0;
 	public float HasColor : HAS_COLOR0;
 }
@@ -56,6 +57,7 @@ public struct UnlitGeneric : ISurface
 			uv = AnimatedTextureUv( uv, AnimationGrid, NumAnimationCells, TextureAnimationMode, AnimationFrame, v.Time + AnimationTimeOffset, AnimationTimePerFrame );
 
 		paint.Primary = uv + TexCoordScrollSpeed * v.Time;
+		if ( TwoTexture ) paint.Secondary = SecondaryTextureUv( v.Uv, Tex2CoordScale, Tex2CoordCenter, Tex2CoordOffset, Tex2CoordRotation );
 	}
 
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
@@ -68,9 +70,9 @@ public struct UnlitGeneric : ISurface
 
 	void EvaluateUnlit( SurfaceInput<Varyings> i, inout SurfaceOutput o, SamplerState filtering )
 	{
-		float4 color = i.Sample( BaseColor, i.Varyings.Primary, filtering );
+		float4 color = i.SampleGrad( BaseColor, i.Varyings.Primary, i.VaryingsDdx.Primary, i.VaryingsDdy.Primary, filtering );
 		if ( TwoTexture )
-			color *= i.Sample( Color2, SecondaryTextureUv( i.Uv, Tex2CoordScale, Tex2CoordCenter, Tex2CoordOffset, Tex2CoordRotation ), filtering );
+			color *= i.SampleGrad( Color2, i.Varyings.Secondary, i.VaryingsDdx.Secondary, i.VaryingsDdy.Secondary, filtering );
 
 		float4 paint = VertexColor ? i.Varyings.Color : 1.0;
 		float3 tint = lerp( 1.0, i.VertexTint.rgb, ModelTintAmount ) * SrgbGammaToLinear( ColorTint );
