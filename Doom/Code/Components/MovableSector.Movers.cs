@@ -49,11 +49,12 @@ partial class MovableSector
 			? new FloorMover( this, front.IsValid() ? front.FloorHeight : amount, 4, clearance: CeilingHeight - FloorHeight )
 			: CreateMover( action, amount );
 		if ( _mover is null || !LineSpecials.ChangesFlat( action, amount ) ) return _mover is not null;
+		if ( action == SectorAction.PlatRaiseToNearestAndChange ) ClearSpecial();
 		var plane = new SectorMoves.Plane( amount );
 		bool ceiling = action == SectorAction.GeneralizedPlane && plane.Ceiling;
 		if ( Surface( ceiling ) is not { } surface ) return true;
 		var path = front.IsValid() ? front.Surface( ceiling )?.CurrentPath ?? frontMaterial : frontMaterial;
-		if ( action == SectorAction.PlatRaiseAndChange )
+		if ( action is SectorAction.PlatRaiseAndChange or SectorAction.PlatRaiseToNearestAndChange )
 		{
 			if ( path is not null ) surface.Replacement = path;
 			return true;

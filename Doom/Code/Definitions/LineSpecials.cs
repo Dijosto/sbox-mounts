@@ -376,7 +376,7 @@ public static class LineSpecials
 	}
 
 	internal static bool ChangesFlat( SectorAction action, int amount ) =>
-		action == SectorAction.PlatRaiseAndChange || (action == SectorAction.GeneralizedPlane && (amount & 0xc00) != 0);
+		action is SectorAction.PlatRaiseAndChange or SectorAction.PlatRaiseToNearestAndChange || (action == SectorAction.GeneralizedPlane && (amount & 0xc00) != 0);
 
 	internal static bool IsGeneralized( int id ) => id is >= 0x2f80 and < 0x8000;
 	internal static bool IsLockedDoor( int id ) => id is >= 0x3800 and < 0x3c00;

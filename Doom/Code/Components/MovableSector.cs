@@ -127,13 +127,18 @@ public sealed partial class MovableSector : Component
 		if ( pendingSurface.IsValid() && pendingMaterial is not null ) pendingSurface.Replacement = pendingMaterial;
 		if ( clearSpecialOnFinish )
 		{
-			Special = 0;
-			var hazard = Floor?.GetComponentInChildren<DamageFloor>();
-			if ( hazard.IsValid() ) hazard.GameObject.Enabled = false;
+			ClearSpecial();
 			clearSpecialOnFinish = false;
 		}
 		pendingMaterial = null;
 		pendingSurface = null;
+	}
+
+	private void ClearSpecial()
+	{
+		Special = 0;
+		var hazard = Floor?.GetComponentInChildren<DamageFloor>();
+		if ( hazard.IsValid() ) hazard.GameObject.Enabled = false;
 	}
 
 	/// <summary>Moves a plane toward a height at a speed in map units per tic. True once it gets there.</summary>
