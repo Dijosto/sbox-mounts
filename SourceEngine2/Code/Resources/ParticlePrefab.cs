@@ -774,9 +774,13 @@ internal static class ParticlePrefab
 
 	static Action<GameObject> ReadModelRenderer( string ident, Dictionary<string, object> renderer )
 	{
-		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows") )
+		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows" or "m_MaterialVars") )
 			|| renderer.GetValueOrDefault( "m_ModelList" ) is not object[] { Length: > 0 } entries
 			|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out var scale ) ) return null;
+
+		ParticleModelAttributes.Binding[] bindings = [];
+		if ( renderer.TryGetValue( "m_MaterialVars", out var input )
+			&& (input is not object[] variables || (bindings = ParticleModelAttributes.Read( variables )) is null) ) return null;
 
 		var choices = new List<ParticleModelRenderer.ModelEntry>( entries.Length );
 		foreach ( var item in entries )
@@ -794,7 +798,14 @@ internal static class ParticlePrefab
 		}
 		return go =>
 		{
-			var draw = go.AddComponent<ParticleModelRenderer>();
+			ParticleModelRenderer draw;
+			if ( bindings.Length > 0 )
+			{
+				var bound = go.AddComponent<ParticleModelAttributes>();
+				bound.Bindings = bindings;
+				draw = bound;
+			}
+			else draw = go.AddComponent<ParticleModelRenderer>();
 			draw.Choices = choices;
 			draw.MaterialOverride = material;
 			draw.Scale = scale * 0.5f; // ParticleEffect stores diameter, model scale uses radius.
