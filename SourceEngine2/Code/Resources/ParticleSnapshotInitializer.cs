@@ -17,6 +17,8 @@ public sealed class ParticleSnapshotInitializer : Component
 	CompiledParticleSnapshot snapshot;
 	int cursor;
 
+	internal void ResetRows() => cursor = 0;
+
 	internal static bool Read( Dictionary<string, object> op, int snapshotCP, out Binding binding )
 	{
 		binding = default;

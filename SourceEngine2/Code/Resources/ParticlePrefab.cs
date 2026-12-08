@@ -498,6 +498,7 @@ internal static class ParticlePrefab
 		}
 
 		string snapshotPath = null;
+		bool timedBurst = false;
 		int burstCP = instantaneous && emitter is not null ? (int)Number( emitter, "m_nSnapshotControlPoint", -1 ) : -1;
 		if ( burstCP >= 0 || snapshotFields is { Count: > 0 } )
 		{
@@ -508,7 +509,9 @@ internal static class ParticlePrefab
 			if ( burstCP >= 0 )
 			{
 				if ( burstCP != (int)Number( root, "m_nSnapshotControlPoint", 0 ) || tiers.HasValue
-					|| ParticleSnapshotInitializer.Load( snapshotPath ) is not { } rows || !rows.GetScalars( "creation_time" ).IsEmpty ) return null;
+					|| ParticleSnapshotInitializer.Load( snapshotPath ) is not { } rows ) return null;
+				timedBurst = !rows.GetScalars( "creation_time" ).IsEmpty;
+				if ( timedBurst && (sphere is not null || ring is not null || initial != 0) ) return null;
 				emission = rows.Count;
 			}
 		}
@@ -657,7 +660,14 @@ internal static class ParticlePrefab
 				detail.IsBurst = instantaneous;
 				detail.Amounts = instantaneous ? levels + new Vector4( initial, initial, initial, initial ) : levels;
 			}
-			var source = (ParticleEmitter)ringEmitter ?? sphere?.Create( go, move ) ?? go.AddComponent<ParticleBoxEmitter>();
+			ParticleEmitter source;
+			if ( timedBurst )
+			{
+				var burst = go.AddComponent<ParticleSnapshotBurst>();
+				burst.SnapshotPath = snapshotPath;
+				source = burst;
+			}
+			else source = (ParticleEmitter)ringEmitter ?? sphere?.Create( go, move ) ?? go.AddComponent<ParticleBoxEmitter>();
 			if ( source is ParticleBoxEmitter box ) box.Size = Vector3.Zero;
 			source.Loop = false;
 			source.Duration = instantaneous || emissionDuration > 0 ? emissionDuration : float.MaxValue;
