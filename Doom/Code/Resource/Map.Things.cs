@@ -72,7 +72,7 @@ partial class MapLoader
 
 		go.WorldPosition = World( thing.X, thing.Y, z + (hanging ? -thing.Height : thing.Height) );
 		// Binary maps place things facing one of eight compass directions.
-		go.WorldRotation = Rotation.FromYaw( thing.Angle / 45 * 45 );
+		go.WorldRotation = Rotation.FromYaw( Map.Format == MapFormat.Udmf ? thing.Angle : thing.Angle / 45 * 45 );
 		if ( (thing.Flags & ThingFlags.Ambush) != 0 && go.GetComponent<Monster>() is { } monster )
 			monster.Ambush = true;
 		if ( go.GetComponent<BossBrain>() is { } brain )

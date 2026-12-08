@@ -72,7 +72,7 @@ partial class MapLoader
 		string next = secret ? info?.NextSecret : info?.Next;
 		if ( next is null && info?.Finale == true ) return null;
 		next ??= DefaultDestination( current, secret );
-		if ( next is null || Wads.Wads.Select( wad => wad.Maps.Get( next ) ).FirstOrDefault( map => map is not null ) is not { Format: Wad.MapFormat.Doom or Wad.MapFormat.Hexen } )
+		if ( next is null || Wads.Wads.Select( wad => wad.Maps.Get( next ) ).FirstOrDefault( map => map is not null ) is null )
 			return null;
 		return Host.Url( GameMount.MapPath( WadName, next ), "scene" );
 	}

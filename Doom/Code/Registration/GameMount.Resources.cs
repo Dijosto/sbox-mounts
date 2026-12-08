@@ -98,12 +98,6 @@ partial class GameMount
 
 		foreach ( var map in stack.Wads.SelectMany( layer => layer.Maps.Unique ).DistinctBy( map => map.Name ) )
 		{
-			if ( map.Format == MapFormat.Udmf )
-			{
-				Log.Trace( $"{Title}: {wad.Name} {map.Name} is a {map.Format} format map, which isn't supported" );
-				continue;
-			}
-
 			if ( stack.Info( map.Name )?.Sky is { } sky && stack.FindTexture( sky, out _ ) is not null )
 				RegisterSky( context, stack.SurfaceOwner( sky, true ).Name, sky );
 

@@ -31,6 +31,7 @@ partial class MapData
 
 	private Bsp ReadBsp()
 	{
+		if ( textMap is not null ) return new( textMap.Value.Vertices, [], [], [] );
 		var vertices = Read( "VERTEXES", 4, ParseVertex );
 		var data = Lumps.GetValueOrDefault( "NODES" )?.ReadAllBytes() ?? [];
 		if ( data.AsSpan().StartsWith( "xNd4\0\0\0\0"u8 ) )

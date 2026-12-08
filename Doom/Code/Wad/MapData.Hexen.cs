@@ -17,18 +17,20 @@ partial class MapData
 		var flags = U16( record, 4 );
 		int activation = (flags >> 10) & 7;
 		// Translate supported actions before the classic special dispatcher sees them.
-		ushort special = (record[6], activation) switch
-		{
-			(243, 0) => 52, (243, 1) => 11,
-			(244, 0) => 124, (244, 1) => 51,
-			_ => 0
-		};
-		return new( U16( record, 0 ), U16( record, 2 ), (LinedefFlags)(flags & 0x1ff), special, 0, U16( record, 12 ), U16( record, 14 ) );
+		return new( U16( record, 0 ), U16( record, 2 ), (LinedefFlags)(flags & 0x1ff), ExtendedLineSpecial( record[6], activation ), 0, U16( record, 12 ), U16( record, 14 ) );
 	}
 
-	private static Sector ParseHexenSector( ReadOnlySpan<byte> record )
+	internal static ushort ExtendedLineSpecial( int special, int activation ) => (special, activation) switch
 	{
-		var sector = ParseSector( record );
+		(243, 0) => 52, (243, 1) => 11,
+		(244, 0) => 124, (244, 1) => 51,
+		_ => 0
+	};
+
+	private static Sector ParseHexenSector( ReadOnlySpan<byte> record ) => ExtendedSector( ParseSector( record ) );
+
+	internal static Sector ExtendedSector( Sector sector )
+	{
 		int type = sector.Special & 255;
 		// The Doom light, damage and timed-door types use classic numbers plus 64.
 		int classic = type is >= 65 and <= 69 or 71 or 72 or >= 74 and <= 78 or 80 or 81 ? type - 64 : 0;
