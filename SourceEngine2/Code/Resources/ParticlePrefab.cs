@@ -182,7 +182,7 @@ internal static class ParticlePrefab
 		bool instantaneous = emitter is null || emitter.GetValueOrDefault( "_class" ) as string == "C_OP_InstantaneousEmitter";
 		if ( !instantaneous && emitter.GetValueOrDefault( "_class" ) as string != "C_OP_ContinuousEmitter" ) return null;
 		string amountField = instantaneous ? "m_nParticlesToEmit" : "m_flEmitRate";
-		if ( instantaneous && emitter is not null && emitter.Keys.Any( key => key != "_class" && key != amountField && key != "m_nMinParticlesToEmit" ) ) return null;
+		if ( instantaneous && emitter is not null && emitter.Keys.Any( key => key != "_class" && key != amountField && key is not ("m_nMinParticlesToEmit" or "m_nSnapshotControlPoint") ) ) return null;
 		float emissionDuration = 0;
 		if ( !instantaneous && (!ParticleLiteral.Scalar( emitter.GetValueOrDefault( "m_flEmissionDuration" ) ?? 0, out emissionDuration )
 			|| !float.IsFinite( emissionDuration ) || emissionDuration < 0) ) return null;
@@ -348,11 +348,17 @@ internal static class ParticlePrefab
 		(Vector3 Min, Vector3 Max)? localVelocity = null;
 		(Vector3 Min, Vector3 Max, float Space, float Time)? velocityNoise = null;
 		float speedMin = 0, speedMax = 0;
+		List<ParticleSnapshotInitializer.Binding> snapshotFields = null;
 		foreach ( var op in Operators( root, "m_Initializers" ) )
 		{
 			if ( op is not Dictionary<string, object> entry ) return null;
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
+				case "C_INIT_InitFromCPSnapshot":
+					if ( root.GetValueOrDefault( "m_hSnapshot" ) is not string || !ParticleSnapshotInitializer.Read( entry,
+						(int)Number( root, "m_nSnapshotControlPoint", 0 ), out var binding ) ) return null;
+					(snapshotFields ??= []).Add( binding );
+					break;
 				case "C_INIT_RandomLifeTime" when entry.Keys.All( key => key is "_class" or "m_fLifetimeMin" or "m_fLifetimeMax" or "m_fLifetimeRandExponent" ):
 					float minLife = Number( entry, "m_fLifetimeMin", 0 );
 					float maxLife = Number( entry, "m_fLifetimeMax", 0 );
@@ -370,6 +376,7 @@ internal static class ParticlePrefab
 					break;
 				case "C_INIT_InitFloat" when entry.Keys.All( key => key is "_class" or "m_InputValue" or "m_nOutputField" ):
 					int field = Convert.ToInt32( entry.GetValueOrDefault( "m_nOutputField" ) ?? 3 );
+					snapshotFields?.RemoveAll( b => (int)b.Field == field );
 					if ( entry.GetValueOrDefault( "m_InputValue" ) is not Dictionary<string, object> scalar
 						|| !TryScalar( scalar, field == 3 ? 2 : 1, out var value ) ) return null;
 					switch ( field )
@@ -387,6 +394,7 @@ internal static class ParticlePrefab
 					&& entry.Keys.All( key => key is "_class" or "m_nFieldOutput" or "m_flRotationRandExponent" or "m_bRandomlyFlipDirection"
 						or "m_flDegrees" or "m_flDegreesMin" or "m_flDegreesMax" ):
 					float offsetDegrees = Number( entry, "m_flDegrees", 0 );
+					snapshotFields?.RemoveAll( b => b.Field == ParticleSnapshotInitializer.Field.Roll );
 					float minDegrees = offsetDegrees + Number( entry, "m_flDegreesMin", 0 );
 					float maxDegrees = offsetDegrees + Number( entry, "m_flDegreesMax", 360 );
 					if ( !float.IsFinite( minDegrees ) || !float.IsFinite( maxDegrees ) || minDegrees > maxDegrees ) return null;
@@ -435,6 +443,7 @@ internal static class ParticlePrefab
 					};
 					break;
 				case "C_INIT_RandomRadius" when entry.Keys.All( key => key is "_class" or "m_flRadiusMin" or "m_flRadiusMax" ):
+					snapshotFields?.RemoveAll( b => b.Field == ParticleSnapshotInitializer.Field.Radius );
 					diameter = new( 2 * Number( entry, "m_flRadiusMin", 1 ), 2 * Number( entry, "m_flRadiusMax", 1 ) );
 					break;
 				case "C_INIT_CreateWithinSphere" when entry.Count == 1:
@@ -488,6 +497,21 @@ internal static class ParticlePrefab
 			}
 		}
 
+		string snapshotPath = null;
+		int burstCP = instantaneous && emitter is not null ? (int)Number( emitter, "m_nSnapshotControlPoint", -1 ) : -1;
+		if ( burstCP >= 0 || snapshotFields is { Count: > 0 } )
+		{
+			if ( root.GetValueOrDefault( "m_hSnapshot" ) is not string snapshot ) return null;
+			var parent = MountUtility.FindLoader( path )?.Parent;
+			var local = parent is null ? null : MountUtility.FindLoader( $"{parent.Path}/{snapshot}" );
+			snapshotPath = local?.Path ?? $"mount://{ident}/{snapshot}";
+			if ( burstCP >= 0 )
+			{
+				if ( burstCP != (int)Number( root, "m_nSnapshotControlPoint", 0 ) || tiers.HasValue
+					|| ParticleSnapshotInitializer.Load( snapshotPath ) is not { } rows || !rows.GetScalars( "creation_time" ).IsEmpty ) return null;
+				emission = rows.Count;
+			}
+		}
 		Sprite sprite = null;
 		if ( modelRenderer is not null )
 		{
@@ -504,6 +528,12 @@ internal static class ParticlePrefab
 		return Build( ident, path, children, groupId, selection, go =>
 		{
 			var effect = go.AddComponent<ParticleEffect>();
+			if ( snapshotFields is { Count: > 0 } )
+			{
+				var initializer = go.AddComponent<ParticleSnapshotInitializer>();
+				initializer.SnapshotPath = snapshotPath;
+				initializer.Bindings = snapshotFields.ToArray();
+			}
 			if ( stopTime is { } limit )
 			{
 				var stop = go.AddComponent<ParticleEmissionStop>();
