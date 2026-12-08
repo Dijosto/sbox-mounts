@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Unity.Formats;
 
@@ -242,6 +243,7 @@ internal sealed class UnityParticles
 	public OrbitModule Orbit;
 	public NoiseModule Noise;
 	public TrailModule Trails;
+	public CustomModule Custom;
 	public SubEmitter[] SubEmitters = [];
 
 	/// <summary>
@@ -422,6 +424,48 @@ internal sealed class UnityParticles
 		public UnityAsset Material, Mesh;
 		public Vector3 Pivot;
 		public float LengthScale, VelocityScale;
+
+		/// <summary>
+		/// What the renderer hands its shader for each vertex, in order (Unity's ParticleSystemVertexStream): what
+		/// comes after the UV is packed into the texture coordinates behind it.
+		/// </summary>
+		public int[] Streams = [VertexStreams.Position, VertexStreams.Normal, VertexStreams.Color, VertexStreams.UV];
+	}
+
+	/// <summary>
+	/// Unity's vertex streams a particle renderer can hand its shader.
+	/// </summary>
+	public static class VertexStreams
+	{
+		public const int Position = 0, Normal = 1, Tangent = 2, Color = 3, UV = 4, UV2 = 5, UV3 = 6, UV4 = 7;
+		public const int AnimBlend = 8, AnimFrame = 9, Center = 10, VertexID = 11, SizeX = 12, SizeXY = 13, SizeXYZ = 14;
+		public const int Rotation = 15, Rotation3D = 16, RotationSpeed = 17, Rotation3DSpeed = 18, Velocity = 19, Speed = 20;
+		public const int AgePercent = 21, InvStartLifetime = 22, StableRandomX = 23, VaryingRandomX = 27, Custom1X = 31, Custom2X = 35;
+		public const int NoiseSumX = 39, NoiseImpulseX = 43, MeshIndex = 47, ParticleIndex = 48, ColorPackedAsTwoFloats = 49;
+
+		/// <summary>
+		/// How many numbers a stream takes up in the texture coordinates.
+		/// </summary>
+		public static int Width( int stream ) => stream switch
+		{
+			UV or UV2 or UV3 or UV4 or SizeXY => 2,
+			Center or SizeXYZ or Rotation3D or Rotation3DSpeed or Velocity => 3,
+			>= StableRandomX and < Custom1X + 8 => (stream - StableRandomX) % 4 + 1,
+			>= NoiseSumX and < NoiseImpulseX + 4 => (stream - NoiseSumX) % 4 + 1,
+			ColorPackedAsTwoFloats => 2,
+			_ => 1
+		};
+	}
+
+	/// <summary>
+	/// The numbers or colours a system gives each particle for its shader to read, two sets of them: each set's
+	/// four numbers, read along the particle's life, or its colour.
+	/// </summary>
+	public sealed class CustomModule
+	{
+		public bool[] Colour = new bool[2];
+		public UnityMinMaxCurve[][] Vectors = [new UnityMinMaxCurve[4], new UnityMinMaxCurve[4]];
+		public UnityMinMaxGradient[] Colours = new UnityMinMaxGradient[2];
 	}
 
 	/// <summary>
@@ -584,6 +628,19 @@ internal sealed class UnityParticles
 				LengthScale = drawn.Float( "m_LengthScale" ),
 				VelocityScale = drawn.Float( "m_VelocityScale" )
 			};
+			if ( drawn.Get<object>( "m_VertexStreams" ) is System.Collections.IEnumerable streams and not string )
+				particles.Drawn.Streams = streams.Cast<object>().Select( stream => Convert.ToInt32( stream ) ).ToArray();
+		}
+
+		if ( Enabled( data, "CustomDataModule" ) is { } custom )
+		{
+			particles.Custom = new();
+			for ( int set = 0; set < 2; set++ )
+			{
+				particles.Custom.Colour[set] = custom.Int( $"mode{set}" ) == CustomColour;
+				particles.Custom.Colours[set] = UnityMinMaxGradient.Read( custom.Struct( $"color{set}" ) );
+				for ( int i = 0; i < 4; i++ ) particles.Custom.Vectors[set][i] = UnityMinMaxCurve.Read( custom.Struct( $"vector{set}_{i}" ) );
+			}
 		}
 
 		// A renderer's second material is the one its system's trails are drawn with.
@@ -609,6 +666,9 @@ internal sealed class UnityParticles
 		}
 		return particles;
 	}
+
+	// The mode Unity gives a set of custom data that is a colour.
+	const int CustomColour = 2;
 
 	// The value Unity gives a trail module that joins its particles with a ribbon.
 	const int RibbonTrails = 1;

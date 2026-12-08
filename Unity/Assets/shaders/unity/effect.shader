@@ -4,19 +4,22 @@
 // _Speed), its colours made linear; a picture's tiling and offset are g<name>_ST and its size g<name>_TexelSize, as
 // Unity gives them. The pictures are g_tEffect0 to g_tEffect3 in the order the material's loader lists them. Unity's
 // UVs run up where ours run down, so the sums are done in Unity's and every picture is read the other way up; positions
-// and directions are Unity's too (metres, y up). F_EFFECT_BLEND is the game's blend: none, over, added, or premultiplied.
+// and directions are Unity's too (metres, y up). F_TRANSLUCENT says the game blends it, and F_EFFECT_BLEND how: over,
+// added, or premultiplied.
 #include "sbox/pass.slangh"
 
 Mode( Forward );
 Mode( Depth, S_MODE_DEPTH );
 
 #include "sbox/features.slangh"
-Feature( F_EFFECT, 0..40( 0="Flag", 1="Molotov", 2="ParticleGlow", 3="WindBoost", 4="Ethereal", 5="FireballCore", 6="Dissolve", 7="PhayzeCamoDownURP", 8="PhayzeCamoDownDamage", 9="BenjaminMatrix", 10="DroneLight", 11="ColorChange", 12="WorldGradient", 13="CloudMove", 14="Cloud02", 15="Cloud1", 16="Aurora", 17="GodRay", 18="UnlitScrolling", 19="VertexMoveWPOXZ", 20="TexturesLerp", 21="UnlitWithDiffuseLerp", 22="TwoTextureLerp", 23="WPOShadow", 24="FakeLit", 25="MonkeyBoostDiscoFloor", 26="SimpleFresnel", 27="ScrollingCutOut", 28="ScrollingTransparentCutOut", 29="SkyChange", 30="PhayzeSky", 31="SkyGradient", 32="Flame", 33="BottomGlow", 34="ColorSwap", 35="CircusGunFire", 36="3DMoabDesaturate", 37="Gradient_3Color", 38="GrayscaleShader", 39="SpikyBall", 40="ChameleonShader" ), "Effect" );
-Feature( F_EFFECT_BLEND, 0..3( 0="Opaque", 1="Over", 2="Added", 3="Premultiplied" ), "Blending" );
+Feature( F_EFFECT, 0..50( 0="Flag", 1="Molotov", 2="ParticleGlow", 3="WindBoost", 4="Ethereal", 5="FireballCore", 6="Dissolve", 7="PhayzeCamoDownURP", 8="PhayzeCamoDownDamage", 9="BenjaminMatrix", 10="DroneLight", 11="ColorChange", 12="WorldGradient", 13="CloudMove", 14="Cloud02", 15="Cloud1", 16="Aurora", 17="GodRay", 18="UnlitScrolling", 19="VertexMoveWPOXZ", 20="TexturesLerp", 21="UnlitWithDiffuseLerp", 22="TwoTextureLerp", 23="WPOShadow", 24="FakeLit", 25="MonkeyBoostDiscoFloor", 26="SimpleFresnel", 27="ScrollingCutOut", 28="ScrollingTransparentCutOut", 29="SkyChange", 30="PhayzeSky", 31="SkyGradient", 32="Flame", 33="BottomGlow", 34="ColorSwap", 35="CircusGunFire", 36="3DMoabDesaturate", 37="Gradient_3Color", 38="GrayscaleShader", 39="SpikyBall", 40="ChameleonShader", 41="FireStorm", 42="Inferno", 43="MatrixRune", 44="Ghost", 45="CartoonParticle", 46="Explosion", 47="Dissolve_Particle_Alpha", 48="Dissolve_Particle_Additive", 49="CartoonAddictive", 50="Butterfly" ), "Effect" );
+Feature( F_TRANSLUCENT, 0..1, "Blending" );
+Feature( F_EFFECT_BLEND, 0..2( 0="Over", 1="Added", 2="Premultiplied" ), "Blending" );
+FeatureRule( Requires1( F_EFFECT_BLEND, F_TRANSLUCENT ), "Blends only what is translucent" );
 
 StaticCombo( S_EFFECT, F_EFFECT, Sys( ALL ) );
+StaticCombo( S_TRANSLUCENT, F_TRANSLUCENT, Sys( ALL ) );
 StaticCombo( S_EFFECT_BLEND, F_EFFECT_BLEND, Sys( ALL ) );
-#define S_TRANSLUCENT ( S_EFFECT_BLEND != 0 )
 #define MATERIAL_CONTROLLED_BACKFACES 1
 #define S_ALPHA_TEST 0
 // No lighting and no reflections: the colour drawn is the one worked out.
@@ -96,6 +99,13 @@ float GradientNoise( float2 uv, float scale )
 	fp = fp * fp * fp * ( fp * ( fp * 6.0 - 15.0 ) + 10.0 );
 	return lerp( lerp( d00, d01, fp.y ), lerp( d10, d11, fp.y ), fp.x ) + 0.5;
 }
+
+// A particle drawn in these is one object of its own: its renderer gives it the numbers Unity packs after its UV (its
+// custom data and the like, in order) and which frame of a sheet it shows (Unity's UV scale and offset).
+float4 g_vUnityParticleStreams < Attribute( "UnityParticleStreams" ); Default4( 0.0, 0.0, 0.0, 0.0 ); >;
+// The part of its picture a particle shows: Unity's UV scale less one, and offset. Zero, as draws that don't set it
+// read it, is the whole picture.
+float4 g_vUnityParticleSheet < Attribute( "UnityParticleSheet" ); Default4( 0.0, 0.0, 0.0, 0.0 ); >;
 
 // What each effect reads of its material.
 // unlit/Flag
@@ -407,6 +417,57 @@ float4 g_InnerColor < Default4( 0.0, 0.0, 0.0, 1.0 ); >;
 float4 g_OuterColor < Default4( 0.0, 0.0, 0.0, 1.0 ); >;
 // BTD6/ChameleonShader
 float4 g_SecondTex_ST < Default4( 1.0, 1.0, 0.0, 0.0 ); >;
+// NinjaKiwi/BTD6/FireStorm
+float g_AlphaMin < Default( 0.0 ); >;
+float g_AlphaMax < Default( 0.0 ); >;
+float g_HighlightVFX < Default( 1.0 ); >;
+float g_CentreVFX < Default( 1.0 ); >;
+float4 g_BrightnessColor < Default4( 1.0, 1.0, 1.0, 0.0 ); >;
+float g_HighlightPow < Default( 0.0 ); >;
+float g_HighlightIntensity < Default( 0.0 ); >;
+// Inferno
+float4 g_T1XY < Default4( 1.0, 1.0, 0.0, 0.0 ); >;
+float4 g_T2XY < Default4( 1.0, 1.0, 0.0, 0.0 ); >;
+float4 g_T1SpdXY < Default4( 0.5, 0.2, 0.0, 0.0 ); >;
+float4 g_T2SpdXY < Default4( 0.3, 0.4, 0.0, 0.0 ); >;
+float g_2ndColorBrightness < Default( 1.0 ); >;
+float4 g_2ndColor < Default4( 1.0, 0.920817, 0.0, 0.0 ); >;
+float g_OverAllBrightness < Default( 1.0 ); >;
+float g_AlphaErosion < Default( 1.0 ); >;
+float g_SphereClip < Default( 1.0 ); >;
+// NinjaKiwi/BTD6/MatrixRune
+// NinjaKiwi/BTD6/Ghost
+float g_FresnelPow < Default( 0.0 ); >;
+// NinjaKiwi/BTD6/CartoonParticle
+// NinjaKiwi/BTD6/Explosion
+float4 g_SmokeBlack < Default4( 0.1415094, 0.1415094, 0.1415094, 0.0 ); >;
+float4 g_SmokeGrey < Default4( 0.3113208, 0.3113208, 0.3113208, 0.0 ); >;
+float4 g_SmokeWhite < Default4( 0.4528302, 0.4528302, 0.4528302, 0.0 ); >;
+float g_StepBlackGrey < Default( 0.42 ); >;
+float g_StepGreyWhite < Default( 0.97 ); >;
+float g_ErosionMax < Default( 0.0 ); >;
+float4 g_Fire02Color < Default4( 1.0, 0.2643778, 0.0, 0.0 ); >;
+float g_Fire02Intensity < Default( 5.0 ); >;
+float4 g_Fire01Color < Default4( 1.0, 0.2643778, 0.0, 0.0 ); >;
+float g_Fire01Intensity < Default( 5.0 ); >;
+// Shader Graphs/Dissolve_Particle_Alpha
+float4 g_Texture_ST < Default4( 1.0, 1.0, 0.0, 0.0 ); >;
+float4 g_Dissolve_ST < Default4( 1.0, 1.0, 0.0, 0.0 ); >;
+float g_TextureRandomOffset < Default( 0.0 ); >;
+float g_TextureSharpness < Default( 0.4 ); >;
+float g_TextureAdjustment < Default( 0.0 ); >;
+float g_Texture_GradientRatio < Default( 0.5 ); >;
+float g_DissolveRandomOffset < Default( 0.0 ); >;
+float g_DissolveSharpness < Default( 0.4 ); >;
+float g_DissolveAdjustment < Default( 0.5 ); >;
+float4 g_Colour1 < Default4( 0.0, 0.06603397, 0.6415094, 1.0 ); >;
+float g_ColourAdjustment < Default( 0.0 ); >;
+// Shader Graphs/Dissolve_Particle_Additive
+// BTD6/CartoonAddictive
+// NinjaKiwi/BTD6/VFX/Butterfly
+float g_Emission < Default( 1.5 ); >;
+float g_WingPower < Default( 0.2 ); >;
+float g_Wingmaxdown < Default( 0.5 ); >;
 
 #if ( PROGRAM == VFX_PROGRAM_VS )
 #include "sbox/standard_vertex_processing.slangh"
@@ -427,7 +488,8 @@ float3 FromObject( float3 local ) { return float3( dot( g_vFromObject0.xyz, loca
 {
 	VS_INPUT moved = i;
 	float t = g_flTime;
-	float2 uv = float2( i.vTexCoord.x, 1.0 - i.vTexCoord.y );
+	float2 uv = float2( i.vTexCoord.x, 1.0 - i.vTexCoord.y ) * ( 1.0 + g_vUnityParticleSheet.xy ) + g_vUnityParticleSheet.zw;
+	float4 streams = g_vUnityParticleStreams;
 	// Where the vertex is in Unity's world and which way it faces there, before it moves.
 	PS_INPUT unmoved = VS_SharedStandardProcessing( i );
 	// The mesh's own colour, times the tint its renderer gives it (a particle's colour, for a particle's quad).
@@ -491,6 +553,12 @@ float3 FromObject( float3 local ) { return float3( dot( g_vFromObject0.xyz, loca
 	// A glow rising from the model's bottom: strongest low down, gone by a height set by _StartingPoint and _GlowDistribution,
 	// worked out at each vertex from its height in its own object.
 	carried.x = 1.0 - saturate( ( objectPosition.y + g_StartingPoint ) * g_GlowDistribution * 0.01 );
+#elif ( S_EFFECT == 50 ) // NinjaKiwi/BTD6/VFX/Butterfly
+	// The wings (the part of the mesh beyond a fifth across) flap along their normals, each butterfly at its own phase (the
+	// particle's first custom number).
+	float wingMask = min( pow( frac( uv.x - 0.2 ), 20.0 ) * 2000.0, 1.0 );
+	float wingBeat = ( sin( t * g_Speed + streams.x ) + 1.0 ) * ( g_Wingmaxdown + 1.0 ) * 0.5 - 1.0;
+	worldOffset = wingMask * wingBeat * vertexWorldNormal * g_WingPower;
 #endif
 
 	moved.vPositionOs += EngineOf( FromObject( offset ) ) * g_flUnitScale;
@@ -510,8 +578,8 @@ float3 FromObject( float3 local ) { return float3( dot( g_vFromObject0.xyz, loca
 	// The game's own blend: over what is behind, added to it, or added after its own alpha has darkened it.
 	#define BLEND_MODE_ALREADY_SET
 	RenderState( BlendEnable, !S_MODE_DEPTH );
-	RenderState( SrcBlend, S_EFFECT_BLEND == 3 ? ONE : SRC_ALPHA );
-	RenderState( DstBlend, S_EFFECT_BLEND == 2 ? ONE : INV_SRC_ALPHA );
+	RenderState( SrcBlend, S_EFFECT_BLEND == 2 ? ONE : SRC_ALPHA );
+	RenderState( DstBlend, S_EFFECT_BLEND == 1 ? ONE : INV_SRC_ALPHA );
 #endif
 
 #include "sbox/standard_pixel_processing.slangh"
@@ -524,7 +592,8 @@ float3 FromObject( float3 local ) { return float3( dot( g_vFromObject0.xyz, loca
 {
 	FinalCombinerInput_t surface = PS_CommonProcessing( i );
 	float t = g_flTime;
-	float2 uv = float2( i.vTextureCoords.x, 1.0 - i.vTextureCoords.y );
+	float2 uv = float2( i.vTextureCoords.x, 1.0 - i.vTextureCoords.y ) * ( 1.0 + g_vUnityParticleSheet.xy ) + g_vUnityParticleSheet.zw;
+	float4 streams = g_vUnityParticleStreams;
 	float4 paint = i.vVertexColor;
 	float4 carried = i.vCarried;
 	float3 objectPosition = i.vObjectPosition;
@@ -997,6 +1066,110 @@ float3 FromObject( float3 local ) { return float3( dot( g_vFromObject0.xyz, loca
 	float3 rainbow = PICTURE( g_tEffect1, uv * g_SecondTex_ST.xy + g_SecondTex_ST.zw ).rgb;
 	colour = lerp( own, rainbow, g_Lerp );
 	alpha = 1.0;
+#elif ( S_EFFECT == 41 ) // NinjaKiwi/BTD6/FireStorm
+	// The picture's red picks between the two flame colours, smoothly between the two steps; its blue lifts the centre to the
+	// bright colour, and its green adds a highlight. Its alpha, stepped the same way, times the particle's, is the opacity.
+	float4 stormPicture = PICTURE( g_tEffect0, uv );
+	float stormStep = saturate( ( stormPicture.r - g_Min ) / ( g_Max - g_Min ) );
+	stormStep = stormStep * stormStep * ( 3.0 - 2.0 * stormStep );
+	float3 stormColour = lerp( g_Color0.rgb, g_Color1.rgb, stormStep );
+	if ( g_CentreVFX != 0 ) stormColour = lerp( stormColour, g_BrightnessColor.rgb, stormPicture.b );
+	float stormHighlight = g_HighlightVFX != 0 ? pow( stormPicture.g * g_HighlightIntensity, g_HighlightPow ) : 0.0;
+	colour = stormColour + stormHighlight;
+	float stormFade = saturate( ( stormPicture.a - g_AlphaMin ) / ( g_AlphaMax - g_AlphaMin ) );
+	alpha = stormFade * stormFade * ( 3.0 - 2.0 * stormFade ) * paint.a;
+#elif ( S_EFFECT == 42 ) // Inferno
+	// Two layers of the noise scroll across the ring; thinned towards its edges across, eroded, and cut where the particle's
+	// alpha leaves too little of it.
+	float infernoEdge = pow( 4.0 * uv.x * ( 1.0 - uv.x ), g_SphereClip );
+	float4 infernoNoise2 = PICTURE( g_tEffect0, uv * g_T2XY.xy + t * g_T2SpdXY.xy );
+	float4 infernoNoise1 = PICTURE( g_tEffect0, uv * g_T1XY.xy + t * g_T1SpdXY.xy );
+	float infernoShape = infernoEdge * infernoNoise2.r * ( infernoNoise1.r + 1.0 - 2.0 * g_AlphaErosion ) * 3.0;
+	clip( infernoShape * paint.a - g_Cutoff );
+	alpha = infernoShape * paint.a;
+	// Where the two layers are both bright, the second colour, made brighter.
+	float infernoStep = saturate( ( saturate( infernoNoise2.r * infernoNoise1.r ) - g_Min ) / ( g_Max - g_Min ) );
+	infernoStep = infernoStep * infernoStep * ( 3.0 - 2.0 * infernoStep );
+	colour = lerp( g_Color0.rgb, g_2ndColor.rgb * g_2ndColorBrightness, infernoStep ) * g_OverAllBrightness;
+#elif ( S_EFFECT == 43 ) // NinjaKiwi/BTD6/MatrixRune
+	// The runes slide across, each column by the mask's green, and glow green and blue as they pulse with time.
+	float2 runeAt = uv * g_Tiling.x;
+	float4 runeMask = PICTURE( g_tEffect0, runeAt );
+	float4 rune = PICTURE( g_tEffect1, float2( t * ( runeMask.g - 0.5 ) + runeAt.x, runeAt.y ) );
+	float runeShade = saturate( rune.r * abs( sin( t ) ) + 0.4 );
+	colour = runeShade * ( float3( 0.708009481, 1.0, 0.636792421 ) - rune.r * float3( 0.194259405, 1.0, 0.0 ) ) + rune.r * float3( 0.194259405, 1.0, 0.0 );
+	alpha = runeShade;
+#elif ( S_EFFECT == 44 ) // NinjaKiwi/BTD6/Ghost
+	// The picture, brighter where it is clear, with a white rim where the surface turns from the camera.
+	float ghostRim = min( pow( max( 1.0 - dot( toCamera, normal ), 0.0 ), g_FresnelPow ), 1.0 );
+	ghostRim *= ghostRim;
+	float4 ghostPicture = PICTURE( g_tEffect0, uv );
+	colour = ghostRim * 0.5 + ghostPicture.rgb * ( 1.8 - ghostPicture.a ) * 2.0;
+	alpha = paint.a;
+#elif ( S_EFFECT == 45 ) // NinjaKiwi/BTD6/CartoonParticle
+	// Two colours picked between by the picture's red (tiled, not offset), a highlight from its green, cut out by its alpha.
+	float4 cartoonPicture = PICTURE( g_tEffect0, uv * g_MainTex_ST.xy );
+	float cartoonStep = saturate( ( cartoonPicture.r - g_Min ) / ( g_Max - g_Min ) );
+	cartoonStep = cartoonStep * cartoonStep * ( 3.0 - 2.0 * cartoonStep );
+	colour = lerp( g_Color0.rgb, g_Color1.rgb, cartoonStep ) + ( g_HighlightVFX != 0 ? cartoonPicture.g : 0.0 );
+	alpha = cartoonPicture.a >= g_AlphaMin ? 1.0 : 0.0;
+#elif ( S_EFFECT == 46 ) // NinjaKiwi/BTD6/Explosion
+	// The particle's custom data erodes it: its first number is how far the fire has burnt into smoke, its second where the
+	// smoke is cut away. The picture's red steps the smoke through three greys, its green is the fire, its blue the opacity.
+	float4 explodePicture = PICTURE( g_tEffect0, uv * g_TextureSample0_ST.xy + g_TextureSample0_ST.zw );
+	float explodeStep = saturate( ( explodePicture.g - streams.x ) / ( saturate( streams.x + g_ErosionMax ) - streams.x ) );
+	explodeStep = explodeStep * explodeStep * ( 3.0 - 2.0 * explodeStep );
+	float3 explodeFire = lerp( g_Fire01Color.rgb * g_Fire01Intensity, g_Fire02Color.rgb * g_Fire02Intensity, explodeStep );
+	float3 explodeSmoke = lerp( g_SmokeBlack.rgb, g_SmokeGrey.rgb, explodePicture.r >= g_StepBlackGrey ? 1.0 : 0.0 );
+	explodeSmoke = lerp( explodeSmoke, g_SmokeWhite.rgb, explodePicture.r >= g_StepGreyWhite ? 1.0 : 0.0 );
+	colour = lerp( explodeSmoke, explodeFire, explodeStep );
+	alpha = ( explodePicture.g >= streams.y ? 1.0 : 0.0 ) * explodePicture.b * paint.a;
+#elif ( S_EFFECT == 47 ) // Shader Graphs/Dissolve_Particle_Alpha
+	// The shape: the picture (premultiplied, adjusted) mixed towards a round falloff from the middle, then sharpened.
+	float4 dissolvePicture = PICTURE( g_tEffect1, ( uv + streams.x * g_TextureRandomOffset ) * g_Texture_ST.xy + g_Texture_ST.zw );
+	float3 dissolveShape = dissolvePicture.a * dissolvePicture.rgb + g_TextureAdjustment;
+	dissolveShape = saturate( lerp( dissolveShape, 1.0 - 2.0 * length( uv - 0.5 ), g_Texture_GradientRatio ) );
+	dissolveShape = saturate( ( dissolveShape - g_TextureSharpness ) / ( 1.0 - 2.0 * g_TextureSharpness ) );
+	dissolveShape = dissolveShape * dissolveShape * ( 3.0 - 2.0 * dissolveShape );
+	// What the noise leaves as the particle's alpha falls, sharpened the same way.
+	float4 dissolveNoise = PICTURE( g_tEffect0, ( uv + streams.x * g_DissolveRandomOffset ) * g_Dissolve_ST.xy + g_Dissolve_ST.zw );
+	float dissolveLeft = saturate( ( dissolveNoise.r + g_DissolveAdjustment ) * paint.a );
+	dissolveLeft = saturate( ( dissolveLeft - g_DissolveSharpness ) / ( 1.0 - 2.0 * g_DissolveSharpness ) );
+	dissolveLeft = dissolveLeft * dissolveLeft * ( 3.0 - 2.0 * dissolveLeft );
+	float dissolveAlpha = dissolveShape.x * dissolveLeft;
+	clip( dissolveAlpha - 0.1 );
+	// Coloured from the first colour to the second by how much is left, times the particle's colour.
+	colour = lerp( g_Colour1.rgb, g_Colour2.rgb, saturate( dissolveLeft * dissolveShape + g_ColourAdjustment ) ) * paint.rgb;
+	alpha = dissolveAlpha * paint.a;
+#elif ( S_EFFECT == 48 ) // Shader Graphs/Dissolve_Particle_Additive
+	// The shape: the picture (premultiplied, adjusted) mixed towards a round falloff from the middle, then sharpened.
+	float4 dissolvePicture = PICTURE( g_tEffect1, ( uv + streams.x * g_TextureRandomOffset ) * g_Texture_ST.xy + g_Texture_ST.zw );
+	float3 dissolveShape = dissolvePicture.a * dissolvePicture.rgb + g_TextureAdjustment;
+	dissolveShape = saturate( lerp( dissolveShape, 1.0 - 2.0 * length( uv - 0.5 ), g_Texture_GradientRatio ) );
+	dissolveShape = saturate( ( dissolveShape - g_TextureSharpness ) / ( 1.0 - 2.0 * g_TextureSharpness ) );
+	dissolveShape = dissolveShape * dissolveShape * ( 3.0 - 2.0 * dissolveShape );
+	// What the noise leaves as the particle's alpha falls, sharpened the same way.
+	float4 dissolveNoise = PICTURE( g_tEffect0, ( uv + streams.x * g_DissolveRandomOffset ) * g_Dissolve_ST.xy + g_Dissolve_ST.zw );
+	float dissolveLeft = saturate( ( dissolveNoise.r + g_DissolveAdjustment ) * paint.a );
+	dissolveLeft = saturate( ( dissolveLeft - g_DissolveSharpness ) / ( 1.0 - 2.0 * g_DissolveSharpness ) );
+	dissolveLeft = dissolveLeft * dissolveLeft * ( 3.0 - 2.0 * dissolveLeft );
+	float dissolveAlpha = dissolveShape.x * dissolveLeft;
+	clip( dissolveAlpha - 0.1 );
+	// Coloured from the first colour to the second by how much is left, times the particle's colour.
+	colour = lerp( g_Colour1.rgb, g_Colour2.rgb, saturate( dissolveLeft * dissolveShape + g_ColourAdjustment ) ) * paint.rgb;
+	alpha = dissolveAlpha * paint.a;
+#elif ( S_EFFECT == 49 ) // BTD6/CartoonAddictive
+	// The picture stepped smoothly between the two levels, times the particle's colour and the tint, half again as bright.
+	float4 addPicture = PICTURE( g_tEffect0, uv * g_MainTex_ST.xy + g_MainTex_ST.zw );
+	float4 addStep = saturate( ( addPicture - g_Min ) / ( g_Max - g_Min ) );
+	addStep = addStep * addStep * ( 3.0 - 2.0 * addStep );
+	float4 addResult = addStep * paint * 1.5 * g_TintColor;
+	colour = addResult.rgb;
+	alpha = addResult.a;
+#elif ( S_EFFECT == 50 ) // NinjaKiwi/BTD6/VFX/Butterfly
+	float4 butterflyPicture = PICTURE( g_tEffect0, uv * g_MainTex_ST.xy + g_MainTex_ST.zw ) * g_Color;
+	colour = butterflyPicture.rgb * paint.rgb * g_Emission;
+	alpha = butterflyPicture.a * paint.a;
 #endif
 
 	surface.vDiffuseColor = 0;

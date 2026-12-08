@@ -389,7 +389,14 @@ public abstract partial class UnityGameMount
 	/// Unity's units, since each particle scales it by its own size. It is drawn as a particle's sprite is: the
 	/// material's picture, tinted, blended or added. Null if the mesh is empty.
 	/// </summary>
-	Model LoadParticleMesh( UnityAsset asset, UnityAsset material, UnityAsset texture, Color tint, bool additive )
+	Model LoadParticleMesh( UnityAsset asset, UnityAsset material, UnityAsset texture, Color tint, bool additive ) =>
+		LoadParticleMesh( asset, material, () => LoadBlendedMaterial( texture, tint, additive ) );
+
+	/// <summary>
+	/// A model of one mesh for particles that are meshes, drawn in the material given: the one its system's material
+	/// makes, for a material of one of the game's own shaders.
+	/// </summary>
+	Model LoadParticleMesh( UnityAsset asset, UnityAsset material, Func<Material> drawnWith )
 	{
 		lock ( particleMeshes )
 		{
@@ -427,12 +434,46 @@ public abstract partial class UnityGameMount
 				}
 			}
 
-			var mesh = new Mesh( LoadBlendedMaterial( texture, tint, additive ) ) { Bounds = bounds };
+			var mesh = new Mesh( drawnWith() ) { Bounds = bounds };
 			mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
 			mesh.CreateIndexBuffer( indices.Count, indices.ToArray() );
 			model = Model.Builder.WithName( $"{source.Name}.particle" ).AddMesh( mesh ).Create();
 		}
 		lock ( particleMeshes ) return particleMeshes[(asset, material)] = model;
+	}
+
+	readonly Dictionary<(UnityAsset Material, Vector2 Pivot), Model> shadedQuads = [];
+
+	// A quad a unit across reaches half of one each way from its middle.
+	const float HalfQuad = 0.5f;
+
+	/// <summary>
+	/// The quad a particle drawn in one of the game's own shaders is: a unit across, facing forward with right and up
+	/// as the camera sees it, moved by Unity's pivot (a share of its size right and up), in the material given. Its UVs
+	/// run as Unity's quads do, from the bottom left.
+	/// </summary>
+	Model LoadShadedQuad( UnityAsset material, Vector2 pivot, Material drawnWith )
+	{
+		lock ( shadedQuads )
+		{
+			if ( shadedQuads.TryGetValue( (material, pivot), out var known ) ) return known;
+		}
+
+		Vertex Corner( float right, float up ) => new()
+		{
+			Position = new Vector3( 0, right + pivot.x, up + pivot.y ),
+			Normal = Vector3.Forward,
+			Uv = new Vector2( right + HalfQuad, HalfQuad - up ),
+			Color = Color32.White
+		};
+		var vertices = new[] { Corner( -HalfQuad, -HalfQuad ), Corner( HalfQuad, -HalfQuad ), Corner( HalfQuad, HalfQuad ), Corner( -HalfQuad, HalfQuad ) };
+		// Each triangle runs clockwise as the camera sees it, as the engine's front faces do.
+		var indices = new[] { 3, 2, 1, 3, 1, 0 };
+		var mesh = new Mesh( drawnWith ) { Bounds = BBox.FromPositionAndSize( new Vector3( 0, pivot.x, pivot.y ), 1 ) };
+		mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
+		mesh.CreateIndexBuffer( indices.Length, indices );
+		var model = Model.Builder.WithName( $"unity/{material.Key}.quad" ).AddMesh( mesh ).Create();
+		lock ( shadedQuads ) return shadedQuads[(material, pivot)] = model;
 	}
 
 	/// <summary>
@@ -595,32 +636,47 @@ public abstract partial class UnityGameMount
 			effect.LocalSpace = particles.Space == UnityParticles.Spaces.Local ? 1 : 0;
 			if ( particles.Looping && particles.Prewarm ) effect.PreWarm = particles.Duration;
 
-			bool sprites = DrawsSprites( particles );
-			var look = sprites ? ReadLook( particles.Drawn.Material ) : new Look( default, Color.White, false );
-			Texture picture = null;
-			if ( sprites && particles.Sheet is { OfSprites: false } sheet && sheet.TilesX * sheet.TilesY > 1 )
-			{
-				picture = Host.LoadSheet( look.Texture, sheet.TilesX, sheet.TilesY, sheet.SingleRow );
-				if ( picture is not null ) WriteSheet( effect, sheet );
-			}
-			bool framed = picture is not null;
-			picture ??= Host.LoadTexture( look.Texture ) ?? Texture.White;
-
 			// Everything born in bursts at one moment is born at one point of the system's duration.
 			float? born = BornAt( particles );
-			WriteSize( effect, particles, born, length, framed ? 1 : picture.Width / (float)Math.Max( picture.Height, 1 ) );
-			WriteRotation( effect, particles, born );
-			WriteColor( effect, particles, look.Tint );
-			WriteMotion( effect, particles, rotation, length );
-			if ( sprites ) WriteRenderer( host, particles, look, picture, length );
-			var skin = DrawsMeshes( particles ) ? ReadLook( particles.Drawn.Material ) : default;
-			if ( DrawsMeshes( particles ) && Host.LoadParticleMesh( particles.Drawn.Mesh, particles.Drawn.Material, skin.Texture, skin.Tint, skin.Additive ) is { } shape )
+
+			// A system drawn in one of the game's own shaders is drawn in that shader, which colours it as the game does.
+			var shaded = DrawsSprites( particles ) || DrawsMeshes( particles ) ? Host.LoadShadedParticleMaterial( particles.Drawn.Material ) : null;
+			if ( shaded is not null )
 			{
-				// A mesh aligned to its system is turned as the system is.
-				var meshes = host.AddComponent<ParticleModelRenderer>();
-				meshes.Choices = [shape];
-				meshes.RotateWithGameObject = particles.Drawn.Alignment == UnityParticles.Alignments.Local;
-				meshes.CastShadows = false;
+				if ( particles.Sheet is { OfSprites: false } shadedSheet && shadedSheet.TilesX * shadedSheet.TilesY > 1 ) WriteSheet( effect, shadedSheet );
+				WriteSize( effect, particles, born, length, 1 );
+				WriteRotation( effect, particles, born );
+				WriteColor( effect, particles, Color.White );
+				WriteMotion( effect, particles, rotation, length );
+				WriteShaded( host, particles, shaded );
+			}
+			else
+			{
+				bool sprites = DrawsSprites( particles );
+				var look = sprites ? ReadLook( particles.Drawn.Material ) : new Look( default, Color.White, false );
+				Texture picture = null;
+				if ( sprites && particles.Sheet is { OfSprites: false } sheet && sheet.TilesX * sheet.TilesY > 1 )
+				{
+					picture = Host.LoadSheet( look.Texture, sheet.TilesX, sheet.TilesY, sheet.SingleRow );
+					if ( picture is not null ) WriteSheet( effect, sheet );
+				}
+				bool framed = picture is not null;
+				picture ??= Host.LoadTexture( look.Texture ) ?? Texture.White;
+
+				WriteSize( effect, particles, born, length, framed ? 1 : picture.Width / (float)Math.Max( picture.Height, 1 ) );
+				WriteRotation( effect, particles, born );
+				WriteColor( effect, particles, look.Tint );
+				WriteMotion( effect, particles, rotation, length );
+				if ( sprites ) WriteRenderer( host, particles, look, picture, length );
+				var skin = DrawsMeshes( particles ) ? ReadLook( particles.Drawn.Material ) : default;
+				if ( DrawsMeshes( particles ) && Host.LoadParticleMesh( particles.Drawn.Mesh, particles.Drawn.Material, skin.Texture, skin.Tint, skin.Additive ) is { } shape )
+				{
+					// A mesh aligned to its system is turned as the system is.
+					var meshes = host.AddComponent<ParticleModelRenderer>();
+					meshes.Choices = [shape];
+					meshes.RotateWithGameObject = particles.Drawn.Alignment == UnityParticles.Alignments.Local;
+					meshes.CastShadows = false;
+				}
 			}
 			WriteTrails( host, particles, length );
 			WriteDrift( host, particles, length );
@@ -630,6 +686,91 @@ public abstract partial class UnityGameMount
 			else WriteEmitters( host, effect, particles, rotation, shapeScale, born, length );
 			return effect;
 		}
+
+		/// <summary>
+		/// Draws a system's particles in its material of one of the game's own shaders: quads facing as Unity's do, or
+		/// its mesh, showing their frame of a sheet and handing the shader the numbers Unity packs behind their UV.
+		/// </summary>
+		void WriteShaded( GameObject host, UnityParticles particles, Material material )
+		{
+			var drawn = particles.Drawn;
+			bool meshes = DrawsMeshes( particles );
+			var renderer = host.AddComponent<UnityShadedParticles>();
+			var pivot = new Vector2( drawn.Pivot.x, drawn.Pivot.y );
+			var shape = meshes ? Host.LoadParticleMesh( drawn.Mesh, drawn.Material, () => material ) : Host.LoadShadedQuad( drawn.Material, pivot, material );
+			renderer.ShapeName = meshes ? $"{Host.Ident}/{drawn.Mesh.Key}/{drawn.Material.Key}" : $"{Host.Ident}/{drawn.Material.Key}/{pivot.x}/{pivot.y}";
+			if ( shape is not null ) UnityShadedParticles.Keep( renderer.ShapeName, shape );
+			renderer.Facing = meshes
+				? drawn.Alignment == UnityParticles.Alignments.Local ? UnityShadedParticles.Facings.ObjectMesh : UnityShadedParticles.Facings.Mesh
+				: drawn.Mode switch
+				{
+					UnityParticles.RenderModes.Stretched => UnityShadedParticles.Facings.Stretched,
+					UnityParticles.RenderModes.HorizontalBillboard => UnityShadedParticles.Facings.Particle,
+					_ => drawn.Alignment switch
+					{
+						UnityParticles.Alignments.Local => UnityShadedParticles.Facings.Object,
+						UnityParticles.Alignments.World => UnityShadedParticles.Facings.Particle,
+						_ => UnityShadedParticles.Facings.Camera
+					}
+				};
+			renderer.LengthScale = drawn.LengthScale;
+			renderer.VelocityScale = drawn.VelocityScale;
+			if ( particles.Sheet is { OfSprites: false } sheet && sheet.TilesX * sheet.TilesY > 1 )
+			{
+				renderer.TilesX = sheet.TilesX;
+				renderer.TilesY = sheet.TilesY;
+				renderer.SingleRow = sheet.SingleRow;
+			}
+
+			// Unity packs every stream but the position, normal, tangent and colour one after another into the texture
+			// coordinates, the UV first: the four numbers after the UV's two are the ones handed on.
+			var packed = new int[4];
+			int at = 0;
+			foreach ( var stream in drawn.Streams )
+			{
+				if ( stream is UnityParticles.VertexStreams.Position or UnityParticles.VertexStreams.Normal or UnityParticles.VertexStreams.Tangent or UnityParticles.VertexStreams.Color ) continue;
+				int width = UnityParticles.VertexStreams.Width( stream );
+				for ( int part = 0; part < width; part++ )
+				{
+					int slot = at + part - UvWidth;
+					if ( slot >= 0 && slot < packed.Length ) packed[slot] = PackedSource( stream, part );
+				}
+				at += width;
+			}
+			renderer.Packed = packed;
+
+			if ( particles.Custom is { } custom )
+			{
+				var numbers = new ParticleFloat[8];
+				var colours = new ParticleGradient[2];
+				for ( int set = 0; set < 2; set++ )
+				{
+					for ( int part = 0; part < 4; part++ ) numbers[set * 4 + part] = Float( custom.Vectors[set][part] );
+					var colour = custom.Colours[set];
+					colours[set] = colour.Mode is UnityMinMaxGradient.Modes.Color or UnityMinMaxGradient.Modes.TwoColors
+						? colour.MaxColor
+						: new ParticleGradient { Type = ParticleGradient.ValueType.Gradient, GradientA = ToGradient( colour.MaxGradient ) };
+				}
+				renderer.Custom = numbers;
+				renderer.CustomColours = colours;
+				renderer.CustomIsColour = [custom.Colour[0], custom.Colour[1]];
+			}
+		}
+
+		// The UV's two numbers come before the ones packed behind it.
+		const int UvWidth = 2;
+
+		/// <summary>
+		/// What one number of a stream packed behind the UV is, for the renderer to work out each particle's.
+		/// </summary>
+		static int PackedSource( int stream, int part ) => stream switch
+		{
+			>= UnityParticles.VertexStreams.Custom1X and < UnityParticles.VertexStreams.Custom1X + 4 => UnityShadedParticles.Streams.Custom + part,
+			>= UnityParticles.VertexStreams.Custom2X and < UnityParticles.VertexStreams.Custom2X + 4 => UnityShadedParticles.Streams.Custom + 4 + part,
+			UnityParticles.VertexStreams.AgePercent => UnityShadedParticles.Streams.AgePercent,
+			UnityParticles.VertexStreams.InvStartLifetime => UnityShadedParticles.Streams.InvStartLifetime,
+			_ => UnityShadedParticles.Streams.Nothing
+		};
 
 		/// <summary>
 		/// Has one system make its particles where another's are: as many at once as its first burst, and as
