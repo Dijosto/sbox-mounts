@@ -1125,38 +1125,47 @@ public abstract partial class UnityGameMount
 				}
 				Color32 Paint( int vertex ) => painted ? (Color32)new Color( source.Colors[vertex].x, source.Colors[vertex].y, source.Colors[vertex].z, 1 ) : Color32.White;
 				drawn = drawn is { } so ? so.AddBBox( bounds ) : bounds;
-				var mesh = new Mesh( material ) { Bounds = bounds };
+				// The game outlines what its outlined shader draws with a second pass of the same mesh, as wide as each
+				// vertex's alpha says (a mesh without colours is white to it).
+				var outline = sprite is null ? Host.LoadOutlineMaterial( part.Renderer.Resolve( pointer ) ) : null;
+				Color32 Width( int vertex ) => new( 255, 255, 255, source.Colors is null ? (byte)255 : (byte)Math.Clamp( MathF.Round( source.Colors[vertex].w * 255 ), 0, 255 ) );
+				for ( int pass = 0; pass < (outline is null ? 1 : 2); pass++ )
+				{
+					bool outlining = pass == 1;
+					Func<int, Color32> colour = outlining ? Width : Paint;
+					var mesh = new Mesh( outlining ? outline : material ) { Bounds = outlining ? bounds.Grow( 0.7f * Host.UnitsToInches ) : bounds };
 
-				if ( bones is null )
-				{
-					var vertices = new Vertex[used.Count];
-					for ( int i = 0; i < vertices.Length; i++ )
-						vertices[i] = new() { Position = positions[used[i]], Normal = normals[used[i]], Uv = TexCoord( source, used[i] ), Color = Paint( used[i] ) };
-					mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
-				}
-				else
-				{
-					var vertices = new SkinVertex[used.Count];
-					for ( int i = 0; i < vertices.Length; i++ )
+					if ( bones is null )
 					{
-						int vertex = used[i];
-						vertices[i] = new() { Position = positions[vertex], Normal = normals[vertex], Uv = TexCoord( source, vertex ), Color = Paint( vertex ) };
-						if ( skin is null )
-						{
-							vertices[i].Bones = new( (byte)rigidBone, 0, 0, 0 );
-							vertices[i].Weights = new( 255, 0, 0, 0 );
-						}
-						else
-						{
-							SetWeights( ref vertices[i], source, vertex, skinBones );
-							ragdollPoints?.Add( (vertices[i].Position, Strongest( source, vertex, skinBones )) );
-						}
+						var vertices = new Vertex[used.Count];
+						for ( int i = 0; i < vertices.Length; i++ )
+							vertices[i] = new() { Position = positions[used[i]], Normal = normals[used[i]], Uv = TexCoord( source, used[i] ), Color = colour( used[i] ) };
+						mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
 					}
-					mesh.CreateVertexBuffer<SkinVertex>( vertices.Length, vertices );
+					else
+					{
+						var vertices = new SkinVertex[used.Count];
+						for ( int i = 0; i < vertices.Length; i++ )
+						{
+							int vertex = used[i];
+							vertices[i] = new() { Position = positions[vertex], Normal = normals[vertex], Uv = TexCoord( source, vertex ), Color = colour( vertex ) };
+							if ( skin is null )
+							{
+								vertices[i].Bones = new( (byte)rigidBone, 0, 0, 0 );
+								vertices[i].Weights = new( 255, 0, 0, 0 );
+							}
+							else
+							{
+								SetWeights( ref vertices[i], source, vertex, skinBones );
+								if ( !outlining ) ragdollPoints?.Add( (vertices[i].Position, Strongest( source, vertex, skinBones )) );
+							}
+						}
+						mesh.CreateVertexBuffer<SkinVertex>( vertices.Length, vertices );
+					}
+					mesh.CreateIndexBuffer( indices.Length, indices );
+					if ( part.Group >= 0 ) builder.AddMesh( mesh, GroupName( part.Group ), groups[part.Group].Resting ? 0 : 1 );
+					else builder.AddMesh( mesh );
 				}
-				mesh.CreateIndexBuffer( indices.Length, indices );
-				if ( part.Group >= 0 ) builder.AddMesh( mesh, GroupName( part.Group ), groups[part.Group].Resting ? 0 : 1 );
-				else builder.AddMesh( mesh );
 
 				// Sprites are pictures laid over the ground, not something to stand on.
 				if ( solidVertices is null || sprite is not null ) continue;

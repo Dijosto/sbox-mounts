@@ -8,6 +8,7 @@ Mode( Depth, S_MODE_DEPTH );
 Feature( F_TRANSLUCENT, 0..1, "Blending" );
 Feature( F_UNITY_ADDITIVE, 0..1, "Blending" );
 Feature( F_UNITY_PULSE, 0..1, "Animation" );
+Feature( F_UNITY_STENCIL, 0..1, "Stencil" );
 
 StaticCombo( S_TRANSLUCENT, F_TRANSLUCENT, Sys( ALL ) );
 #define MATERIAL_CONTROLLED_BACKFACES 1
@@ -63,6 +64,18 @@ float g_flScrollBoth;
 #if ( PROGRAM == VFX_PROGRAM_PS )
 StaticCombo( S_UNITY_ADDITIVE, F_UNITY_ADDITIVE, Sys( ALL ) );
 StaticCombo( S_UNITY_PULSE, F_UNITY_PULSE, Sys( ALL ) );
+StaticCombo( S_UNITY_STENCIL, F_UNITY_STENCIL, Sys( ALL ) );
+#if S_UNITY_STENCIL
+	// The game's outlined models mark the stencil where they draw, and its outlines (outline.shader) keep off what is
+	// marked. Bit 64 is the mark: the engine keeps 1 (drawn only where it is clear, as the engine draws), 2 and 4.
+	#define STENCIL_ALREADY_SET
+	RenderState( StencilEnable, true );
+	RenderState( StencilFunc, NOT_EQUAL );
+	RenderState( StencilRef, 65 );
+	RenderState( StencilReadMask, 1 );
+	RenderState( StencilWriteMask, 64 );
+	RenderState( StencilPassOp, REPLACE );
+#endif
 #if S_TRANSLUCENT
 	// Unity's own blends: over what is behind, or added to it.
 	#define BLEND_MODE_ALREADY_SET

@@ -9,6 +9,36 @@ namespace Unity.Base;
 public abstract partial class UnityGameMount
 {
 	const string UnlitShader = "shaders/unity/unlit.shader";
+	const string OutlineShader = "shaders/unity/outline.shader";
+
+	// Unity makes a material's colours linear (the project draws in linear colour) by the sRGB curve.
+	static float LinearOf( float c ) => c <= 0.04045f ? c / 12.92f : MathF.Pow( (c + 0.055f) / 1.055f, 2.4f );
+	readonly Dictionary<UnityAsset, Material> outlineMaterials = [];
+
+	/// <summary>
+	/// The outline the game draws round what a material draws, when its shader has one: the material's own outline colour,
+	/// and its alpha for how wide. Null for every other material.
+	/// </summary>
+	internal Material LoadOutlineMaterial( UnityAsset asset )
+	{
+		if ( !asset.IsValid || asset.ClassId != ClassId.Material ) return null;
+		lock ( outlineMaterials )
+		{
+			if ( outlineMaterials.TryGetValue( asset, out var made ) ) return made;
+		}
+		var data = asset.Read();
+		Material material = null;
+		if ( ReadShaderState( asset.Resolve( data.Pointer( "m_Shader" ) ) ).Outlined )
+		{
+			var colour = new Color( 0, 0, 0, 0 );
+			foreach ( UnityStruct entry in data.Struct( "m_SavedProperties" ).Array( "m_Colors" ) )
+				if ( entry.String( "first" ) == "_OutlineColor" ) colour = entry.Rgba( "second" );
+			material = Material.Create( $"unity/{asset.Key}/outline", OutlineShader );
+			// Its alpha carries how far the outline reaches: 0.7 of a unit at full alpha, in inches.
+			material.Set( "g_vOutlineColor", new Vector4( LinearOf( colour.r ), LinearOf( colour.g ), LinearOf( colour.b ), colour.a * 0.7f * UnitsToInches ) );
+		}
+		lock ( outlineMaterials ) return outlineMaterials[asset] = material;
+	}
 
 	// Shaders for what Unity's draw with no picture of their own: a beam of light, and a pattern that flows.
 	const string BeamShader = "shaders/unity/beam.shader", FlowShader = "shaders/unity/flow.shader", WaterShader = "shaders/unity/water.shader";
@@ -27,6 +57,16 @@ public abstract partial class UnityGameMount
 	readonly record struct ShaderState( string Name, Setting SourceBlend, Setting TargetBlend, Setting DepthWrite, Setting Cull )
 	{
 		public static readonly ShaderState Unknown = new( "", new( 1, null ), new( 0, null ), new( 1, null ), new( 2, null ) );
+
+		/// <summary>
+		/// Whether the shader's first pass marks the stencil where it draws (the game's outlines keep off those pixels).
+		/// </summary>
+		public bool MarksStencil { get; init; }
+
+		/// <summary>
+		/// Whether the shader has an "Outline" pass, which the game's Tower Outlines feature draws after everything solid.
+		/// </summary>
+		public bool Outlined { get; init; }
 	}
 
 	readonly record struct Setting( float Value, string Property )
@@ -218,7 +258,6 @@ public abstract partial class UnityGameMount
 
 		var colors = new Dictionary<string, Color>();
 		foreach ( UnityStruct entry in properties.Array( "m_Colors" ) ) colors[entry.String( "first" )] = entry.Rgba( "second" );
-		static float Linear( float c ) => c <= 0.04045f ? c / 12.92f : MathF.Pow( (c + 0.055f) / 1.055f, 2.4f );
 		var props = asset.Resolve( data.Pointer( "m_Shader" ) ).Read().Struct( "m_ParsedForm" )?.Struct( "m_PropInfo" )?.Array( "m_Props" ) ?? [];
 		foreach ( UnityStruct prop in props )
 		{
@@ -229,7 +268,7 @@ public abstract partial class UnityGameMount
 			{
 				case 0:
 					var colour = colors.GetValueOrDefault( property, fallback );
-					material.Set( "g" + property, new Vector4( Linear( colour.r ), Linear( colour.g ), Linear( colour.b ), colour.a ) );
+					material.Set( "g" + property, new Vector4( LinearOf( colour.r ), LinearOf( colour.g ), LinearOf( colour.b ), colour.a ) );
 					break;
 				case 1:
 					var vector = colors.GetValueOrDefault( property, fallback );
@@ -325,6 +364,8 @@ public abstract partial class UnityGameMount
 
 		if ( CreateMadeUp( asset, data, properties, floats, name ) is { } madeUp ) return madeUp;
 		var material = Material.Create( name, UnlitShader );
+		// Where the game's shader marks the stencil, its outlines are kept off.
+		if ( ReadShaderState( asset.Resolve( data.Pointer( "m_Shader" ) ) ).MarksStencil ) material.SetFeature( "F_UNITY_STENCIL", 1 );
 
 		var colorTexture = FindColorTexture( properties );
 		bool opaque = false;
@@ -512,8 +553,17 @@ public abstract partial class UnityGameMount
 		if ( parsed?.Array( "m_SubShaders" ) is { Length: > 0 } subShaders && ((UnityStruct)subShaders[0]).Array( "m_Passes" ) is { Length: > 0 } passes )
 			pass = ((UnityStruct)passes[0]).Struct( "m_State" );
 		var blend = pass?.Struct( "rtBlend0" );
+		// Replacing the stencil with 2 or more is what keeps the game's outlines (drawn where it is 1 or less) off.
+		var stencil = pass?.Struct( "stencilOp" );
+		bool marks = stencil is not null && stencil.Struct( "pass" )?.Float( "val" ) == 2 && (pass.Struct( "stencilRef" )?.Float( "val" ) ?? 0) >= 2;
+		bool outlined = false;
+		if ( parsed?.Array( "m_SubShaders" ) is { Length: > 0 } all )
+			foreach ( UnityStruct each in ((UnityStruct)all[0]).Array( "m_Passes" ) )
+				foreach ( UnityStruct tag in each.Struct( "m_State" )?.Struct( "m_Tags" )?.Array( "tags" ) ?? [] )
+					outlined |= tag.String( "first" ) == "LIGHTMODE" && tag.String( "second" ) == "Outline";
 		var state = new ShaderState( parsed?.String( "m_Name" ) ?? "",
-			Setting.Read( blend, "srcBlend", 1 ), Setting.Read( blend, "destBlend", 0 ), Setting.Read( pass, "zWrite", 1 ), Setting.Read( pass, "culling", 2 ) );
+			Setting.Read( blend, "srcBlend", 1 ), Setting.Read( blend, "destBlend", 0 ), Setting.Read( pass, "zWrite", 1 ), Setting.Read( pass, "culling", 2 ) )
+		{ MarksStencil = marks, Outlined = outlined };
 		lock ( shaderStates ) return shaderStates[shader] = state;
 	}
 
