@@ -24,8 +24,7 @@ public sealed class ParticleAlphaCurve : Component
 	{
 		scale = default;
 		limits = default;
-		if ( input.GetValueOrDefault( "m_nType" ) is not "PF_TYPE_PARTICLE_AGE_NORMALIZED"
-			|| input.GetValueOrDefault( "m_nInputMode" ) is not (null or "PF_INPUT_MODE_CLAMPED")
+		if ( input.GetValueOrDefault( "m_nInputMode" ) is not (null or "PF_INPUT_MODE_CLAMPED")
 			|| input.GetValueOrDefault( "m_nMapType" ) is not "PF_MAP_TYPE_CURVE"
 			|| input.GetValueOrDefault( "m_Curve" ) is not Dictionary<string, object> curve
 			|| curve.GetValueOrDefault( "m_spline" ) is not object[] { Length: >= 2 } keys

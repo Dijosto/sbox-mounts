@@ -210,6 +210,9 @@ internal static class ParticlePrefab
 		Vector3 gravity = default;
 		ParticleFloat? radiusScale = null;
 		Curve? alphaScale = null;
+		Vector4? speedRange = null;
+		float speedBlend = 1, opacityBlend = 1;
+		Curve? speedOpacity = null;
 		Func<GameObject, ParticleSimpleFade> alphaNoise = null;
 		float? simpleFade = null, simpleFadeIn = null;
 		bool simpleFadeInLast = false;
@@ -219,15 +222,32 @@ internal static class ParticlePrefab
 		foreach ( var op in Operators( root, "m_Operators" ) )
 		{
 			if ( op is not Dictionary<string, object> entry ) return null;
+			if ( speedOpacity.HasValue && entry.GetValueOrDefault( "_class" ) is ("C_OP_FadeIn" or "C_OP_FadeOut" or "C_OP_FadeInSimple" or "C_OP_FadeOutSimple") ) return null;
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
 				case "C_OP_Decay": decay = true; break;
+				case "C_OP_SetFloat" when move && speedRange is null && Number( entry, "m_nOutputField", 3 ) == 26:
+					if ( !ReadReplacement( entry, out var speed, out speedBlend )
+						|| speed.GetValueOrDefault( "m_nType" ) is not "PF_TYPE_PARTICLE_SPEED"
+						|| speed.GetValueOrDefault( "m_nMapType" ) is not "PF_MAP_TYPE_REMAP"
+						|| speed.GetValueOrDefault( "m_nInputMode" ) is not (null or "PF_INPUT_MODE_CLAMPED") ) return null;
+					speedRange = new( Number( speed, "m_flInput0", 0 ), Number( speed, "m_flInput1", 1 ),
+						Number( speed, "m_flOutput0", 0 ), Number( speed, "m_flOutput1", 1 ) );
+					break;
+				case "C_OP_SetFloat" when speedRange.HasValue && speedOpacity is null && alphaScale is null && alphaNoise is null
+					&& Number( entry, "m_nOutputField", 3 ) == 7 && entry.GetValueOrDefault( "m_InputValue" ) is Dictionary<string, object> scratch
+					&& scratch.GetValueOrDefault( "m_nType" ) is "PF_TYPE_PARTICLE_FLOAT" && Number( scratch, "m_nScalarAttribute", 3 ) == 26:
+					if ( !ReadReplacement( entry, out _, out opacityBlend )
+						|| !ParticleAlphaCurve.TryRead( scratch, out var opacity, out alphaLimits ) ) return null;
+					speedOpacity = opacity;
+					break;
 				case "C_OP_SetFloat" when simpleFadeIn is null && simpleFade is null && alphaScale is null && alphaNoise is null && fadeIn is null && fadeOut is null:
 					if ( entry.Keys.Any( key => key is not ("_class" or "m_nOutputField" or "m_nSetMethod" or "m_InputValue") )
 						|| Number( entry, "m_nOutputField", 0 ) != 7
 						|| entry.GetValueOrDefault( "m_nSetMethod" ) is not "PARTICLE_SET_SCALE_INITIAL_VALUE"
 						|| entry.GetValueOrDefault( "m_InputValue" ) is not Dictionary<string, object> alphaInput ) return null;
-					if ( ParticleAlphaCurve.TryRead( alphaInput, out var curve, out alphaLimits ) ) alphaScale = curve;
+					if ( speedOpacity.HasValue ) return null;
+					if ( alphaInput.GetValueOrDefault( "m_nType" ) is "PF_TYPE_PARTICLE_AGE_NORMALIZED" && ParticleAlphaCurve.TryRead( alphaInput, out var curve, out alphaLimits ) ) alphaScale = curve;
 					else if ( positionNoise is not null || (alphaNoise = ParticleAlphaNoise.Read( alphaInput )) is null ) return null;
 					break;
 				case "C_OP_FadeIn" when simpleFadeIn is null && fadeIn is null && alphaScale is null && alphaNoise is null:
@@ -541,7 +561,7 @@ internal static class ParticlePrefab
 				tint.Amount = tintAmount;
 				tint.Mode = tintMode;
 			}
-			effect.ApplyAlpha = simpleFadeIn is null && simpleFade is null && fadeIn is null && fadeOut is null && alphaScale is null && alphaNoise is null;
+			effect.ApplyAlpha = simpleFadeIn is null && simpleFade is null && fadeIn is null && fadeOut is null && alphaScale is null && alphaNoise is null && speedOpacity is null;
 			if ( alphaNoise is not null || simpleFade.HasValue || (simpleFadeIn.HasValue && fadeOut is null) )
 			{
 				var fade = alphaNoise?.Invoke( go ) ?? go.AddComponent<ParticleSimpleFade>();
@@ -614,6 +634,15 @@ internal static class ParticlePrefab
 			source.Burst = initial + (instantaneous ? emission : openingBurst);
 			source.Rate = instantaneous ? 0 : emission;
 			positionNoise?.Invoke( go );
+			if ( speedRange is { } speedLimits )
+			{
+				var speed = go.AddComponent<ParticleSpeedField>();
+				speed.Range = speedLimits;
+				speed.Blend = speedBlend;
+				speed.Opacity = speedOpacity;
+				speed.OpacityLimits = alphaLimits;
+				speed.OpacityBlend = opacityBlend;
+			}
 			configureRenderer?.Invoke( go );
 			if ( refraction is { } strength )
 			{
@@ -774,11 +803,17 @@ internal static class ParticlePrefab
 
 	static Action<GameObject> ReadModelRenderer( string ident, Dictionary<string, object> renderer )
 	{
-		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows" or "m_MaterialVars") )
+		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows" or "m_MaterialVars" or "m_vecComponentScale") )
 			|| renderer.GetValueOrDefault( "m_ModelList" ) is not object[] { Length: > 0 } entries
 			|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out var scale ) ) return null;
 
 		ParticleModelAttributes.Binding[] bindings = [];
+		ParticleVector3? componentScale = null;
+		if ( renderer.TryGetValue( "m_vecComponentScale", out var axes ) )
+		{
+			if ( !ParticleModelAttributes.ReadScale( axes, out var parsed ) ) return null;
+			componentScale = parsed;
+		}
 		if ( renderer.TryGetValue( "m_MaterialVars", out var input )
 			&& (input is not object[] variables || (bindings = ParticleModelAttributes.Read( variables )) is null) ) return null;
 
@@ -799,10 +834,11 @@ internal static class ParticlePrefab
 		return go =>
 		{
 			ParticleModelRenderer draw;
-			if ( bindings.Length > 0 )
+			if ( bindings.Length > 0 || componentScale.HasValue )
 			{
 				var bound = go.AddComponent<ParticleModelAttributes>();
 				bound.Bindings = bindings;
+				bound.ComponentScale = componentScale;
 				draw = bound;
 			}
 			else draw = go.AddComponent<ParticleModelRenderer>();
@@ -811,6 +847,15 @@ internal static class ParticlePrefab
 			draw.Scale = scale * 0.5f; // ParticleEffect stores diameter, model scale uses radius.
 			draw.CastShadows = renderer.GetValueOrDefault( "m_bDisableShadows" ) is not true;
 		};
+	}
+
+	static bool ReadReplacement( Dictionary<string, object> entry, out Dictionary<string, object> value, out float blend )
+	{
+		value = entry.GetValueOrDefault( "m_InputValue" ) as Dictionary<string, object>;
+		blend = 1;
+		return value is not null && entry.Keys.All( key => key is "_class" or "m_nOutputField" or "m_nSetMethod" or "m_InputValue" or "m_Lerp" )
+			&& entry.GetValueOrDefault( "m_nSetMethod" ) is (null or "PARTICLE_SET_REPLACE_VALUE")
+			&& ParticleLiteral.Scalar( entry.GetValueOrDefault( "m_Lerp" ) ?? 1, out blend );
 	}
 
 	static object[] Operators( Dictionary<string, object> root, string field )
