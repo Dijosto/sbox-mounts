@@ -155,8 +155,8 @@ public struct Hero : ISurface
 		}
 		if ( Detail2Mode > 0 )
 		{
-			SurfaceInput detailInput = TransformUv( i, Detail2TexCoordScale, 0, Detail2TexCoordOffset );
-			float4 detail = detailInput.Sample( Detail2, detailInput.Uv );
+			float2 uv = i.Uv * Detail2TexCoordScale + Detail2TexCoordOffset;
+			float4 detail = i.SampleGrad( Detail2, uv, i.UvDdx * Detail2TexCoordScale, i.UvDdy * Detail2TexCoordScale );
 			float coverage = detail.a * Detail2BlendFactor;
 			albedo += Detail2ColorTint * detail.rgb * ( Detail2Mode == 1 ? coverage : Detail2BlendFactor );
 			if ( Detail2Mode == 2 ) glow = saturate( glow + coverage );
