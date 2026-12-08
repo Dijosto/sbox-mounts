@@ -21,7 +21,7 @@ partial class MapLoader
 		if ( type.Category == ThingCategory.Monster && type.Id is not (72 or 88) && !Monster.Supports( type.Id )
 			|| type.Category == ThingCategory.Powerup && !SupplyPickup.HandlesPowerup( type.Id )
 			|| type.Category == ThingCategory.Weapon && !Weapon.IsPickup( type.Id )
-			|| type.Category == ThingCategory.Ammo && type.Id != 8 && AmmoPools.Pickup( type.Id ).Amount == 0 )
+			|| type.Category == ThingCategory.Ammo && type.Id != 8 && AmmoPools.Pickup( type.Id ).Clips == 0 )
 			return false;
 
 		if ( (thing.Flags & ThingFlags.MultiplayerOnly) != 0 ) return false;
@@ -37,7 +37,7 @@ partial class MapLoader
 		List<SpawnShooter> shooters = [];
 		foreach ( var thing in Map.Things )
 		{
-			if ( !table.TryGetValue( thing.Type, out var type ) )
+			if ( !table.TryGetValue( thing.Type, out var type ) && !Wads.Decorations.TryGetValue( thing.Type, out type ) )
 				continue;
 
 			if ( !ShouldSpawn( thing, type ) || SpawnThing( thing, type, parent ) is not { } go ) continue;
@@ -78,12 +78,11 @@ partial class MapLoader
 			brain.DestinationMap = ExitDestination( false );
 			if ( brain.DestinationMap is null ) brain.EndPicture = EndPicturePath();
 		}
-		bool endsEpisode = (Map.Name, type.Id) is ("E2M8", 16) or ("E3M8", 7);
-		if ( (endsEpisode || type.Id == LowerFloorBoss || Map.Name == "MAP07" && type.Id == 68) && go.GetComponent<FloorBoss>() is { } boss )
+		if ( go.GetComponent<FloorBoss>() is { } boss && bossRules.Any( r => r.Actor == type.Id ) )
 		{
 			boss.BossFloor = Root.GetOrAddComponent<BossFloor>();
-			boss.BossFloor.LowerTagAction = LowerTagAction;
-			if ( endsEpisode )
+			boss.BossFloor.Rules = bossRules;
+			if ( bossRules.Any( r => r.Actor == type.Id && r.Action == SectorAction.Exit ) )
 			{
 				boss.BossFloor.ScrollEnding = Map.Name == "E3M8" && Wads.Info( Map.Name )?.EndPicture is null;
 				if ( boss.BossFloor.ScrollEnding ) boss.BossFloor.TitleSound = LoadSound( "DSPISTOL" );

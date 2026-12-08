@@ -29,9 +29,32 @@ partial class MapLoader
 
 	public bool IsSectorDynamic( int sector ) => _dynamic[sector];
 
-	private int LowerFloorBoss => Map.Name switch { "E1M8" => 3003, "MAP07" => 67, "E4M6" => 16, "E4M8" => 7, _ => 0 };
+	private BossFloor.Rule[] bossRules;
 
-	private SectorAction LowerTagAction => Map.Name == "E4M6" ? SectorAction.DoorBlazeOpen : SectorAction.FloorLowerToLowest;
+	private BossFloor.Rule[] BossRules()
+	{
+		if ( Wads.Info( Map.Name )?.BossActions is not { } actions )
+			return Map.Name switch
+			{
+				"E1M8" => [new( 3003, 666, SectorAction.FloorLowerToLowest )],
+				"E2M8" => [new( 16, 0, SectorAction.Exit )],
+				"E3M8" => [new( 7, 0, SectorAction.Exit )],
+				"E4M6" => [new( 16, 666, SectorAction.DoorBlazeOpen )],
+				"E4M8" => [new( 7, 666, SectorAction.FloorLowerToLowest )],
+				"MAP07" => [new( 67, 666, SectorAction.FloorLowerToLowest ), new( 68, 667, SectorAction.FloorRaiseToTexture )],
+				_ => []
+			};
+
+		var rules = new List<BossFloor.Rule>();
+		foreach ( var (actor, special, tag) in actions )
+		{
+			int id = Wads.BossActorId( actor );
+			if ( id == 0 || !Host.LineSpecialTable.TryGetValue( special, out var line ) ) continue;
+			rules.Add( new( id, tag, line.Action, line.Amount ) );
+			if ( line.Secondary != SectorAction.None ) rules.Add( new( id, tag, line.Secondary, line.Amount ) );
+		}
+		return rules.ToArray();
+	}
 
 	private void AnalyseSectors()
 	{
@@ -48,12 +71,13 @@ partial class MapLoader
 		FindNeighbours();
 		FindShortestLowerTextures();
 		FindLineTargets();
+		bossRules = BossRules();
 		bool hasKeen = Map.Things.Any( thing => thing.Type == 72 );
 
 		for ( int i = 0; i < count; i++ )
 		{
-			if ( LowerFloorBoss != 0 && _sectors[i].Tag == BossFloor.LowerTag ) AddAction( i, LowerTagAction, 0 );
-			if ( Map.Name == "MAP07" && _sectors[i].Tag == BossFloor.RaiseTag ) AddAction( i, SectorAction.FloorRaiseToTexture, 0 );
+			foreach ( var rule in bossRules )
+				if ( rule.Tag != 0 && rule.Tag == _sectors[i].Tag ) AddAction( i, rule.Action, rule.Amount );
 			if ( hasKeen && _sectors[i].Tag == CommanderKeen.DoorTag ) AddAction( i, SectorAction.DoorOpen, 0 );
 			switch ( SectorSpecials.Type( _sectors[i].Special ) )
 			{

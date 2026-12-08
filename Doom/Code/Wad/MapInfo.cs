@@ -7,6 +7,7 @@ internal sealed class MapInfo
 {
 	public string Title, Next, NextSecret, Sky, Music, EndPicture;
 	public bool Finale;
+	public List<(string Actor, int Special, int Tag)> BossActions;
 
 	internal static Dictionary<string, MapInfo> Read( IReadOnlyList<WadFile> layers )
 	{
@@ -24,6 +25,13 @@ internal sealed class MapInfo
 					if ( tokens.Next() != "=" || tokens.Next() is not { } value ) break;
 					switch ( key.ToLowerInvariant() )
 					{
+						case "bossaction":
+							info.BossActions ??= [];
+							if ( value.Equals( "clear", StringComparison.OrdinalIgnoreCase ) ) info.BossActions.Clear();
+							else if ( tokens.TryComma() && int.TryParse( tokens.Next(), out int special )
+								&& tokens.TryComma() && int.TryParse( tokens.Next(), out int tag ) )
+								info.BossActions.Add( (value, special, tag) );
+							break;
 						case "skytexture": info.Sky = value.ToUpperInvariant(); break;
 						case "music": info.Music = value.ToUpperInvariant(); break;
 						case "levelname": info.Title = value; break;

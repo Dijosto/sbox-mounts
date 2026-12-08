@@ -109,7 +109,7 @@ public sealed class SpriteLoader( ThingType type, string[][] views, string[] dea
 			sprite.Animations.Add( CreateAnimation( i == 0 ? type.Name : $"{type.Name}_{i + 1}", views[i], type.Tics, loop: true ) );
 
 		if ( death is { Length: > 0 } && type.Death is { } d )
-			sprite.Animations.Add( CreateAnimation( DeathAnimation, death, d.Tics, loop: false ) );
+			sprite.Animations.Add( CreateAnimation( DeathAnimation, death, d.Tics, loop: d.Loop ) );
 
 		if ( death is not null && Corpse.RaiseSequence( type.Id ) is { Frames: not null } raise && raise.Frames.All( type.Death.Frames.Contains ) )
 		{

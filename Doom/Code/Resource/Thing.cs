@@ -29,15 +29,16 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 				case ThingCategory.Ammo when type.Id == 8:
 					var pack = go.AddComponent<Backpack>();
 					pack.DisplayName = "Backpack";
-					pack.Pools = AmmoPools.Pools.Select( pool =>
-						GameResource.Load<BaseAmmoResource>( Host.Url( $"ammo/{pool.Name}.ammo" ) ) ).ToArray();
+					pack.Amounts = stack.Ammo.Select( pool => pool.Clip ).ToArray();
+					pack.Pools = stack.Ammo.Select( pool =>
+						GameResource.Load<BaseAmmoResource>( Host.Url( pool.Path ) ) ).ToArray();
 					pack.PickupSound = LoadSound( "DSITEMUP" );
 					break;
 
-				case ThingCategory.Ammo when AmmoPools.Pickup( type.Id ) is { Pool: not null } ammo:
+				case ThingCategory.Ammo when AmmoPools.Pickup( type.Id ) is { Clips: > 0 } ammo:
 					var pickup = go.AddComponent<AmmoPickup>();
-					pickup.AmmoType = GameResource.Load<BaseAmmoResource>( Host.Url( $"ammo/{ammo.Pool}.ammo" ) );
-					pickup.Amount = ammo.Amount;
+					pickup.AmmoType = GameResource.Load<BaseAmmoResource>( Host.Url( stack.Ammo[ammo.Slot].Path ) );
+					pickup.Amount = (int)Math.Min( int.MaxValue, (long)ammo.Clips * stack.Ammo[ammo.Slot].Clip );
 					pickup.DisplayName = type.Name.Replace( '_', ' ' );
 					break;
 
@@ -80,10 +81,23 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 						"MISL" => (20, 20, "DSRLAUNC"),
 						"PLSS" or "APLS" => (25, 5, "DSPLASMA"),
 						"BAL2" => (10, 5, "DSFIRSHT"),
+						"HETB" => (20, 10, null),
+						"IFLM" => (40, 5, "DSINCBRN"),
+						"VFLM" => (15, 5, "DSINCBRN"),
+						"GBAL" => (15, 3, "DSFIRSHT"),
 						"BAL7" => (15, 8, "DSFIRSHT"),
 						_ => (10, 3, "DSFIRSHT")
 					};
+					projectile.Pierces = type == Projectile.Heatwave;
 					if ( type == Projectile.Rocket ) projectile.BlastRadius = 128 * scale;
+					if ( type == Projectile.IncineratorFlame ) projectile.FlightDuration = 17f / 35;
+					if ( type == Projectile.VassagoFlame || type == Projectile.IncineratorFlame )
+					{
+						var fire = go.AddComponent<BurningImpact>();
+						fire.Incinerator = type == Projectile.IncineratorFlame;
+						fire.Range = (fire.Incinerator ? 64 : 128) * scale;
+						fire.Crackles = [LoadSound( "DSINCHT1" ), LoadSound( "DSINCHT2" ), LoadSound( "DSINCHT3" )];
+					}
 					if ( type == Projectile.Tracer )
 					{
 						var trail = go.AddComponent<MissileTrail>();
@@ -101,8 +115,9 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 					projectile.ImpactDuration = type.Death.Frames.Length * type.Death.Tics / 35f;
 					projectile.Radius = type.Radius * scale;
 					if ( launch is not null ) projectile.LaunchSound = LoadSound( launch );
-					projectile.ImpactSound = LoadSound( type.Sprite switch
+					if ( type != Projectile.IncineratorFlame ) projectile.ImpactSound = LoadSound( type.Sprite switch
 					{
+						"HETB" => "DSHETXPL",
 						"BFS1" => "DSRXPLOD",
 						"MISL" or "FATB" => "DSBAREXP",
 						_ => "DSFIRXPL"
@@ -138,6 +153,22 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 					keen.PainSound = LoadSound( "DSKEENPN" );
 					break;
 
+				case ThingCategory.Decoration when type is AmbientSound.Definition emitter:
+					var ambient = go.AddComponent<AmbientSound>();
+					ambient.Clip = LoadSound( emitter.Sound );
+					ambient.Repeat = emitter.Repeat;
+					ambient.Global = emitter.Global;
+					ambient.Interval = emitter.Duration / 35f;
+					ambient.UnitScale = scale;
+					break;
+
+				case ThingCategory.Light when type == BreakableLamp.Type:
+					go.NetworkMode = NetworkMode.Object;
+					var lamp = go.AddComponent<BreakableLamp>();
+					lamp.Health = type.Health;
+					lamp.BreakSound = LoadSound( "DSBREAK" );
+					break;
+
 				case ThingCategory.Key:
 					var key = go.AddComponent<KeyPickup>();
 					key.Color = type.Key;
@@ -166,6 +197,8 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 
 			if ( type.Category is ThingCategory.Ammo or ThingCategory.Key or ThingCategory.Health or ThingCategory.Armor || Weapon.IsPickup( type.Id ) || SupplyPickup.HandlesPowerup( type.Id ) )
 			{
+				go.NetworkMode = NetworkMode.Object;
+				if ( type.Category == ThingCategory.Ammo ) go.AddComponent<TouchPickup>();
 				var trigger = go.AddComponent<BoxCollider>();
 				trigger.IsTrigger = true;
 				trigger.Scale = new Vector3( type.Radius * 2, type.Radius * 2, type.Height ) * scale;
@@ -194,7 +227,7 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 				// they all line up on the origin.
 				var renderer = go.AddComponent<SpriteRenderer>();
 				renderer.Sprite = sprite;
-				if ( type.Category is (ThingCategory.Monster or ThingCategory.Projectile) && sprite.Animations.Count >= 8 )
+				if ( sprite.Animations.Count >= 8 )
 				{
 					renderer.PlaybackSpeed = 0;
 					go.AddComponent<DirectionalSprite>().Renderer = renderer;
@@ -213,9 +246,9 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 				if ( (type.Flags & ThingTypeFlags.Solid) != 0 )
 				{
 					var box = go.AddComponent<BoxCollider>();
-					bool monster = type.Category == ThingCategory.Monster;
-					float width = monster ? type.Radius * 2 : first.Patch.Width;
-					float height = monster ? type.Height : first.Patch.Height;
+					bool useHull = type == BreakableLamp.Type || type.Category == ThingCategory.Monster || stack.Decorations.ContainsKey( type.Id );
+					float width = useHull ? type.Radius * 2 : first.Patch.Width;
+					float height = useHull ? type.Height : first.Patch.Height;
 					box.Scale = new Vector3( width, width, height ) * scale;
 					box.Center = Vector3.Up * height * 0.5f * scale;
 					box.Static = !go.Components.TryGet<Rigidbody>( out _ );

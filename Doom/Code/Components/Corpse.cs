@@ -13,6 +13,8 @@ public sealed class Corpse : Component
 	{
 		3004 => ("KJIH", 5),
 		9 => ("LKJIH", 5),
+		3011 => ("PONMLKJ", 8),
+		3010 => ("MLKJIH", 5),
 		65 => ("NMLKJIH", 5),
 		84 => ("MLKJI", 5),
 		3001 => ("MMMMLLLLKKKJJJIII", 2),
@@ -21,7 +23,7 @@ public sealed class Corpse : Component
 		3003 or 69 => ("ONMLKJI", 8),
 		66 => ("QPONML", 5),
 		67 => ("RQPONMLK", 5),
-		68 => ("PONMLKJ", 5),
+		68 or 3009 => ("PONMLKJ", 5),
 		_ => default
 	};
 

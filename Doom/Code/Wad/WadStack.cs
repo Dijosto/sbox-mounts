@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace Doom.Wad;
 
@@ -12,9 +12,23 @@ public sealed record TextureCycle( string[] Frames, int Tics );
 /// </summary>
 public sealed class WadStack
 {
+	internal IReadOnlyDictionary<int, ThingType> Decorations { get; }
+	internal Dehacked Patch { get; }
+	internal AmmoPool[] Ammo => Patch.Ammo;
 	private Dictionary<string, MapInfo> maps;
 	private Dictionary<string, MapInfo> MapInfos => maps ??= MapInfo.Read( Wads );
 	internal MapInfo Info( string map ) => MapInfos.GetValueOrDefault( map );
+
+	internal int BossActorId( string actor )
+	{
+		if ( actor.StartsWith( "Deh_Actor_", StringComparison.OrdinalIgnoreCase ) && int.TryParse( actor.AsSpan( 10 ), out int slot ) )
+			return Patch.ActorId( slot );
+		return actor.ToLowerInvariant() switch
+		{
+			"baronofhell" => 3003, "cyberdemon" => 16, "spidermastermind" => 7, "fatso" => 67, "arachnotron" => 68, _ => 0
+		};
+	}
+
 	private static readonly string[] DefaultEndPictures = ["CREDIT", "HELP2", "BOSSBACK", "VICTORY2", "ENDPIC", "PFUB1", "PFUB2", "END0", "END1", "END2", "END3", "END4", "END5", "END6"];
 	internal IEnumerable<string> MusicNames => MapInfos.Values.Select( m => m.Music ).Where( n => n is not null ).Distinct();
 	internal IEnumerable<string> EndPictures => MapInfos.Values.Select( m => m.EndPicture ).Where( p => p is not null ).Concat( DefaultEndPictures ).Distinct();
@@ -29,6 +43,8 @@ public sealed class WadStack
 
 		Wads = wads;
 		DefaultAnimations = defaultAnimations;
+		Patch = new Dehacked( this );
+		Decorations = Patch.Decorations();
 	}
 
 	/// <summary>Highest priority first.</summary>

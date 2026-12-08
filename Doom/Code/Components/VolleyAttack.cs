@@ -4,7 +4,7 @@ public abstract class VolleyAttack : CannonAttack
 {
 	protected abstract int FirstTic { get; }
 	protected abstract int Interval { get; }
-	protected abstract void Fire( Beast monster, Ray ray, int volley );
+	protected virtual void Fire( Beast monster, Ray ray, int volley ) => Projectile.Launch( ProjectilePath, monster.GameObject, ray );
 	private int volleys;
 
 	public override void PrimaryAttack()

@@ -84,6 +84,7 @@ partial class GameMount
 			context.Add( ResourceType.Texture, InvulnerabilityTexture.AssetPath( wad.Name ), new InvulnerabilityTexture( palette, colormap ) );
 
 		RegisterMusic( context, stack );
+		AmmoPools.Register( context, stack.Ammo.Where( pool => pool.Directory != "ammo" ) );
 		RegisterThings( context, stack, palette );
 
 		foreach ( var map in stack.Wads.SelectMany( layer => layer.Maps.Unique ).DistinctBy( map => map.Name ) )

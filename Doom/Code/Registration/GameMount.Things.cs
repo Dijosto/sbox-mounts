@@ -13,23 +13,26 @@ partial class GameMount
 		var wad = stack.Primary;
 		var baseWad = stack.Wads[^1];
 		// The starting weapons have no map editor numbers or pickup sprites.
-		foreach ( var type in ThingTable.Values.Concat( StarterWeapon.Types ).Concat( Projectile.Types ).Append( SpawnCube.Cube ).Append( SpawnCube.Fire ).Append( BrainExplosion.Type ).Append( FlameAttack.Flame ).Append( TeleportDestination.Fog ) )
+		foreach ( var definition in ThingTable.Values.Concat( stack.Decorations.Values ).Concat( StarterWeapon.Types ).Concat( Projectile.Types ).Append( SpawnCube.Cube ).Append( SpawnCube.Fire ).Append( BrainExplosion.Type ).Append( FlameAttack.Flame ).Append( TeleportDestination.Fog ) )
 		{
+			var type = stack.Patch.Pickup( definition );
 			var frames = ReadFrames( stack, type.Sprite, type.Frames );
 			if ( type.Sprite is not null && frames is null ) continue;
-			var death = type.Death is { } d ? ReadFrames( stack, d.Sprite, d.Frames ) : null;
-			var views = type.Category is ThingCategory.Monster or ThingCategory.Projectile ? ReadViews( stack, type, frames ) : null;
+			var death = type.Death is { } d ? ReadFrames( stack, d.Sprite, d.Frames, frameSprites: d.FrameSprites ) : null;
+			bool decoration = stack.Decorations.ContainsKey( type.Id );
+			var views = frames is not null && (decoration || type.Category is ThingCategory.Monster or ThingCategory.Projectile) ? ReadViews( stack, type, frames ) : null;
 			var idle = views is null ? frames : views.SelectMany( v => v ).ToArray();
 			SpriteFrame[] all = death is null ? idle : [.. idle, .. death];
-			bool localSprite = frames is not null && (wad == baseWad || palette != baseWad.Palettes.FirstOrDefault()
+			bool localSprite = frames is not null && (type != definition || decoration || wad == baseWad || palette != baseWad.Palettes.FirstOrDefault()
 				|| all.Any( frame => frame.Patch.Lump.Wad != baseWad ));
 			var spriteOwner = localSprite ? wad : baseWad;
 			// Pickups and barrels also resolve sounds or first-person artwork through this stack.
-			bool localPrefab = localSprite || SupplyPickup.HandlesPowerup( type.Id ) || type == SpawnCube.Cube || type.Id is 8 or 72 or 88 or 89 || Monster.Supports( type.Id ) || type.Category is ThingCategory.Projectile or ThingCategory.Weapon or ThingCategory.Key or ThingCategory.Health or ThingCategory.Armor
+			bool localAmmo = AmmoPools.Pickup( type.Id ) is { Clips: > 0 } pickup && stack.Ammo[pickup.Slot].Directory != "ammo";
+			bool localPrefab = decoration || type == BreakableLamp.Type || localSprite || localAmmo || SupplyPickup.HandlesPowerup( type.Id ) || type == SpawnCube.Cube || type.Id is 8 or 72 or 88 or 89 || Monster.Supports( type.Id ) || type.Category is ThingCategory.Projectile or ThingCategory.Weapon or ThingCategory.Key or ThingCategory.Health or ThingCategory.Armor
 				|| type.Flags.HasFlag( ThingTypeFlags.Explosive );
 			var prefabOwner = localPrefab ? wad : baseWad;
 			var prefabPath = ThingPrefabPath( prefabOwner.Name, type );
-			thingPrefabs[(stack, type.Id)] = Url( prefabPath );
+			thingPrefabs.Add( (stack, type.Id), Url( prefabPath ) );
 			if ( prefabOwner != wad ) continue;
 
 			SpriteCanvas? canvas = null;
@@ -82,12 +85,12 @@ partial class GameMount
 		return directional ? views : null;
 	}
 
-	private static SpriteFrame[] ReadFrames( WadStack stack, string sprite, string letters, int rotation = 1 )
+	private static SpriteFrame[] ReadFrames( WadStack stack, string sprite, string letters, int rotation = 1, string[] frameSprites = null )
 	{
 		if ( sprite is null ) return null;
 		var frames = new SpriteFrame[letters.Length];
 		for ( int i = 0; i < frames.Length; i++ )
-			if ( !stack.TryFindSpriteFrame( sprite, letters[i], rotation, out frames[i] ) ) return null;
+			if ( !stack.TryFindSpriteFrame( frameSprites is not null && i < frameSprites.Length ? frameSprites[i] : sprite, letters[i], rotation, out frames[i] ) ) return null;
 		return frames;
 	}
 }

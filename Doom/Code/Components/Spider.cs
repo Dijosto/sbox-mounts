@@ -21,7 +21,11 @@ public abstract class Spider : FloorBoss
 
 public sealed class Arachnotron : Spider
 {
-	internal override int FloorTag => BossFloor.RaiseTag;
+	protected override int DeathTics => 55;
+}
+
+public sealed class Mindweaver : Spider
+{
 	protected override int DeathTics => 55;
 }
 
@@ -54,7 +58,7 @@ public sealed class SpiderGun : CannonAttack
 
 		monster.WindingUp = false;
 		monster.AttackStarted = 0;
-		if ( monster is SpiderMastermind )
+		if ( monster is SpiderMastermind or Mindweaver )
 		{
 			monster.SecondShot = !monster.SecondShot;
 			SetNextPrimaryFire( (monster.SecondShot ? 5f : 4f) / 35 );

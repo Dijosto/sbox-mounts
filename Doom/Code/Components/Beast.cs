@@ -24,6 +24,17 @@ public abstract class Beast : Monster
 
 public sealed class Demon : Beast { }
 
+public sealed class Ghoul : Beast
+{
+	protected override int PainTics => 6;
+	internal override int Frame( int tic, bool moving )
+	{
+		if ( PainUntil > 0 ) return PainUntil > 3f / 35 ? 7 : 8;
+		if ( AttackStarted is { } elapsed && elapsed < 16f / 35 ) return 3 + (int)(elapsed * 35) / 4;
+		return moving ? "ABCB"[tic / 6 % 4] - 'A' : tic / 10 % 2;
+	}
+}
+
 public sealed class Cacodemon : Beast
 {
 	protected override int PainTics => 12;
@@ -37,13 +48,13 @@ public sealed class Cacodemon : Beast
 
 public abstract class FloorBoss : Beast
 {
-	internal virtual int FloorTag => BossFloor.LowerTag;
+	[Property] public int ActorId { get; set; }
 	protected abstract int DeathTics { get; }
 	[Property] public BossFloor BossFloor { get; set; }
 
 	protected override void OnDeath( IDamageable.DeathEvent death )
 	{
-		if ( BossFloor.IsValid() ) BossFloor.BossDied( DeathTics, FloorTag );
+		if ( BossFloor.IsValid() ) BossFloor.BossDied( DeathTics, ActorId );
 		base.OnDeath( death );
 	}
 
@@ -68,11 +79,12 @@ public sealed class BeastAttack : MonsterAttack
 	[Property] public int DamageStep { get; set; }
 	[Property] public int DamageRolls { get; set; }
 	[Property] public int StrikeTic { get; set; }
+	[Property] public float MuzzleHeight { get; set; }
 	private GameObject target;
 	private bool pending;
 
 	public override Transform GetMuzzleTransform() => ProjectilePath is not null && Holder is Beast beast
-		? new Transform( beast.WorldPosition + Vector3.Up * (Ballistics.Range / 2), beast.WorldRotation )
+		? new Transform( beast.WorldPosition + Vector3.Up * MuzzleHeight, beast.WorldRotation )
 		: base.GetMuzzleTransform();
 
 	public override void PrimaryAttack()
@@ -92,7 +104,7 @@ public sealed class BeastAttack : MonsterAttack
 		{
 			if ( elapsed < StrikeTic / 35f ) return;
 			var ray = beast.AimAt( target, AimRay );
-			var hit = BulletTrace( ray, Ballistics.Range, 0 ).Run();
+			var hit = DamageRolls > 0 ? BulletTrace( ray, Ballistics.Range, 0 ).Run() : default;
 			if ( hit.GameObject.IsValid() && hit.GameObject.GetComponentInParent<IDamageable>() is not null )
 			{
 				if ( ClawSound is not null ) MapAudio.Play( ClawSound, beast.WorldPosition );

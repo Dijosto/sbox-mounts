@@ -22,8 +22,19 @@ public sealed class Projectile : Component
 	internal static readonly ThingType Smoke = new( -12, "missile_smoke", ThingCategory.Effect, "PUFF", "BCBCD", 4 );
 	internal static readonly ThingType CacodemonBall = new( -13, "cacodemon_fireball", ThingCategory.Projectile, "BAL2", "AB", 4, 6, 8,
 		ThingTypeFlags.Bright, Death: new( "BAL2", "CDE", 6 ) );
-	internal static readonly ThingType[] Types = [ImpShot, BaronShot, Plasma, Rocket, BfgBall, BfgFlash, MancubusBall, ArachnotronPlasma, Tracer, Smoke, CacodemonBall];
+	internal static readonly ThingType GhoulBall = new( -19, "ghoul_fireball", ThingCategory.Projectile, "GBAL", "AB", 4, 6, 8,
+		ThingTypeFlags.Bright, Death: new( "APBX", "CBCDE", 5, ["GBAL"] ) );
+	internal static readonly ThingType VassagoFlame = new( -20, "vassago_flame", ThingCategory.Projectile, "VFLM", "AB", 4, 6, 16,
+		ThingTypeFlags.Bright, Death: new( "VFLM", "CDEFGHFGHFGHFGHFGHFGHFGHIJKLMNOPQ", 4 ) );
+	internal static readonly ThingType IncineratorFlame = new( -21, "incinerator_flame", ThingCategory.Projectile, "IFLM", "ABCDEFGH", 2, 13, 8,
+		ThingTypeFlags.Bright, Death: new( "IFLM", "IJIJKJKLKLMLMNMNONOPOP", 2 ) );
+	internal static readonly ThingType Heatwave = new( -22, "heatwave", ThingCategory.Projectile, "HETB", "ABC", 3, 16, 8,
+		ThingTypeFlags.Bright, Death: new( "HETB", "DEFGHI", 3 ) );
+	internal static readonly ThingType[] Types = [ImpShot, BaronShot, Plasma, Rocket, BfgBall, BfgFlash, MancubusBall, ArachnotronPlasma, Tracer, Smoke, CacodemonBall, GhoulBall, VassagoFlame, IncineratorFlame, Heatwave];
+	[Property] public bool Pierces { get; set; }
+	private float travelTime;
 	[Property] public float BlastRadius { get; set; }
+	[Property] public float FlightDuration { get; set; } = 60;
 	[Property] public float ImpactDuration { get; set; }
 	[Property] public int DamageStep { get; set; }
 	[Property] public float Speed { get; set; }
@@ -69,13 +80,34 @@ public sealed class Projectile : Component
 			spray.Fire( source );
 			spray = null;
 		}
-		if ( age >= (Impacted ? ImpactDuration : 60) ) { GameObject.Destroy(); return; }
+		if ( age >= (Impacted ? ImpactDuration : FlightDuration) ) { GameObject.Destroy(); return; }
 		if ( Impacted ) return;
 
-		var end = WorldPosition + Velocity * Time.Delta;
+		if ( !Pierces ) { Move( Time.Delta ); return; }
+		travelTime += Time.Delta;
+		while ( travelTime >= 1f / 35 && !Impacted )
+		{
+			travelTime -= 1f / 35;
+			Move( 1f / 35 );
+		}
+	}
+
+	private void Move( float delta )
+	{
+		var end = WorldPosition + Velocity * delta;
 		var trace = Scene.Trace.Ray( WorldPosition, end ).Radius( Radius ).WithoutTags( "trigger" );
 		if ( source.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( source );
 		var hit = trace.Run();
+		if ( Pierces )
+		{
+			while ( hit.GameObject.IsValid() && hit.GameObject.GetComponentInParent<IDamageable>() is Component actor )
+			{
+				trace = trace.IgnoreGameObjectHierarchy( actor.GameObject );
+				((IDamageable)actor).OnDamage( new DamageInfo { Attacker = source.IsValid() ? source : GameObject, Weapon = GameObject,
+					Position = hit.HitPosition, Origin = WorldPosition, Damage = Game.Random.Int( 2, 5 ) * DamageStep } );
+				hit = trace.Run();
+			}
+		}
 		WorldPosition = hit.EndPosition;
 		if ( !hit.Hit && !hit.StartedSolid ) return;
 
@@ -88,6 +120,7 @@ public sealed class Projectile : Component
 				Attacker = source.IsValid() ? source : GameObject, Weapon = GameObject, Position = hit.HitPosition,
 				Origin = WorldPosition, Damage = Game.Random.Int( 1, 8 ) * DamageStep
 			} );
+		if ( GetComponent<BurningImpact>() is { } fire ) fire.Ignite( source );
 		if ( BlastRadius > 0 )
 		{
 			var blast = new DamageInfo { Damage = 128, Attacker = source.IsValid() ? source : GameObject, Weapon = GameObject };

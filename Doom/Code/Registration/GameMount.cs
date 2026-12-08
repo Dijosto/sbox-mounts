@@ -11,7 +11,7 @@ public sealed partial class GameMount : BaseGameMount
 	public override long? SteamAppId => AppId;
 
 	public IReadOnlyDictionary<int, LineSpecial> LineSpecialTable => LineSpecials.Vanilla;
-	public IReadOnlyDictionary<int, ThingType> ThingTable => ThingTypes.Vanilla;
+	public IReadOnlyDictionary<int, ThingType> ThingTable => ThingTypes.All;
 	public IReadOnlyList<TextureAnimation> AnimationTable => TextureAnimations.Vanilla;
 
 	/// <summary>World units per map unit. Thing prefabs are built at this scale, and maps default to it.</summary>
@@ -47,7 +47,7 @@ public sealed partial class GameMount : BaseGameMount
 	protected override Task Mount( MountContext context )
 	{
 		ReleaseWads();
-		AmmoPools.Register( context );
+		AmmoPools.Register( context, AmmoPools.Defaults );
 
 		var errors = new List<string>();
 		foreach ( var (path, layers) in WadLibrary.Open( FileSystem, errors ) )

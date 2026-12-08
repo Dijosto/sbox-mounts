@@ -3,13 +3,14 @@ namespace Doom;
 public sealed class Backpack : BaseInventoryItem
 {
 	[Property] public BaseAmmoResource[] Pools { get; set; } = [];
+	[Property] public int[] Amounts { get; set; } = [];
 	[Property] public SoundEvent PickupSound { get; set; }
 
 	protected override bool OnAdding( BaseInventoryComponent inventory )
 	{
 		inventory.GameObject.GetOrAddComponent<BackpackCapacity>();
-		for ( int i = 0; i < System.Math.Min( Pools.Length, AmmoPools.Pools.Length ); i++ )
-			AmmoPickup.Give( inventory, Pools[i], AmmoPools.Pools[i].Clip );
+		for ( int i = 0; i < System.Math.Min( Pools.Length, Amounts.Length ); i++ )
+			AmmoPickup.Give( inventory, Pools[i], Amounts[i] );
 
 		if ( PickupSound is not null ) MapAudio.Play( PickupSound, WorldPosition );
 		GameObject.Destroy();
@@ -41,5 +42,5 @@ public sealed class AmmoPickup : BaseAmmoPickup
 	}
 
 	internal static int Capacity( BaseInventoryComponent inventory, BaseAmmoResource pool ) =>
-		pool.MaxReserve * (inventory.GetComponent<BackpackCapacity>().IsValid() ? 2 : 1);
+		(int)System.Math.Min( int.MaxValue, (long)pool.MaxReserve * (inventory.GetComponent<BackpackCapacity>().IsValid() ? 2 : 1) );
 }
