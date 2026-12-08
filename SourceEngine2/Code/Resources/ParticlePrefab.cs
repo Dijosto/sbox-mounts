@@ -593,7 +593,9 @@ internal static class ParticlePrefab
 		Sprite sprite = null;
 		if ( modelRenderer is not null )
 		{
-			configureRenderer = ReadModelRenderer( ident, modelRenderer, snapshotFields?.Any( b => b.Field == ParticleSnapshotInitializer.Field.ScratchFloat ) == true );
+			var normal = Vector3.Up;
+			if ( root.TryGetValue( "m_ConstantNormal", out var value ) && !ParticleLiteral.Vector( value, out normal ) ) return null;
+			configureRenderer = ReadModelRenderer( ident, modelRenderer, normal, snapshotFields?.Any( b => b.Field == ParticleSnapshotInitializer.Field.ScratchFloat ) == true );
 			if ( configureRenderer is null ) return null;
 		}
 		if ( texture is not null && refraction is null && !layered )
@@ -934,15 +936,21 @@ internal static class ParticlePrefab
 		return texture;
 	}
 
-	static Action<GameObject> ReadModelRenderer( string ident, Dictionary<string, object> renderer, bool snapshotSubModel )
+	static Action<GameObject> ReadModelRenderer( string ident, Dictionary<string, object> renderer, Vector3 normal, bool snapshotSubModel )
 	{
-		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows" or "m_MaterialVars" or "m_vecComponentScale" or "m_bIgnoreRadius" or "m_bIgnoreNormal" or "m_nModelCP" or "m_nSkinCP" or "m_vecColorScale" or "m_nColorBlendType") )
+		if ( renderer.Keys.Any( k => k is not ("_class" or "m_ModelList" or "m_hOverrideMaterial" or "m_flRadiusScale" or "m_bDisableShadows" or "m_MaterialVars" or "m_vecComponentScale" or "m_bIgnoreRadius" or "m_bIgnoreNormal" or "m_nModelCP" or "m_nSkinCP" or "m_vecColorScale" or "m_nColorBlendType" or "m_bAnimated" or "m_bOrientZ" or "m_flAnimationRate") )
+			|| renderer.GetValueOrDefault( "m_bAnimated" ) is not (null or bool)
+			|| renderer.GetValueOrDefault( "m_bOrientZ" ) is not (null or bool)
+			|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flAnimationRate" ) ?? 30, out var animationRate )
+			|| !float.IsFinite( animationRate ) || animationRate < 0
 			|| renderer.GetValueOrDefault( "m_bIgnoreNormal" ) is not (null or true)
 			|| renderer.GetValueOrDefault( "m_bIgnoreRadius" ) is not (null or bool)
 			|| renderer.GetValueOrDefault( "m_nColorBlendType" ) is not (null or "PARTICLE_COLOR_BLEND_MULTIPLY")
 			|| !ParticleLiteral.ColorScale( renderer, out var colorScale )
 			|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out var scale ) ) return null;
 
+		bool animated = renderer.GetValueOrDefault( "m_bAnimated" ) is true;
+		bool orientZ = renderer.GetValueOrDefault( "m_bOrientZ" ) is true && renderer.GetValueOrDefault( "m_bIgnoreNormal" ) is not true;
 		int modelCP = Convert.ToInt32( renderer.GetValueOrDefault( "m_nModelCP" ) ?? -1 );
 		int skinCP = Convert.ToInt32( renderer.GetValueOrDefault( "m_nSkinCP" ) ?? -1 );
 		bool ignoreRadius = renderer.GetValueOrDefault( "m_bIgnoreRadius" ) is true;
@@ -982,9 +990,18 @@ internal static class ParticlePrefab
 		return go =>
 		{
 			ParticleModelRenderer draw;
-			if ( modelCP >= 0 || skinCP >= 0 || ignoreRadius || snapshotSubModel || bindings.Length > 0 || componentScale.HasValue || colorScale != Color.White )
+			if ( animated || orientZ || modelCP >= 0 || skinCP >= 0 || ignoreRadius || snapshotSubModel || bindings.Length > 0 || componentScale.HasValue || colorScale != Color.White )
 			{
-				var bound = go.AddComponent<ParticleModelAttributes>();
+				ParticleModelAttributes bound;
+				if ( animated )
+				{
+					var model = go.AddComponent<AnimatedParticleModel>();
+					model.FramesPerSecond = animationRate;
+					bound = model;
+				}
+				else bound = go.AddComponent<ParticleModelAttributes>();
+				bound.OrientZ = orientZ;
+				bound.DefaultNormal = normal;
 				bound.FallbackModelPaths = fallback;
 				bound.ModelControlPoint = modelCP;
 				bound.SkinControlPoint = skinCP;
