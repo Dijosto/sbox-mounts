@@ -10,6 +10,8 @@ public sealed class ParticleWorldContact : ParticleController
 {
 	[Property] public Vector3 TraceOffset { get; set; }
 	[Property] public float RadiusScale { get; set; } = 1;
+	[Property] public ParticleFloat Slide { get; set; }
+	[Property] public float StopSpeed { get; set; }
 	[Property] public bool SetNormal { get; set; }
 
 	readonly record struct Sample( Line Ray, Vector3 Position, Vector3 Normal );
@@ -25,8 +27,10 @@ public sealed class ParticleWorldContact : ParticleController
 			|| op.GetValueOrDefault( "m_bWorldOnly" ) is not true || op.GetValueOrDefault( "m_CollisionGroupName" ) is not "DEBRIS"
 			|| op.GetValueOrDefault( "m_nStickOnCollisionField" ) is not ("30" or "17")
 			|| op.Keys.Any( k => k is not ("_class" or "m_nCollisionMode" or "m_bWorldOnly" or "m_CollisionGroupName"
-				or "m_nStickOnCollisionField" or "m_flRadiusScale" or "m_vecCpOffset" or "m_bSetNormal") )
+				or "m_nStickOnCollisionField" or "m_flRadiusScale" or "m_vecCpOffset" or "m_bSetNormal" or "m_flSlideAmount" or "m_flStopSpeed") )
 			|| !ParticleLiteral.Scalar( op.GetValueOrDefault( "m_flRadiusScale" ) ?? 1, out var radius )
+			|| !ParticleLiteral.RemappedScalar( op.GetValueOrDefault( "m_flSlideAmount" ) ?? 0, 3, out var slide )
+			|| !ParticleLiteral.RemappedScalar( op.GetValueOrDefault( "m_flStopSpeed" ) ?? 0, 3, out var stop ) || !stop.IsConstant
 			|| !ParticleLiteral.Vector( op.GetValueOrDefault( "m_vecCpOffset" ), out var offset ) ) return null;
 		bool normal = op.GetValueOrDefault( "m_bSetNormal" ) is true;
 		return go =>
@@ -35,6 +39,8 @@ public sealed class ParticleWorldContact : ParticleController
 			contact.RadiusScale = radius;
 			contact.TraceOffset = offset;
 			contact.SetNormal = normal;
+			contact.Slide = slide;
+			contact.StopSpeed = stop.ConstantValue;
 		};
 	}
 
@@ -106,19 +112,29 @@ public sealed class ParticleWorldContact : ParticleController
 			var travel = p.Position - previous;
 			if ( !stuck && travel.LengthSquared > 0 )
 			{
-				var end = p.Position + travel.Normal * (p.Size.x * 0.5f * source.RadiusScale);
+				float radius = p.Size.x * 0.5f;
+				var end = p.Position + travel.Normal * (radius * source.RadiusScale);
 				var plane = source.NearestPlane( previous, end );
 				float before = (previous - plane.Position).Dot( plane.Normal );
 				float after = (end - plane.Position).Dot( plane.Normal );
 				if ( before >= 0 && after < 0 )
 				{
-					previous += travel * (before / (before - after));
+					float fraction = before / (before - after);
+					previous += travel * fraction;
 					if ( source.SetNormal )
 					{
 						p.Set( "SourceEngine2.Normal", plane.Normal );
 						if ( source.alignSprite ) ParticleSpriteNormal.Align( p, plane.Normal );
 					}
-					stuck = true;
+					float slide = source.Slide.Evaluate( radius, 0 );
+					var tangent = Vector3.VectorPlaneProject( p.Velocity, plane.Normal );
+					p.Velocity = tangent * slide;
+					stuck = p.Velocity.LengthSquared <= source.StopSpeed * source.StopSpeed;
+					if ( !stuck )
+					{
+						var remaining = Vector3.VectorPlaneProject( travel, plane.Normal );
+						p.Position = previous + remaining * (slide * (1 - fraction));
+					}
 				}
 			}
 			if ( stuck )
