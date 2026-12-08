@@ -362,10 +362,18 @@ internal static class ParticlePrefab
 		bool localTwist = false;
 		int accelerationCP = -1;
 		Vector3 accelerationScale = Vector3.One;
-		var forces = Operators( root, "m_ForceGenerators" );
-		if ( forces.Length > 0 )
+		Action<GameObject> impulseReceiver = null, impulseSource = null;
+		bool hasForce = false;
+		foreach ( var item in Operators( root, "m_ForceGenerators" ) )
 		{
-			if ( !move || forces is not [Dictionary<string, object> force] ) return null;
+			if ( !move || item is not Dictionary<string, object> force ) return null;
+			if ( force.GetValueOrDefault( "_class" ) is "C_OP_ExternalGameImpulseForce" )
+			{
+				if ( impulseReceiver is not null || (impulseReceiver = ParticleImpulseReceiver.Read( force )) is null ) return null;
+				continue;
+			}
+			if ( hasForce ) return null;
+			hasForce = true;
 			bool supported = force.GetValueOrDefault( "_class" ) switch
 			{
 				"C_OP_AttractToControlPoint" => ParticleForces.ReadRadialPull( force, out radialPull ),
@@ -436,6 +444,10 @@ internal static class ParticlePrefab
 			if ( op is not Dictionary<string, object> entry ) return null;
 			switch ( entry.GetValueOrDefault( "_class" ) )
 			{
+				case "C_INIT_CreateParticleImpulse" when impulseSource is null:
+					impulseSource = ParticleImpulseSource.Read( entry );
+					if ( impulseSource is null ) return null;
+					break;
 				case "C_INIT_InitFromCPSnapshot":
 					if ( !ParticleSnapshotInitializer.Read( entry,
 						(int)Number( root, "m_nSnapshotControlPoint", 0 ), out var binding ) ) return null;
@@ -867,6 +879,8 @@ internal static class ParticlePrefab
 				speed.OpacityLimits = alphaLimits;
 				speed.OpacityBlend = opacityBlend;
 			}
+			impulseReceiver?.Invoke( go );
+			impulseSource?.Invoke( go );
 			configureRenderer?.Invoke( go );
 			if ( refraction is { } strength )
 			{
