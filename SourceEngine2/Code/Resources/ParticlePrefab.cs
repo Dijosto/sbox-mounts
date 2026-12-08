@@ -733,12 +733,6 @@ internal static class ParticlePrefab
 			}
 			else if ( drag > 0 ) go.AddComponent<ParticleDrag>().Drag = Math.Min( drag, 1 );
 			if ( radiusScale.HasValue ) effect.Scale = radiusScale.Value;
-			if ( tiers is { } levels )
-			{
-				var detail = go.AddComponent<ParticleEmissionDetail>();
-				detail.IsBurst = instantaneous;
-				detail.Amounts = instantaneous ? levels + new Vector4( initial, initial, initial, initial ) : levels;
-			}
 			ParticleEmitter source;
 			if ( scheduledBurst )
 			{
@@ -753,6 +747,12 @@ internal static class ParticlePrefab
 			source.Duration = instantaneous || emissionDuration > 0 ? emissionDuration : float.MaxValue;
 			source.Burst = initial + (instantaneous ? emission : openingBurst);
 			source.Rate = instantaneous ? 0 : emission;
+			if ( tiers is { } levels )
+			{
+				var detail = source.GameObject.AddComponent<ParticleEmissionDetail>();
+				detail.IsBurst = instantaneous;
+				detail.Amounts = instantaneous ? levels + new Vector4( initial, initial, initial, initial ) : levels;
+			}
 			positionNoise?.Invoke( go );
 			configureContact?.Invoke( go );
 			if ( speedRange.HasValue || spinRange.HasValue )

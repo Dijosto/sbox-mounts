@@ -9,6 +9,7 @@ internal sealed class ParticleSphere
 	Vector3 bias = Vector3.One, absolute;
 	Vector3 localSpeedMin, localSpeedMax;
 	bool local;
+	int controlPoint;
 
 	public static ParticleSphere Read( Dictionary<string, object> op )
 	{
@@ -18,6 +19,7 @@ internal sealed class ParticleSphere
 			switch ( key )
 			{
 				case "_class": break;
+				case "m_nControlPointNumber" when int.TryParse( value?.ToString(), out sphere.controlPoint ) && sphere.controlPoint >= 0: break;
 				case "m_fRadiusMin" when ParticleLiteral.Scalar( value, out sphere.inner ): break;
 				case "m_fRadiusMax" when ParticleLiteral.Scalar( value, out sphere.outer ): break;
 				case "m_fSpeedMin" when ParticleLiteral.Scalar( value, out sphere.speedMin ): break;
@@ -35,14 +37,22 @@ internal sealed class ParticleSphere
 
 	public ParticleEmitter Create( GameObject go, bool move )
 	{
-		var emitter = go.AddComponent<ParticleSphereEmitter>();
+		var origin = go;
+		if ( controlPoint != 0 )
+		{
+			origin = new GameObject( go, false, $"Control point {controlPoint}" );
+			var placement = go.AddComponent<ParticleEmitterPlacement>();
+			placement.Origin = origin;
+			placement.ControlPoint = controlPoint;
+		}
+		var emitter = origin.AddComponent<ParticleSphereEmitter>();
 		emitter.Radius = outer;
 		emitter.MinimumRadius = inner;
 		emitter.Velocity = 0;
 		if ( move )
 		{
 			emitter.RadialVelocity = speedMin == speedMax ? speedMin : new ParticleFloat( speedMin, speedMax );
-			ParticleLocalVelocity.Add( go, localSpeedMin, localSpeedMax );
+			ParticleLocalVelocity.Add( go, localSpeedMin, localSpeedMax, controlPoint );
 		}
 		emitter.DistanceBias = bias;
 		emitter.NormalizeBias = bias != Vector3.One;
@@ -50,6 +60,7 @@ internal sealed class ParticleSphere
 		if ( absolute.x != 0 ) emitter.OneSidedAxes |= ParticleSphereEmitter.EmitAxes.X;
 		if ( absolute.y != 0 ) emitter.OneSidedAxes |= ParticleSphereEmitter.EmitAxes.Y;
 		if ( absolute.z != 0 ) emitter.OneSidedAxes |= ParticleSphereEmitter.EmitAxes.Z;
+		if ( origin != go ) origin.Enabled = true;
 		return emitter;
 	}
 }
