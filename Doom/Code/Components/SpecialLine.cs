@@ -27,6 +27,7 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 
 	[Property, Hide] public MovableSector Front { get; set; }
 	[Property, Hide] public string FrontMaterial { get; set; }
+	[Property, Hide] public int FrontSpecial { get; set; }
 	[Property, Hide] public Vector2 EntryFloorOffsets { get; set; }
 	[Property, Hide] public bool MonstersTelefrag { get; set; }
 
@@ -220,7 +221,7 @@ public sealed class SpecialLine : Component, Component.IPressable, Component.IDa
 		};
 
 		foreach ( var sector in targets )
-			started |= sector.Start( action, Amount, Front, FrontMaterial );
+			started |= sector.Start( action, Amount, Front, FrontMaterial, FrontSpecial );
 
 		return started;
 	}

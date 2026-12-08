@@ -30,7 +30,7 @@ partial class MovableSector
 	/// Starts a tagged special on this sector.
 	/// Returns false if the sector is already busy or the action isn't a mover.
 	/// </summary>
-	public bool Start( SectorAction action, int amount = 0, MovableSector front = null, string frontMaterial = null )
+	public bool Start( SectorAction action, int amount = 0, MovableSector front = null, string frontMaterial = null, int frontSpecial = 0 )
 	{
 		switch ( action )
 		{
@@ -50,11 +50,12 @@ partial class MovableSector
 			: CreateMover( action, amount );
 		if ( _mover is null || !LineSpecials.ChangesFlat( action, amount ) ) return _mover is not null;
 		if ( action == SectorAction.PlatRaiseToNearestAndChange ) SetSpecial( 0 );
+		if ( action == SectorAction.FloorRaise24AndChange ) SetSpecial( front.IsValid() ? front.Special : frontSpecial );
 		var plane = new SectorMoves.Plane( amount );
 		bool ceiling = action == SectorAction.GeneralizedPlane && plane.Ceiling;
 		if ( Surface( ceiling ) is not { } surface ) return true;
 		var path = front.IsValid() ? front.Surface( ceiling )?.CurrentPath ?? frontMaterial : frontMaterial;
-		if ( action is SectorAction.PlatRaiseAndChange or SectorAction.PlatRaiseToNearestAndChange )
+		if ( action is SectorAction.PlatRaiseAndChange or SectorAction.PlatRaiseToNearestAndChange or SectorAction.FloorRaise24AndChange )
 		{
 			if ( path is not null ) surface.Replacement = path;
 			return true;

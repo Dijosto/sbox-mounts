@@ -170,6 +170,7 @@ partial class MapLoader
 				bool changesCeiling = special.Action == SectorAction.GeneralizedPlane && new SectorMoves.Plane( special.Amount ).Ceiling;
 				component.Front = _sectorComponents[front];
 				component.FrontMaterial = PlaneMaterialPath( front, changesCeiling );
+				component.FrontSpecial = _sectors[front].Special;
 			}
 			component.FrontOnly = special.Action is SectorAction.Teleport or SectorAction.SilentTeleport or SectorAction.LineTeleport;
 			component.MonstersTelefrag = component.FrontOnly && Map.Name == "MAP30";
@@ -223,7 +224,7 @@ partial class MapLoader
 		for ( int i = 0; i < _sectors.Count; i++ )
 		{
 			float damage = SectorSpecials.Damage( _sectors[i].Special );
-			bool mutable = _actions[i]?.Any( a => a.Action == SectorAction.FloorLowerAndChange ) == true;
+			bool mutable = _actions[i]?.Any( a => a.Action is SectorAction.FloorLowerAndChange or SectorAction.FloorRaise24AndChange ) == true;
 			if ( (damage <= 0f && !mutable) || _polygons[i] is null ) continue;
 
 			float floor = _sectors[i].FloorHeight;
