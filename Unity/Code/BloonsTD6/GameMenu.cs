@@ -170,7 +170,9 @@ public sealed class GameMenu : Component
 			style.Width = Length.Percent( 100 );
 			style.Height = Length.Percent( 100 );
 			style.PointerEvents = PointerEvents.None;
-			Panel.StyleSheet.Parse( ".pressed { transition: transform 0.08s ease-out; } .pressed:hover { filter: brightness( 1.12 ); } .pressed:active { transform: scale( 0.95 ); }" );
+			// A button grows a little under the pointer. Not brightened: a filter paints the panel through a layer
+			// of its own box, which cuts off what stands out of it (an upgrade's name above its button).
+			Panel.StyleSheet.Parse( ".pressed { transition: transform 0.08s ease-out; } .pressed:hover { transform: scale( 1.04 ); } .pressed:active { transform: scale( 0.95 ); }" );
 			// The tower's menu at the right of the screen, half way down; the rounds' along the top, in the middle.
 			root.Left = (Screen.Width * (1 - Inset) - root.Width * canvas.Scale) / canvas.Scale;
 			root.Top = (Screen.Height - root.Height * canvas.Scale) / 2 / canvas.Scale;
