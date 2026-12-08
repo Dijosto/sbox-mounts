@@ -1,3 +1,4 @@
+using Doom.LegacyOfRust;
 using Doom.Wad;
 
 namespace Doom;

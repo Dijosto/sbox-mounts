@@ -30,13 +30,11 @@ partial class ThingPrefabLoader
 		{
 			64 => 15 / 2f,
 			3006 => 8 / 6f,
-			3008 => 8 / 2f,
-			3010 => 10 / 2f,
 			3002 or 58 or 66 => 10 / 2f,
-			7 or 68 or 3007 or 3009 => 12 / 3f,
-			16 or 3012 or 3013 or 3014 => 16 / 3f,
-			3011 or 3001 or 3003 or 3005 or 69 or 71 or 84 => 8 / 3f,
-			_ => 8 / 4f
+			7 or 68 => 12 / 3f,
+			16 => 16 / 3f,
+			3001 or 3003 or 3005 or 69 or 71 or 84 => 8 / 3f,
+			_ => LegacyOfRust.Actors.WalkSpeed( type.Id ) ?? 8 / 4f
 		} * (35 * scale);
 		float sightRange = 2048 * scale;
 		var senses = go.AddComponent<SensesLayer>();
@@ -49,27 +47,22 @@ partial class ThingPrefabLoader
 			66 => go.AddComponent<Revenant>(),
 			7 => go.AddComponent<SpiderMastermind>(),
 			16 => go.AddComponent<Cyberdemon>(),
-			3012 or 3013 or 3014 => go.AddComponent<Tyrant>(),
 			67 => go.AddComponent<Mancubus>(),
 			68 => go.AddComponent<Arachnotron>(),
-			3009 => go.AddComponent<Mindweaver>(),
 			71 => go.AddComponent<PainElemental>(),
 			3006 => go.AddComponent<LostSoul>(),
 			3005 => go.AddComponent<Cacodemon>(),
-			3007 => go.AddComponent<Ghoul>(),
-			3008 => go.AddComponent<Banshee>(),
-			3010 => go.AddComponent<Shocktrooper>(),
-			3011 => go.AddComponent<Vassago>(),
 			3001 => go.AddComponent<Imp>(),
 			3003 or 69 => go.AddComponent<Baron>(),
 			3002 or 58 => go.AddComponent<Demon>(),
 			84 => go.AddComponent<WolfensteinSoldier>(),
-			_ => go.AddComponent<Soldier>()
+			_ => LegacyOfRust.Actors.Create( go, type.Id ) ?? go.AddComponent<Soldier>()
 		};
 		if ( Corpse.RaiseSequence( type.Id ).Frames is not null ) monster.RaisePrefab = Host.ThingPrefab( stack, type.Id );
 		if ( monster is FloorBoss boss ) boss.ActorId = type.Id;
 		monster.MaxHealth = monster.Health = type.Health;
 		monster.EyeHeight = type.Height * scale * 0.75f;
+		if ( ConfigureLegacyMonster( go, monster, scale, sightRange ) ) return;
 		if ( monster is ArchVile vile )
 		{
 			monster.DisplayName = "Arch-vile";
@@ -90,20 +83,6 @@ partial class ThingPrefabLoader
 			attack.PrimaryDelay = 94f / 35;
 			attack.Npc = new() { MaxRange = 896 * scale, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
 			monster.Weapon = attack;
-			return;
-		}
-		if ( monster is Banshee banshee )
-		{
-			banshee.DisplayName = "Banshee";
-			banshee.UnitScale = scale;
-			banshee.PainChance = 64;
-			banshee.AlertSounds = LoadSounds( "DSBANACT" );
-			banshee.PainSound = LoadSound( "DSBANPAI" );
-			banshee.DeathSound = LoadSound( "DSBANDTH" );
-			var attack = new GameObject( go, true, "Detonate" ).AddComponent<BansheeAttack>();
-			attack.UsesAmmo = attack.UsesClips = false;
-			attack.Npc = new() { MaxRange = 64 * scale, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
-			banshee.Weapon = attack;
 			return;
 		}
 		if ( monster is PainElemental elemental )
@@ -158,61 +137,19 @@ partial class ThingPrefabLoader
 		}
 		if ( monster is Spider )
 		{
-			bool chaingun = monster is SpiderMastermind or Mindweaver;
-			var (title, alert, death) = monster switch
-			{
-				Mindweaver => ("Mindweaver", "DSCSPSIT", "DSCSPDTH"),
-				SpiderMastermind => ("Spider Mastermind", "DSSPISIT", "DSSPIDTH"),
-				_ => ("Arachnotron", "DSBSPSIT", "DSBSPDTH")
-			};
-			monster.DisplayName = title;
-			monster.PainChance = chaingun ? 40 : 128;
-			monster.AlertSounds = LoadSounds( alert );
-			monster.PainSound = LoadSound( "DSDMPAIN" );
-			monster.DeathSound = LoadSound( death );
-			var gunMount = new GameObject( go, true, chaingun ? "Chaingun" : "Plasma gun" );
-			var cannon = gunMount.AddComponent<SpiderGun>();
-			cannon.MuzzleHeight = (chaingun ? type.Height / 2f + 8 : 32) * scale;
-			if ( chaingun )
-			{
-				cannon.Ballistics = new() { Range = sightRange, Radius = 0, Force = 0, Pellets = 3 };
-				cannon.AttackSound = LoadSound( "DSSHOTGN" );
-			}
-			else cannon.ProjectilePath = Host.ThingPrefab( stack, Projectile.ArachnotronPlasma.Id );
-			cannon.UsesAmmo = cannon.UsesClips = false;
-			cannon.PrimaryDelay = 9f / 35;
-			cannon.Npc = new() { MaxRange = sightRange, BurstMin = 20, BurstMax = 20, RestMin = 0, RestMax = 0 };
-			monster.Weapon = cannon;
+			bool hitscan = monster is SpiderMastermind;
+			ConfigureSpider( go, monster, scale, sightRange, hitscan, hitscan ? "Spider Mastermind" : "Arachnotron",
+				hitscan ? "DSSPISIT" : "DSBSPSIT", hitscan ? "DSSPIDTH" : "DSBSPDTH" );
 			return;
 		}
-		if ( monster is Mancubus or RocketBoss or Shocktrooper )
+		if ( monster is Cyberdemon )
 		{
-			var (title, alert, pain, death, chance, weaponName, shot, tics) = monster switch
-			{
-				Shocktrooper => ("Shocktrooper", null, "DSPPOPAI", "DSPPODTH", 30, "Plasma rifle", Projectile.Plasma, 28),
-				Tyrant => ("Tyrant", "DSTYRSIT", "DSDMPAIN", "DSTYRDTH", 20, "Rocket launcher", Projectile.Rocket, 66),
-				Cyberdemon => ("Cyberdemon", "DSCYBSIT", "DSDMPAIN", "DSCYBDTH", 20, "Rocket launcher", Projectile.Rocket, 66),
-				_ => ("Mancubus", "DSMANSIT", "DSMNPAIN", "DSMANDTH", 80, "Cannons", Projectile.MancubusBall, 80)
-			};
-			monster.DisplayName = title;
-			monster.PainChance = chance;
-			if ( alert is not null ) monster.AlertSounds = LoadSounds( alert );
-			monster.PainSound = LoadSound( pain );
-			monster.DeathSound = LoadSound( death );
-			var mount = new GameObject( go, true, weaponName );
-			VolleyAttack cannons = monster switch
-			{
-				Shocktrooper => mount.AddComponent<ShocktrooperRifle>(),
-				RocketBoss => mount.AddComponent<CyberdemonLauncher>(),
-				_ => mount.AddComponent<MancubusCannons>()
-			};
-			cannons.MuzzleHeight = 32 * scale;
-			cannons.ProjectilePath = Host.ThingPrefab( stack, shot.Id );
-			if ( monster is Mancubus ) cannons.AttackSound = LoadSound( "DSMANATK" );
-			cannons.UsesAmmo = cannons.UsesClips = false;
-			cannons.PrimaryDelay = tics / 35f;
-			cannons.Npc = new() { MaxRange = sightRange, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
-			monster.Weapon = cannons;
+			ConfigureVolley<CyberdemonLauncher>( go, monster, scale, sightRange, "Cyberdemon", "DSCYBSIT", "DSDMPAIN", "DSCYBDTH", 20, "Rocket launcher", Projectile.Rocket, 66 );
+			return;
+		}
+		if ( monster is Mancubus )
+		{
+			ConfigureVolley<MancubusCannons>( go, monster, scale, sightRange, "Mancubus", "DSMANSIT", "DSMNPAIN", "DSMANDTH", 80, "Cannons", Projectile.MancubusBall, 80 );
 			return;
 		}
 		if ( monster is Beast )
@@ -220,8 +157,6 @@ partial class ThingPrefabLoader
 			var (title, pain, sight, death, step) = type.Id switch
 			{
 				3005 => ("Cacodemon", 128, "DSCACSIT", "DSCACDTH", 10),
-				3011 => ("Vassago", 100, "DSVASSIT", "DSVASDTH", 0),
-				3007 => ("Ghoul", 128, "DSGHLSIT", "DSGHLDTH", 0),
 				3001 => ("Imp", 200, "DSBGSIT1", "DSBGDTH1", 3),
 				3003 => ("Baron of Hell", 50, "DSBRSSIT", "DSBRSDTH", 10),
 				69 => ("Hell Knight", 50, "DSKNTSIT", "DSKNTDTH", 10),
@@ -230,27 +165,19 @@ partial class ThingPrefabLoader
 			monster.DisplayName = title;
 			monster.PainChance = pain;
 			monster.AlertSounds = monster is Imp ? LoadSounds( sight, "DSBGSIT2" ) : LoadSounds( sight );
-			monster.PainSound = LoadSound( monster switch { Vassago => "DSVASPAI", Ghoul => "DSGHLPAI", Imp => "DSPOPAIN", _ => "DSDMPAIN" } );
+			monster.PainSound = LoadSound( monster switch { Imp => "DSPOPAIN", _ => "DSDMPAIN" } );
 			monster.DeathSound = LoadSound( death );
-			var attack = new GameObject( go, true, monster switch { Vassago => "Flame", Ghoul => "Fireball", Demon => "Bite", Cacodemon => "Bite and fireball", _ => "Claw and fireball" } ).AddComponent<BeastAttack>();
-			attack.UsesAmmo = attack.UsesClips = false;
-			attack.PrimaryDelay = (monster switch { Cacodemon => 15, Ghoul => 16, Imp => 22, _ => 24 }) / 35f;
-			if ( monster is Vassago ) attack.AttackSound = LoadSound( "DSVASATK" );
+			var attack = new GameObject( go, true, monster switch { Demon => "Bite", Cacodemon => "Bite and fireball", _ => "Claw and fireball" } ).AddComponent<BeastAttack>();
 			if ( demon ) attack.AttackSound = LoadSound( "DSSGTATK" );
 			else
 			{
-				var shot = monster switch { Vassago => Projectile.VassagoFlame, Baron => Projectile.BaronShot, Cacodemon => Projectile.CacodemonBall, Ghoul => Projectile.GhoulBall, _ => Projectile.ImpShot };
+				var shot = monster switch { Baron => Projectile.BaronShot, Cacodemon => Projectile.CacodemonBall, _ => Projectile.ImpShot };
 				attack.ProjectilePath = Host.ThingPrefab( stack, shot.Id );
 				if ( monster is Imp or Baron ) attack.ClawSound = LoadSound( "DSCLAW" );
 			}
 			attack.DamageStep = step;
-			attack.DamageRolls = monster switch { Vassago or Ghoul => 0, Demon => 10, Cacodemon => 6, _ => 8 };
-			attack.StrikeTic = monster switch { Ghoul => 8, Cacodemon => 10, _ => 16 };
-			attack.MuzzleHeight = (monster is Ghoul ? 24 : 32) * scale;
-			attack.AttackDamageTags = ["melee", "slash"];
-			attack.Ballistics = new() { Range = 64 * scale, Damage = step * attack.DamageRolls, Pellets = 1, Force = 0 };
-			attack.Npc = new() { MaxRange = demon ? attack.Ballistics.Range : sightRange, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
-			monster.Weapon = attack;
+			attack.DamageRolls = monster switch { Demon => 10, Cacodemon => 6, _ => 8 };
+			FinishBeastAttack( monster, attack, scale, demon ? 64 * scale : sightRange, monster switch { Cacodemon => 15, Imp => 22, _ => 24 }, monster is Cacodemon ? 10 : 16, 32 );
 			return;
 		}
 
@@ -280,5 +207,59 @@ partial class ThingPrefabLoader
 			? new() { BurstMin = 2, BurstMax = 2, RestMin = 1f / 35, RestMax = 1f / 35, MaxRange = gun.Ballistics.Range }
 			: new() { BurstMin = 1, BurstMax = 1, MaxRange = gun.Ballistics.Range };
 		npc.Weapon = gun;
+	}
+
+	private void ConfigureSpider( GameObject go, Monster monster, float scale, float sightRange, bool chaingun, string title, string alert, string death )
+	{
+		monster.DisplayName = title;
+		monster.PainChance = chaingun ? 40 : 128;
+		monster.AlertSounds = LoadSounds( alert );
+		monster.PainSound = LoadSound( "DSDMPAIN" );
+		monster.DeathSound = LoadSound( death );
+		var gunMount = new GameObject( go, true, chaingun ? "Chaingun" : "Plasma gun" );
+		var cannon = gunMount.AddComponent<SpiderGun>();
+		cannon.Hitscan = chaingun;
+		cannon.MuzzleHeight = (chaingun ? type.Height / 2f + 8 : 32) * scale;
+		if ( chaingun )
+		{
+			cannon.Ballistics = new() { Range = sightRange, Radius = 0, Force = 0, Pellets = 3 };
+			cannon.AttackSound = LoadSound( "DSSHOTGN" );
+		}
+		else cannon.ProjectilePath = Host.ThingPrefab( stack, Projectile.ArachnotronPlasma.Id );
+		cannon.UsesAmmo = cannon.UsesClips = false;
+		cannon.PrimaryDelay = 9f / 35;
+		cannon.Npc = new() { MaxRange = sightRange, BurstMin = 20, BurstMax = 20, RestMin = 0, RestMax = 0 };
+		monster.Weapon = cannon;
+	}
+
+	private void ConfigureVolley<T>( GameObject go, Monster monster, float scale, float sightRange, string title, string alert, string pain,
+		string death, int chance, string weaponName, ThingType shot, int tics ) where T : VolleyAttack, new()
+	{
+		monster.DisplayName = title;
+		monster.PainChance = chance;
+		if ( alert is not null ) monster.AlertSounds = LoadSounds( alert );
+		monster.PainSound = LoadSound( pain );
+		monster.DeathSound = LoadSound( death );
+		var mount = new GameObject( go, true, weaponName );
+		var cannons = mount.AddComponent<T>();
+		cannons.MuzzleHeight = 32 * scale;
+		cannons.ProjectilePath = Host.ThingPrefab( stack, shot.Id );
+		if ( monster is Mancubus ) cannons.AttackSound = LoadSound( "DSMANATK" );
+		cannons.UsesAmmo = cannons.UsesClips = false;
+		cannons.PrimaryDelay = tics / 35f;
+		cannons.Npc = new() { MaxRange = sightRange, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
+		monster.Weapon = cannons;
+	}
+
+	private static void FinishBeastAttack( Monster monster, BeastAttack attack, float scale, float range, int tics, int strike, int height )
+	{
+		attack.UsesAmmo = attack.UsesClips = false;
+		attack.PrimaryDelay = tics / 35f;
+		attack.StrikeTic = strike;
+		attack.MuzzleHeight = height * scale;
+		attack.AttackDamageTags = ["melee", "slash"];
+		attack.Ballistics = new() { Range = 64 * scale, Damage = attack.DamageStep * attack.DamageRolls, Pellets = 1, Force = 0 };
+		attack.Npc = new() { MaxRange = range, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
+		monster.Weapon = attack;
 	}
 }

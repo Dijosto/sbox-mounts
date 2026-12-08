@@ -29,16 +29,7 @@ partial class ThingPrefabLoader
 			launcher.Frames = LoadFrames( ["MISGA0", "MISGB0", "MISFA0", "MISFB0", "MISFC0", "MISFD0"] );
 			return launcher;
 		}
-		if ( type.Id == 2004 && stack.Patch.ReadySprite( 5 ) == "FLMG" )
-		{
-			var burner = go.AddComponent<Incinerator>();
-			Configure( burner, "Incinerator", "rifle", 5, "cells", 3, "DSINCFI1", 1 );
-			burner.SecondSound = LoadSound( "DSINCFI2" );
-			burner.PrimaryAutomatic = true;
-			burner.ProjectilePath = Host.ThingPrefab( stack, Projectile.IncineratorFlame.Id );
-			burner.Frames = LoadFrames( ["FLMGA0", "FLMFA0", "FLMFB0"] );
-			return burner;
-		}
+		if ( AddLegacyWeapon( go ) is { } replacement ) return replacement;
 		if ( type.Id == 2004 )
 		{
 			var plasma = go.AddComponent<PlasmaRifle>();
@@ -47,16 +38,6 @@ partial class ThingPrefabLoader
 			plasma.ProjectilePath = Host.ThingPrefab( stack, Projectile.Plasma.Id );
 			plasma.Frames = LoadFrames( ["PLSGA0", "PLSGB0", "PLSFA0", "PLSFB0"] );
 			return plasma;
-		}
-		if ( type.Id == 2006 && stack.Patch.ReadySprite( 6 ) == "HETG" )
-		{
-			var blade = go.AddComponent<CalamityBlade>();
-			Configure( blade, "Calamity Blade", "rpg", 6, "cells", 20, "DSHETCHG", 1 );
-			blade.PrimaryAutomatic = true;
-			blade.ReleaseSound = LoadSound( "DSHETSHT" );
-			blade.WavePath = Host.ThingPrefab( stack, Projectile.Heatwave.Id );
-			blade.Frames = LoadFrames( ["HETGA0", "HETGB0", "HETGC0", "HETGD0", "HETFA0", "HETFB0", .. "ABCDEFGHIJKLMNOPQRST".Select( frame => $"HETC{frame}0" )] );
-			return blade;
 		}
 		if ( type.Id == 2006 )
 		{

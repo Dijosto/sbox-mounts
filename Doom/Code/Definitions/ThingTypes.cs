@@ -80,8 +80,7 @@ public static class ThingTypes
 		Explosive = ThingTypeFlags.Explosive,
 		Rigidbody = ThingTypeFlags.Rigidbody;
 
-	private const string SpiderDeath = "JJJJJJJJJJJJJJJJJJJJKKKKKKKLLLLLLLMMMMMMMNNNNNNNOOOOOOOP";
-	private static ThingType Tyrant( int id, string name ) => new( id, name, ThingCategory.Monster, "CYB2", "ABCDEFG", 10, 40, 110, Solid, Health: 1000, Death: new( "CYB2", "HIJKLMNOPPPP", 10 ) );
+	internal const string SpiderDeath = "JJJJJJJJJJJJJJJJJJJJKKKKKKKLLLLLLLMMMMMMMNNNNNNNOOOOOOOP";
 	public static readonly IReadOnlyDictionary<int, ThingType> All = new ThingType[]
 	{
 		new( 1, "player1_start", ThingCategory.PlayerStart, null ),
@@ -106,18 +105,12 @@ public static class ThingTypes
 		new( 69, "hell_knight", ThingCategory.Monster, "BOS2", "ABCDEFGH", 10, 24, 64, Solid, Health: 500, Death: new( "BOS2", "IJKLMNO", 8 ) ),
 		new( 3003, "baron_of_hell", ThingCategory.Monster, "BOSS", "ABCDEFGH", 10, 24, 64, Solid, Health: 1000, Death: new( "BOSS", "IJKLMNO", 8 ) ),
 		new( 68, "arachnotron", ThingCategory.Monster, "BSPI", "ABCDEFGHI", 10, 64, 64, Solid, Health: 500, Death: new( "BSPI", SpiderDeath, 1 ) ),
-		new( 3009, "mindweaver", ThingCategory.Monster, "CSPI", "ABCDEFGHI", 10, 64, 64, Solid, Health: 500, Death: new( "CSPI", SpiderDeath, 1 ) ),
-		new( 3007, "ghoul", ThingCategory.Monster, "GHUL", "ABCDEFGIK", 10, 16, 40, Solid, Health: 50, Death: new( "GHUL", "LMNOPQRS", 5 ) ),
-		new( 3008, "banshee", ThingCategory.Monster, "BSHE", "ABCD", 10, 20, 56, Solid | Bright, Health: 100, Death: new( "BSHE", "DDEEEFFFFGGGHH", 2 ) ),
 		new( 71, "pain_elemental", ThingCategory.Monster, "PAIN", "ABCDEFG", 10, 31, 56, Solid, Health: 400, Death: new( "PAIN", "HIJKLM", 8 ) ),
 		new( 66, "revenant", ThingCategory.Monster, "SKEL", "ABCDEFGHIJKL", 10, 20, 56, Solid, Health: 300, Death: new( "SKEL", "LMNOPQ", 7 ) ),
 		new( 67, "mancubus", ThingCategory.Monster, "FATT", "ABCDEFGHIJ", 15, 48, 64, Solid, Health: 600, Death: new( "FATT", "KLMNOPQRST", 6 ) ),
 		new( 64, "arch_vile", ThingCategory.Monster, "VILE", "ABCDEFGHIJKLMNOPQ[\\]", 10, 20, 56, Solid, Health: 700, Death: new( "VILE", "QRSTUVWXYZ", 7 ) ),
 		new( 7, "spider_mastermind", ThingCategory.Monster, "SPID", "ABCDEFGHI", 10, 128, 100, Solid, Health: 3000, Death: new( "SPID", "JJKLMNOPQRS", 10 ) ),
 		new( 16, "cyberdemon", ThingCategory.Monster, "CYBR", "ABCDEFG", 10, 40, 110, Solid, Health: 4000, Death: new( "CYBR", "HIJKLMNOP", 10 ) ),
-		new( 3010, "shocktrooper", ThingCategory.Monster, "PPOS", "ABCDEFG", 10, 20, 56, Solid, Health: 100, Death: new( "PPOS", "HIJKLM", 5 ) ),
-		new( 3011, "vassago", ThingCategory.Monster, "VASS", "ABCDEFGHI", 10, 24, 64, Solid, Health: 1000, Death: new( "VASS", "JJJJJJJJKKKKKKKKLLLLLLLMMMMMMNNNNNNOOOOOOPPPPPPPQ", 1 ) ),
-		Tyrant( 3012, "tyrant" ), Tyrant( 3013, "tyrant_boss_1" ), Tyrant( 3014, "tyrant_boss_2" ),
 		new( 84, "wolfenstein_ss", ThingCategory.Monster, "SSWV", "ABCDEFGH", 10, 20, 56, Solid, Health: 50, Death: new( "SSWV", "IJKLM", 5 ) ),
 		new( 72, "commander_keen", ThingCategory.Monster, "KEEN", "A", 0, 16, 72, Solid | Hanging, Health: 100, Death: new( "KEEN", "ABCDEFGHIJKL", 6 ) ),
 		new( 88, "boss_brain", ThingCategory.Monster, "BBRN", "AB", 0, 16, 16, Solid, 250 ),
@@ -191,7 +184,6 @@ public static class ThingTypes
 		new( 26, "twitching_impaled_human", ThingCategory.Decoration, "POL6", "AB", 8, 16, 16, Solid ),
 
 		// Light sources
-		BreakableLamp.Type,
 		new( 2028, "floor_lamp", ThingCategory.Light, "COLU", "A", 0, 16, 16, Solid | Bright ),
 		new( 85, "tall_techno_lamp", ThingCategory.Light, "TLMP", "ABCD", 4, 16, 16, Solid | Bright ),
 		new( 86, "short_techno_lamp", ThingCategory.Light, "TLP2", "ABCD", 4, 16, 16, Solid | Bright ),
@@ -237,5 +229,5 @@ public static class ThingTypes
 		new( 79, "pool_of_blood", ThingCategory.Gore, "POB1" ),
 		new( 80, "pool_of_blood_2", ThingCategory.Gore, "POB2" ),
 		new( 81, "pool_of_brains", ThingCategory.Gore, "BRS1" ),
-	}.ToDictionary( t => t.Id );
+	}.Concat( LegacyOfRust.Actors.All ).ToDictionary( t => t.Id );
 }

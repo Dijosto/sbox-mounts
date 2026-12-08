@@ -1,4 +1,4 @@
-namespace Doom;
+namespace Doom.LegacyOfRust;
 
 public sealed class BreakableLamp : Component, Component.IDamageable
 {

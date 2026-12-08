@@ -1,3 +1,4 @@
+using Doom.LegacyOfRust;
 using System;
 using Doom.Wad;
 
@@ -75,31 +76,18 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 
 				case ThingCategory.Projectile:
 					var projectile = go.AddComponent<Projectile>();
-					var (speed, step, launch) = type.Sprite switch
+					var (speed, step, launch, impact) = type.Sprite switch
 					{
-						"FATB" => (10, 10, "DSSKEATK"),
-						"BFS1" => (25, 100, (string)null),
-						"MANF" => (20, 8, "DSFIRSHT"),
-						"MISL" => (20, 20, "DSRLAUNC"),
-						"PLSS" or "APLS" => (25, 5, "DSPLASMA"),
-						"BAL2" => (10, 5, "DSFIRSHT"),
-						"HETB" => (20, 10, null),
-						"IFLM" => (40, 5, "DSINCBRN"),
-						"VFLM" => (15, 5, "DSINCBRN"),
-						"GBAL" => (15, 3, "DSFIRSHT"),
-						"BAL7" => (15, 8, "DSFIRSHT"),
-						_ => (10, 3, "DSFIRSHT")
+						"FATB" => (10, 10, "DSSKEATK", "DSBAREXP"),
+						"BFS1" => (25, 100, (string)null, "DSRXPLOD"),
+						"MANF" => (20, 8, "DSFIRSHT", "DSFIRXPL"),
+						"MISL" => (20, 20, "DSRLAUNC", "DSBAREXP"),
+						"PLSS" or "APLS" => (25, 5, "DSPLASMA", "DSFIRXPL"),
+						"BAL2" => (10, 5, "DSFIRSHT", "DSFIRXPL"),
+						"BAL7" => (15, 8, "DSFIRSHT", "DSFIRXPL"),
+						_ => LegacyOfRust.Projectiles.Flight( type.Sprite ) ?? (10, 3, "DSFIRSHT", "DSFIRXPL")
 					};
-					projectile.Pierces = type == Projectile.Heatwave;
 					if ( type == Projectile.Rocket ) projectile.BlastRadius = 128 * scale;
-					if ( type == Projectile.IncineratorFlame ) projectile.FlightDuration = 17f / 35;
-					if ( type == Projectile.VassagoFlame || type == Projectile.IncineratorFlame )
-					{
-						var fire = go.AddComponent<BurningImpact>();
-						fire.Incinerator = type == Projectile.IncineratorFlame;
-						fire.Range = (fire.Incinerator ? 64 : 128) * scale;
-						fire.Crackles = [LoadSound( "DSINCHT1" ), LoadSound( "DSINCHT2" ), LoadSound( "DSINCHT3" )];
-					}
 					if ( type == Projectile.Tracer )
 					{
 						var trail = go.AddComponent<MissileTrail>();
@@ -117,13 +105,8 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 					projectile.ImpactDuration = type.Death.Frames.Length * type.Death.Tics / 35f;
 					projectile.Radius = type.Radius * scale;
 					if ( launch is not null ) projectile.LaunchSound = LoadSound( launch );
-					if ( type != Projectile.IncineratorFlame ) projectile.ImpactSound = LoadSound( type.Sprite switch
-					{
-						"HETB" => "DSHETXPL",
-						"BFS1" => "DSRXPLOD",
-						"MISL" or "FATB" => "DSBAREXP",
-						_ => "DSFIRXPL"
-					} );
+					if ( impact is not null ) projectile.ImpactSound = LoadSound( impact );
+					ConfigureLegacyProjectile( go, projectile, scale );
 					break;
 
 				case ThingCategory.Powerup when SupplyPickup.HandlesPowerup( type.Id ):

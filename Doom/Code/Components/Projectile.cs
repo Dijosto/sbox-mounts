@@ -22,15 +22,7 @@ public sealed class Projectile : Component
 	internal static readonly ThingType Smoke = new( -12, "missile_smoke", ThingCategory.Effect, "PUFF", "BCBCD", 4 );
 	internal static readonly ThingType CacodemonBall = new( -13, "cacodemon_fireball", ThingCategory.Projectile, "BAL2", "AB", 4, 6, 8,
 		ThingTypeFlags.Bright, Death: new( "BAL2", "CDE", 6 ) );
-	internal static readonly ThingType GhoulBall = new( -19, "ghoul_fireball", ThingCategory.Projectile, "GBAL", "AB", 4, 6, 8,
-		ThingTypeFlags.Bright, Death: new( "APBX", "CBCDE", 5, ["GBAL"] ) );
-	internal static readonly ThingType VassagoFlame = new( -20, "vassago_flame", ThingCategory.Projectile, "VFLM", "AB", 4, 6, 16,
-		ThingTypeFlags.Bright, Death: new( "VFLM", "CDEFGHFGHFGHFGHFGHFGHFGHIJKLMNOPQ", 4 ) );
-	internal static readonly ThingType IncineratorFlame = new( -21, "incinerator_flame", ThingCategory.Projectile, "IFLM", "ABCDEFGH", 2, 13, 8,
-		ThingTypeFlags.Bright, Death: new( "IFLM", "IJIJKJKLKLMLMNMNONOPOP", 2 ) );
-	internal static readonly ThingType Heatwave = new( -22, "heatwave", ThingCategory.Projectile, "HETB", "ABC", 3, 16, 8,
-		ThingTypeFlags.Bright, Death: new( "HETB", "DEFGHI", 3 ) );
-	internal static readonly ThingType[] Types = [ImpShot, BaronShot, Plasma, Rocket, BfgBall, BfgFlash, MancubusBall, ArachnotronPlasma, Tracer, Smoke, CacodemonBall, GhoulBall, VassagoFlame, IncineratorFlame, Heatwave];
+	internal static readonly ThingType[] Types = [ImpShot, BaronShot, Plasma, Rocket, BfgBall, BfgFlash, MancubusBall, ArachnotronPlasma, Tracer, Smoke, CacodemonBall, .. LegacyOfRust.Projectiles.All];
 	[Property] public bool Pierces { get; set; }
 	private float travelTime;
 	[Property] public float BlastRadius { get; set; }
@@ -120,7 +112,7 @@ public sealed class Projectile : Component
 				Attacker = source.IsValid() ? source : GameObject, Weapon = GameObject, Position = hit.HitPosition,
 				Origin = WorldPosition, Damage = Game.Random.Int( 1, 8 ) * DamageStep
 			} );
-		if ( GetComponent<BurningImpact>() is { } fire ) fire.Ignite( source );
+		if ( GetComponent<LegacyOfRust.BurningImpact>() is { } fire ) fire.Ignite( source );
 		if ( BlastRadius > 0 )
 		{
 			var blast = new DamageInfo { Damage = 128, Attacker = source.IsValid() ? source : GameObject, Weapon = GameObject };

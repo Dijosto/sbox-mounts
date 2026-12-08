@@ -24,11 +24,6 @@ public sealed class Arachnotron : Spider
 	protected override int DeathTics => 55;
 }
 
-public sealed class Mindweaver : Spider
-{
-	protected override int DeathTics => 55;
-}
-
 public sealed class SpiderMastermind : Spider
 {
 	protected override int DeathTics => 130;
@@ -41,6 +36,7 @@ public sealed class SpiderMastermind : Spider
 
 public sealed class SpiderGun : CannonAttack
 {
+	[Property] public bool Hitscan { get; set; }
 	private BaseSchedule firingSchedule;
 
 	public override void PrimaryAttack()
@@ -58,7 +54,7 @@ public sealed class SpiderGun : CannonAttack
 
 		monster.WindingUp = false;
 		monster.AttackStarted = 0;
-		if ( monster is SpiderMastermind or Mindweaver )
+		if ( Hitscan )
 		{
 			monster.SecondShot = !monster.SecondShot;
 			SetNextPrimaryFire( (monster.SecondShot ? 5f : 4f) / 35 );
