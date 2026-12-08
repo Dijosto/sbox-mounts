@@ -129,7 +129,7 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 					break;
 
 				case ThingCategory.Monster when Monster.Supports( type.Id ):
-					AddMonster( go, scale );
+					title = AddMonster( go, scale ).DisplayName;
 					break;
 
 				case ThingCategory.Monster when type.Id == 88:

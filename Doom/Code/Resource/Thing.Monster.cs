@@ -7,7 +7,7 @@ partial class ThingPrefabLoader
 {
 	private SoundEvent[] LoadSounds( params string[] names ) => names.Select( LoadSound ).OfType<SoundEvent>().ToArray();
 
-	private void AddMonster( GameObject go, float scale )
+	private Monster AddMonster( GameObject go, float scale )
 	{
 		go.NetworkMode = NetworkMode.Object;
 		go.AddComponent<Rigidbody>().Locking = new() { Pitch = true, Roll = true };
@@ -63,7 +63,7 @@ partial class ThingPrefabLoader
 		if ( monster is FloorBoss boss ) boss.ActorId = type.Id;
 		monster.MaxHealth = monster.Health = type.Health;
 		monster.EyeHeight = type.Height * scale * 0.75f;
-		if ( ConfigureLegacyMonster( go, monster, scale, sightRange ) ) return;
+		if ( ConfigureLegacyMonster( go, monster, scale, sightRange ) ) return monster;
 		if ( monster is ArchVile vile )
 		{
 			monster.DisplayName = "Arch-vile";
@@ -84,7 +84,7 @@ partial class ThingPrefabLoader
 			attack.PrimaryDelay = 94f / 35;
 			attack.Npc = new() { MaxRange = 896 * scale, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
 			monster.Weapon = attack;
-			return;
+			return monster;
 		}
 		if ( monster is PainElemental elemental )
 		{
@@ -100,7 +100,7 @@ partial class ThingPrefabLoader
 			spit.PrimaryDelay = 15f / 35;
 			spit.Npc = new() { MaxRange = sightRange, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
 			elemental.Weapon = spit;
-			return;
+			return monster;
 		}
 		if ( monster is LostSoul soul )
 		{
@@ -115,7 +115,7 @@ partial class ThingPrefabLoader
 			charge.PrimaryDelay = 10f / 35;
 			charge.Npc = new() { MaxRange = sightRange, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
 			soul.Weapon = charge;
-			return;
+			return monster;
 		}
 		if ( monster is Revenant )
 		{
@@ -134,24 +134,24 @@ partial class ThingPrefabLoader
 			attack.Ballistics = new() { Range = 64 * scale, Radius = 0, Force = 0, Pellets = 1 };
 			attack.Npc = new() { MaxRange = sightRange, BurstMin = 1, BurstMax = 1, RestMin = 0, RestMax = 0 };
 			monster.Weapon = attack;
-			return;
+			return monster;
 		}
 		if ( monster is Spider )
 		{
 			bool hitscan = monster is SpiderMastermind;
 			ConfigureSpider( go, monster, scale, sightRange, hitscan, hitscan ? "Spider Mastermind" : "Arachnotron",
 				hitscan ? "DSSPISIT" : "DSBSPSIT", hitscan ? "DSSPIDTH" : "DSBSPDTH" );
-			return;
+			return monster;
 		}
 		if ( monster is Cyberdemon )
 		{
 			ConfigureVolley<CyberdemonLauncher>( go, monster, scale, sightRange, "Cyberdemon", "DSCYBSIT", "DSDMPAIN", "DSCYBDTH", 20, "Rocket launcher", Projectile.Rocket, 66 );
-			return;
+			return monster;
 		}
 		if ( monster is Mancubus )
 		{
 			ConfigureVolley<MancubusCannons>( go, monster, scale, sightRange, "Mancubus", "DSMANSIT", "DSMNPAIN", "DSMANDTH", 80, "Cannons", Projectile.MancubusBall, 80 );
-			return;
+			return monster;
 		}
 		if ( monster is Beast )
 		{
@@ -179,7 +179,7 @@ partial class ThingPrefabLoader
 			attack.DamageStep = step;
 			attack.DamageRolls = monster switch { Demon => 10, Cacodemon => 6, _ => 8 };
 			FinishBeastAttack( monster, attack, scale, demon ? 64 * scale : sightRange, monster switch { Cacodemon => 15, Imp => 22, _ => 24 }, monster is Cacodemon ? 10 : 16, 32 );
-			return;
+			return monster;
 		}
 
 		var npc = (Soldier)monster;
@@ -208,6 +208,7 @@ partial class ThingPrefabLoader
 			? new() { BurstMin = 2, BurstMax = 2, RestMin = 1f / 35, RestMax = 1f / 35, MaxRange = gun.Ballistics.Range }
 			: new() { BurstMin = 1, BurstMax = 1, MaxRange = gun.Ballistics.Range };
 		npc.Weapon = gun;
+		return npc;
 	}
 
 	private void ConfigureSpider( GameObject go, Monster monster, float scale, float sightRange, bool chaingun, string title, string alert, string death )
