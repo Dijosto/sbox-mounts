@@ -3,6 +3,8 @@ namespace Doom;
 public sealed class SupplyPickup : Component, Component.ITriggerListener
 {
 	[Property] public int ThingId { get; set; }
+	[Property] public int Amount { get; set; } = 1;
+	[Property] public int Limit { get; set; } = 200;
 	[Property] public SoundEvent PickupSound { get; set; }
 
 	[Property] public string FistPrefab { get; set; }
@@ -57,14 +59,14 @@ public sealed class SupplyPickup : Component, Component.ITriggerListener
 				vitals.Health = System.Math.Min( vitals.MaxHealth, vitals.Health + (ThingId == 2011 ? 10 : 25) );
 				break;
 			case 2014 or 2013:
-				vitals.Health = System.Math.Min( 200, vitals.Health + (ThingId == 2014 ? 1 : 100) );
+				vitals.Health = System.Math.Min( Limit, vitals.Health + Amount );
 				break;
 			case 83:
-				vitals.Health = 200;
+				vitals.Health = Amount;
 				vitals.Armour = System.Math.Max( 200, vitals.Armour );
 				break;
 			case 2015:
-				vitals.Armour = System.Math.Min( 200, vitals.Armour + 1 );
+				vitals.Armour = System.Math.Min( Limit, vitals.Armour + Amount );
 				break;
 			case 2018 when vitals.Armour < 100:
 				vitals.Armour = 100;

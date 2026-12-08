@@ -48,7 +48,9 @@ internal sealed partial class Dehacked
 		return type with { Sprite = sprite, Frames = ((char)('A' + letter)).ToString(), Flags = type.Flags | ((frame.Frame & 0x8000) != 0 ? ThingTypeFlags.Bright : 0) };
 	}
 
-	internal int InitialBullets { get; private set; } = 50;
+	private readonly Dictionary<string, int> misc = new( StringComparer.OrdinalIgnoreCase );
+	internal int Misc( string key, int fallback ) => misc.GetValueOrDefault( key, fallback );
+	internal int InitialBullets => Misc( "Initial Bullets", 50 );
 	internal readonly Dictionary<string, string> FinaleTexts = new( StringComparer.OrdinalIgnoreCase );
 
 	private enum Section { None, Misc, Ammo, Thing, Frame, Weapon, Sprites, Sounds, CodePointers, Strings }
@@ -123,8 +125,8 @@ internal sealed partial class Dehacked
 			if ( !int.TryParse( rhs, out int value ) ) continue;
 			switch ( section )
 			{
-				case Section.Misc when value >= 0 && key.Equals( "Initial Bullets", StringComparison.OrdinalIgnoreCase ):
-					InitialBullets = value;
+				case Section.Misc when value >= 0:
+					misc[key.ToString()] = value;
 					break;
 				case Section.Ammo when value >= 0:
 					if ( key.Equals( "Max ammo", StringComparison.OrdinalIgnoreCase ) ) Ammo[slot] = Ammo[slot] with { Capacity = value };

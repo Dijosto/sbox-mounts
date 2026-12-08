@@ -113,6 +113,16 @@ public sealed partial class ThingPrefabLoader( WadStack stack, ThingType type, S
 				case ThingCategory.Health or ThingCategory.Armor:
 					var supply = go.AddComponent<SupplyPickup>();
 					supply.ThingId = type.Id;
+					switch ( type.Id )
+					{
+						case 2013:
+							supply.Amount = stack.Patch.Misc( "Soulsphere Health", 100 );
+							supply.Limit = stack.Patch.Misc( "Max Soulsphere", 200 );
+							break;
+						case 2014: supply.Limit = stack.Patch.Misc( "Max Health", 200 ); break;
+						case 2015: supply.Limit = stack.Patch.Misc( "Max Armor", 200 ); break;
+						case 83: supply.Amount = stack.Patch.Misc( "Megasphere Health", 200 ); break;
+					}
 					if ( type.Id == 2022 && stack.InvulnerabilityMap is not null ) supply.GradingPath = Host.Url( InvulnerabilityTexture.AssetPath( stack.Primary.Name ), "vtex" );
 					if ( type.Id == 2023 ) supply.FistPrefab = Host.ThingPrefab( stack, StarterWeapon.Fist );
 					supply.PickupSound = LoadSound( type.Category == ThingCategory.Powerup || type.Id is 2013 or 83 ? "DSGETPOW" : "DSITEMUP" );
