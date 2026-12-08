@@ -72,7 +72,11 @@ partial class MapLoader
 		return material;
 	}
 
-	private bool TranslucentMiddle( int line ) => _lines[line].Special == 260 || _translucentTags.Contains( _lines[line].Id );
+	private bool TranslucentMiddle( int index )
+	{
+		var line = _lines[index];
+		return (line.Special == 260 && line.Tag == 0) || _translucentTags.Contains( line.Id );
+	}
 
 	private Material WallMaterial( string name, bool translucent = false )
 	{
