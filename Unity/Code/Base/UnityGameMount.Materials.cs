@@ -89,6 +89,33 @@ public abstract partial class UnityGameMount
 		lock ( markedMaterials ) return markedMaterials[material] = copy;
 	}
 
+	/// <summary>
+	/// How many models near each other can each keep their outline off only themselves (unlit.shader's marks).
+	/// </summary>
+	internal const int Marks = 8;
+
+	readonly Dictionary<(Material, int), Material> separatedMaterials = [];
+
+	/// <summary>
+	/// The material as it draws for one of <see cref="Marks"/> models: what marks the stencil marks its own mark, and an
+	/// outline keeps off only that mark. Others are as they are. Mark 0 is the material itself.
+	/// </summary>
+	internal Material SeparatedMaterial( Material material, int mark )
+	{
+		if ( mark <= 0 || material is null ) return material;
+		var shader = material.Shader?.ResourcePath;
+		bool marking = shader == UnlitShader && material.GetFeature( "F_UNITY_STENCIL" ) == 1;
+		if ( !marking && shader != OutlineShader ) return material;
+		lock ( separatedMaterials )
+		{
+			if ( separatedMaterials.TryGetValue( (material, mark), out var made ) ) return made;
+		}
+		var copy = material.CreateCopy( $"{material.Name}/mark{mark}" );
+		if ( marking ) copy.SetFeature( "F_UNITY_STENCIL", 1 + mark );
+		else copy.SetFeature( "F_UNITY_OUTLINE_ID", mark );
+		lock ( separatedMaterials ) return separatedMaterials[(material, mark)] = copy;
+	}
+
 	// Shaders for what Unity's draw with no picture of their own: a beam of light, and a pattern that flows.
 	const string BeamShader = "shaders/unity/beam.shader", FlowShader = "shaders/unity/flow.shader", WaterShader = "shaders/unity/water.shader",
 		EffectShader = "shaders/unity/effect.shader";

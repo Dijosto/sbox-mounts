@@ -9,6 +9,9 @@
 Mode( Forward );
 
 #include "sbox/features.slangh"
+// Which of the eight marks (unlit.shader) is its own model's.
+Feature( F_UNITY_OUTLINE_ID, 0..7, "Stencil" );
+StaticCombo( S_UNITY_OUTLINE_ID, F_UNITY_OUTLINE_ID, Sys( ALL ) );
 #define S_ALPHA_TEST 0
 #define S_UNLIT 1
 #include "sbox/system.slangh"
@@ -60,12 +63,13 @@ RenderState( DepthWriteEnable, true );
 RenderState( DepthFunc, GREATER_EQUAL );
 #define CULL_MODE_ALREADY_SET
 RenderState( CullMode, BACK );
-// Only where the outlined models' mark is clear.
+// Only where its own model's mark is not.
 #define STENCIL_ALREADY_SET
 RenderState( StencilEnable, true );
 RenderState( StencilFunc, NOT_EQUAL );
-RenderState( StencilRef, 65 );
-RenderState( StencilReadMask, 64 );
+// Kept off only its own model's mark (unlit.shader: 64 and which mark it is, in bits 8, 16 and 32).
+RenderState( StencilRef, 64 + S_UNITY_OUTLINE_ID * 8 );
+RenderState( StencilReadMask, 120 );
 RenderState( StencilWriteMask, 0 );
 RenderState( StencilPassOp, KEEP );
 

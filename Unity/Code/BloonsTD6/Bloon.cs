@@ -423,10 +423,14 @@ public sealed partial class Bloon : BaseNpc
 		}
 	}
 
+	OutlineMark outlineMark;
+
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
 		Worn();
+		outlineMark ??= new( GameObject );
+		outlineMark.Update();
 		if ( !GameObject.IsValid() || Stats is null || !Art.IsValid() ) return;
 		Overlay();
 		ShowOverGround();

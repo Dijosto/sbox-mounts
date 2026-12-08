@@ -122,8 +122,12 @@ public sealed class Companion : Component
 
 	protected override void OnFixedUpdate() => Settle( this, ref moved, ref loose );
 
+	OutlineMark outlineMark;
+
 	protected override void OnUpdate()
 	{
+		outlineMark ??= new( GameObject );
+		outlineMark.Update();
 		if ( attacking && Renderer.IsValid() && Renderer.Sequence.IsFinished ) Rest();
 	}
 

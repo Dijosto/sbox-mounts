@@ -246,6 +246,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		set { }
 	}
 	string armed, shown;
+	OutlineMark outlineMark;
 	int armedMorph = -1;
 	string[] armedAbilities = [];
 	// The time left on each ability of the forms it has morphed from, by name.
@@ -756,6 +757,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	{
 		GameMenu.Ensure( Scene );
 		base.OnUpdate();
+		outlineMark ??= new( GameObject );
+		outlineMark.Update();
 		if ( Stats is { } tower && tower.Id + Guise != shown ) Show( tower );
 		// Let go, it is still in the air until it has fallen and come to rest.
 		if ( Networking.IsHost ) Lifted = PhysicsCarrier.IsValid() || GetComponent<Rigidbody>() is { MotionEnabled: true, Velocity.Length: > Companion.Airborne };
