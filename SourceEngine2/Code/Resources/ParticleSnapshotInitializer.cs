@@ -9,10 +9,11 @@ namespace SourceEngine2;
 [Hide]
 public sealed class ParticleSnapshotInitializer : Component
 {
-	public enum Field { Position = 0, Radius = 3, Roll = 4, Yaw = 12, Pitch = 20 }
+	public enum Field { Position = 0, Radius = 3, Roll = 4, Color = 6, Yaw = 12, Pitch = 20 }
 	public record struct Binding( Field Field, bool Local, bool Reverse );
 	[Property] public string SnapshotPath { get; set; }
 	[Property] public Binding[] Bindings { get; set; }
+	[Property] public float RadiusScale { get; set; } = 1;
 	[RequireComponent] public ParticleEffect Effect { get; set; }
 	CompiledParticleSnapshot snapshot;
 	int cursor;
@@ -55,6 +56,16 @@ public sealed class ParticleSnapshotInitializer : Component
 		foreach ( var binding in Bindings )
 		{
 			int row = binding.Reverse ? snapshot.Count - cursor - 1 : cursor;
+			if ( binding.Field == Field.Color )
+			{
+				var colors = snapshot.GetVectors( "color" );
+				if ( !colors.IsEmpty )
+				{
+					var rgb = colors[row] * Effect.Brightness.Evaluate( p, 4626 );
+					p.Color = new Color( rgb.x, rgb.y, rgb.z );
+				}
+				continue;
+			}
 			if ( binding.Field == Field.Position )
 			{
 				var positions = snapshot.GetVectors( "position" );
@@ -63,13 +74,13 @@ public sealed class ParticleSnapshotInitializer : Component
 				continue;
 			}
 			var column = snapshot.GetScalars( binding.Field switch { Field.Radius => "radius", Field.Roll => "rotation", Field.Yaw => "yaw", _ => "pitch" } );
-			if ( column.IsEmpty ) continue;
 			if ( binding.Field == Field.Radius )
 			{
-				p.StartScale = column[row] * 2;
+				p.StartScale = (column.IsEmpty ? p.StartScale : column[row] * 2) * RadiusScale;
 				p.Size = p.StartScale;
 				continue;
 			}
+			if ( column.IsEmpty ) continue;
 			var degrees = column[row].RadianToDegree();
 			var axis = binding.Field switch { Field.Pitch => new Angles( degrees, 0, 0 ), Field.Yaw => new Angles( 0, degrees, 0 ), _ => new Angles( 0, 0, degrees ) };
 			if ( binding.Local ) axis = (WorldRotation * axis.ToRotation()).Angles();

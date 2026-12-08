@@ -349,6 +349,7 @@ internal static class ParticlePrefab
 		(Vector3 Min, Vector3 Max, float Space, float Time)? velocityNoise = null;
 		float speedMin = 0, speedMax = 0;
 		List<ParticleSnapshotInitializer.Binding> snapshotFields = null;
+		float snapshotRadiusScale = 1;
 		foreach ( var op in Operators( root, "m_Initializers" ) )
 		{
 			if ( op is not Dictionary<string, object> entry ) return null;
@@ -357,7 +358,16 @@ internal static class ParticlePrefab
 				case "C_INIT_InitFromCPSnapshot":
 					if ( root.GetValueOrDefault( "m_hSnapshot" ) is not string || !ParticleSnapshotInitializer.Read( entry,
 						(int)Number( root, "m_nSnapshotControlPoint", 0 ), out var binding ) ) return null;
-					(snapshotFields ??= []).Add( binding );
+					snapshotFields ??= [];
+					snapshotFields.RemoveAll( b => b.Field == binding.Field );
+					snapshotFields.Add( binding );
+					if ( binding.Field == ParticleSnapshotInitializer.Field.Radius ) snapshotRadiusScale = 1;
+					break;
+				case "C_INIT_InitFloat" when entry.GetValueOrDefault( "m_nSetMethod" ) is "PARTICLE_SET_SCALE_INITIAL_VALUE"
+					&& Number( entry, "m_nOutputField", 3 ) == 3 && snapshotFields?.Any( b => b.Field == ParticleSnapshotInitializer.Field.Radius ) == true:
+					if ( entry.Keys.Any( key => key is not ("_class" or "m_InputValue" or "m_nOutputField" or "m_nSetMethod") )
+						|| !ParticleLiteral.Scalar( entry.GetValueOrDefault( "m_InputValue" ), out var factor ) || !float.IsFinite( factor ) ) return null;
+					snapshotRadiusScale *= factor;
 					break;
 				case "C_INIT_RandomLifeTime" when entry.Keys.All( key => key is "_class" or "m_fLifetimeMin" or "m_fLifetimeMax" or "m_fLifetimeRandExponent" ):
 					float minLife = Number( entry, "m_fLifetimeMin", 0 );
@@ -405,6 +415,7 @@ internal static class ParticlePrefab
 					break;
 				case "C_INIT_ColorLitPerParticle" when randomColor is null:
 				case "C_INIT_RandomColor" when randomColor is null:
+					snapshotFields?.RemoveAll( b => b.Field == ParticleSnapshotInitializer.Field.Color );
 					tintAmount = Number( entry, "m_flTintPerc", 0 );
 					if ( !float.IsFinite( tintAmount ) || tintAmount is < 0 or > 1 ) return null;
 					if ( entry["_class"] is "C_INIT_ColorLitPerParticle" )
@@ -498,6 +509,7 @@ internal static class ParticlePrefab
 		}
 
 		string snapshotPath = null;
+		bool snapshotColor = false;
 		bool timedBurst = false;
 		int burstCP = instantaneous && emitter is not null ? (int)Number( emitter, "m_nSnapshotControlPoint", -1 ) : -1;
 		if ( burstCP >= 0 || snapshotFields is { Count: > 0 } )
@@ -506,10 +518,17 @@ internal static class ParticlePrefab
 			var parent = MountUtility.FindLoader( path )?.Parent;
 			var local = parent is null ? null : MountUtility.FindLoader( $"{parent.Path}/{snapshot}" );
 			snapshotPath = local?.Path ?? $"mount://{ident}/{snapshot}";
+			var hasColor = snapshotFields?.Any( b => b.Field == ParticleSnapshotInitializer.Field.Color ) == true;
+			var rows = hasColor || burstCP >= 0 ? ParticleSnapshotInitializer.Load( snapshotPath ) : null;
+			if ( hasColor )
+			{
+				snapshotColor = rows is not null && !rows.GetVectors( "color" ).IsEmpty;
+				if ( snapshotColor && tintAmount > 0 ) return null;
+			}
 			if ( burstCP >= 0 )
 			{
 				if ( burstCP != (int)Number( root, "m_nSnapshotControlPoint", 0 ) || tiers.HasValue
-					|| ParticleSnapshotInitializer.Load( snapshotPath ) is not { } rows ) return null;
+					|| rows is null ) return null;
 				timedBurst = !rows.GetScalars( "creation_time" ).IsEmpty;
 				if ( timedBurst && (sphere is not null || ring is not null || initial != 0) ) return null;
 				emission = rows.Count;
@@ -536,6 +555,7 @@ internal static class ParticlePrefab
 				var initializer = go.AddComponent<ParticleSnapshotInitializer>();
 				initializer.SnapshotPath = snapshotPath;
 				initializer.Bindings = snapshotFields.ToArray();
+				initializer.RadiusScale = snapshotRadiusScale;
 			}
 			if ( stopTime is { } limit )
 			{
@@ -587,7 +607,7 @@ internal static class ParticlePrefab
 			}
 			if ( spin ) effect.AngularVelocity = new ParticleVector3 { Z = rollSpeed };
 			effect.ApplyShape = true;
-			effect.ApplyColor = tintAmount == 0;
+			effect.ApplyColor = tintAmount == 0 && !snapshotColor;
 			if ( tintAmount > 0 )
 			{
 				var tint = go.AddComponent<ParticleLightTint>();
