@@ -1159,8 +1159,9 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		if ( ability.Attacks.Length == 0 ) target = Target( from, reach, tower.Flies );
 		if ( ability.Jumps is { } jump )
 		{
-			// It goes where the bloons are when none are in its reach: by hand, whenever there are any.
-			if ( target is not null && !byHand ) return false;
+			// One that moves the tower is the player's to use, as in the game, where they say where it goes: used by
+			// itself it had towers wander off after the bloons. By hand it goes where the bloons are.
+			if ( !byHand ) return false;
 			target = Scene.GetAll<Bloon>().Where( b => b.IsValid() && b.Stats is not null ).OrderBy( b => b.WorldPosition.DistanceSquared( WorldPosition ) ).FirstOrDefault();
 			if ( target is null ) return false;
 			var gap = (target.WorldPosition - WorldPosition).WithZ( 0 );
