@@ -103,7 +103,7 @@ public sealed partial class MapData
 	private static Vertex ParseVertex( ReadOnlySpan<byte> r ) => new( I16( r, 0 ), I16( r, 2 ) );
 
 	private static Linedef ParseLinedef( ReadOnlySpan<byte> r ) => new(
-		U16( r, 0 ), U16( r, 2 ), (LinedefFlags)U16( r, 4 ), U16( r, 6 ), U16( r, 8 ), U16( r, 10 ), U16( r, 12 ) );
+		U16( r, 0 ), U16( r, 2 ), (LinedefFlags)U16( r, 4 ), U16( r, 6 ), U16( r, 8 ), U16( r, 10 ), U16( r, 12 ) ) { Id = U16( r, 8 ) };
 
 	private static Thing ParseThing( ReadOnlySpan<byte> r ) => new(
 		I16( r, 0 ), I16( r, 2 ), I16( r, 4 ), U16( r, 6 ), (ThingFlags)U16( r, 8 ) );

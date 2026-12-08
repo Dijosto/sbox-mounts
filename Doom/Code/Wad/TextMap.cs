@@ -77,7 +77,7 @@ internal sealed class TextMap
 					ushort special = classic ? Unsigned( "special" ) : extended ? MapData.ExtendedLineSpecial( Integer( "special" ),
 						Flag( "playeruse" ) ? 1 : Flag( "playercross" ) ? 0 : -1 ) : (ushort)0;
 					map.Linedefs.Add( new( Unsigned( "v1" ), Unsigned( "v2" ), lineFlags, special,
-						classic ? Unsigned( "arg0" ) : (ushort)0, Unsigned( "sidefront" ), back == -1 ? Linedef.NoSidedef : checked((ushort)back) ) );
+						classic ? Unsigned( "arg0" ) : (ushort)0, Unsigned( "sidefront" ), back == -1 ? Linedef.NoSidedef : checked((ushort)back) ) { Id = Integer( "id" ) } );
 					break;
 			}
 		}

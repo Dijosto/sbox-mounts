@@ -159,7 +159,7 @@ partial class MapLoader
 	private void FindLineTargets()
 	{
 		var unknown = new HashSet<int>();
-		ILookup<ushort, int> linesByTag = null;
+		ILookup<int, int> linesById = null;
 		_wallScroll.Clear();
 		_planeLightSources.Clear();
 		_planeScroll.Clear();
@@ -202,8 +202,8 @@ partial class MapLoader
 			}
 			if ( line.Special is 254 or 1024 or 2084 )
 			{
-				linesByTag ??= Enumerable.Range( 0, _lines.Count ).ToLookup( index => _lines[index].Tag );
-				AddTaggedWallScroll( i, linesByTag[line.Tag] );
+				linesById ??= Enumerable.Range( 0, _lines.Count ).ToLookup( index => _lines[index].Id );
+				AddTaggedWallScroll( i, linesById[line.Tag] );
 				continue;
 			}
 			if ( line.Special is 216 or >= 246 and <= 248 or >= 250 and <= 253 )

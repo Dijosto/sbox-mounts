@@ -9,7 +9,7 @@ namespace Doom;
 partial class MapLoader
 {
 	private readonly Dictionary<string, Material> _flatMaterials = [];
-	private readonly HashSet<ushort> _translucentTags = [];
+	private readonly HashSet<int> _translucentTags = [];
 	private readonly Dictionary<string, Material> _translucentMaterials = [];
 	private readonly Dictionary<string, Material> _wallMaterials = [];
 	private readonly Dictionary<string, (float Width, float Height)> _textureSizes = [];
@@ -72,7 +72,7 @@ partial class MapLoader
 		return material;
 	}
 
-	private bool TranslucentMiddle( int line ) => _lines[line].Special == 260 || _translucentTags.Contains( _lines[line].Tag );
+	private bool TranslucentMiddle( int line ) => _lines[line].Special == 260 || _translucentTags.Contains( _lines[line].Id );
 
 	private Material WallMaterial( string name, bool translucent = false )
 	{

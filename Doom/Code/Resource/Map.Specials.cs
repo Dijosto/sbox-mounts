@@ -109,7 +109,7 @@ partial class MapLoader
 	/// </summary>
 	private void BuildLines()
 	{
-		System.Linq.ILookup<ushort, int> exits = null;
+		System.Linq.ILookup<int, int> exits = null;
 		for ( int i = 0; i < _lines.Count; i++ )
 		{
 			var special = _lineSpecials[i];
@@ -184,8 +184,8 @@ partial class MapLoader
 			if ( special.Action == SectorAction.LineTeleport )
 			{
 				exits ??= Enumerable.Range( 0, _lines.Count )
-					.Where( n => _lines[n].Tag != 0 && SectorOf( n, true ) >= 0 && SectorOf( n, false ) >= 0 )
-					.ToLookup( n => _lines[n].Tag );
+					.Where( n => _lines[n].Id != 0 && SectorOf( n, true ) >= 0 && SectorOf( n, false ) >= 0 )
+					.ToLookup( n => _lines[n].Id );
 				foreach ( int n in exits[line.Tag] )
 				{
 					if ( n == i ) continue;

@@ -13,6 +13,9 @@ public readonly record struct Linedef(
 	ushort RightSidedef,
 	ushort LeftSidedef )
 {
+	// Binary Doom uses its tag both as the target and as the line ID.
+	public int Id { get; init; }
+
 	public const ushort NoSidedef = 0xFFFF;
 
 	public bool Has( LinedefFlags flag ) => (Flags & flag) != 0;
