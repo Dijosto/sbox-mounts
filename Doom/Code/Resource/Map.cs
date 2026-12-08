@@ -62,9 +62,6 @@ public partial class MapLoader( string wadName, MapData map ) : SceneLoader<Game
 		Root = new GameObject( true, Map.Name );
 
 		if ( Host.MapMusic( Wads, Map.Name ) is { } track ) Root.AddComponent<MapMusic>().Track = track;
-		var automap = Root.AddComponent<Automap>();
-		automap.WadName = WadName;
-		automap.MapName = Map.Name;
 		BuildEnding();
 		BuildSwitchableLights();
 		CreateSectorObjects();

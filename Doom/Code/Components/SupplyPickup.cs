@@ -42,15 +42,7 @@ public sealed class SupplyPickup : Component, Component.ITriggerListener
 			case 2025:
 				TimedPowerup.Give<RadiationSuit>( player, 60 );
 				break;
-			case 2026:
-				var level = GetComponentInParent<Automap>() ?? Scene.GetAllComponents<Automap>().FirstOrDefault( m => m.GetComponentInParent<MapInstance>() is { UseMapFromLaunch: true } );
-				if ( !level.IsValid() ) return;
-				var map = player.GetComponent<ComputerMap>();
-				if ( map.IsValid() && map.Level == level ) return;
-				bool added = !map.IsValid();
-				if ( added ) map = player.GameObject.AddComponent<ComputerMap>();
-				map.Level = level;
-				if ( added && player.Network.Active ) player.Network.Refresh( map );
+			case 2026: // Collect the computer area map.
 				break;
 			case 2045:
 				TimedPowerup.Give<LightAmplification>( player, 120 );
