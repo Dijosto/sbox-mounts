@@ -26,6 +26,16 @@ partial class MapData
 		return new( U16( record, 0 ), U16( record, 2 ), (LinedefFlags)(flags & 0x1ff), special, 0, U16( record, 12 ), U16( record, 14 ) );
 	}
 
-	// Hexen sector actions have a different numbering scheme from Doom's.
-	private static Sector ParseHexenSector( ReadOnlySpan<byte> record ) => ParseSector( record ) with { Special = 0 };
+	private static Sector ParseHexenSector( ReadOnlySpan<byte> record )
+	{
+		var sector = ParseSector( record );
+		int type = sector.Special & 255;
+		// The Doom light, damage and timed-door types use classic numbers plus 64.
+		int classic = type is >= 65 and <= 69 or 71 or 72 or >= 74 and <= 78 or 80 or 81 ? type - 64 : 0;
+		// An explicit damage field takes precedence over damage implied by the type.
+		int damage = (sector.Special & 0x300) >> 3;
+		if ( damage != 0 )
+			classic = damage | (classic == (int)SectorSpecial.ExitDamage20 ? 0 : classic);
+		return sector with { Special = (ushort)classic };
+	}
 }
