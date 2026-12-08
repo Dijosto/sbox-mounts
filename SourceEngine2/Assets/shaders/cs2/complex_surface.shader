@@ -32,6 +32,7 @@ public struct ComplexSurface : ISurface
 	[Srgb] Texture2D Decal;
 	[Srgb] Texture2D SelfIllumMask;
 	[Srgb] Texture2D TransmissiveColor;
+	[Sampler( Filter.Trilinear, Address.Wrap )] SamplerState TransmissionSampler;
 	Texture2D Detail;
 	Texture2D NormalDetail;
 	Texture2D DetailMask;
@@ -181,7 +182,7 @@ public struct ComplexSurface : ISurface
 		if ( TransmissiveBackfaceNdotl )
 		{
 			o.BackfaceTransmission = true;
-			o.Transmission = UseAlbedoForTransmissive ? o.Albedo : i.Sample( TransmissiveColor, uv ).rgb * tint;
+			o.Transmission = UseAlbedoForTransmissive ? o.Albedo : i.Sample( TransmissiveColor, uv, TransmissionSampler ).rgb * tint;
 		}
 		o.Opacity = pow( i.VertexTint.a * i.Varyings.Tint.a, FadeExponent ) * ( AlphaTest || Translucent ? color.a : 1 );
 		if ( Translucent ) o.Opacity *= OpacityScale;
