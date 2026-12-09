@@ -27,6 +27,7 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 	{
 		switch ( entity.TypeName )
 		{
+			case "hl_vr_texture_based_animatable": return KeyframeAnimation.Create( go, entity );
 			case "logic_relay": return MapRelay.Create( go, entity );
 			case "point_render_attr_curve": return RenderAttributeCurve.Create( go, entity );
 			case "func_combine_barrier": break;
@@ -55,7 +56,9 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 		}
 		if ( material.ShaderName != "shaders/standard.shader" ) return;
 		var foliage = material.GetFeature( "F_FOLIAGE_ANIMATION" );
-		if ( foliage is 1 or 3 )
+		if ( material.GetFeature( "F_PRE_BAKED_VERTEX_ANIMATION" ) != 0 )
+			material.Shader = Sandbox.Shader.Load( "shaders/hlvr/keyframe_animation.shader" );
+		else if ( foliage is 1 or 3 )
 			material.Shader = Sandbox.Shader.Load( "shaders/hlvr/branch.shader" );
 		else if ( foliage == 4 || (foliage == 0 && material.GetFeature( "F_FOLIAGE_UV_ANIMATION" ) != 0) )
 			material.Shader = Sandbox.Shader.Load( "shaders/hlvr/frond.shader" );
