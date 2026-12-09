@@ -78,7 +78,7 @@ public struct RiverWater : ISurface
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
 	{
 		Evaluate( i, o );
-		float depth = saturate( (i.Position.z - i.ScenePosition.z) / max( WaterDepth, 0.0001 ) );
+		float depth = saturate( (i.Position.z - lighting.ScenePosition( i.ScreenPosition.xy ).z) / max( WaterDepth, 0.0001 ) );
 		if ( ForceFogOverride ) depth = lerp( ForceFogOverrideMin, ForceFogOverrideMax, depth );
 		float2 bend = o.Normal.xy * (1120 * depth / max( 1, distance( i.Camera, i.Position ) ));
 		float2 uv = saturate( i.ScreenUv - bend * RefractionAmount );
