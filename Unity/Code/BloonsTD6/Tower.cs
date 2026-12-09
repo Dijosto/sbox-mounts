@@ -573,6 +573,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	protected override void OnDestroy()
 	{
 		base.OnDestroy();
+		Uproot();
 		if ( !Networking.IsHost ) return;
 		foreach ( var helper in helpers )
 		{
@@ -845,6 +846,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		if ( Stats is { } tower && tower.Id + Guise != shown ) Show( tower );
 		Freeze();
 		Widen();
+		Grow();
 		if ( Networking.IsHost ) Ending();
 		Loop();
 		// Let go, it is still in the air until it has fallen and come to rest.
@@ -1162,6 +1164,110 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// Takes what the towers in reach of this one do for towers like it. Of several that do the same thing
 	/// it has one.
 	/// </summary>
+	// The brambles it has grown along the track: each, where it grows, how near the tower it is (0 far, 1 nearer,
+	// 2 nearest), how big it grows and how long since it began. Those still to grow, nearest first.
+	readonly List<(GameObject Look, Vector3 At, int Band, float Size, TimeSince Began)> brambles = [];
+	readonly Queue<(Vector3 At, float Yaw, int Band)> unsprouted = [];
+	GameModel.Brambles planned;
+	Vector3 plannedAt;
+	float sprouting;
+	// How far the tower can be moved before its brambles grow again round where it stands.
+	const float ReplantAfter = 10;
+
+	/// <summary>
+	/// Grows the brambles the tower grows along the track, a few at a time, nearest it first; each grows from
+	/// nothing. Every machine grows the same ones: they are picked by a seed of the tower's own.
+	/// </summary>
+	void Grow()
+	{
+		var wanted = Stats?.Brambles;
+		if ( wanted != planned || (wanted is not null && WorldPosition.Distance( plannedAt ) > ReplantAfter * BloonsTD6Mount.Scale) )
+		{
+			Uproot();
+			planned = wanted;
+			plannedAt = WorldPosition;
+			if ( wanted is not null ) Plan( wanted );
+		}
+		if ( planned is null ) return;
+		sprouting += planned.PerSecond * Time.Delta;
+		while ( sprouting >= 1 && unsprouted.TryDequeue( out var spot ) )
+		{
+			sprouting--;
+			var looks = planned.Looks[spot.Band];
+			var random = new Random( HashCode.Combine( GameObject.Id, brambles.Count ) );
+			// A host with nothing to show still has the bramble hurt what passes it.
+			var look = looks.Length > 0 ? GameEffect.Make( looks[random.Next( looks.Length )], null ) : null;
+			if ( look.IsValid() )
+			{
+				look.WorldPosition = spot.At;
+				look.WorldRotation = Rotation.FromYaw( spot.Yaw );
+				look.WorldScale = 0;
+			}
+			brambles.Add( (look, spot.At, spot.Band, planned.SizeLeast + (float)random.NextDouble() * (planned.SizeMost - planned.SizeLeast), 0) );
+		}
+		if ( unsprouted.Count == 0 ) sprouting = 0;
+		foreach ( var bramble in brambles )
+		{
+			if ( bramble.Look.IsValid() && bramble.Began < planned.Grows + Time.Delta ) bramble.Look.WorldScale = bramble.Size * Math.Clamp( bramble.Began / Math.Max( planned.Grows, 0.01f ), 0, 1 );
+		}
+	}
+
+	/// <summary>
+	/// Where the brambles grow: along every track as far from the tower as they reach, so far apart, each turned
+	/// from the way the track goes and put off its middle, nearest the tower first.
+	/// </summary>
+	void Plan( GameModel.Brambles wanted )
+	{
+		var random = new Random( GameObject.Id.GetHashCode() );
+		float Between( float least, float most ) => least + (float)random.NextDouble() * (most - least);
+		float scale = BloonsTD6Mount.Scale;
+		var spots = new List<(Vector3 At, float Yaw, int Band, float Away)>();
+		foreach ( var track in Scene.GetAll<BloonTrack>().OrderBy( t => t.GameObject.Id ) )
+		{
+			if ( track.Points.Count < 2 ) continue;
+			for ( float along = 0; along <= track.Length; along += Between( wanted.ApartLeast, wanted.ApartMost ) * scale )
+			{
+				var point = track.PointAt( along, out var heading );
+				var flat = heading.WithZ( 0 );
+				var across = flat.IsNearZeroLength ? Vector3.Zero : Vector3.Cross( flat.Normal, Vector3.Up );
+				var at = point + across * (Between( wanted.OffLeast, wanted.OffMost ) * scale * (random.Next( 2 ) == 0 ? -1 : 1));
+				float away = at.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) );
+				if ( away > wanted.Within * scale ) continue;
+				int band = away <= wanted.Close * scale ? 2 : away <= wanted.Middle * scale ? 1 : 0;
+				float yaw = (flat.IsNearZeroLength ? 0 : Rotation.LookAt( flat ).Yaw()) + Between( wanted.TurnLeast, wanted.TurnMost );
+				spots.Add( (at, yaw, band, away) );
+			}
+		}
+		foreach ( var spot in spots.OrderBy( s => s.Away ) ) unsprouted.Enqueue( (spot.At, spot.Yaw, spot.Band) );
+	}
+
+	void Uproot()
+	{
+		foreach ( var bramble in brambles ) if ( bramble.Look.IsValid() ) bramble.Look.Destroy();
+		brambles.Clear();
+		unsprouted.Clear();
+		planned = null;
+		sprouting = 0;
+	}
+
+	/// <summary>
+	/// Hurts the bloons among its brambles, as each bramble near the tower hurts: harder nearer it.
+	/// </summary>
+	void Prick( GameModel.Tower tower )
+	{
+		if ( tower.Brambles is not { } grown || brambles.Count == 0 ) return;
+		float reach = grown.Reach * BloonsTD6Mount.Scale;
+		foreach ( var bloon in Scene.GetAll<Bloon>() )
+		{
+			if ( bloon.Stats is null ) continue;
+			var at = bloon.WorldPosition.WithZ( 0 );
+			int band = -1;
+			foreach ( var bramble in brambles ) if ( bramble.Band > band && bramble.At.WithZ( 0 ).Distance( at ) <= reach ) band = bramble.Band;
+			if ( band < 0 || grown.Hurts[band] is not { } dot ) continue;
+			bloon.Wear( dot.DamageTo( bloon.Stats ), dot.Every, Helped * 1.5f, dot.CantPop, GameObject, dot.Id, dot.Layers, dot.Delay, dot.Now );
+		}
+	}
+
 	void Help( GameModel.Tower tower )
 	{
 		if ( !helped ) return;
@@ -1182,6 +1288,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				if ( bloon.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) <= reach ) bloon.Zone( zone.Speed, Helped * 1.5f );
 			}
 		}
+		Prick( tower );
 		(reaches, further, slower, through, sees, harder, leads) = (1, 0, 1, 0, false, 0, false);
 		given.RemoveAll( g => g.Ends );
 		bonuses.Clear();
@@ -1587,7 +1694,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		// What is thrown to lie in wait is thrown onto the track, anywhere the monkey reaches.
 		if ( thrown.Waits )
 		{
-			if ( TrackWithin( from, range ) is not { } spot ) return;
+			if ( TrackWithin( from, range, attack.OffTrack * BloonsTD6Mount.Scale ) is not { } spot ) return;
 			goal = spot;
 			aim = (goal - from).WithZ( 0 ).Normal;
 		}
@@ -1735,9 +1842,9 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	}
 
 	/// <summary>
-	/// A point on a track within a distance, if a track comes that near.
+	/// A point on a track within a distance, if a track comes that near, up to so far to either side of its middle.
 	/// </summary>
-	Vector3? TrackWithin( Vector3 from, float range )
+	Vector3? TrackWithin( Vector3 from, float range, float aside = 0 )
 	{
 		foreach ( var track in Scene.GetAll<BloonTrack>() )
 		{
@@ -1747,7 +1854,9 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			// As far along the track either way as stays in reach.
 			float along = MathF.Sqrt( range * range - away * away );
 			float distance = Math.Clamp( nearest + Game.Random.Float( -along, along ), 0, track.Length );
-			return track.PointAt( distance, out _ );
+			var point = track.PointAt( distance, out var heading );
+			var across = Vector3.Cross( heading.WithZ( 0 ).Normal, Vector3.Up );
+			return aside > 0 && !across.IsNearZeroLength ? point + across * Game.Random.Float( -aside, aside ) : point;
 		}
 		return null;
 	}

@@ -470,6 +470,11 @@ internal sealed partial class GameModel
 		/// put down before, in the game's units.
 		/// </summary>
 		public (float Near, float Far, float Track, float Apart)? Places { get; init; }
+
+		/// <summary>
+		/// How far to either side of the track's middle what it throws onto the track can land.
+		/// </summary>
+		public float OffTrack { get; init; }
 	}
 
 	/// <summary>
@@ -698,8 +703,22 @@ internal sealed partial class GameModel
 	/// are the other models it is shown with. <see cref="Helpers"/> are the towers it keeps by it, which attack
 	/// for themselves: a beast, a spirit.
 	/// </summary>
+	/// <summary>
+	/// Brambles a tower grows along the track: what grows far from it, nearer and nearest (beyond <see cref="Middle"/>,
+	/// within it, and within <see cref="Close"/>), how far apart and how big they grow, how far they are turned
+	/// from the way the track goes and put off its middle, how far from the tower they grow, how near one a bloon
+	/// is hurt and how many grow a second, how long one takes to grow, and what each hurts with. In the game's units.
+	/// </summary>
+	public sealed record Brambles( string[][] Looks, float Middle, float Close, float ApartLeast, float ApartMost, float SizeLeast, float SizeMost,
+		float TurnLeast, float TurnMost, float OffLeast, float OffMost, float Within, float Reach, float PerSecond, float Grows, Dot[] Hurts );
+
 	public sealed record Tower( string Id, string Display, string Body, string[] Parts, string Aircraft, Flight Flies, Attack[] Attacks )
 	{
+		/// <summary>
+		/// The brambles it grows along the track, if any.
+		/// </summary>
+		public Brambles Brambles { get; init; }
+
 		/// <summary>
 		/// Where each of <see cref="Parts"/> stands from the tower's middle, in the game's units: right, ahead and up.
 		/// </summary>
@@ -1402,6 +1421,10 @@ internal sealed partial class GameModel
 			("KnockbackModel", "KeepInBoundsModel", 2),
 			("MapBorderReboundModel", "KeepInBoundsModel", 11),
 			("ZeroRotationModel", "ThrowMarkerOffsetModel", 8),
+			("SpiritOfTheForestModel", "SpiritTowerMovementModel", -2),
+			("DamageOverTimeZoneModel", "DruidVengeanceEffectModel", -11),
+			("DamageOverTimeCustomModel", "DamageOverTimeModel", -2),
+			("TargetTrackModel", "BeastHandlerPetModel", -19),
 			("FireFromAirUnitModel", "EjectEffectModel", 6),
 			("FadeProjectileModel", "FreezeModel", -5),
 			("ClearHitBloonsModel", "ChilledModel", 2),
@@ -1812,6 +1835,7 @@ internal sealed partial class GameModel
 			var buffs = new List<Buff>();
 			var discounts = new List<Discount>();
 			var slows = new List<SlowZone>();
+			Brambles brambles = null;
 			float roundCash = 0;
 			string aircraft = null, body = null;
 			Flight flies = null, swoops = null;
@@ -1837,6 +1861,7 @@ internal sealed partial class GameModel
 					flies = Flies( flown.GetValueOrDefault( behaviour ) );
 				}
 				if ( held?.Known == "SpiritTowerMovementModel" ) flies = Roams( held, behaviour );
+				if ( held?.Known == "SpiritOfTheForestModel" ) brambles = Brambled( held, behaviour );
 				// How far round it water freezes, how high its ice lies, what the ice looks like, and which ice shows where two meet.
 				if ( held?.Known == "FreezeNearbyWaterModel" && Row( held, behaviour, "ffsi" ) is var ice && ice[2] is string { Length: > 0 } iced )
 					freezes = ((float)ice[0], (float)ice[1], iced, (int)ice[3]);
@@ -1943,7 +1968,7 @@ internal sealed partial class GameModel
 				parts.RemoveAt( k );
 				offsets.RemoveAt( k );
 			}
-			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Circles = circles, Orbited = orbited, Placed = putDown, PlacedSounds = placedSounds, Freezes = freezes, Ranged = [.. ranged], Upgraded = upgraded, UpgradedSounds = upgradedSounds, PartsAt = [.. offsets] };
+			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], Brambles = brambles, RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Circles = circles, Orbited = orbited, Placed = putDown, PlacedSounds = placedSounds, Freezes = freezes, Ranged = [.. ranged], Upgraded = upgraded, UpgradedSounds = upgradedSounds, PartsAt = [.. offsets] };
 		}
 
 		delegate Buff ReadBuffOf( ref int at, string id, float radius, bool own, string[] only );
@@ -3065,11 +3090,16 @@ internal sealed partial class GameModel
 			float lingers = 0;
 			float? turned = null;
 			(float, float, float, float)? spotted = null;
+			float offTrack = 0;
 			foreach ( int behaviour in Objects( I32( at + 4 ) ) )
 			{
 				// Whether it is on a sub-tower; then how near and how far, how wide a spot, its square, whether it can be
 				// picked, how far apart, whether it leaves the tower's place out, the ground it looks for (by name), two flags,
 				// how near the track it would rather be, and the towers it is for (by name).
+				// Whether it is on a sub-tower; then whether it can be picked, how far off the track's middle it aims,
+				// and whether only the paths with bloons on them.
+				if ( Holding( behaviour ) is { Known: "TargetTrackModel" } tracked && Row( tracked, behaviour, "b|bfb" ) is var track )
+					offTrack = (float)track[2];
 				if ( Holding( behaviour ) is { Known: "RandomPositionModel" } spots && Row( spots, behaviour, RandomPositionLayout ) is var spot )
 					spotted = ((float)spot[1], (float)spot[2], (float)spot[11], (float)spot[6]);
 				if ( Holding( behaviour ) is { Known: "AttackFilterModel" } filter )
@@ -3189,7 +3219,7 @@ internal sealed partial class GameModel
 				int other = weapons[i].AlsoFires >= 0 ? places.IndexOf( weapons[i].AlsoFires ) : -1;
 				if ( other >= 0 && other != i && weapons[other].Follows ) weapons[i] = weapons[i] with { Then = weapons[other] };
 			}
-			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned, Places = spotted };
+			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned, Places = spotted, OffTrack = offTrack };
 		}
 
 		// AlternateProjectileModel: projectile, emission, interval, animation, priority. AlternatingEjectEffectModel:
@@ -3767,6 +3797,37 @@ internal sealed partial class GameModel
 		}
 
 		Dictionary<int, string> shownAs;
+
+		/// <summary>
+		/// The brambles a tower grows: four looks each for far, nearer and nearest, their three zones of damage, then
+		/// how near is nearer and nearest, how far apart, how big, how far turned and off the middle, how far from
+		/// the tower they grow and how near one hurts, how long they take to cover it, how many a frame, and their growth.
+		/// </summary>
+		Brambles Brambled( Section section, int id )
+		{
+			const string Layout = "ssssossssossssoooo" + "ffffffffffff" + "fffff" + "ffffff";
+			var row = Row( section, id, Layout );
+			string[] Looks( int first ) => [.. Enumerable.Range( first, 4 ).Select( i => row[i] as string ).Where( l => !string.IsNullOrEmpty( l ) )];
+			// Each zone hurts with a damage over time: so much, how often, and more to what has the tags it names.
+			Dot Hurt( int zone )
+			{
+				if ( Holding( zone ) is not { Known: "DamageOverTimeZoneModel" } zoned ) return null;
+				var z = Row( zoned, zone, "ofbbbzf" );
+				int given = (int)z[0];
+				if ( Holding( given ) is not { Known: "DamageOverTimeCustomModel" } custom ) return null;
+				var dot = Row( custom, given, "fiiifsfbbfbbbob|off" );
+				var tags = Strings( (int)dot[15] ) ?? [];
+				Bonus[] bonuses = tags.Length > 0 ? [new( tags, false, (float)dot[16], (float)dot[17] )] : [];
+				return new( (string)z[5] ?? "", (float)dot[0], (float)dot[4], 0, (int)dot[2], int.MaxValue, (bool)dot[7], (float)dot[9], [], 0, false, bonuses, null, null );
+			}
+			// The game counts how many grow in frames of its own.
+			const float FramesASecond = 60;
+			// Nearer and nearest, how far apart, how big, how far turned and put off the middle, how far from the tower
+			// and how near one hurts, then how long they take to cover it, how many grow a frame, and how long one grows.
+			return new( [Looks( 0 ), Looks( 5 ), Looks( 10 )], (float)row[18], (float)row[19], (float)row[20], (float)row[21], (float)row[22], (float)row[23],
+				(float)row[24], (float)row[25], (float)row[26], (float)row[27], (float)row[28], (float)row[29], (float)row[31] * FramesASecond, (float)row[34],
+				[Hurt( (int)row[15] ), Hurt( (int)row[16] ), Hurt( (int)row[17] )] );
+		}
 
 		/// <summary>
 		/// The model a display behaviour names. These hold the model's name, so they aren't all the same size.
