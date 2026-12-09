@@ -31,6 +31,7 @@ public sealed class DotaMount : SourceEngine2.Source2GameMount
 		"ice_surface_dota.vfx" => "shaders/dota/ice_surface.shader",
 		"crystal.vfx" => "shaders/dota/crystal.shader",
 		"multiblend.vfx" => "shaders/dota/multiblend.shader",
+		"stickers.vfx" => "shaders/dota/sticker.shader",
 		"hero.vfx" => "shaders/dota/hero.shader",
 		"global_lit_simple.vfx" => "shaders/dota/global_lit.shader",
 		"ui.vfx" or "unlit.vfx" => "shaders/unlit.shader",
