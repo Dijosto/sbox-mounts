@@ -13,6 +13,13 @@ public struct Sticker : ISurface
 	[Srgb] Texture2D AccentEffectPattern;
 	[Srgb] Texture2D AccentEffectNoise;
 	Texture2D AccentEffectNormal;
+	[Feature] bool AnimatedWarping;
+	[Feature, ParameterKey( "Heightmap" )] bool HasHeightMap;
+	Texture2D HeightMap;
+	float ParallaxStrength = -0.05;
+	float WarpSpeed = 1;
+	float WarpScale = 1;
+	float WarpStrength = 1;
 	[Feature] bool HologramLookupTexture;
 	[Srgb] Texture2D BackgroundHologramLookup;
 	[Srgb] Texture2D AccentHologramLookup;
@@ -48,10 +55,34 @@ public struct Sticker : ISurface
 	float AccentCubeMapEffectStrength = 10;
 	float4 AccentEffectCubeMapTint = float4( 1, 1, 1, 1 );
 
-	float3 ReadNormal( float4 texel, float strength )
+	float3 ReadNormal( float2 packed, float strength )
 	{
-		float3 n = ComputeNormalFromRGTexture( texel.ag );
+		float3 n = ComputeNormalFromRGTexture( packed );
 		return normalize( float3( n.xy * strength, n.z ) );
+	}
+
+	float3 BackgroundNormal( SurfaceInput i, float2 uv )
+	{
+		float tiling = BackgroundEffectNormalTiling;
+		float2 dx = i.UvDdx * (tiling * 0.25);
+		float2 dy = i.UvDdy * (tiling * 0.25);
+		if ( !AnimatedWarping )
+			return ReadNormal( i.SampleGrad( BackgroundEffectNormal, uv * tiling, dx, dy ).ag, BackgroundEffectNormalStrength );
+
+		float time = i.Time * WarpSpeed;
+		float2 phase = uv.x * WarpScale * float2( 8, 81 ) + time;
+		float wave = dot( sin( phase ), float2( 0.02, 0.01 ) ) * WarpStrength;
+		float slope = dot( cos( phase ), float2( 0.16, 0.81 ) ) * WarpScale * WarpStrength;
+		float stretch = 1 + (0.01 * sin( time ) - uv.x) * (0.5 * WarpStrength);
+		float2 offset = float2( time * WarpStrength, wave );
+		float2 base = uv * float2( 1, stretch );
+		float2 baseDx = float2( dx.x, stretch * dx.y - uv.y * 0.5 * WarpStrength * dx.x );
+		float2 baseDy = float2( dy.x, stretch * dy.y - uv.y * 0.5 * WarpStrength * dy.x );
+		float2 fine = (base + offset * float2( -0.015, -0.5 )) * (4.3 * tiling);
+		float2 coarse = (base + offset * float2( 0.03, 1 )) * tiling;
+		float2 n = i.SampleGrad( BackgroundEffectNormal, fine, 4.3 * (baseDx - float2( 0, 0.5 * slope * dx.x )), 4.3 * (baseDy - float2( 0, 0.5 * slope * dy.x )) ).ag;
+		n += i.SampleGrad( BackgroundEffectNormal, coarse, baseDx + float2( 0, slope * dx.x ), baseDy + float2( 0, slope * dy.x ) ).ag;
+		return ReadNormal( n * 0.5, BackgroundEffectNormalStrength );
 	}
 
 	float MaskWeight( float mask, float pattern, float noise, float patternAmount, float noiseAmount )
@@ -65,13 +96,20 @@ public struct Sticker : ISurface
 	{
 		float2 uv = i.Uv;
 		float mipScale = exp2( -MipSharpness );
+		float2 parallax = -float2( dot( i.View, i.TangentU ), dot( i.View, i.TangentV ) ) / (dot( i.View, i.Normal ) + 0.4);
+		if ( HasHeightMap )
+		{
+			float2 offset = parallax * ParallaxStrength;
+			float h = i.SampleGrad( HeightMap, uv, i.UvDdx * mipScale, i.UvDdy * mipScale ).g;
+			float next = i.SampleGrad( HeightMap, uv + h * offset, i.UvDdx * mipScale, i.UvDdy * mipScale ).g;
+			uv += min( h, next ) * offset;
+		}
 		float4 color = i.SampleGrad( Color, uv, i.UvDdx * mipScale, i.UvDdy * mipScale );
 		float4 mask = i.SampleGrad( EffectMask, uv, i.UvDdx * mipScale, i.UvDdy * mipScale );
 		float bg = saturate( dot( mask, BackgroundEffectMask ) * BackgroundBlendSharpness );
 		float3 diffuse = color.rgb * lerp( 1, length( uv - 0.5 ) * 1.5 * BackgroundColorAmount, bg );
 		float accent = dot( mask, AccentEffectMask ) * lerp( 1, dot( diffuse, float3( 0.2125, 0.7154, 0.0721 ) ), AccentEffectMaskByLuminance );
 
-		float2 parallax = -float2( dot( i.View, i.TangentU ), dot( i.View, i.TangentV ) ) / (dot( i.View, i.Normal ) + 0.4);
 		float bp = i.Sample( BackgroundEffectPattern, uv + parallax * BackgroundEffectPatternParallax ).r;
 		float ap = i.Sample( AccentEffectPattern, uv + parallax * AccentEffectPatternParallax ).r;
 		float bn = i.Sample( BackgroundEffectNoise, uv ).r;
@@ -79,9 +117,9 @@ public struct Sticker : ISurface
 		float a = MaskWeight( accent, ap, an, AccentEffectMaskWithPattern, AccentEffectMaskWithNoise );
 		float effect = saturate( a + MaskWeight( bg, bp, bn, BackgroundEffectMaskWithPattern, BackgroundEffectMaskWithNoise ) );
 
-		float3 baseNormal = ReadNormal( i.Sample( Normal, uv ), NormalStrength );
-		float3 bgNormal = ReadNormal( i.SampleGrad( BackgroundEffectNormal, uv * BackgroundEffectNormalTiling, i.UvDdx * BackgroundEffectNormalTiling * 0.25, i.UvDdy * BackgroundEffectNormalTiling * 0.25 ), BackgroundEffectNormalStrength );
-		float3 accentNormal = ReadNormal( i.SampleGrad( AccentEffectNormal, uv * AccentEffectNormalTiling, i.UvDdx * AccentEffectNormalTiling * 0.25, i.UvDdy * AccentEffectNormalTiling * 0.25 ), AccentEffectNormalStrength );
+		float3 baseNormal = ReadNormal( i.Sample( Normal, uv ).ag, NormalStrength );
+		float3 bgNormal = BackgroundNormal( i, uv );
+		float3 accentNormal = ReadNormal( i.SampleGrad( AccentEffectNormal, uv * AccentEffectNormalTiling, i.UvDdx * AccentEffectNormalTiling * 0.25, i.UvDdy * AccentEffectNormalTiling * 0.25 ).ag, AccentEffectNormalStrength );
 		o.Normal = TransformNormal( baseNormal, i.Normal, i.TangentU, i.TangentV );
 		float3 foilNormal = TransformNormal( normalize( baseNormal + lerp( bgNormal, accentNormal, a ) ), i.Normal, i.TangentU, i.TangentV );
 		float3 direction = lerp( reflect( -i.View, o.Normal ), reflect( -i.View, foilNormal ), effect );
