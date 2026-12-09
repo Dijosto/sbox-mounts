@@ -201,10 +201,13 @@ public struct FancyWater : ISurface
 			displacement += viewSlope * wave.b * heightWeight * WavesHeightOffset * amplitude;
 			float2 shift = wave.rg * strength * WavesSharpness * WavesPhaseOffset;
 			phase += shift * scale;
-			float2 displacedUv = scroll + (baseUv + 3 * displacement + phase) / scale;
-			float3 displacedWave = WavesNormalHeight.SampleBias( WaveSampler, displacedUv, waveBias ).rgb - 0.5;
-			normal += displacedWave.rg * strength;
-			height += displacedWave.b * heightWeight;
+			if ( WaterDetailLevel > 0 )
+			{
+				float2 displacedUv = scroll + (baseUv + 3 * displacement + phase) / scale;
+				wave = WavesNormalHeight.SampleBias( WaveSampler, displacedUv, waveBias ).rgb - 0.5;
+			}
+			normal += wave.rg * strength;
+			height += wave.b * heightWeight;
 			scale = max( scale * WavesPhaseOffset, 0.001 );
 			angle += 3.5 / (n + 1);
 		}
