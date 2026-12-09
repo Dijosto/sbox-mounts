@@ -222,6 +222,22 @@ internal sealed partial class GameModel
 		/// </summary>
 		public int Jumps;
 		public float JumpRange, BoltFor;
+
+		/// <summary>
+		/// It knocks what it hits back along the track for a moment, at so many times its speed: light bloons,
+		/// heavy ones (lead, ceramic) and blimps each by their own share.
+		/// </summary>
+		public (float Light, float Heavy, float Blimp, float For)? Knocks;
+		/// <summary>It blows what it hits back along the track, as far as from the least to the most, as often as the chance.</summary>
+		public (float Least, float Most, float Chance, bool Blimps)? Blows;
+		/// <summary>What has <see cref="BlowsTag"/> is blown only so far a share; what it blows has, or hasn't, one of <see cref="BlowsOnly"/>.</summary>
+		public float BlowsShare = 1;
+		public string BlowsTag;
+		public string[] BlowsOnly = [];
+		public bool BlowsOnlyThose;
+		/// <summary>It shoves blimps back along the track as it hits them, the bigger the less.</summary>
+		public (float By, float Moab, float Bfb, float Ddt, float Zomg)? Shoves;
+		public bool ShovesOnlyBlimps;
 		public string[] Bolts = [];
 		public float[] BoltLengths = [];
 
@@ -243,7 +259,7 @@ internal sealed partial class GameModel
 		/// <summary>
 		/// Whether it does anything to a bloon, itself or by what it makes.
 		/// </summary>
-		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null;
+		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null || Knocks is not null || Blows is not null || Shoves is not null;
 
 		/// <summary>
 		/// What it does for a tower it is thrown at, and for how long: for good if no time. Such a one is
@@ -335,6 +351,8 @@ internal sealed partial class GameModel
 		public int Animation { get; init; } = -1;
 		/// <summary>The animation states it goes through, one attack after another, or picks among at random.</summary>
 		public (int From, int To, bool Random)? Cycle { get; init; }
+		/// <summary>It goes off from what the tower flies: what doesn't fly from there goes off beneath it, a downdraft.</summary>
+		public bool FromAircraft { get; init; }
 	}
 
 	/// <summary>
@@ -1275,6 +1293,10 @@ internal sealed partial class GameModel
 			("FireWhenAlternateWeaponIsReadyModel", "EjectEffectModel", 7),
 			("AlternatingEjectEffectModel", "AlternateProjectileModel", 1),
 			("CycleAnimationModel", "CreateSoundOnProjectileCreatedModel", 5),
+			("KnockbackModel", "KeepInBoundsModel", 2),
+			("FireFromAirUnitModel", "EjectEffectModel", 6),
+			("WindModel", "ProjectileModel", -7),
+			("PushBackModel", "ProjectileFilterModel", 6),
 			("AdoraEmissionModel", "EmissionOverTimeModel", -5),
 			("AdoraTrackTargetModel", "AgeModel", -1),
 			("SilasTrackTargetModel", "ScaleDamageWithTimeModel", 7),
@@ -2901,9 +2923,11 @@ internal sealed partial class GameModel
 				var alternates = new List<Alternate>();
 				Effect? second = null;
 				(int From, int To, bool Random)? cycle = null;
+				bool aloft = false;
 				foreach ( int behaviour in Objects( behaviours ) )
 				{
 					var held = Holding( behaviour );
+					if ( held?.Known == "FireFromAirUnitModel" ) aloft = true;
 					try
 					{
 						if ( held?.Known == "EmissionsPerRoundFilterModel" ) perRound = I32( Fields( held, behaviour, 0, 4 ) );
@@ -2955,7 +2979,7 @@ internal sealed partial class GameModel
 						complaints.Add( e.Message );
 					}
 				}
-				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin, Alternates = [.. alternates.OrderByDescending( a => a.Priority )], SecondFired = second, Animation = weaponAnimations.GetValueOrDefault( weapon, -1 ), Cycle = cycle } );
+				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin, Alternates = [.. alternates.OrderByDescending( a => a.Priority )], SecondFired = second, Animation = weaponAnimations.GetValueOrDefault( weapon, -1 ), Cycle = cycle, FromAircraft = aloft } );
 			}
 			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, Filters = [.. aims] };
 		}
@@ -3208,6 +3232,32 @@ internal sealed partial class GameModel
 					// What it looks like, where the projectile itself doesn't say.
 					if ( string.IsNullOrEmpty( projectile.Display ) && Shown( section, id ) is { Length: > 0 } shown ) projectile.Display = shown;
 					break;
+				// Light, heavy and blimp shares, a name, how long and a count of frames.
+				case "KnockbackModel":
+				{
+					var row = Row( section, id, "i|fffzf" );
+					projectile.Knocks = ((float)row[3], (float)row[2], (float)row[1], (float)row[5]);
+					break;
+				}
+				// The overlay, then the least and most far, the chance, whether blimps are blown, more for some tags,
+				// those tags, how fast, which tags only, whether those are let or left, and a speed it keeps.
+				case "WindModel":
+				{
+					var row = Row( section, id, "i|z|fffbfzofobf" );
+					projectile.Blows = ((float)row[2], (float)row[3], (float)row[4], (bool)row[5]);
+					if ( row[7] is string { Length: > 0 } tag ) (projectile.BlowsTag, projectile.BlowsShare) = (tag, (float)row[6]);
+					projectile.BlowsOnly = Strings( (int)row[10] ) ?? [];
+					projectile.BlowsOnlyThose = (bool)row[11];
+					break;
+				}
+				// How far, the tag it shoves, a share for each blimp and whether only what it has hurt.
+				case "PushBackModel":
+				{
+					var row = Row( section, id, "i|fzffffb" );
+					projectile.Shoves = ((float)row[1], (float)row[3], (float)row[4], (float)row[5], (float)row[6]);
+					projectile.ShovesOnlyBlimps = row[2] is "Moabs";
+					break;
+				}
 				case "TravelStraitSlowdownModel":
 					Sized( section, Pass + 8 + 21 );
 					at = section.Body + Pass * section.Count + 8 * (id - section.First);

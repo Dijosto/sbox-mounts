@@ -325,6 +325,35 @@ public sealed class Projectile : Component
 		Shown( model.Bolts[reaches], from, Rotation.LookAt( to - from ), model.BoltFor, 1 );
 	}
 
+	// How long a blow sends a bloon back over, and a shove: blown back quickly, shoved at once.
+	const float BlownFor = 0.4f, ShovedFor = 0.1f;
+
+	/// <summary>
+	/// What knocks, blows or shoves a bloon back along the track does so: each by the bloon's kind.
+	/// </summary>
+	static void Pushes( GameModel.Projectile model, Bloon bloon )
+	{
+		bool blimp = bloon.IsBlimp;
+		var tags = bloon.Stats.Tags;
+		if ( model.Knocks is { } knock )
+		{
+			float share = blimp ? knock.Blimp : tags.Contains( "Lead" ) || tags.Contains( "Ceramic" ) ? knock.Heavy : knock.Light;
+			if ( share > 0 ) bloon.Push( bloon.Pace * share * knock.For, bloon.Pace * share );
+		}
+		if ( model.Blows is { } blow && (!blimp || blow.Blimps) && Game.Random.Float() < blow.Chance
+			&& (model.BlowsOnly.Length == 0 || model.BlowsOnly.Any( tags.Contains ) == model.BlowsOnlyThose) )
+		{
+			float far = Game.Random.Float( blow.Least, blow.Most ) * BloonsTD6Mount.Scale * (model.BlowsTag is { } tag && tags.Contains( tag ) ? model.BlowsShare : 1);
+			bloon.Push( far, far / BlownFor );
+		}
+		if ( model.Shoves is { } shove && (blimp || !model.ShovesOnlyBlimps) )
+		{
+			float share = !blimp ? 1 : tags.Contains( "Zomg" ) || tags.Contains( "Bad" ) ? shove.Zomg : tags.Contains( "Ddt" ) ? shove.Ddt : tags.Contains( "Bfb" ) ? shove.Bfb : shove.Moab;
+			float far = shove.By * share * BloonsTD6Mount.Scale;
+			bloon.Push( far, far / ShovedFor );
+		}
+	}
+
 	/// <summary>
 	/// What a projectile does to an NPC that isn't of the game: the damage it does a bloon.
 	/// </summary>
@@ -356,6 +385,7 @@ public sealed class Projectile : Component
 		// Ice holds only what it can pop.
 		bool holds = model.SlowFor > 0 && (!blimp || model.SlowsBlimps) && (!model.Freezes || (bloon.Stats.Immune & model.CantPop) == 0);
 		if ( holds ) bloon.Slow( model.SlowTo, model.SlowFor, model.Freezes, model.HoldOverlay );
+		Pushes( model, bloon );
 		var freed = born ?? [];
 		int before = freed.Count;
 		bool hurt = !model.Damages || bloon.Hurt( model.DamageTo( bloon.Stats ), model.CantPop, thrower, freed );

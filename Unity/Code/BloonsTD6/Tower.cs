@@ -1406,6 +1406,9 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		}
 
 		var emission = instead?.Emission ?? weapon.Emission;
+		// What the aircraft lets go that doesn't fly goes off on the ground beneath it.
+		bool stays = !(thrown.Speed > 0 || thrown.Returns || thrown.Lobbed || thrown.Instant);
+		if ( weapon.FromAircraft && stays && aircraft.IsValid() ) goal = aircraft.WorldPosition.WithZ( aimed.z );
 		// What turns as it throws throws the way it has turned to, whatever it is aimed at.
 		if ( weapon.Spin != 0 ) aim = Rotation.FromYaw( -weapon.Spin * (Time.Now - ago) ).Forward;
 		bool allRound = emission.Kind == GameModel.Emit.Arc && emission.Spread >= 360;

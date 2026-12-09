@@ -188,6 +188,22 @@ public sealed partial class Bloon : BaseNpc
 		unzoned = seconds;
 	}
 
+	// How much further back it is still to go, and how fast.
+	float pushed, pushPace;
+
+	/// <summary>How far it goes along the track in a second, as it is, unslowed.</summary>
+	internal float Pace => Stats is null ? 0 : Stats.Speed * Speed * BloonsTD6Mount.Scale;
+
+	/// <summary>
+	/// Sends it back along the track so far, so fast: knocked back, blown back, shoved.
+	/// </summary>
+	internal void Push( float distance, float pace )
+	{
+		if ( Unstoppable || IsTieredBoss || distance <= 0 ) return;
+		pushed = MathF.Max( pushed, distance );
+		pushPace = MathF.Max( pace, 1 );
+	}
+
 	public void Slow( float speed, float seconds, bool freezes, string overlay = null )
 	{
 		if ( Unstoppable ) return;
@@ -460,6 +476,13 @@ public sealed partial class Bloon : BaseNpc
 		BossThink();
 		if ( !Moves ) return;
 		float step = Stats.Speed * Speed * BloonsTD6Mount.Scale * Time.Delta * (let ? 1 : held) * (unzoned ? 1 : zoned) * (unhastened ? 1 : hastened) * BossPace() * BloonSpawner.Pace( Scene );
+		if ( pushed > 0 )
+		{
+			// Knocked or blown back, it goes back the way it came, as far as the track goes.
+			float back = MathF.Min( pushed, pushPace * Time.Delta );
+			pushed -= back;
+			step = -MathF.Min( back, Distance );
+		}
 		Distance += step;
 		BossMoved();
 		Travelled += step;
