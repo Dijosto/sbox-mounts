@@ -252,6 +252,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	// The time left on each ability of the forms it has morphed from, by name.
 	readonly Dictionary<string, (TimeUntil Cooled, TimeUntil Used)> kept = [];
 	string idle, attack, fall, placement;
+	// The model's clips in the order of its animation controller's states, which the game's weapons name by number.
+	string[] clips = [];
 
 	/// <summary>
 	/// Whether something has picked the tower up and is carrying it. It hangs as the game has it fall, and
@@ -465,6 +467,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 
 		var names = Enumerable.Range( 0, worn.AnimationCount ).Select( worn.GetAnimationName ).ToArray();
 		attack = names.FirstOrDefault( n => Has( n, "Attack" ) && !Has( n, "Idle" ) );
+		clips = names;
 		idle = Resting( worn );
 		fall = names.FirstOrDefault( n => Has( n, "Fall" ) );
 		placement = names.FirstOrDefault( n => Has( n, "Placement" ) );
@@ -1426,7 +1429,11 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			if ( animated > AnimationGap )
 			{
 				animated = 0;
-				Attacked( -1 );
+				// One that goes through its attacks, or attacks another way now and then, plays the state the game names for it.
+				int state = -1;
+				if ( instead is { Animation: > 0 } ) state = instead.Animation;
+				else if ( weapon.Cycle is { } cycle && cycle.To >= cycle.From ) state = cycle.Random ? Game.Random.Next( cycle.From, cycle.To + 1 ) : cycle.From + (used - 1) % (cycle.To - cycle.From + 1);
+				Attacked( -1, state );
 			}
 		}
 
@@ -1507,7 +1514,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	protected override GameObject CreateRagdoll() => null;
 
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
-	void Attacked( int helper )
+	void Attacked( int helper, int state = -1 )
 	{
 		if ( helper >= 0 )
 		{
@@ -1519,7 +1526,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			return;
 		}
 		if ( attack is null || !Renderer.IsValid() || lifted ) return;
-		Renderer.Sequence.Name = attack;
+		Renderer.Sequence.Name = state > 0 && state < clips.Length && !Has( clips[state], "Idle" ) && !Has( clips[state], "Placement" ) ? clips[state] : attack;
 		Renderer.Sequence.Looping = false;
 		Renderer.Sequence.Time = 0;
 		attacking = true;

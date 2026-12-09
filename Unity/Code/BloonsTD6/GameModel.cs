@@ -331,13 +331,21 @@ internal sealed partial class GameModel
 		/// What is shown as it throws every other time, where it shows two things by turns.
 		/// </summary>
 		public Effect? SecondFired { get; init; }
+		/// <summary>The animation state it plays as it attacks, by its place in the tower's animation controller (-1 when unknown).</summary>
+		public int Animation { get; init; } = -1;
+		/// <summary>The animation states it goes through, one attack after another, or picks among at random.</summary>
+		public (int From, int To, bool Random)? Cycle { get; init; }
 	}
 
 	/// <summary>
 	/// A projectile a weapon throws in place of its own on every so many throws, how it is let go then, and
 	/// which of them wins where two fall on the same throw (the higher).
 	/// </summary>
-	public sealed record Alternate( Projectile Projectile, Emission Emission, int Every, int Priority );
+	public sealed record Alternate( Projectile Projectile, Emission Emission, int Every, int Priority )
+	{
+		/// <summary>The animation state it plays instead of the weapon's own, if it has one (0 is none).</summary>
+		public int Animation { get; init; }
+	}
 
 	public sealed record Attack( float Range, Weapon[] Weapons, bool SeesCamo )
 	{
@@ -1266,6 +1274,7 @@ internal sealed partial class GameModel
 			("RotateModel", "ScaleDamageWithTimeModel", -2),
 			("FireWhenAlternateWeaponIsReadyModel", "EjectEffectModel", 7),
 			("AlternatingEjectEffectModel", "AlternateProjectileModel", 1),
+			("CycleAnimationModel", "CreateSoundOnProjectileCreatedModel", 5),
 			("AdoraEmissionModel", "EmissionOverTimeModel", -5),
 			("AdoraTrackTargetModel", "AgeModel", -1),
 			("SilasTrackTargetModel", "ScaleDamageWithTimeModel", 7),
@@ -2891,6 +2900,7 @@ internal sealed partial class GameModel
 				float spin = 0;
 				var alternates = new List<Alternate>();
 				Effect? second = null;
+				(int From, int To, bool Random)? cycle = null;
 				foreach ( int behaviour in Objects( behaviours ) )
 				{
 					var held = Holding( behaviour );
@@ -2901,6 +2911,11 @@ internal sealed partial class GameModel
 						if ( held?.Known == "EjectEffectModel" ) fired ??= EffectOf( I32( Fields( held, behaviour, 0, 16 ) ) );
 						// The projectile, how it is let go, on every how many throws, the animation it is thrown with
 						// and its priority.
+						else if ( held?.Known == "CycleAnimationModel" )
+						{
+							var row = Row( held, behaviour, CycleLayout );
+							cycle = ((int)row[0], (int)row[1], (bool)row[3]);
+						}
 						else if ( held?.Known == "AlternateProjectileModel" )
 						{
 							var row = Row( held, behaviour, AlternateLayout );
@@ -2908,7 +2923,7 @@ internal sealed partial class GameModel
 							{
 								var how = ReadEmission( (int)row[1], out bool now );
 								if ( now ) other.Instant = true;
-								alternates.Add( new( other, how, (int)row[2], (int)row[4] ) );
+								alternates.Add( new( other, how, (int)row[2], (int)row[4] ) { Animation = (int)row[3] } );
 							}
 						}
 						// An eject effect's fields, then the second effect shown by turns with the first.
@@ -2940,14 +2955,15 @@ internal sealed partial class GameModel
 						complaints.Add( e.Message );
 					}
 				}
-				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin, Alternates = [.. alternates.OrderByDescending( a => a.Priority )], SecondFired = second } );
+				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin, Alternates = [.. alternates.OrderByDescending( a => a.Priority )], SecondFired = second, Animation = weaponAnimations.GetValueOrDefault( weapon, -1 ), Cycle = cycle } );
 			}
 			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, Filters = [.. aims] };
 		}
 
 		// AlternateProjectileModel: projectile, emission, interval, animation, priority. AlternatingEjectEffectModel:
 		// an EjectEffectModel's effect, lifespan, fullscreen and four flags, then the second asset (a byte when empty), effect and lifespan.
-		const string AlternateLayout = "ooiii", AlternatingEjectLayout = "ofibbbb|yof";
+		// CycleAnimationModel: the first and last animation state it goes through, how it loops (by name), and whether at random.
+		const string AlternateLayout = "ooiii", AlternatingEjectLayout = "ofibbbb|yof", CycleLayout = "iizb";
 
 		readonly Dictionary<int, object[][]> decoded = [];
 
@@ -3017,6 +3033,7 @@ internal sealed partial class GameModel
 				for ( int i = 0; i < section.Count; i++ )
 				{
 					all[section.First + i] = (I32( at + 8 ), I32( at + 24 ), F32( at + 34 ), I32( at + 30 ), new Vector3( F32( at + 12 ), F32( at + 16 ), F32( at + 20 ) ));
+					weaponAnimations[section.First + i] = I32( at );
 					at += 47;
 					Text( ref at, true );
 				}
@@ -3025,6 +3042,9 @@ internal sealed partial class GameModel
 			}
 			return weaponFields.TryGetValue( id, out var weapon ) ? weapon : throw new InvalidDataException( "A weapon is missing." );
 		}
+
+		// The animation state each weapon plays as it attacks: its place in the tower's animation controller.
+		readonly Dictionary<int, int> weaponAnimations = [];
 
 		Dictionary<int, (string Display, string Id, float Pierce, float Radius, int Behaviours, int Filters)> projectileFields;
 		readonly Dictionary<int, Projectile> projectiles = [];
