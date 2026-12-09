@@ -28,6 +28,30 @@ public sealed partial class BloonsTD6Mount
 		}
 	}
 
+	/// <summary>
+	/// The states of a monkey's animation controller: the clip each state the game names by number plays.
+	/// </summary>
+	private protected override string[] ReadStates( UnityHierarchy hierarchy, bool[] included )
+	{
+		foreach ( var node in hierarchy.Nodes )
+		{
+			if ( included is not null && !included[node.Index] ) continue;
+			foreach ( var component in node.Components )
+			{
+				if ( ScriptName( component ) != "MonkeyAnimationController" ) continue;
+				// The game numbers them by their place in the list.
+				var states = new List<string>();
+				foreach ( var item in component.Read().Array( "animationStates" ) )
+				{
+					var clip = item is UnityStruct state ? component.Resolve( state.Pointer( "animationClip" ) ) : default;
+					states.Add( clip.IsValid && clip.ClassId == ClassId.AnimationClip ? clip.Read().String( "m_Name" ) : "" );
+				}
+				if ( states.Count > 0 ) return [.. states];
+			}
+		}
+		return [];
+	}
+
 	static ScriptedMotion Read( UnityHierarchy hierarchy, UnityHierarchy.Node node, UnityAsset component, string name, UnityStruct script )
 	{
 		switch ( name )

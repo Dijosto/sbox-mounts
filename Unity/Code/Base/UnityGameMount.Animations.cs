@@ -189,13 +189,10 @@ public abstract partial class UnityGameMount
 				{
 					if ( component.ClassId is not (ClassId.Animator or ClassId.Animation) ) continue;
 					var clips = FindClips( component );
-					if ( clips.Count == 0 )
+					// A script beside the animator may hold clips of its own that it plays: all of them, with no controller.
+					foreach ( var script in node.Components )
 					{
-						// An animator with no controller is played by a script beside it, which holds the clips.
-						foreach ( var script in node.Components )
-						{
-							if ( script.ClassId == ClassId.MonoBehaviour ) FindClips( script, script.Read(), clips, 0 );
-						}
+						if ( script.ClassId == ClassId.MonoBehaviour ) FindClips( script, script.Read(), clips, 0 );
 					}
 					if ( clips.Count == 0 ) continue;
 

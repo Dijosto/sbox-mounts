@@ -37,6 +37,11 @@ public sealed class UnityMotions
 	public string[] TriggerClips { get; set; } = [];
 
 	/// <summary>
+	/// The clips the game's own script plays by number, each by name: empty where a number plays none.
+	/// </summary>
+	public string[] States { get; set; } = [];
+
+	/// <summary>
 	/// For each animation that switches parts, when each group is on.
 	/// </summary>
 	public UnitySwitchClip[] SwitchClips { get; set; } = [];

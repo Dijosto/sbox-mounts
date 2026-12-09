@@ -254,6 +254,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	string idle, attack, fall, placement;
 	// The model's clips in the order of its animation controller's states, which the game's weapons name by number.
 	string[] clips = [];
+	// The clip each state the game names by number plays, as the model's controller has them.
+	string[] states = [];
 
 	/// <summary>
 	/// Whether something has picked the tower up and is carrying it. It hangs as the game has it fall, and
@@ -468,6 +470,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		var names = Enumerable.Range( 0, worn.AnimationCount ).Select( worn.GetAnimationName ).ToArray();
 		attack = names.FirstOrDefault( n => Has( n, "Attack" ) && !Has( n, "Idle" ) );
 		clips = names;
+		states = worn.GetData<UnityMotions>()?.States ?? [];
 		idle = Resting( worn );
 		fall = names.FirstOrDefault( n => Has( n, "Fall" ) );
 		placement = names.FirstOrDefault( n => Has( n, "Placement" ) );
@@ -726,6 +729,25 @@ public abstract class Tower : BaseNpc, Component.IPressable
 
 	static bool Has( string name, string part ) => name.Contains( part, StringComparison.OrdinalIgnoreCase );
 
+	/// <summary>
+	/// The clip a state the game names plays: by the model's controller where it has one, else by the state's place
+	/// among the clips, if that is an attack.
+	/// </summary>
+	string Played( int state )
+	{
+		if ( state <= 0 ) return null;
+		if ( states.Length > 0 ) return state < states.Length && states[state].Length > 0 && clips.Contains( states[state] ) ? states[state] : null;
+		return state < clips.Length && !Has( clips[state], "Idle" ) && !Has( clips[state], "Placement" ) ? clips[state] : null;
+	}
+
+	// The clip a model's controller plays for a state, or failing one, the clip in that place.
+	static string Stated( Model model, int state )
+	{
+		var names = Enumerable.Range( 0, model.AnimationCount ).Select( model.GetAnimationName ).ToArray();
+		if ( model.GetData<UnityMotions>()?.States is { Length: > 0 } states ) return state < states.Length && names.Contains( states[state] ) ? states[state] : null;
+		return state < names.Length ? names[state] : null;
+	}
+
 	static string Resting( Model model )
 	{
 		var names = Enumerable.Range( 0, model.AnimationCount ).Select( model.GetAnimationName ).ToArray();
@@ -813,6 +835,12 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			var (flown, heading) = (Flown, Heading);
 			Fly( flight, ref flown, ref heading, ref round );
 			(Flown, Heading) = (flown, heading);
+		}
+		// The aircraft goes back to flying as it was once its attack has played.
+		if ( aircraft.GetComponent<SkinnedModelRenderer>() is { Model: { } craft, Sequence: { Looping: false, IsFinished: true } } flying )
+		{
+			flying.Sequence.Name = Resting( craft ) ?? craft.GetAnimationName( 0 );
+			flying.Sequence.Looping = true;
 		}
 		aircraft.WorldPosition = WorldPosition + Flown + Vector3.Up * (Flies * BloonsTD6Mount.Scale);
 		aircraft.WorldRotation = Heading;
@@ -1465,7 +1493,9 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				int state = -1;
 				if ( instead is { Animation: > 0 } ) state = instead.Animation;
 				else if ( weapon.Cycle is { } cycle && cycle.To >= cycle.From ) state = cycle.Random ? Game.Random.Next( cycle.From, cycle.To + 1 ) : cycle.From + (used - 1) % (cycle.To - cycle.From + 1);
-				Attacked( -1, state );
+				// Otherwise the weapon's own state, where the model's controller says what it plays.
+				else if ( weapon.Animation > 0 && states.Length > 0 ) state = weapon.Animation;
+				Attacked( -1, state, weapon.AircraftState );
 			}
 		}
 
@@ -1547,8 +1577,15 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	protected override GameObject CreateRagdoll() => null;
 
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
-	void Attacked( int helper, int state = -1 )
+	void Attacked( int helper, int state = -1, int aloft = -1 )
 	{
+		// The aircraft plays its own attack, the state the weapon names for it.
+		if ( aloft > 0 && aircraft.IsValid() && aircraft.GetComponent<SkinnedModelRenderer>() is { Model: { } flown } plane && Stated( flown, aloft ) is { } named )
+		{
+			plane.Sequence.Name = named;
+			plane.Sequence.Looping = false;
+			plane.Sequence.Time = 0;
+		}
 		if ( helper >= 0 )
 		{
 			if ( helper >= helpers.Count || helpers[helper] is not { Attack: not null, Shown.IsValid: true } kept ) return;
@@ -1559,7 +1596,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			return;
 		}
 		if ( attack is null || !Renderer.IsValid() || lifted ) return;
-		Renderer.Sequence.Name = state > 0 && state < clips.Length && !Has( clips[state], "Idle" ) && !Has( clips[state], "Placement" ) ? clips[state] : attack;
+		Renderer.Sequence.Name = Played( state ) ?? attack;
 		Renderer.Sequence.Looping = false;
 		Renderer.Sequence.Time = 0;
 		attacking = true;

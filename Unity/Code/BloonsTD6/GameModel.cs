@@ -257,6 +257,12 @@ internal sealed partial class GameModel
 		/// <summary>How old it is when it begins to fade out over the rest of its life (none if not above zero).</summary>
 		public float FadesAt;
 
+		/// <summary>How often it forgets what it has hit and can hit it again (never if not above zero).</summary>
+		public float Forgets;
+
+		/// <summary>How often it gets its whole pierce back (never if not above zero).</summary>
+		public float Refreshes;
+
 		/// <summary>
 		/// As it goes it lets another projectile go so often at a bloon within its reach, if it must have one: a ball of lightning.
 		/// </summary>
@@ -378,6 +384,8 @@ internal sealed partial class GameModel
 		public bool FromAircraft { get; init; }
 		/// <summary>Each attack is a burst of so many shots, so long apart.</summary>
 		public (float Every, int Count)? Burst { get; init; }
+		/// <summary>The state its aircraft plays as it fires (none if not above zero).</summary>
+		public int AircraftState { get; init; } = -1;
 	}
 
 	/// <summary>
@@ -1321,6 +1329,10 @@ internal sealed partial class GameModel
 			("KnockbackModel", "KeepInBoundsModel", 2),
 			("FireFromAirUnitModel", "EjectEffectModel", 6),
 			("FadeProjectileModel", "FreezeModel", -5),
+			("ClearHitBloonsModel", "ChilledModel", 2),
+			("RefreshPierceModel", "ScaleDamageWithTimeModel", -10),
+			("AnimateAirUnitOnFireModel", "AlternateProjectileModel", 3),
+			("AlternateAnimationModel", "AlternateProjectileModel", -1),
 			("RetargetOnContactModel", "ScaleDamageWithTimeModel", -3),
 			("CreateProjectileOnIntervalModel", "CreateProjectileOnExhaustFractionModel", 3),
 			("MultiEmissionModel", "EmissionOverTimeModel", 7),
@@ -2956,10 +2968,14 @@ internal sealed partial class GameModel
 				(int From, int To, bool Random)? cycle = null;
 				bool aloft = false;
 				(float Every, int Count)? bursts = null;
+				int aircraftState = -1;
+				(int States, int From)? turns = null;
 				foreach ( int behaviour in Objects( behaviours ) )
 				{
 					var held = Holding( behaviour );
 					if ( held?.Known == "FireFromAirUnitModel" ) aloft = true;
+					// The state its aircraft plays as it fires.
+					if ( held?.Known == "AnimateAirUnitOnFireModel" ) aircraftState = (int)Row( held, behaviour, "i" )[0];
 					// How long between shots, the same in frames, how many shots a burst, and whether the clip empties.
 					if ( held?.Known == "BurstWeaponBehaviorModel" && Row( held, behaviour, "fiib" ) is var burst ) bursts = ((float)burst[0], (int)burst[2]);
 					try
@@ -2973,6 +2989,12 @@ internal sealed partial class GameModel
 						{
 							var row = Row( held, behaviour, CycleLayout );
 							cycle = ((int)row[0], (int)row[1], (bool)row[3]);
+						}
+						// How many states it goes between, from which one past its own: two hands taking turns.
+						else if ( held?.Known == "AlternateAnimationModel" )
+						{
+							var row = Row( held, behaviour, "ii" );
+							turns = ((int)row[0], (int)row[1]);
 						}
 						else if ( held?.Known == "AlternateProjectileModel" )
 						{
@@ -3013,7 +3035,7 @@ internal sealed partial class GameModel
 						complaints.Add( e.Message );
 					}
 				}
-				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin, Alternates = [.. alternates.OrderByDescending( a => a.Priority )], SecondFired = second, Animation = weaponAnimations.GetValueOrDefault( weapon, -1 ), Cycle = cycle, FromAircraft = aloft, Burst = bursts } );
+				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin, Alternates = [.. alternates.OrderByDescending( a => a.Priority )], SecondFired = second, Animation = weaponAnimations.GetValueOrDefault( weapon, -1 ), Cycle = cycle ?? Taking( turns, weaponAnimations.GetValueOrDefault( weapon, -1 ) ), FromAircraft = aloft, Burst = bursts, AircraftState = aircraftState } );
 			}
 			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, Filters = [.. aims] };
 		}
@@ -3103,6 +3125,10 @@ internal sealed partial class GameModel
 
 		// The animation state each weapon plays as it attacks: its place in the tower's animation controller.
 		readonly Dictionary<int, int> weaponAnimations = [];
+
+		// States taken in turn from one past the weapon's own, as a cycle through them.
+		static (int From, int To, bool Random)? Taking( (int States, int From)? turns, int animation ) =>
+			turns is { States: > 1 } taken && animation > 0 ? (animation + taken.From, animation + taken.From + taken.States - 1, false) : null;
 
 		Dictionary<int, (string Display, string Id, float Pierce, float Radius, int Behaviours, int Filters)> projectileFields;
 		readonly Dictionary<int, Projectile> projectiles = [];
@@ -3283,6 +3309,14 @@ internal sealed partial class GameModel
 						projectile.Pulses = (pulsed, ReadEmission( (int)row[2], out _ ), (int)row[3] / 60f, (bool)row[4], (float)row[5], (bool)row[10]);
 					break;
 				}
+				// How often it forgets the bloons it has hit, so it can hit them again.
+				case "ClearHitBloonsModel":
+					projectile.Forgets = (float)Row( section, id, "i|f" )[1];
+					break;
+				// How often it gets its pierce back, and whether the tower's rate speeds that.
+				case "RefreshPierceModel":
+					projectile.Refreshes = (float)Row( section, id, "i|fb" )[1];
+					break;
 				// How old it is when it begins to fade out.
 				case "FadeProjectileModel":
 					projectile.FadesAt = (float)Row( section, id, "i|f" )[1];

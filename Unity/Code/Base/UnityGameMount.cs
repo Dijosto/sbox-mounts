@@ -158,6 +158,12 @@ public abstract partial class UnityGameMount : BaseGameMount
 	/// </summary>
 	private protected virtual void ReadMotions( UnityHierarchy hierarchy, List<ScriptedMotion> motions ) { }
 
+	/// <summary>
+	/// The clips a game's own script plays by number, by the objects of a hierarchy the model takes in: each number's
+	/// clip by name, empty where a number plays none. Empty when no script names them.
+	/// </summary>
+	private protected virtual string[] ReadStates( UnityHierarchy hierarchy, bool[] included ) => [];
+
 	private protected virtual void MountEntities( MountContext context ) { }
 
 	/// <summary>

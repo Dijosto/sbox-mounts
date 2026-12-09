@@ -63,7 +63,7 @@ public sealed class Projectile : Component
 	readonly HashSet<Bloon> met = [];
 	// How many times it has gone on to another bloon, how long since it last let another projectile go, and whether it has.
 	int bounced;
-	float pulsed;
+	float pulsed, forgot, refreshed, full;
 	bool pulsedOnce;
 	readonly HashSet<BaseNpc> wounded = [];
 	readonly List<Bloon> born = [];
@@ -143,7 +143,7 @@ public sealed class Projectile : Component
 		projectile.from = from;
 		projectile.goal = goal;
 		projectile.heading = heading.WithZ( 0 ).IsNearZeroLength ? Vector3.Forward : heading;
-		projectile.pierce = model.Pierce + more;
+		projectile.pierce = projectile.full = model.Pierce + more;
 		projectile.range = range;
 		projectile.depth = depth;
 		projectile.made = 0;
@@ -529,6 +529,18 @@ public sealed class Projectile : Component
 
 		Size();
 		Pulse();
+		// What forgets the bloons it has hit can hit them again, and what gets its pierce back goes on.
+		if ( model.Forgets > 0 && (forgot += Time.Delta) >= model.Forgets )
+		{
+			forgot = 0;
+			met.Clear();
+			wounded.Clear();
+		}
+		if ( model.Refreshes > 0 && (refreshed += Time.Delta) >= model.Refreshes )
+		{
+			refreshed = 0;
+			pierce = full;
+		}
 		// What gathers speed goes faster each moment, up to its most; what loses it, slower down to its most.
 		if ( model.Speeds is { } speeds && flight == Flight.Straight )
 		{
