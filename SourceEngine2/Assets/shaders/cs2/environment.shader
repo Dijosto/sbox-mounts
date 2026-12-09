@@ -121,7 +121,7 @@ public struct EnvironmentSurface : ISurface
 		float4 masks = i.SampleGrad( Height1, uv, gradient.xy, gradient.zw );
 		float tintMask = MaterialReference ? saturate( ( ( masks.g - 0.5 ) * TintMaskContrast1 + 0.5 ) * TintMaskBrightness1 ) : saturate( masks.g );
 		color = EnvironmentColor( color, TextureColorTint1, tintMask, AverageColor1, TextureColorContrast1, TextureColorBrightness1, TextureColorSaturation1, ColorCorrectionMode1 );
-		o.Albedo = ApplyModelTint( color.rgb, i.VertexTint.rgb, tintMask, !MaterialReference || ModelTint1 ? ModelTintAmount : 0 )
+		o.Albedo = ApplyModelTint( color.rgb, SrgbGammaToLinear( i.VertexTint.rgb ), tintMask, !MaterialReference || ModelTint1 ? ModelTintAmount : 0 )
 			* lerp( 1.0, i.Varyings.Tint.rgb, tintMask );
 		o.Normal = EnvironmentNormal( i, normal.rg, TexCoordRotation1 );
 		if ( MaterialReference && TextureNormalContrast1 != 1 )
