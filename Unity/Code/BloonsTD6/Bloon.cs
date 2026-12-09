@@ -319,9 +319,39 @@ public sealed partial class Bloon : BaseNpc
 	/// </summary>
 	internal void Carry( GameObject by, float seconds )
 	{
-		if ( Unstoppable ) return;
+		if ( Unstoppable || IsTranced ) return;
 		carrier = by;
 		dropped = seconds;
+	}
+
+	// A trance it is in: what it goes round, how far out and how high, how fast and which way it now faces it, until
+	// when, and when it can be put in one again.
+	Vector3 trancedAround;
+	float tranceRadius, tranceHeight, trancePace, tranceAngle;
+	bool tranced;
+	TimeUntil tranceEnds, untranced;
+
+	/// <summary>
+	/// Whether a trance has it off its track.
+	/// </summary>
+	internal bool IsTranced => tranced && !tranceEnds;
+
+	/// <summary>
+	/// Puts it in a trance: off its track, it goes round a place for a time, then is back where it was taken
+	/// from. One just out of a trance can't be put back in one for a while.
+	/// </summary>
+	internal void Entrance( Vector3 around, GameModel.Trance trance )
+	{
+		if ( !Networking.IsHost || Unstoppable || IsCarried || IsTranced || !untranced || trance.Seconds <= 0 ) return;
+		tranced = true;
+		trancedAround = around.WithZ( 0 );
+		tranceHeight = WorldPosition.z;
+		tranceRadius = trance.Radius * BloonsTD6Mount.Scale;
+		trancePace = IsBlimp ? trance.BlimpPace : trance.Pace;
+		var from = WorldPosition.WithZ( 0 ) - trancedAround;
+		tranceAngle = from.IsNearZeroLength ? 0 : MathF.Atan2( from.y, from.x );
+		tranceEnds = trance.Seconds;
+		untranced = trance.Seconds + trance.Again;
 	}
 
 	// Damage that keeps coming for a time, each by its name: how much, how often, until when, what can't
@@ -471,6 +501,12 @@ public sealed partial class Bloon : BaseNpc
 		if ( IsCarried )
 		{
 			WorldPosition = carrier.WorldPosition - Vector3.Up * Radius;
+			return;
+		}
+		if ( IsTranced )
+		{
+			tranceAngle += trancePace * Time.Delta;
+			WorldPosition = (trancedAround + new Vector3( MathF.Cos( tranceAngle ), MathF.Sin( tranceAngle ), 0 ) * tranceRadius).WithZ( tranceHeight );
 			return;
 		}
 		BossThink();

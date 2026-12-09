@@ -191,6 +191,12 @@ internal sealed partial class GameModel
 		public bool KeepsToMap, HitsAgainOffEdge;
 
 		/// <summary>
+		/// What it puts in a trance: a bloon so taken goes round where it was hit from, so many radians a second
+		/// (a blimp at its own), for so many seconds, so far out, then back on its track; not again for a time.
+		/// </summary>
+		public Trance Trance;
+
+		/// <summary>
 		/// Whether it is shown the same way up whichever way it goes.
 		/// </summary>
 		public bool Unturned;
@@ -317,7 +323,7 @@ internal sealed partial class GameModel
 		/// <summary>
 		/// Whether it does anything to a bloon, itself or by what it makes.
 		/// </summary>
-		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null || Knocks is not null || Blows is not null || Shoves is not null || Pulses is not null || OnPop.Length > 0;
+		public bool Useful => Damages || Trance is not null || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null || Knocks is not null || Blows is not null || Shoves is not null || Pulses is not null || OnPop.Length > 0;
 
 		/// <summary>
 		/// What it does for a tower it is thrown at, and for how long: for good if no time. Such a one is
@@ -545,6 +551,12 @@ internal sealed partial class GameModel
 	/// at once, or after a wait; it can be left only on the bloons its filters let, by a chance, and only if
 	/// the hit itself hurt. Some show an effect on the bloon, and lay one of the game's overlays over it.
 	/// </summary>
+	/// <summary>
+	/// A trance: how fast a bloon goes round, and a blimp, in radians a second; for how long; how far out, in the
+	/// game's units; and how long until it can be put in one again.
+	/// </summary>
+	public sealed record Trance( float Pace, float BlimpPace, float Seconds, float Radius, float Again );
+
 	public sealed record Dot( string Id, float Damage, float Every, float For, int CantPop, int Layers, bool Now, float Delay, BloonFilter[] Filters, float Chance, bool OnlyIfHurt, Bonus[] Bonuses, Effect? Shown, string Overlay )
 	{
 		public float DamageTo( Bloon bloon )
@@ -1421,7 +1433,9 @@ internal sealed partial class GameModel
 			("KnockbackModel", "KeepInBoundsModel", 2),
 			("MapBorderReboundModel", "KeepInBoundsModel", 11),
 			("ZeroRotationModel", "ThrowMarkerOffsetModel", 8),
+			("TranceBloonModel", "TravelCurvyModel", -2),
 			("SpiritOfTheForestModel", "SpiritTowerMovementModel", -2),
+			("TranceTotemSpawnerModel", "FilterGlueLevelModel", -18),
 			("DamageOverTimeZoneModel", "DruidVengeanceEffectModel", -11),
 			("DamageOverTimeCustomModel", "DamageOverTimeModel", -2),
 			("TargetTrackModel", "BeastHandlerPetModel", -19),
@@ -2886,6 +2900,9 @@ internal sealed partial class GameModel
 				if ( section.End - section.Body != (long)CreatedSize * section.Count ) throw new InvalidDataException( "TowerCreateTowerModel isn't laid out as expected." );
 				return [I32( section.Body + CreatedSize * (id - section.First) )];
 			}
+			// The totem a mermonkey stands where it can play to: the game puts it down where the mermonkey is.
+			// Whether it must stand within its reach, what shows where it may and may not go, and how long until another.
+			if ( section?.Known == "TranceTotemSpawnerModel" ) return [(int)Row( section, id, "obssf" )[0]];
 			if ( section?.Known == "BeastHandlerLeashModel" )
 			{
 				if ( section.End - section.Body != (long)LeashSize * section.Count ) throw new InvalidDataException( "BeastHandlerLeashModel isn't laid out as expected." );
@@ -3406,6 +3423,14 @@ internal sealed partial class GameModel
 				case "ZeroRotationModel":
 					projectile.Unturned = true;
 					break;
+				// How fast bloons and blimps go round, for how long, how far out, how much further for a bigger
+				// bloon, how long until again, then the damage it counts and the most, and its mutator.
+				case "TranceBloonModel":
+				{
+					int trance = Fields( section, id, Pass, 32 );
+					projectile.Trance = new( F32( trance ), F32( trance + 4 ), F32( trance + 8 ), F32( trance + 12 ), F32( trance + 20 ) );
+					break;
+				}
 				case "MapBorderReboundModel":
 					projectile.KeepsToMap = true;
 					projectile.HitsAgainOffEdge = data[Fields( section, id, Pass, 2 ) + 1] != 0;

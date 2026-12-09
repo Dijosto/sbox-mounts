@@ -425,6 +425,8 @@ public sealed class Projectile : Component
 		int before = freed.Count;
 		foreach ( var mark in model.OnPop ) bloon.Mark( mark, thrower );
 		bool hurt = !model.Damages || bloon.Hurt( model.DamageTo( bloon.Stats ), model.CantPop, thrower, freed );
+		// A trance takes it off its track to go round where the projectile is.
+		if ( model.Trance is { } trance && bloon.IsValid() && bloon.Health > 0 ) bloon.Entrance( at, trance );
 		// What it lets go from what it hurts, if it may yet.
 		if ( hurt && model.Damages && model.OnDamage is { } shrapnel && bloon.IsValid() && bloon.Shrapnel( model, shrapnel.Wait ) )
 			Release( thrower, shrapnel.Projectile, shrapnel.Emission, bloon.WorldPosition, heading, depth + 1 );

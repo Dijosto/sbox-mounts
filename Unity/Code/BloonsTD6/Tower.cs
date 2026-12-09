@@ -936,7 +936,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
 			// What it has hold of it doesn't go for again: it carries that to the next, or back to its tower.
-			if ( bloon.Stats is null || !bloon.Track.IsValid() || bloon.IsCarried ) continue;
+			if ( bloon.Stats is null || !bloon.Track.IsValid() || bloon.IsCarried || bloon.IsTranced ) continue;
 			if ( reach > 0 && bloon.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) > reach + bloon.Radius ) continue;
 			if ( target is null || bloon.Travelled > target.Travelled ) target = bloon;
 		}
@@ -1779,7 +1779,13 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		}
 		if ( markers.Length > 0 ) from = Leaves( 0 );
 
-		if ( (weapon.SecondFired is { } second && used % 2 == 0 ? second : weapon.Fired) is { } fired ) Projectile.Shown( fired.Asset, from, Rotation.LookAt( aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ) ), fired.Lifespan, fired.Scale );
+		if ( (weapon.SecondFired is { } second && used % 2 == 0 ? second : weapon.Fired) is { } fired )
+		{
+			// What the game draws as wide as the tower reaches is that wide as it fires too: the ground a trance totem charms.
+			var shooter = helper >= 0 ? helpers[helper].Stats : Stats;
+			float wide = shooter is not null && Array.Find( shooter.Ranged, r => r.Item1 == fired.Asset ) is { Item2: > 0 } ring ? (shooter.Range > 0 ? shooter.Range : attack.Range) / ring.Item2 : 1;
+			Projectile.Shown( fired.Asset, from, Rotation.LookAt( aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ) ), fired.Lifespan, fired.Scale * wide );
+		}
 		if ( weapon.Sounds.Length > 0 ) Projectile.Heard( weapon.Sounds[Game.Random.Next( weapon.Sounds.Length )], from );
 
 		// What a falcon lands on it takes up, if it is no blimp.
