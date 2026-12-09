@@ -62,8 +62,8 @@ public struct RiverWater : ISurface
 			float2 t = frac( cycles );
 			float2 offset = floor( cycles ) * 0.311 + float2( 0, 0.5 );
 			float2 scroll = flow * NormalFlowUvScrollDistance;
-			float2 a = i.SampleGrad( Normal, uv + offset.x + t.x * scroll, dx, dy ).ag;
-			float2 b = i.SampleGrad( Normal, uv + offset.y + t.y * scroll, dx, dy ).ag;
+			float2 a = i.Sample( Normal, uv + offset.x + t.x * scroll ).ag;
+			float2 b = i.Sample( Normal, uv + offset.y + t.y * scroll ).ag;
 			float2 weights = pow( abs( 2 * t.yx - 1 ), NormalFlowLerpExp );
 			slope = (2 * (weights.x * a + weights.y * b) - 1) * (dot( flow, flow ) + 0.1);
 		}
