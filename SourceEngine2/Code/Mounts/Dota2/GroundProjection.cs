@@ -10,7 +10,7 @@ internal static class GroundProjection
 {
 	static readonly string[] unsupportedFeatures =
 	[
-		"F_USE_SHEETS", "F_FALLOFF", "F_NORMAL_MAP", "F_DETAIL", "F_FOG",
+		"F_USE_SHEETS", "F_NORMAL_MAP", "F_DETAIL", "F_FOG",
 		"F_HEIGHT_FADE", "F_SPRAY_FEATURES", "F_REFRACT", "F_HEIGHT_MAP", "F_FLOW_EFFECT"
 	];
 
