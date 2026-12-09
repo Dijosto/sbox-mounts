@@ -69,6 +69,20 @@ public abstract partial class UnityGameMount
 	}
 
 	/// <summary>
+	/// Whether a prefab is drawn as a picture, with a sprite on the object at its top: the game turns those to its
+	/// camera, as it does its bloons, and turns them only about the way it looks.
+	/// </summary>
+	internal bool IsPicture( string unityPath )
+	{
+		if ( !prefabs.TryGetValue( unityPath, out var prefab ) || prefab.Root.Read() is not { } root ) return false;
+		foreach ( UnityStruct component in root.Array( "m_Component" ) )
+		{
+			if ( prefab.Root.Resolve( component.Pointer( "component" ) ).ClassId == ClassId.SpriteRenderer ) return true;
+		}
+		return false;
+	}
+
+	/// <summary>
 	/// How long an effect's particle systems that don't loop take to play out, in seconds: the longest any of
 	/// them emits for, with the longest its particles last. Zero if they all loop, or the path isn't a prefab's.
 	/// </summary>

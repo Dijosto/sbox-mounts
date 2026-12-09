@@ -77,6 +77,11 @@ internal sealed class GameEffect : Component
 	}
 
 	/// <summary>
+	/// Whether the effect the game's data names by a GUID is a picture the game turns to its camera.
+	/// </summary>
+	public static bool IsPicture( string guid ) => BloonsTD6Mount.Mounted is { } mount && BloonsTD6Mount.AssetOf( guid ) is { } path && mount.IsPicture( path );
+
+	/// <summary>
 	/// Makes the effect the game's data names by a GUID, to stay with what it is put under.
 	/// </summary>
 	public static GameObject Make( string guid, GameObject parent )

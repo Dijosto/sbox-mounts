@@ -63,6 +63,8 @@ public sealed class Projectile : Component
 	Flight flight;
 	Vector3 heading, from, centre, goal;
 	float flown, reach, pierce, speed, range, turned;
+	// How far it goes the way it was aimed, up or down, before it goes on level.
+	float levels = float.MaxValue;
 	TimeSince made;
 	int depth;
 	readonly HashSet<Bloon> met = [];
@@ -187,6 +189,9 @@ public sealed class Projectile : Component
 		{
 			projectile.flight = Flight.Straight;
 			projectile.speed = model.Speed * scale;
+			// Aimed up or down at what it was thrown at, it goes on level once it has come as far: one that lasts
+			// went on climbing into the sky or down into the ground.
+			projectile.levels = from.WithZ( 0 ).Distance( goal.WithZ( 0 ) );
 			projectile.reach = model.Lifespan > 0 ? projectile.speed * model.Lifespan : range > 0 ? range * PastRange : NoRange * scale;
 		}
 		else
@@ -483,7 +488,12 @@ public sealed class Projectile : Component
 			UnityMotionPlayer.Draw( picture, drawn );
 			if ( drawn.Bounds.Size.x < Upright ) picture.AddComponent<FaceCamera>();
 		}
-		else picture = GameEffect.Make( Art, GameObject );
+		else
+		{
+			picture = GameEffect.Make( Art, GameObject );
+			// A picture the game turns to its camera, rolled the way it goes.
+			if ( picture.IsValid() && GameEffect.IsPicture( Art ) ) picture.AddComponent<FaceView>().Roll = () => model.Unturned ? UnturnedRoll : RollOf( heading );
+		}
 		Fade();
 	}
 
@@ -624,7 +634,17 @@ public sealed class Projectile : Component
 					if ( !target.IsValid() ) target = Nearest( before );
 					if ( target.IsValid() && !(target.WorldPosition - before).WithZ( 0 ).IsNearZeroLength ) heading = (target.WorldPosition - before).Normal;
 				}
+				if ( flown - step >= levels && heading.z != 0 && !heading.WithZ( 0 ).IsNearZeroLength ) heading = heading.WithZ( 0 ).Normal;
 				after = before + heading * step;
+				// Off the edge of the map's ground it turns back onto it.
+				if ( model.KeepsToMap && !OverMap( after ) && OverMap( before ) )
+				{
+					var across = new Vector3( -heading.x, heading.y, heading.z );
+					var along = new Vector3( heading.x, -heading.y, heading.z );
+					heading = OverMap( before + across * step ) ? across : OverMap( before + along * step ) ? along : -heading;
+					after = before + heading * step;
+					if ( model.HitsAgainOffEdge ) met.Clear();
+				}
 				if ( model.Rebounds )
 				{
 					// Off a wall, or anything else that stands still in its way, it goes on the other way: not off what can move, an NPC, a prop.
@@ -775,6 +795,29 @@ public sealed class Projectile : Component
 	/// <summary>
 	/// Whether a step from one point to another comes within a radius of a centre.
 	/// </summary>
+	// How the game rolls a picture of one shown the same way up whichever way it goes.
+	const float UnturnedRoll = 180;
+
+	/// <summary>
+	/// How far the game rolls a picture turned to its camera for a projectile going a way: none going up the
+	/// screen, away from the camera.
+	/// </summary>
+	static float RollOf( Vector3 heading ) => heading.WithZ( 0 ).IsNearZeroLength ? 0 : MathX.RadianToDegree( MathF.Atan2( heading.x, -heading.y ) ) - 90;
+
+	// How far below a projectile the map's ground is looked for.
+	const float GroundBelow = 2000;
+
+	/// <summary>
+	/// Whether there is ground of the map, or water, beneath a place: past it is the edge of the map.
+	/// </summary>
+	bool OverMap( Vector3 at )
+	{
+		var top = at + Vector3.Up * GroundBelow;
+		var below = at + Vector3.Down * GroundBelow;
+		return Scene.Trace.Ray( top, below ).WithoutTags( "npc", "player", "projectile" ).IgnoreGameObjectHierarchy( GameObject ).Run().Hit
+			|| Scene.Trace.Ray( top, below ).HitTriggersOnly().WithTag( "water" ).Run().Hit;
+	}
+
 	static bool Passes( Vector3 from, Vector3 to, Vector3 centre, float radius )
 	{
 		var step = to - from;

@@ -185,6 +185,17 @@ internal sealed partial class GameModel
 		public bool Rebounds, HitsAgain;
 
 		/// <summary>
+		/// Whether it bounces back off the edge of the map, as the game's do off the edge of the screen, and whether it
+		/// can then hit again the bloons it has hit.
+		/// </summary>
+		public bool KeepsToMap, HitsAgainOffEdge;
+
+		/// <summary>
+		/// Whether it is shown the same way up whichever way it goes.
+		/// </summary>
+		public bool Unturned;
+
+		/// <summary>
 		/// How big it is drawn through its flight, as so many sizes from its start to its end: or, if none,
 		/// the size it starts at, the most it grows to and how much it grows a second.
 		/// </summary>
@@ -1389,6 +1400,8 @@ internal sealed partial class GameModel
 			("AlternatingEjectEffectModel", "AlternateProjectileModel", 1),
 			("CycleAnimationModel", "CreateSoundOnProjectileCreatedModel", 5),
 			("KnockbackModel", "KeepInBoundsModel", 2),
+			("MapBorderReboundModel", "KeepInBoundsModel", 11),
+			("ZeroRotationModel", "ThrowMarkerOffsetModel", 8),
 			("FireFromAirUnitModel", "EjectEffectModel", 6),
 			("FadeProjectileModel", "FreezeModel", -5),
 			("ClearHitBloonsModel", "ChilledModel", 2),
@@ -3358,6 +3371,14 @@ internal sealed partial class GameModel
 				case "ProjectileBlockerCollisionReboundModel":
 					projectile.Rebounds = true;
 					projectile.HitsAgain = data[Fields( section, id, Pass, 2 )] != 0;
+					break;
+				// Whether it turns to face its new way, and whether it then forgets the bloons it has hit.
+				case "ZeroRotationModel":
+					projectile.Unturned = true;
+					break;
+				case "MapBorderReboundModel":
+					projectile.KeepsToMap = true;
+					projectile.HitsAgainOffEdge = data[Fields( section, id, Pass, 2 ) + 1] != 0;
 					break;
 				// How big it is through its flight, as a list and as a curve.
 				case "ScaleProjectileModel":
