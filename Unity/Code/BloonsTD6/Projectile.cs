@@ -416,7 +416,11 @@ public sealed class Projectile : Component
 		Pushes( model, bloon );
 		var freed = born ?? [];
 		int before = freed.Count;
+		foreach ( var mark in model.OnPop ) bloon.Mark( mark, thrower );
 		bool hurt = !model.Damages || bloon.Hurt( model.DamageTo( bloon.Stats ), model.CantPop, thrower, freed );
+		// What it lets go from what it hurts, if it may yet.
+		if ( hurt && model.Damages && model.OnDamage is { } shrapnel && bloon.IsValid() && bloon.Shrapnel( model, shrapnel.Wait ) )
+			Release( thrower, shrapnel.Projectile, shrapnel.Emission, bloon.WorldPosition, heading, depth + 1 );
 		// What it leaves taking damage over time: the bloon, or if it popped, what it let out, a layer on.
 		bool popped = bloon.Health <= 0;
 		var left = popped ? freed.Skip( before ).ToArray() : [bloon];
@@ -487,6 +491,14 @@ public sealed class Projectile : Component
 		shown = Showing;
 		if ( !picture.IsValid() ) return;
 		foreach ( var drawn in picture.GetComponentsInChildren<Component.ITintable>( true ) ) drawn.Color = drawn.Color.WithAlpha( shown );
+	}
+
+	/// <summary>
+	/// Lets a projectile go from a place as many times and ways as its emission says.
+	/// </summary>
+	internal static void Release( GameObject thrower, GameModel.Projectile model, GameModel.Emission emission, Vector3 at, Vector3 heading, int depth )
+	{
+		for ( int i = 0; i < emission.Count; i++ ) Launch( thrower, model, at, Heading( emission, i, heading ), null, at, 0, depth );
 	}
 
 	static void Make( GameObject thrower, GameModel.Projectile model, GameModel.When when, Vector3 at, Vector3 heading, int depth )

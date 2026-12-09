@@ -538,6 +538,43 @@ public sealed partial class Bloon : BaseNpc
 	/// any of the given immunities. Returns false if the bloon shrugged it off. The bloons a pop lets out
 	/// are added to <paramref name="born"/>, so what hit their parent can leave them be.
 	/// </summary>
+	// What it does if it pops before each runs out, and who gave it that.
+	readonly List<(GameModel.PopMark Mark, TimeUntil Until, GameObject By)> marks = [];
+	// When each projectile that throws shrapnel from it may next.
+	readonly Dictionary<GameModel.Projectile, TimeUntil> shrapnel = [];
+
+	/// <summary>
+	/// Has it do something if it pops within so long: let a projectile go, or give cash.
+	/// </summary>
+	internal void Mark( GameModel.PopMark mark, GameObject by )
+	{
+		marks.RemoveAll( m => m.Mark == mark );
+		marks.Add( (mark, mark.For > 0 ? mark.For : float.MaxValue, by) );
+	}
+
+	/// <summary>
+	/// Whether a projectile may throw shrapnel from it now, and if so, not again until the wait is over.
+	/// </summary>
+	internal bool Shrapnel( GameModel.Projectile from, float wait )
+	{
+		if ( shrapnel.TryGetValue( from, out var next ) && !next ) return false;
+		shrapnel[from] = wait;
+		return true;
+	}
+
+	// What it was marked to do, as it pops.
+	void Unmarked( int pops )
+	{
+		foreach ( var (mark, until, by) in marks )
+		{
+			if ( until <= 0 ) continue;
+			if ( mark.Projectile is { } shards && mark.Emission is { } how ) Projectile.Release( by, shards, how, WorldPosition, WorldRotation.Forward, 1 );
+			if ( mark.Times > 0 || mark.More > 0 ) BloonSpawner.Earn( Scene, pops * (BloonSpawner.Charging( Scene )?.CashPerPop ?? 0) * mark.Times + mark.More );
+			if ( mark.Shown is { } shown ) GameEffect.Show( shown.Asset, WorldPosition, Rotation.Identity, shown.Lifespan, shown.Scale );
+		}
+		marks.Clear();
+	}
+
 	public bool Hurt( float damage, int cantPop, GameObject attacker, List<Bloon> born = null )
 	{
 		if ( !Networking.IsHost || Stats is null || !GameObject.IsValid() || damage <= 0 ) return false;
@@ -589,6 +626,7 @@ public sealed partial class Bloon : BaseNpc
 		int pops = 1;
 		foreach ( var child in Stats.Children ) Release( BloonKind.Stats( child ), IsBlimp ? 0 : damage - health, cantPop, left, ref pops );
 		BloonSpawner.Popped( Scene, pops );
+		Unmarked( pops );
 		if ( e.DamageInfo.Attacker is { } popper && popper.IsValid() ) popper.GetComponent<Tower>()?.Scored( pops );
 		for ( int i = 0; i < left.Count; i++ )
 		{

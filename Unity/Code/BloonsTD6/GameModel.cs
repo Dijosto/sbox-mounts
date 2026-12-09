@@ -272,6 +272,12 @@ internal sealed partial class GameModel
 		/// <summary>How high above its path it is drawn, through its flight.</summary>
 		public float[] Heights = [];
 
+		/// <summary>What the bloons it touches do if they pop within so long: let projectiles go, or give cash.</summary>
+		public PopMark[] OnPop = [];
+
+		/// <summary>What it lets go from each bloon it hurts, how, and how long before it may again.</summary>
+		public (Projectile Projectile, Emission Emission, float Wait)? OnDamage;
+
 		/// <summary>
 		/// As it goes it lets another projectile go so often at a bloon within its reach, if it must have one: a ball of lightning.
 		/// </summary>
@@ -297,7 +303,7 @@ internal sealed partial class GameModel
 		/// <summary>
 		/// Whether it does anything to a bloon, itself or by what it makes.
 		/// </summary>
-		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null || Knocks is not null || Blows is not null || Shoves is not null || Pulses is not null;
+		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null || Knocks is not null || Blows is not null || Shoves is not null || Pulses is not null || OnPop.Length > 0;
 
 		/// <summary>
 		/// What it does for a tower it is thrown at, and for how long: for good if no time. Such a one is
@@ -349,6 +355,12 @@ internal sealed partial class GameModel
 	public sealed record Shown( When When, Effect Effect );
 
 	/// <summary>
+	/// What a bloon does if it pops within so long of being touched: lets a projectile go, how, or gives so many times
+	/// what it was worth and so much more, with what is shown.
+	/// </summary>
+	public sealed record PopMark( float For, Projectile Projectile, Emission Emission, float Times, Effect? Shown, float More = 0 );
+
+	/// <summary>
 	/// A sound, as the takes of it there are to pick from.
 	/// </summary>
 	public sealed record Heard( When When, string[] Takes );
@@ -395,6 +407,12 @@ internal sealed partial class GameModel
 		public (float Every, int Count)? Burst { get; init; }
 		/// <summary>The state its aircraft plays as it fires (none if not above zero).</summary>
 		public int AircraftState { get; init; } = -1;
+		/// <summary>The place among its attack's weapons of one that stands in for it (none if below zero).</summary>
+		public int AlsoFires { get; init; } = -1;
+		/// <summary>The weapon that fires in its place, from the other side of the tower, when the target is on that side.</summary>
+		public Weapon Then { get; init; }
+		/// <summary>It fires only in another's place, never by itself.</summary>
+		public bool Follows { get; init; }
 	}
 
 	/// <summary>
@@ -419,6 +437,9 @@ internal sealed partial class GameModel
 		/// What is shown on the tower while it attacks.
 		/// </summary>
 		public Effect? While { get; init; }
+
+		/// <summary>How far round past what it attacks the tower turns, in degrees: none if it doesn't turn.</summary>
+		public float? Turned { get; init; }
 	}
 
 	/// <summary>
@@ -1348,6 +1369,14 @@ internal sealed partial class GameModel
 			("CreateTextEffectModel", "DamageModel", -6),
 			("FreezeNearbyWaterModel", "EziliSupportModel", 7),
 			("HeightOffsetProjectileModel", "FreezeModel", 7),
+			("FireAlternateWeaponModel", "EjectEffectModel", 5),
+			("RotateToTargetModel", "FigureEightPatternModel", 25),
+			("RotateToPointerModel", "FigureEightPatternModel", 22),
+			("LinkDisplayScaleToTowerRangeModel", "ParagonAssetSwapModel", -28),
+			("EmitOnPopModel", "GrowBlockModel", -10),
+			("EmitOnDamageModel", "FreezeModel", -12),
+			("GiveCashOnPopModel", "GrowBlockModel", -4),
+			("FallToGroundModel", "FreezeModel", -4),
 			("RetargetOnContactModel", "ScaleDamageWithTimeModel", -3),
 			("CreateProjectileOnIntervalModel", "CreateProjectileOnExhaustFractionModel", 3),
 			("MultiEmissionModel", "EmissionOverTimeModel", 7),
@@ -2961,6 +2990,7 @@ internal sealed partial class GameModel
 			bool seesCamo = true;
 			var aims = new List<BloonFilter>();
 			Effect? meanwhile = null;
+			float? turned = null;
 			foreach ( int behaviour in Objects( I32( at + 4 ) ) )
 			{
 				if ( Holding( behaviour ) is { Known: "AttackFilterModel" } filter )
@@ -2968,16 +2998,23 @@ internal sealed partial class GameModel
 					if ( HidesCamo( I32( Fields( filter, behaviour, 0, 4 ) ) ) ) seesCamo = false;
 					aims.AddRange( FiltersOf( Objects( I32( Fields( filter, behaviour, 0, 4 ) ) ) ) );
 				}
+				// Whether the tower turns to what it attacks, and how far round past it: a ship turns its side to it.
+				if ( Holding( behaviour ) is { Known: "RotateToTargetModel" } rotates && Row( rotates, behaviour, "bbbibbb" ) is var rotation && (bool)rotation[4] ) turned = (int)rotation[3];
+				if ( Holding( behaviour ) is { Known: "RotateToPointerModel" } ) turned = 0;
 				// How long until it is over, what is shown meanwhile and what as it ends.
 				if ( Holding( behaviour ) is { Known: "CreateEffectWhileAttackingModel" } during ) meanwhile ??= EffectOf( I32( Fields( during, behaviour, 0, 12 ) + 4 ) );
 			}
 
 			var weapons = new List<Weapon>();
+			// Each weapon's place among the attack's own, and the place of the one each fires after it.
+			var places = new List<int>();
+			int place = -1;
 			foreach ( int weapon in Objects( I32( at ) ) )
 			{
+				place++;
 				var (emission, projectile, rate, behaviours, eject) = WeaponFields( weapon );
-				// A weapon that stands in for another, when that one can't bear on the target, isn't one more weapon.
-				if ( Array.Exists( Objects( behaviours ), b => Holding( b ) is { Known: "FireWhenAlternateWeaponIsReadyModel" } other && Fields( other, b, 0, 4 ) > 0 ) ) continue;
+				// A weapon that stands in for another, firing from its side of the tower when the target is there, isn't one more weapon.
+				bool standsIn = Array.Exists( Objects( behaviours ), b => Holding( b ) is { Known: "FireWhenAlternateWeaponIsReadyModel" } other && Fields( other, b, 0, 4 ) > 0 );
 				if ( !(rate > 0) || ReadProjectile( projectile, 0 ) is not { } thrown || !thrown.Useful ) continue;
 				var let = ReadEmission( emission, out bool instant );
 				if ( instant ) thrown.Instant = true;
@@ -2990,12 +3027,14 @@ internal sealed partial class GameModel
 				(int From, int To, bool Random)? cycle = null;
 				bool aloft = false;
 				(float Every, int Count)? bursts = null;
-				int aircraftState = -1;
+				int aircraftState = -1, alsoFires = -1;
 				(int States, int From)? turns = null;
 				foreach ( int behaviour in Objects( behaviours ) )
 				{
 					var held = Holding( behaviour );
 					if ( held?.Known == "FireFromAirUnitModel" ) aloft = true;
+					// The weapon of the attack that stands in for it.
+					if ( held?.Known == "FireAlternateWeaponModel" ) alsoFires = (int)Row( held, behaviour, "i" )[0];
 					// The state its aircraft plays as it fires.
 					if ( held?.Known == "AnimateAirUnitOnFireModel" ) aircraftState = (int)Row( held, behaviour, "i" )[0];
 					// How long between shots, the same in frames, how many shots a burst, and whether the clip empties.
@@ -3057,9 +3096,16 @@ internal sealed partial class GameModel
 						complaints.Add( e.Message );
 					}
 				}
-				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin, Alternates = [.. alternates.OrderByDescending( a => a.Priority )], SecondFired = second, Animation = weaponAnimations.GetValueOrDefault( weapon, -1 ), Cycle = cycle ?? Taking( turns, weaponAnimations.GetValueOrDefault( weapon, -1 ) ), FromAircraft = aloft, Burst = bursts, AircraftState = aircraftState } );
+				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin, Alternates = [.. alternates.OrderByDescending( a => a.Priority )], SecondFired = second, Animation = weaponAnimations.GetValueOrDefault( weapon, -1 ), Cycle = cycle ?? Taking( turns, weaponAnimations.GetValueOrDefault( weapon, -1 ) ), FromAircraft = aloft, Burst = bursts, AircraftState = aircraftState, AlsoFires = alsoFires, Follows = standsIn } );
+				places.Add( place );
 			}
-			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, Filters = [.. aims] };
+			// A weapon with another to stand in for it has that one fire instead, from its own side, when the target is there.
+			for ( int i = 0; i < weapons.Count; i++ )
+			{
+				int other = weapons[i].AlsoFires >= 0 ? places.IndexOf( weapons[i].AlsoFires ) : -1;
+				if ( other >= 0 && other != i && weapons[other].Follows ) weapons[i] = weapons[i] with { Then = weapons[other] };
+			}
+			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, Filters = [.. aims], Turned = turned };
 		}
 
 		// AlternateProjectileModel: projectile, emission, interval, animation, priority. AlternatingEjectEffectModel:
@@ -3342,6 +3388,14 @@ internal sealed partial class GameModel
 				case "HeightOffsetProjectileModel":
 					projectile.Heights = Floats( (int)Row( section, id, "i|oo" )[1] ) ?? [];
 					break;
+				// What it lets go from the bloon it hurts, how, and how long before it may again.
+				case "EmitOnDamageModel":
+				{
+					var row = Row( section, id, "i|oof" );
+					if ( depth < Deepest && ReadProjectile( (int)row[1], depth + 1 ) is { Useful: true } shrapnel )
+						projectile.OnDamage = (shrapnel, ReadEmission( (int)row[2], out _ ), (float)row[3]);
+					break;
+				}
 				// How often it forgets the bloons it has hit, so it can hit them again.
 				case "ClearHitBloonsModel":
 					projectile.Forgets = (float)Row( section, id, "i|f" )[1];
@@ -3499,6 +3553,12 @@ internal sealed partial class GameModel
 					var filters = FiltersOf( [.. single, .. Objects( (int)row[6] )] );
 					foreach ( int given in Objects( (int)row[7] ) )
 					{
+						// What the bloon lets go when it pops while it has this: a projectile, how, and a pierce in place of its own.
+						if ( Holding( given ) is { Known: "EmitOnPopModel" } emits && Row( emits, given, "oofb" ) is var emit && depth < Deepest && ReadProjectile( (int)emit[0], depth + 1 ) is { Useful: true } shards )
+							projectile.OnPop = [.. projectile.OnPop, new( (float)row[4], shards with { Pierce = (float)emit[2] > 0 ? (float)emit[2] : shards.Pierce }, ReadEmission( (int)emit[1], out _ ), 0, null )];
+						// Cash it gives when it pops while it has this: so much, and so many times what it is worth, with what is shown.
+						if ( Holding( given ) is { Known: "GiveCashOnPopModel" } pays && Row( pays, given, "ffsfb" ) is var pay )
+							projectile.OnPop = [.. projectile.OnPop, new( (float)row[4], null, null, (float)pay[1], pay[2] is string { Length: > 0 } cashShown ? new Effect( cashShown, (float)pay[3], 1 ) : null, (float)pay[0] )];
 						if ( Holding( given ) is not { Known: "DamageOverTimeModel" } dots ) continue;
 						// Damage, how many at a time, what stops it (and stopped it at first), how often, what is
 						// shown and for how long, whether it starts at once, whether that turns with the bloon,

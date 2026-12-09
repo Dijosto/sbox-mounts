@@ -1351,6 +1351,16 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// <summary>
 	/// Uses each weapon that is ready of the tower, or of one it keeps, on the bloon furthest along within its range.
 	/// </summary>
+	/// <summary>
+	/// The weapon that fires at what is there: one standing in for it on that side of the tower, or itself.
+	/// </summary>
+	GameModel.Weapon Side( GameModel.Weapon weapon, Vector3 at )
+	{
+		if ( weapon.Then is not { } other || MathF.Sign( other.Eject.x ) == MathF.Sign( weapon.Eject.x ) ) return weapon;
+		float across = Vector3.Dot( at - WorldPosition, Vector3.Cross( Vector3.Up, WorldRotation.Forward ) );
+		return MathF.Sign( across ) == MathF.Sign( other.Eject.x ) ? other : weapon;
+	}
+
 	// The shots of bursts still to come: when the next is, and how many are left.
 	readonly List<(TimeUntil Next, GameModel.Weapon Weapon, GameModel.Attack Attack, int Left)> bursting = [];
 
@@ -1405,7 +1415,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 					Grow( weapon, attack, from );
 					continue;
 				}
-				if ( !ready[mine] ) continue;
+				if ( !ready[mine] || weapon.Follows ) continue;
 				if ( !sought )
 				{
 					target = Target( from, attack, flies );
@@ -1418,9 +1428,12 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				ready[mine] = every;
 				// One that throws more often than the game is drawn throws all it should have since.
 				int throws = every > 0 && every < Time.Delta ? Math.Clamp( (int)(Time.Delta / every), 1, MostThrows ) : 1;
-				for ( int thrown = throws - 1; thrown >= 0 && (target.IsValid() || foe.IsValid()); thrown-- ) Use( weapon, attack, from, target, helper, thrown * every, foe );
+				// Where another weapon stands in for it on the side the target is, that one fires.
+				var firing = Side( weapon, target?.WorldPosition ?? (foe.IsValid() ? foe.WorldPosition : WorldPosition) );
+				for ( int thrown = throws - 1; thrown >= 0 && (target.IsValid() || foe.IsValid()); thrown-- ) Use( firing, attack, from, target, helper, thrown * every, foe );
 				// One that fires in bursts has the rest of the burst to come.
 				if ( helper < 0 && weapon.Burst is { Count: > 1 } burst ) bursting.Add( (burst.Every, weapon, attack, burst.Count - 1) );
+
 			}
 		}
 	}
@@ -1517,7 +1530,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		}
 		else
 		{
-			if ( turns && !aircraft.IsValid() ) WorldRotation = Rotation.LookAt( aim.WithZ( 0 ) );
+			// A tower the game turns faces what it attacks, or as far round past it as the game says.
+			if ( turns && !aircraft.IsValid() && attack.Turned is { } round ) WorldRotation = Rotation.LookAt( aim.WithZ( 0 ) ) * Rotation.FromYaw( round );
 			if ( animated > AnimationGap )
 			{
 				animated = 0;
@@ -1536,7 +1550,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		if ( !flown && !weapon.Eject.IsNearZeroLength )
 		{
 			var feet = helper >= 0 ? Where( helper ) : WorldPosition;
-			var ahead = turns ? aim.WithZ( 0 ).Normal : (helper >= 0 && helpers[helper].Shown.IsValid() ? helpers[helper].Shown.WorldRotation : WorldRotation).Forward;
+			// The tower's own weapons are where it faces, as it has turned or not; a helper's, the way it aims.
+			var ahead = helper < 0 ? WorldRotation.Forward : turns ? aim.WithZ( 0 ).Normal : (helpers[helper].Shown.IsValid() ? helpers[helper].Shown.WorldRotation : WorldRotation).Forward;
 			from = feet + (ahead * weapon.Eject.y + Vector3.Cross( Vector3.Up, ahead ) * weapon.Eject.x + Vector3.Up * weapon.Eject.z) * BloonsTD6Mount.Scale;
 			if ( !thrown.Waits && weapon.Spin == 0 && !(aimed - from).IsNearZeroLength ) aim = (aimed - from).Normal;
 		}
