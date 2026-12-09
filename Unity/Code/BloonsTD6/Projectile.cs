@@ -192,6 +192,8 @@ public sealed class Projectile : Component
 		else
 		{
 			projectile.flight = Flight.Lying;
+			// What falls comes down straight below where it was let go, to as high as the bloons go along the ground.
+			if ( model.FallsFor > 0 ) projectile.goal = from.WithZ( goal.z );
 		}
 		if ( model.Emitted is { } emitted ) Shown( emitted.Asset, from, Rotation.LookAt( projectile.heading.WithZ( 0 ).IsNearZeroLength ? Vector3.Forward : projectile.heading.WithZ( 0 ) ), emitted.Lifespan, emitted.Scale );
 		projectile.Size();
@@ -600,6 +602,10 @@ public sealed class Projectile : Component
 		flown += step;
 		switch ( flight )
 		{
+			case Flight.Lying when model.FallsFor > 0 && before != goal:
+				// It falls at an even pace to where it lies, taking as long as the game says.
+				after = Vector3.Lerp( from, goal, Math.Clamp( made / model.FallsFor, 0, 1 ) );
+				break;
 			case Flight.Curve:
 				float radius = from.Distance( centre );
 				after = centre + Rotation.FromAxis( Vector3.Up, flown / radius * (180 / MathF.PI) ) * (from - centre);

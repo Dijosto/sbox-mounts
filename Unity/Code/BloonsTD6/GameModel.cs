@@ -257,6 +257,9 @@ internal sealed partial class GameModel
 		/// <summary>How old it is when it begins to fade out over the rest of its life (none if not above zero).</summary>
 		public float FadesAt;
 
+		/// <summary>How long what is let go above the ground takes to fall to it (it doesn't fall if not above zero).</summary>
+		public float FallsFor;
+
 		/// <summary>How often it forgets what it has hit and can hit it again (never if not above zero).</summary>
 		public float Forgets;
 
@@ -3407,6 +3410,10 @@ internal sealed partial class GameModel
 				// How old it is when it begins to fade out.
 				case "FadeProjectileModel":
 					projectile.FadesAt = (float)Row( section, id, "i|f" )[1];
+					break;
+				// How long it takes to fall from where it was let go to the ground: a plane's pineapple.
+				case "FallToGroundModel":
+					projectile.FallsFor = (float)Row( section, id, "i|fbf" )[1];
 					break;
 				// How fast it speeds up and to what, how fast its turning speeds up and to what, and whether it slows instead.
 				case "AccelerateModel":
