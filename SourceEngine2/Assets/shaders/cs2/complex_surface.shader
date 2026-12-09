@@ -2,8 +2,9 @@ import sbox.surface.v1;
 #include "sbox/classes/light.slangh"
 #include "cubemap_fog.slangh"
 #include "surface_layers.slangh"
-
-static float3 directTransmission;
+#include "environment_brdf.slangh"
+#include "sbox/classes/env_map.slangh"
+#include "sbox/lighting.slangh"
 
 SamplerState WrapUClampV < Filter( ANISOTROPIC ); MaxAniso( 8 ); AddressU( WRAP ); AddressV( CLAMP ); >;
 SamplerState MirrorUWrapV < Filter( ANISOTROPIC ); MaxAniso( 8 ); AddressU( MIRROR ); AddressV( WRAP ); >;
@@ -11,6 +12,7 @@ SamplerState WrapUBorderV < Filter( ANISOTROPIC ); MaxAniso( 8 ); AddressU( WRAP
 
 public struct ComplexUvs
 {
+	public float2 LightmapUv : TEXCOORD3;
 	public float2 Primary;
 	public float2 DetailUv : TEXCOORD1;
 	public float4 Tint : COLOR0;
@@ -29,6 +31,9 @@ public struct ComplexSurface : ISurface
 	[Sampler( Filter.Anisotropic, Address.Clamp, 8 )] SamplerState ClampSampler;
 	[Sampler( Filter.Anisotropic, Address.Border, 8 )] SamplerState BorderSampler;
 	[Srgb, Opacity] Texture2D Color;
+	Texture2D EnvironmentBrdf;
+	[Sampler( Filter.Bilinear, Address.Clamp )] SamplerState BrdfSampler;
+	[Feature] bool EnvironmentBrdfLookup;
 	Texture2D Normal;
 	Texture2D AmbientOcclusion;
 	Texture2D TintMask;
@@ -190,14 +195,7 @@ public struct ComplexSurface : ISurface
 		}
 		if ( TransmissiveBackfaceNdotl )
 		{
-			float3 transmission = UseAlbedoForTransmissive ? o.Albedo : i.Sample( TransmissiveColor, uv, TransmissionSampler ).rgb * tint;
-			if ( LightmappedLight::UsesLightmaps() )
-				directTransmission = transmission;
-			else
-			{
-				o.BackfaceTransmission = true;
-				o.Transmission = transmission;
-			}
+			o.Transmission = UseAlbedoForTransmissive ? o.Albedo : i.Sample( TransmissiveColor, uv, TransmissionSampler ).rgb * tint;
 		}
 		o.Opacity = pow( i.VertexTint.a * i.Varyings.Tint.a, FadeExponent ) * ( AlphaTest || Translucent ? color.a : 1 );
 		if ( Translucent ) o.Opacity *= OpacityScale;
@@ -209,17 +207,85 @@ public struct ComplexSurface : ISurface
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
 	}
 
-	public float3 Light( SurfaceOutput o, SurfaceInput<Varyings> i, LightSample light )
+	void ApplyEnvironmentReflection( SurfaceInput<Varyings> i, SurfaceOutput o, inout SurfaceLight light )
 	{
-		if ( !TransmissiveBackfaceNdotl || !LightmappedLight::UsesLightmaps() ) return 0;
-		float3 normal = DontFlipBackfaceNormals && !i.FrontFace ? -i.Normal : i.Normal;
-		float back = saturate( -dot( normal, light.Direction ) );
-		float visibility = light.Sun && DisableTransmissiveShadows ? 1 : light.Visibility;
-		return directTransmission * light.Color * ( back * light.Attenuation * visibility );
+		float roughness = dot( light.Roughness, float2( 0.5 ) );
+		float smoothness = saturate( 1 - roughness * roughness );
+		float3 ray = normalize( lerp( o.Normal, reflect( -i.View, o.Normal ), smoothness * (sqrt( smoothness ) + roughness * roughness) ) );
+		float coverage = 0.01;
+		float3 radiance = 0;
+		float4 irradianceSH = 0;
+		ClusterRange probes = Cluster::Query( ClusterItemType_EnvMap, i.ScreenPosition );
+		ClusterForEach( probes )
+		{
+			uint index = probes.Item;
+			float4x3 worldToLocal = EnvMapWorldToLocal( index );
+			float3 position = mul( float4( i.Position, 1 ), worldToLocal );
+			EnvMapBlend blend = EnvMapBlend::At( index, position );
+			if ( !blend.Reaches() ) continue;
+
+			float weight = (1 - coverage) * smoothstep( 0, 1, blend.Coverage() );
+			float3 direction = normalize( mul( float4( ray, 0 ), worldToLocal ) );
+			float3 projected = CubeMapProjection( direction, position, index );
+			float3 lookupDirection = lerp( projected, direction, roughness );
+			radiance += weight * EnvMapColor( index ) * ClusterEnvMapTexture( index ).SampleLevel( g_sTrilinearWrap, lookupDirection, 5 * sqrt( roughness ) ).rgb;
+			irradianceSH += weight * EnvMapNormalizationSH( index );
+			coverage += weight;
+			if ( coverage > 0.99 ) break;
+		}
+
+		float measured = dot( float4( o.Normal, 1 ), irradianceSH / coverage );
+		float target = dot( light.IndirectDiffuse, float3( 0.2125, 0.7154, 0.0721 ) );
+		float normalization = measured > 0 ? saturate( target / measured ) : 1;
+		float3 factor = EnvironmentReflectionFactor( EnvironmentBrdf, BrdfSampler, roughness, dot( o.Normal, i.View ), light.SpecularColor );
+		light.IndirectDiffuse *= 1 - factor;
+		light.IndirectSpecular = radiance / coverage * normalization * factor;
 	}
 
-	public float4 Composite( float4 shaded, SurfaceOutput o, SurfaceInput<Varyings> i )
+	float3 TransmittedLight( SurfaceInput<Varyings> i, SurfaceOutput o )
 	{
-		return FogEnabled && UsesMapCubemapFog() ? ApplyMapCubemapFog( shaded, i, o.Additive ) : shaded;
+		bool lightmapped = LightmappedLight::UsesLightmaps();
+		float3 geometricNormal = DontFlipBackfaceNormals && !i.FrontFace ? -i.Normal : i.Normal;
+		float3 normal = lightmapped ? geometricNormal : o.Normal;
+		float2 lightmapUv = i.Varyings.LightmapUv * g_vLightmapUvScale.xy;
+		uint directAndBaked = Light::Count( i.ScreenPosition );
+		uint count = Light::CountAll( i.ScreenPosition );
+		float3 transmitted = 0;
+		for ( uint k = 0; k < count; ++k )
+		{
+			Light light = Light::From( i.Position, i.ScreenPosition, k, lightmapUv, i.Normal );
+			// The standard surface combiner uses thin transmission for local and indexed lights on models.
+			float strength = k < directAndBaked ? 0.1 : 1;
+			if ( lightmapped )
+				strength = DisableTransmissiveShadows && light.LightData.Type == LightType::LightTypeDirectional ? 1 : light.Visibility;
+			transmitted += light.Color * ( saturate( -dot( normal, light.Direction ) ) * light.Attenuation * strength );
+		}
+		return o.Transmission * transmitted;
+	}
+
+	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
+	{
+		Evaluate( i, o );
+		o = lighting.ApplyDecals( o );
+		if ( !AlphaTest && !Translucent && !AdditiveBlend && i.VertexTint.a < 1 && g_nMSAASampleCount == 1 )
+			OpaqueFadeDepth( (o.Opacity + 0.5 + 1.0 / 255.0) * 0.5, i.ScreenPosition.xy );
+
+		float3 color = o.Albedo * (1 - o.Metalness) + o.Emission;
+		if ( !o.Unlit )
+		{
+			SurfaceLight light = lighting.LightMaterial( o );
+			if ( EnvironmentBrdfLookup ) ApplyEnvironmentReflection( i, o, light );
+			color = light.Color( o );
+			if ( TransmissiveBackfaceNdotl ) color += TransmittedLight( i, o );
+		}
+
+		if ( FogEnabled && UsesMapCubemapFog() )
+			return ApplyMapCubemapFog( float4( color, o.Opacity ), i, o.Additive );
+		if ( o.Fog && lighting.FogEnabled() )
+		{
+			if ( o.Additive ) return float4( color, o.Opacity * Fog::Transmittance( i.Position, i.ScreenPosition.xy ) );
+			color = lighting.VolumetricFog( lighting.Fog( color ) );
+		}
+		return float4( color, o.Opacity );
 	}
 }

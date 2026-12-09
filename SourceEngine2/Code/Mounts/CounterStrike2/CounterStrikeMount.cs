@@ -85,13 +85,16 @@ public sealed partial class CounterStrikeMount : SourceEngine2.Source2GameMount
 
 	protected override void ConfigureMaterial( Sandbox.Material material )
 	{
-		if ( material.ShaderName == "shaders/cs2/lightmapped_generic.shader" )
+		bool usesEnvironmentBrdf = material.ShaderName switch
 		{
-			if ( material.GetFeature( "F_SPECULAR_INDIRECT" ) != 0 && environmentBrdf.Value is { } lookup )
-			{
-				material.Set( "EnvironmentBrdf", lookup );
-				material.SetFeature( "F_ENVIRONMENT_BRDF_LOOKUP", 1 );
-			}
+			"shaders/cs2/complex_surface.shader" => material.GetFeature( "F_UNLIT" ) == 0,
+			"shaders/cs2/lightmapped_generic.shader" => material.GetFeature( "F_SPECULAR_INDIRECT" ) != 0,
+			_ => false
+		};
+		if ( usesEnvironmentBrdf && environmentBrdf.Value is { } lookup )
+		{
+			material.Set( "EnvironmentBrdf", lookup );
+			material.SetFeature( "F_ENVIRONMENT_BRDF_LOOKUP", 1 );
 			return;
 		}
 

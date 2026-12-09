@@ -1,5 +1,6 @@
 import sbox.surface.v1;
 #include "specular.slangh"
+#include "environment_brdf.slangh"
 #include "blend.slangh"
 #include "texture_coordinates.slangh"
 
@@ -94,12 +95,7 @@ public struct LightmappedGeneric : ISurface
 		if ( SpecularIndirect && EnvironmentBrdfLookup )
 		{
 			float roughness = dot( light.Roughness, float2( 0.5 ) );
-			float grazing = sqrt( 1 - saturate( dot( o.Normal, i.View ) ) );
-			float2 uv = (float2( roughness, grazing ) * 63 + 0.5) / 64;
-			float2 brdf = i.SampleLevel( EnvironmentBrdf, uv, 0, BrdfSampler ).rg;
-			float3 singleScatter = lerp( brdf.x, brdf.y, light.SpecularColor );
-			float3 averageFresnel = lerp( light.SpecularColor, float3( 1 ), 1.0 / 21.0 );
-			light.IndirectDiffuse *= 1 - singleScatter / (1 - averageFresnel * (1 - brdf.y));
+			light.IndirectDiffuse *= 1 - EnvironmentReflectionFactor( EnvironmentBrdf, BrdfSampler, roughness, dot( o.Normal, i.View ), light.SpecularColor );
 		}
 		return FinishSpecular( i, lighting, o, light, SpecularDirect, SpecularIndirect );
 	}
