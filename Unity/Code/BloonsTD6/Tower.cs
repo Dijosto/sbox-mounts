@@ -996,7 +996,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			wielded.Clear();
 			for ( int i = 0; i < armedAbilities.Length; i++ )
 			{
-				var (cool, use) = kept.TryGetValue( armedAbilities[i], out var times ) ? times : (0, 0);
+				var (cool, use) = kept.TryGetValue( armedAbilities[i], out var times ) ? times : ((TimeUntil)tower.Abilities[i].FirstReady, (TimeUntil)0);
 				cooled.Add( cool );
 				used.Add( use );
 				wielded.Add( [] );
@@ -1013,7 +1013,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			var ability = tower.Abilities[i];
 			if ( cooled.Count <= i )
 			{
-				cooled.Add( 0 );
+				cooled.Add( ability.FirstReady );
 				used.Add( 0 );
 				wielded.Add( [] );
 			}
@@ -1505,6 +1505,9 @@ public abstract class Tower : BaseNpc, Component.IPressable
 					target = Target( from, attack, flies );
 					sought = true;
 				}
+				// What lies in wait on the track is laid while there are bloons on their way anywhere, as the game lays it all
+				// through a round, not only once one is near.
+				if ( target is null && weapon.Projectile.Waits ) target = Scene.GetAll<Bloon>().FirstOrDefault( b => b.Stats is not null && !b.Dying && b.Track.IsValid() );
 				// With no bloon to attack, it attacks an NPC that is hostile.
 				var foe = target is null ? Foe( from, attack ) : null;
 				if ( target is null && foe is null ) break;
@@ -1585,6 +1588,13 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		if ( thrown.Waits )
 		{
 			if ( TrackWithin( from, range ) is not { } spot ) return;
+			goal = spot;
+			aim = (goal - from).WithZ( 0 ).Normal;
+		}
+		// What is put down somewhere of the tower's own goes to a spot round it, not at the bloon.
+		else if ( attack.Places is { } places )
+		{
+			if ( SpotFor( places ) is not { } spot ) return;
 			goal = spot;
 			aim = (goal - from).WithZ( 0 ).Normal;
 		}
@@ -1688,6 +1698,40 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		}
 		if ( markers.Length > 0 ) marked += emission.Count;
 		if ( emission.Also is { } also ) Projectile.Launch( GameObject, also, from, aim, target, goal, range, 0 );
+	}
+
+	// How many spots round the tower are tried for one to put something down on.
+	const int SpotTries = 24;
+
+	/// <summary>
+	/// A spot on land between so near and so far from the tower, apart from what it has put down already, and
+	/// within so far of the track where one like that can be had: the game's sentries go near the track.
+	/// </summary>
+	Vector3? SpotFor( (float Near, float Far, float Track, float Apart) places )
+	{
+		float scale = BloonsTD6Mount.Scale;
+		bool anyWet = Scene.FindAllWithTag( "water" ).Any();
+		Vector3? fallback = null;
+		for ( int i = 0; i < SpotTries; i++ )
+		{
+			float away = MathF.Sqrt( Game.Random.Float( places.Near * places.Near, places.Far * places.Far ) ) * scale;
+			var spot = WorldPosition + Rotation.FromYaw( Game.Random.Float( 0, 360 ) ).Forward * away;
+			var ground = Scene.Trace.Ray( spot + Vector3.Up * away, spot + Vector3.Down * away ).WithoutTags( "npc", "player", "trigger", "water", "projectile" ).Run();
+			if ( !ground.Hit ) continue;
+			spot = ground.EndPosition;
+			if ( anyWet && Scene.Trace.Sphere( InWater, spot, spot + Vector3.Up ).HitTriggersOnly().WithTag( "water" ).Run().Hit ) continue;
+			if ( Kept.Any( k => (WorldPosition + k).WithZ( 0 ).Distance( spot.WithZ( 0 ) ) < places.Apart * scale ) ) continue;
+			if ( !(places.Track > 0) || Scene.GetAll<BloonTrack>().Any( t => NearTrack( t, spot, places.Track * scale ) ) ) return spot;
+			fallback ??= spot;
+		}
+		return fallback;
+	}
+
+	static bool NearTrack( BloonTrack track, Vector3 at, float within )
+	{
+		if ( track.Points.Count < 2 ) return false;
+		track.NearestDistance( at, out float away );
+		return away <= within;
 	}
 
 	/// <summary>

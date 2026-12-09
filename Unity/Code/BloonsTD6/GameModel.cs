@@ -452,6 +452,13 @@ internal sealed partial class GameModel
 
 		/// <summary>How far round past what it attacks the tower turns, in degrees: none if it doesn't turn.</summary>
 		public float? Turned { get; init; }
+
+		/// <summary>
+		/// Where it puts what it throws instead of at a bloon, if it puts it somewhere of its own: anywhere on land
+		/// between so near and so far from the tower, rather within so far of the track, and so far from what it
+		/// put down before, in the game's units.
+		/// </summary>
+		public (float Near, float Far, float Track, float Apart)? Places { get; init; }
 	}
 
 	/// <summary>
@@ -569,6 +576,14 @@ internal sealed partial class GameModel
 	/// </summary>
 	public sealed record Ability( string Name, float Cooldown, Attack[] Attacks, float Lasts, bool Instead, Weapon[] Once, Tower[] Makes, int Hurts, Effect? Shown, string[] Sounds )
 	{
+		/// <summary>
+		/// Whether it can be used as soon as the tower has it: else, as in the game, it is a third of its cooldown away.
+		/// </summary>
+		public bool StartsReady { get; init; }
+
+		/// <summary>How long until a tower that has just been given it can use it.</summary>
+		public float FirstReady => StartsReady ? 0 : Cooldown / 3;
+
 		/// <summary>
 		/// What it does for towers, each for so many seconds.
 		/// </summary>
@@ -1386,6 +1401,7 @@ internal sealed partial class GameModel
 			("HeightOffsetProjectileModel", "FreezeModel", 7),
 			("FireAlternateWeaponModel", "EjectEffectModel", 5),
 			("RotateToTargetModel", "FigureEightPatternModel", 25),
+			("RandomPositionModel", "FigureEightPatternModel", 15),
 			("RotateToPointerModel", "FigureEightPatternModel", 22),
 			("LinkDisplayScaleToTowerRangeModel", "ParagonAssetSwapModel", -28),
 			("EmitOnPopModel", "GrowBlockModel", -10),
@@ -2225,7 +2241,8 @@ internal sealed partial class GameModel
 		const float AnyRange = 10000, CountedFor = 10, CountedAttack = 0.5f;
 
 		// What follows an ability's names, picture and behaviours, and where in it is how long it takes to be ready again.
-		const int AbilityRest = 49, AbilityCooldown = 45;
+		// and whether it is ready as soon as the tower has it.
+		const int AbilityRest = 49, AbilityCooldown = 45, AbilityStartsReady = 28;
 
 		// An attack an ability turns on: the attacks, seven flags, of which the third turns the tower's own
 		// attacks off, and how long they stay on.
@@ -2238,7 +2255,7 @@ internal sealed partial class GameModel
 		{
 			try
 			{
-				var (name, picture, behaviours, cooldown) = Uneven( section, id, 0, ( ref int at ) =>
+				var (name, picture, behaviours, cooldown, startsReady) = Uneven( section, id, 0, ( ref int at ) =>
 				{
 					// Its class's name, the name it is shown by and what it is said to do, then its picture.
 					Text( ref at, true );
@@ -2249,7 +2266,7 @@ internal sealed partial class GameModel
 					at += 6;
 					Text( ref at, true );
 					at += AbilityRest;
-					return (shown, icon, holds, F32( at - AbilityRest + AbilityCooldown ));
+					return (shown, icon, holds, F32( at - AbilityRest + AbilityCooldown ), data[at - AbilityRest + AbilityStartsReady] != 0);
 				} );
 
 				var attacks = new List<Attack>();
@@ -2769,7 +2786,7 @@ internal sealed partial class GameModel
 				}
 				// What the game ends as the ability does lasts only as long as it.
 				if ( effectEnds && MathF.Max( lasts, shields ) is > 0 and var over && effect is { } ending ) effect = ending with { Lifespan = MathF.Min( ending.Lifespan, over ) };
-				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { Icon = picture, Helps = [.. helps], Becomes = becomes, Gives = [.. gives], Cash = cash, Owed = owed, Repaid = repaid, CashFor = cashFor, CashPer = cashPer, MostCash = mostCash, Lives = lives, Guise = guise, GuiseFor = guiseFor, SlowsTo = slowsTo, SlowsFor = slowsFor, SlowWithin = slowWithin, SlowsTag = slowsTag, Readies = readies, Ends = ends, EndsAfter = endsAfter, Barrage = barrage, Faster = faster, Jumps = jumps, Shields = shields };
+				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { StartsReady = startsReady, Icon = picture, Helps = [.. helps], Becomes = becomes, Gives = [.. gives], Cash = cash, Owed = owed, Repaid = repaid, CashFor = cashFor, CashPer = cashPer, MostCash = mostCash, Lives = lives, Guise = guise, GuiseFor = guiseFor, SlowsTo = slowsTo, SlowsFor = slowsFor, SlowWithin = slowWithin, SlowsTag = slowsTag, Readies = readies, Ends = ends, EndsAfter = endsAfter, Barrage = barrage, Faster = faster, Jumps = jumps, Shields = shields };
 			}
 			catch ( InvalidDataException e )
 			{
@@ -3034,8 +3051,14 @@ internal sealed partial class GameModel
 			Effect? meanwhile = null, ending = null;
 			float lingers = 0;
 			float? turned = null;
+			(float, float, float, float)? spotted = null;
 			foreach ( int behaviour in Objects( I32( at + 4 ) ) )
 			{
+				// Whether it is on a sub-tower; then how near and how far, how wide a spot, its square, whether it can be
+				// picked, how far apart, whether it leaves the tower's place out, the ground it looks for (by name), two flags,
+				// how near the track it would rather be, and the towers it is for (by name).
+				if ( Holding( behaviour ) is { Known: "RandomPositionModel" } spots && Row( spots, behaviour, RandomPositionLayout ) is var spot )
+					spotted = ((float)spot[1], (float)spot[2], (float)spot[11], (float)spot[6]);
 				if ( Holding( behaviour ) is { Known: "AttackFilterModel" } filter )
 				{
 					if ( HidesCamo( I32( Fields( filter, behaviour, 0, 4 ) ) ) ) seesCamo = false;
@@ -3153,12 +3176,13 @@ internal sealed partial class GameModel
 				int other = weapons[i].AlsoFires >= 0 ? places.IndexOf( weapons[i].AlsoFires ) : -1;
 				if ( other >= 0 && other != i && weapons[other].Follows ) weapons[i] = weapons[i] with { Then = weapons[other] };
 			}
-			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned };
+			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned, Places = spotted };
 		}
 
 		// AlternateProjectileModel: projectile, emission, interval, animation, priority. AlternatingEjectEffectModel:
 		// an EjectEffectModel's effect, lifespan, fullscreen and four flags, then the second asset (a byte when empty), effect and lifespan.
 		// CycleAnimationModel: the first and last animation state it goes through, how it loops (by name), and whether at random.
+		const string RandomPositionLayout = "b|ffffbfbzbbfz";
 		const string AlternateLayout = "ooiii", AlternatingEjectLayout = "ofibbbb|yof", CycleLayout = "iizb";
 
 		readonly Dictionary<int, object[][]> decoded = [];
