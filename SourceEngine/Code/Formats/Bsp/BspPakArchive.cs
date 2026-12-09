@@ -1,5 +1,6 @@
 using System;
 using System.IO.Compression;
+using System.Text;
 
 namespace Source1;
 
@@ -29,6 +30,9 @@ internal sealed class BspPakArchive : IContentArchive
 			_pakOffset = start + offset;
 			_pakLength = length;
 			using var pak = ArchiveFile.OpenSlice( stream, _pakOffset, _pakLength );
+			if ( TryReadDirectory( pak ) )
+				return;
+
 			// Use the ZIP reader to validate and decode names, but only retain the metadata
 			// needed to open entries. Its entry objects and directory buffers are much larger.
 			using var archive = new ZipArchive( pak, ZipArchiveMode.Read, leaveOpen: true );
@@ -59,6 +63,75 @@ internal sealed class BspPakArchive : IContentArchive
 		finally
 		{
 			stream.Dispose();
+		}
+	}
+
+	/// <summary>
+	/// Reads the central directory straight into <see cref="_files"/>, decoding names as UTF-8 like the ZIP reader does.
+	/// False, with nothing kept, for anything it leaves to the ZIP reader: ZIP64 fields, multiple disks or an entry count that doesn't match.
+	/// </summary>
+	private bool TryReadDirectory( Stream pak )
+	{
+		Span<byte> end = stackalloc byte[22];
+		pak.Position = GetDirectoryOffset( pak, end );
+		var count = BitConverter.ToUInt16( end.Slice( 10, 2 ) );
+		if ( BitConverter.ToUInt16( end.Slice( 4, 2 ) ) != 0 || BitConverter.ToUInt16( end.Slice( 6, 2 ) ) != 0
+			|| BitConverter.ToUInt16( end.Slice( 8, 2 ) ) != count || count == ushort.MaxValue )
+			return false;
+
+		_files.EnsureCapacity( count );
+		Span<byte> header = stackalloc byte[46];
+		var name = new byte[256];
+		for ( var i = 0; i < count; i++ )
+		{
+			if ( pak.Length - pak.Position < header.Length )
+				return Reject();
+			pak.ReadExactly( header );
+			if ( BitConverter.ToUInt32( header[..4] ) != 0x02014B50 )
+				return Reject();
+
+			ushort method = BitConverter.ToUInt16( header.Slice( 10, 2 ) );
+			uint compressedLength = BitConverter.ToUInt32( header.Slice( 20, 4 ) );
+			uint length = BitConverter.ToUInt32( header.Slice( 24, 4 ) );
+			int nameLength = BitConverter.ToUInt16( header.Slice( 28, 2 ) );
+			int skipLength = BitConverter.ToUInt16( header.Slice( 30, 2 ) ) + BitConverter.ToUInt16( header.Slice( 32, 2 ) );
+			uint headerOffset = BitConverter.ToUInt32( header.Slice( 42, 4 ) );
+			if ( compressedLength == uint.MaxValue || length == uint.MaxValue || headerOffset == uint.MaxValue
+				|| BitConverter.ToUInt16( header.Slice( 34, 2 ) ) == ushort.MaxValue )
+				return Reject();
+			if ( nameLength + skipLength > pak.Length - pak.Position )
+				throw new InvalidDataException( "BSP pak ZIP directory entry is truncated." );
+			if ( method == 14 && headerOffset > pak.Length - 30 )
+				throw new InvalidDataException( "BSP pak LZMA entry has an invalid local header offset." );
+
+			if ( name.Length < nameLength )
+				name = new byte[nameLength];
+			pak.ReadExactly( name, 0, nameLength );
+			pak.Position += skipLength;
+
+			var fullName = Encoding.UTF8.GetString( name, 0, nameLength );
+			var path = fullName.Replace( '\\', '/' ).TrimStart( '/' );
+			if ( path.EndsWith( '/' ) )
+				continue;
+			if ( !_files.TryAdd( path, new PakEntry( fullName, length, compressedLength, headerOffset, method ) ) )
+				throw new InvalidDataException( $"Duplicate BSP pak entry '{path}'." );
+		}
+
+		// The ZIP reader rejects a directory with more entries than the end record counts
+		if ( pak.Length - pak.Position >= 4 )
+		{
+			Span<byte> next = stackalloc byte[4];
+			pak.ReadExactly( next );
+			if ( BitConverter.ToUInt32( next ) == 0x02014B50 )
+				return Reject();
+		}
+
+		return true;
+
+		bool Reject()
+		{
+			_files.Clear();
+			return false;
 		}
 	}
 
@@ -111,6 +184,14 @@ internal sealed class BspPakArchive : IContentArchive
 	private static long GetDirectoryOffset( Stream stream )
 	{
 		Span<byte> end = stackalloc byte[22];
+		return GetDirectoryOffset( stream, end );
+	}
+
+	/// <summary>
+	/// The central directory's offset, with the end record it came from in <paramref name="end"/>.
+	/// </summary>
+	private static long GetDirectoryOffset( Stream stream, Span<byte> end )
+	{
 		if ( stream.Length < end.Length )
 			throw new InvalidDataException( "BSP pak ZIP end record is truncated." );
 		stream.Position = stream.Length - end.Length;
