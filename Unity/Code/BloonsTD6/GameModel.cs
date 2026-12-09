@@ -79,6 +79,12 @@ internal sealed partial class GameModel
 	{
 		public static readonly Emission One = new( Emit.Single, 1, 0 );
 
+		/// <summary>How far from what it aims at each lands, at random: a mortar's shells.</summary>
+		public float Scatter { get; init; }
+
+		/// <summary>Another projectile it lets go with each throw.</summary>
+		public Projectile Also { get; init; }
+
 		/// <summary>
 		/// Of projectiles let go side by side: how far ahead of the weapon they start, and how far to the side the first is.
 		/// </summary>
@@ -238,6 +244,23 @@ internal sealed partial class GameModel
 		/// <summary>It shoves blimps back along the track as it hits them, the bigger the less.</summary>
 		public (float By, float Moab, float Bfb, float Ddt, float Zomg)? Shoves;
 		public bool ShovesOnlyBlimps;
+
+		/// <summary>
+		/// On hitting a bloon it goes on to the nearest it hasn't hit, within so far (but no nearer than so far),
+		/// as many times as it may: a glaive. With none to go to, it is spent if <c>Ends</c>.
+		/// </summary>
+		public (float Within, float Least, int Most, bool Ends)? Ricochets;
+
+		/// <summary>It gathers speed as it goes, so much a second, up to the most (or loses it, down to the most).</summary>
+		public (float By, float Most)? Speeds;
+
+		/// <summary>How old it is when it begins to fade out over the rest of its life (none if not above zero).</summary>
+		public float FadesAt;
+
+		/// <summary>
+		/// As it goes it lets another projectile go so often at a bloon within its reach, if it must have one: a ball of lightning.
+		/// </summary>
+		public (Projectile Projectile, Emission Emission, float Every, bool NeedsTarget, float Range, bool Once)? Pulses;
 		public string[] Bolts = [];
 		public float[] BoltLengths = [];
 
@@ -259,7 +282,7 @@ internal sealed partial class GameModel
 		/// <summary>
 		/// Whether it does anything to a bloon, itself or by what it makes.
 		/// </summary>
-		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null || Knocks is not null || Blows is not null || Shoves is not null;
+		public bool Useful => Damages || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null || Knocks is not null || Blows is not null || Shoves is not null || Pulses is not null;
 
 		/// <summary>
 		/// What it does for a tower it is thrown at, and for how long: for good if no time. Such a one is
@@ -353,6 +376,8 @@ internal sealed partial class GameModel
 		public (int From, int To, bool Random)? Cycle { get; init; }
 		/// <summary>It goes off from what the tower flies: what doesn't fly from there goes off beneath it, a downdraft.</summary>
 		public bool FromAircraft { get; init; }
+		/// <summary>Each attack is a burst of so many shots, so long apart.</summary>
+		public (float Every, int Count)? Burst { get; init; }
 	}
 
 	/// <summary>
@@ -1295,6 +1320,12 @@ internal sealed partial class GameModel
 			("CycleAnimationModel", "CreateSoundOnProjectileCreatedModel", 5),
 			("KnockbackModel", "KeepInBoundsModel", 2),
 			("FireFromAirUnitModel", "EjectEffectModel", 6),
+			("FadeProjectileModel", "FreezeModel", -5),
+			("RetargetOnContactModel", "ScaleDamageWithTimeModel", -3),
+			("CreateProjectileOnIntervalModel", "CreateProjectileOnExhaustFractionModel", 3),
+			("MultiEmissionModel", "EmissionOverTimeModel", 7),
+			("BurstWeaponBehaviorModel", "AlternateProjectileModel", 11),
+			("RandomTargetSpreadModel", "SingleEmissionModel", -5),
 			("WindModel", "ProjectileModel", -7),
 			("PushBackModel", "ProjectileFilterModel", 6),
 			("AdoraEmissionModel", "EmissionOverTimeModel", -5),
@@ -2924,10 +2955,13 @@ internal sealed partial class GameModel
 				Effect? second = null;
 				(int From, int To, bool Random)? cycle = null;
 				bool aloft = false;
+				(float Every, int Count)? bursts = null;
 				foreach ( int behaviour in Objects( behaviours ) )
 				{
 					var held = Holding( behaviour );
 					if ( held?.Known == "FireFromAirUnitModel" ) aloft = true;
+					// How long between shots, the same in frames, how many shots a burst, and whether the clip empties.
+					if ( held?.Known == "BurstWeaponBehaviorModel" && Row( held, behaviour, "fiib" ) is var burst ) bursts = ((float)burst[0], (int)burst[2]);
 					try
 					{
 						if ( held?.Known == "EmissionsPerRoundFilterModel" ) perRound = I32( Fields( held, behaviour, 0, 4 ) );
@@ -2979,7 +3013,7 @@ internal sealed partial class GameModel
 						complaints.Add( e.Message );
 					}
 				}
-				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin, Alternates = [.. alternates.OrderByDescending( a => a.Priority )], SecondFired = second, Animation = weaponAnimations.GetValueOrDefault( weapon, -1 ), Cycle = cycle, FromAircraft = aloft } );
+				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin, Alternates = [.. alternates.OrderByDescending( a => a.Priority )], SecondFired = second, Animation = weaponAnimations.GetValueOrDefault( weapon, -1 ), Cycle = cycle, FromAircraft = aloft, Burst = bursts } );
 			}
 			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, Filters = [.. aims] };
 		}
@@ -3232,6 +3266,34 @@ internal sealed partial class GameModel
 					// What it looks like, where the projectile itself doesn't say.
 					if ( string.IsNullOrEmpty( projectile.Display ) && Shown( section, id ) is { Length: > 0 } shown ) projectile.Display = shown;
 					break;
+				// How far it looks for the next bloon and how near it may be, how many times, a wait, how it
+				// picks (by name, and a flag) and whether it is spent when there is none.
+				case "RetargetOnContactModel":
+				{
+					var row = Row( section, id, "i|ffifsbb" );
+					projectile.Ricochets = ((float)row[1], (float)row[2], (int)row[3], (bool)row[7]);
+					break;
+				}
+				// What it lets go and how, every so many frames, whether only at a bloon, how far it reaches, how it picks (by name, and a flag),
+				// whether the tower's rate speeds it, whether it goes by the weapon's rate, whether only once, an effect.
+				case "CreateProjectileOnIntervalModel":
+				{
+					var row = Row( section, id, "i|ooibfsbbbbo" );
+					if ( depth < Deepest && ReadProjectile( (int)row[1], depth + 1 ) is { Useful: true } pulsed )
+						projectile.Pulses = (pulsed, ReadEmission( (int)row[2], out _ ), (int)row[3] / 60f, (bool)row[4], (float)row[5], (bool)row[10]);
+					break;
+				}
+				// How old it is when it begins to fade out.
+				case "FadeProjectileModel":
+					projectile.FadesAt = (float)Row( section, id, "i|f" )[1];
+					break;
+				// How fast it speeds up and to what, how fast its turning speeds up and to what, and whether it slows instead.
+				case "AccelerateModel":
+				{
+					var row = Row( section, id, "i|ffffb" );
+					projectile.Speeds = ((bool)row[5] ? -(float)row[1] : (float)row[1], (float)row[2]);
+					break;
+				}
 				// Light, heavy and blimp shares, a name, how long and a count of frames.
 				case "KnockbackModel":
 				{
@@ -3599,6 +3661,12 @@ internal sealed partial class GameModel
 					case "ArcEmissionModel":
 						at = Fields( section, id, Start, 14 );
 						return new( Emit.Arc, I32( at + 10 ), F32( at ) );
+					// Its behaviours, how far from the target each lands, and the marks it is thrown from.
+					case "RandomTargetSpreadModel":
+						return Emission.One with { Scatter = (float)Row( section, id, "o|fo" )[1] };
+					// Its behaviours, and another projectile let go with each.
+					case "MultiEmissionModel":
+						return Emission.One with { Also = ReadProjectile( (int)Row( section, id, "o|o" )[1], 1 ) is { Useful: true } also ? also : null };
 					case "RandomArcEmissionModel":
 						if ( section.End - section.Body != (Start + 14 + 8) * (long)section.Count ) break;
 						at = section.Body + Start * section.Count + 14 * (id - section.First);

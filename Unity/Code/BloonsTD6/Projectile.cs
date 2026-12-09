@@ -43,7 +43,13 @@ public sealed class Projectile : Component
 	/// </summary>
 	[Sync( SyncFlags.FromHost )] public string Art { get; set; }
 
+	/// <summary>
+	/// How much of it shows, from 1 down to 0 as it fades out at the end of its life.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public float Showing { get; set; } = 1;
+
 	string dressed;
+	float shown = 1;
 	GameObject picture;
 
 	GameModel.Projectile model;
@@ -55,6 +61,10 @@ public sealed class Projectile : Component
 	TimeSince made;
 	int depth;
 	readonly HashSet<Bloon> met = [];
+	// How many times it has gone on to another bloon, how long since it last let another projectile go, and whether it has.
+	int bounced;
+	float pulsed;
+	bool pulsedOnce;
 	readonly HashSet<BaseNpc> wounded = [];
 	readonly List<Bloon> born = [];
 
@@ -435,6 +445,7 @@ public sealed class Projectile : Component
 
 	void Dress()
 	{
+		if ( shown != Showing || dressed != Art ) Fade();
 		if ( dressed == Art ) return;
 		dressed = Art;
 		picture?.Destroy();
@@ -448,6 +459,15 @@ public sealed class Projectile : Component
 			if ( drawn.Bounds.Size.x < Upright ) picture.AddComponent<FaceCamera>();
 		}
 		else picture = GameEffect.Make( Art, GameObject );
+		Fade();
+	}
+
+	// Shows as much of it as shows now.
+	void Fade()
+	{
+		shown = Showing;
+		if ( !picture.IsValid() ) return;
+		foreach ( var drawn in picture.GetComponentsInChildren<Component.ITintable>( true ) ) drawn.Color = drawn.Color.WithAlpha( shown );
 	}
 
 	static void Make( GameObject thrower, GameModel.Projectile model, GameModel.When when, Vector3 at, Vector3 heading, int depth )
@@ -477,8 +497,23 @@ public sealed class Projectile : Component
 			size = MathX.Lerp( model.Scales[before], model.Scales[Math.Min( before + 1, sizes - 1 )], through - before );
 		}
 		else if ( model.GrowBy > 0 && model.GrowTo > 0 ) size = MathF.Min( model.GrowTo, model.GrowFrom + model.GrowBy * made );
-		else return;
+		else
+		{
+			Waning();
+			return;
+		}
+		Waning();
 		WorldScale = MathF.Max( size, 0.01f );
+	}
+
+	// What fades does so from its age to fade at to the end of its life: lying, how long it lies; flying, how long it flies.
+	void Waning()
+	{
+		if ( model.FadesAt <= 0 ) return;
+		float life = flight == Flight.Lying ? model.Age : model.Lifespan;
+		if ( life <= model.FadesAt ) return;
+		float left = Math.Clamp( 1 - (made - model.FadesAt) / (life - model.FadesAt), 0, 1 );
+		if ( MathF.Abs( left - Showing ) > 0.02f || (left == 0 && Showing != 0) ) Showing = left;
 	}
 
 	void Face( Vector3 direction )
@@ -493,6 +528,13 @@ public sealed class Projectile : Component
 		if ( !Networking.IsHost || model is null ) return;
 
 		Size();
+		Pulse();
+		// What gathers speed goes faster each moment, up to its most; what loses it, slower down to its most.
+		if ( model.Speeds is { } speeds && flight == Flight.Straight )
+		{
+			float most = speeds.Most * BloonsTD6Mount.Scale;
+			speed = speeds.By >= 0 ? MathF.Min( speed + speeds.By * BloonsTD6Mount.Scale * Time.Delta, MathF.Max( most, speed ) ) : MathF.Max( speed + speeds.By * BloonsTD6Mount.Scale * Time.Delta, MathF.Min( most, speed ) );
+		}
 		turned += model.Spin * Time.Delta;
 		float step = speed * Time.Delta;
 		var before = WorldPosition;
@@ -513,7 +555,7 @@ public sealed class Projectile : Component
 				break;
 			case Flight.Straight:
 				// One that follows its target turns to it; one that has lost it looks for another.
-				if ( model.Homing )
+				if ( model.Homing || bounced > 0 )
 				{
 					if ( !target.IsValid() ) target = Nearest( before );
 					if ( target.IsValid() && !(target.WorldPosition - before).WithZ( 0 ).IsNearZeroLength ) heading = (target.WorldPosition - before).Normal;
@@ -577,6 +619,23 @@ public sealed class Projectile : Component
 			Tell( model, GameModel.When.Contact, bloon.WorldPosition, direction );
 			// What can't be hurt still stops a projectile that has nothing left.
 			Touch( thrower, model, bloon, after, direction, born, depth );
+			if ( model.Ricochets is { } ricochet && pierce > 0 )
+			{
+				// A glaive goes on to the next bloon, if one is near enough.
+				var next = bounced < ricochet.Most ? Nearest( after, ricochet.Within * BloonsTD6Mount.Scale, ricochet.Least * BloonsTD6Mount.Scale ) : null;
+				if ( next is not null )
+				{
+					bounced++;
+					target = next;
+					heading = (next.WorldPosition - after).Normal;
+					flight = Flight.Straight;
+					from = after;
+					flown = 0;
+					reach = after.Distance( next.WorldPosition ) + (next.Radius + width) * 2;
+				}
+				else if ( ricochet.Ends ) pierce = 0;
+				break;
+			}
 		}
 		foreach ( var bloon in born ) met.Add( bloon );
 		born.Clear();
@@ -600,6 +659,40 @@ public sealed class Projectile : Component
 		Tell( model, GameModel.When.Spent, after, direction );
 		Make( thrower, model, GameModel.When.Spent, after, direction, depth );
 		GameObject.Destroy();
+	}
+
+	/// <summary>
+	/// Lets go what it lets go as it goes, when it is time, at the nearest bloon it reaches.
+	/// </summary>
+	void Pulse()
+	{
+		if ( model.Pulses is not { } pulse || (pulse.Once && pulsedOnce) ) return;
+		pulsed += Time.Delta;
+		if ( pulsed < pulse.Every ) return;
+		pulsed = 0;
+		var at = WorldPosition;
+		float reach = pulse.Range * BloonsTD6Mount.Scale;
+		var aim = Nearest( at, reach > 0 ? reach : NoRange * BloonsTD6Mount.Scale, 0 );
+		if ( aim is null && pulse.NeedsTarget ) return;
+		pulsedOnce = true;
+		var toward = aim is null ? heading : (aim.WorldPosition - at).Normal;
+		for ( int i = 0; i < pulse.Emission.Count; i++ ) Launch( thrower, pulse.Projectile, at, Heading( pulse.Emission, i, toward ), aim, aim?.WorldPosition ?? at, reach, depth + 1 );
+	}
+
+	/// <summary>
+	/// The nearest bloon it hasn't met and can touch, no nearer than the least and no further than the most.
+	/// </summary>
+	Bloon Nearest( Vector3 to, float most, float least )
+	{
+		Bloon nearest = null;
+		float best = most;
+		foreach ( var bloon in Scene.GetAll<Bloon>() )
+		{
+			if ( bloon.Stats is null || bloon.Dying || met.Contains( bloon ) || Hidden( bloon, model, thrower ) ) continue;
+			float away = bloon.WorldPosition.Distance( to );
+			if ( away < best && away >= least ) (nearest, best) = (bloon, away);
+		}
+		return nearest;
 	}
 
 	Bloon Nearest( Vector3 to )

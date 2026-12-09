@@ -948,6 +948,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			string readiness = string.Join( " · ", tower.Abilities.Select( ( a, i ) => $"{a.Name}: {(cooled[i] ? "ready" : $"{MathF.Ceiling( cooled[i].Relative )}s")}" ) );
 			if ( readiness != Readiness ) Readiness = readiness;
 		}
+		Burst( tower.Flies, from );
 		if ( own ) Wield( tower.Attacks, tower.Flies, ready, from, -1 );
 		for ( int i = 0; i < helpers.Count; i++ )
 		{
@@ -1290,6 +1291,30 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// <summary>
 	/// Uses each weapon that is ready of the tower, or of one it keeps, on the bloon furthest along within its range.
 	/// </summary>
+	// The shots of bursts still to come: when the next is, and how many are left.
+	readonly List<(TimeUntil Next, GameModel.Weapon Weapon, GameModel.Attack Attack, int Left)> bursting = [];
+
+	/// <summary>
+	/// Fires the next shot of each burst that is due, at whatever is then the target.
+	/// </summary>
+	void Burst( GameModel.Flight flies, Vector3 from )
+	{
+		for ( int i = bursting.Count - 1; i >= 0; i-- )
+		{
+			var (next, weapon, attack, left) = bursting[i];
+			if ( !next ) continue;
+			var target = Target( from, attack, flies );
+			if ( target is null || lifted )
+			{
+				bursting.RemoveAt( i );
+				continue;
+			}
+			Use( weapon, attack, from, target, -1 );
+			if ( left > 1 ) bursting[i] = (weapon.Burst?.Every ?? 0, weapon, attack, left - 1);
+			else bursting.RemoveAt( i );
+		}
+	}
+
 	void Wield( GameModel.Attack[] attacks, GameModel.Flight flies, List<TimeUntil> ready, Vector3 from, int helper )
 	{
 		int index = 0;
@@ -1334,6 +1359,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				// One that throws more often than the game is drawn throws all it should have since.
 				int throws = every > 0 && every < Time.Delta ? Math.Clamp( (int)(Time.Delta / every), 1, MostThrows ) : 1;
 				for ( int thrown = throws - 1; thrown >= 0 && (target.IsValid() || foe.IsValid()); thrown-- ) Use( weapon, attack, from, target, helper, thrown * every, foe );
+				// One that fires in bursts has the rest of the burst to come.
+				if ( helper < 0 && weapon.Burst is { Count: > 1 } burst ) bursting.Add( (burst.Every, weapon, attack, burst.Count - 1) );
 			}
 		}
 	}
@@ -1406,6 +1433,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		}
 
 		var emission = instead?.Emission ?? weapon.Emission;
+		// What scatters lands anywhere so near what it is aimed at.
+		if ( emission.Scatter > 0 ) goal += Rotation.FromYaw( Game.Random.Float( 0, 360 ) ).Forward * (MathF.Sqrt( Game.Random.Float() ) * emission.Scatter * BloonsTD6Mount.Scale);
 		// What the aircraft lets go that doesn't fly goes off on the ground beneath it.
 		bool stays = !(thrown.Speed > 0 || thrown.Returns || thrown.Lobbed || thrown.Instant);
 		if ( weapon.FromAircraft && stays && aircraft.IsValid() ) goal = aircraft.WorldPosition.WithZ( aimed.z );
@@ -1492,6 +1521,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			Projectile.Launch( GameObject, harder > 0 || leads || bonuses.Count > 0 ? thrown.Stronger( harder, 0, leads, bonuses ) : thrown, start, Projectile.Heading( emission, i, aim ), target, goal, range, 0, helper >= 0 && helpers[helper].Stats.Flies is not null, through );
 		}
 		if ( markers.Length > 0 ) marked += emission.Count;
+		if ( emission.Also is { } also ) Projectile.Launch( GameObject, also, from, aim, target, goal, range, 0 );
 	}
 
 	/// <summary>
