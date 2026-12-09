@@ -1,5 +1,10 @@
 import sbox.surface.v1;
 
+public struct GlobalLitPaint
+{
+	public float3 Tint : TEXCOORD1;
+}
+
 [VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" ),
 	ShaderFlagIf( "alphatest", "AlphaTest" ),
 	ShaderFlagIf( "translucent", "Translucent || AdditiveBlend || Mod2x" ),
@@ -8,6 +13,7 @@ import sbox.surface.v1;
 	ShaderFlagIf( "renderbackfaces", "RenderBackfaces" )]
 public struct GlobalLit : ISurface
 {
+	typealias Varyings = GlobalLitPaint;
 	[Srgb, Opacity] Texture2D Color;
 	[Srgb( false ), ParameterKey( "Color" )] Texture2D ColorLinear;
 	Texture2D Normal;
@@ -17,6 +23,7 @@ public struct GlobalLit : ISurface
 	Texture2D ScrollSpeed;
 
 	[Feature] bool SolidColor;
+	[Feature] bool PaintVertexColors;
 	[Feature] bool Fullbright;
 	[Feature] bool AllowLightingOnTranslucent;
 	[Feature] bool NormalMap;
@@ -46,7 +53,12 @@ public struct GlobalLit : ISurface
 	float AlphaAnglePower = 1;
 	float OpacityScale = 1;
 
-	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
+	public void Vertex( inout WorldVertexInput v, inout Varyings paint )
+	{
+		paint.Tint = PaintVertexColors ? SrgbGammaToLinear( paint.Tint ) : 1;
+	}
+
+	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		float2 uv = i.Uv * TexCoordScale + TexCoordOffset;
 		i.UvDdx *= TexCoordScale;
@@ -61,7 +73,7 @@ public struct GlobalLit : ISurface
 			if ( Translucent ) scrollOpacity = ScrollUv == 2 ? i.Sample( ScrollSpeed, uv ).a : scroll.a;
 		}
 		float4 color = SolidColor ? float4( 1, 1, 1, 1 ) : Mod2x ? i.Sample( ColorLinear, colorUv ) : i.Sample( Color, colorUv );
-		float3 tint = ColorTint * i.VertexTint.rgb;
+		float3 tint = ColorTint * i.VertexTint.rgb * i.Varyings.Tint;
 		if ( TintMode != 0 ) tint = lerp( ColorTint2, tint, i.Sample( TintMask, uv ).g );
 		o.Albedo = color.rgb * tint;
 		if ( NormalMap )
