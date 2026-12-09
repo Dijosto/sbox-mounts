@@ -48,6 +48,11 @@ public sealed class Projectile : Component
 	/// </summary>
 	[Sync( SyncFlags.FromHost )] public float Showing { get; set; } = 1;
 
+	/// <summary>
+	/// How high above its path it is drawn now.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public float Lift { get; set; }
+
 	string dressed;
 	float shown = 1;
 	GameObject picture;
@@ -114,6 +119,19 @@ public sealed class Projectile : Component
 	internal static void Launch( GameObject thrower, GameModel.Projectile model, Vector3 from, Vector3 heading, Bloon target, Vector3 goal, float range, int depth, bool carried = false, float more = 0 )
 	{
 		if ( depth > Deepest ) return;
+		if ( model.Linked is { } linked && range > 0 && linked.Drawn > 0 )
+		{
+			// One as wide as the tower reaches is drawn bigger by as much.
+			float wide = range / BloonsTD6Mount.Scale + linked.Past, grown = wide / linked.Drawn;
+			model = model with
+			{
+				Radius = wide,
+				Linked = null,
+				Effects = [.. model.Effects.Select( s => s with { Effect = s.Effect with { Scale = s.Effect.Scale * grown } } )],
+				Emitted = model.Emitted is { } drawn ? drawn with { Scale = drawn.Scale * grown } : null
+			};
+		}
+		if ( model.Pops is { } pop ) Shown( pop.Effect.Asset, pop.AtTower && thrower.IsValid() ? thrower.WorldPosition : from, Rotation.Identity, pop.Effect.Lifespan, pop.Effect.Scale );
 		bool moves = model.Speed > 0 || model.Returns || model.Lobbed;
 		if ( model.Instant )
 		{
@@ -446,6 +464,7 @@ public sealed class Projectile : Component
 	void Dress()
 	{
 		if ( shown != Showing || dressed != Art ) Fade();
+		if ( picture.IsValid() && picture.LocalPosition.z != Lift ) picture.LocalPosition = Vector3.Up * Lift;
 		if ( dressed == Art ) return;
 		dressed = Art;
 		picture?.Destroy();
@@ -506,9 +525,23 @@ public sealed class Projectile : Component
 		WorldScale = MathF.Max( size, 0.01f );
 	}
 
+	// How high above its path the game draws it so far through its flight.
+	float Height( float done )
+	{
+		float through = done * (model.Heights.Length - 1);
+		int before = Math.Min( (int)through, model.Heights.Length - 1 );
+		return MathX.Lerp( model.Heights[before], model.Heights[Math.Min( before + 1, model.Heights.Length - 1 )], through - before ) * BloonsTD6Mount.Scale;
+	}
+
 	// What fades does so from its age to fade at to the end of its life: lying, how long it lies; flying, how long it flies.
 	void Waning()
 	{
+		// What is drawn above its path rises and falls as the game has it through its flight, and stays as at the end once it lies.
+		if ( model.Heights.Length > 1 && flight != Flight.Thrown )
+		{
+			float high = Height( flight == Flight.Lying ? 1 : reach > 0 ? Math.Clamp( flown / reach, 0, 1 ) : 0 );
+			if ( MathF.Abs( high - Lift ) > 0.05f ) Lift = high;
+		}
 		if ( model.FadesAt <= 0 ) return;
 		float life = flight == Flight.Lying ? model.Age : model.Lifespan;
 		if ( life <= model.FadesAt ) return;
@@ -562,7 +595,8 @@ public sealed class Projectile : Component
 				break;
 			case Flight.Thrown:
 				float done = Math.Clamp( flown / reach, 0, 1 );
-				after = Vector3.Lerp( from, goal, done ) + Vector3.Up * (4 * done * (1 - done) * reach * ThrowRise);
+				// It rises and falls as the game draws it, where it says how; else in an arc as high as it is long.
+				after = Vector3.Lerp( from, goal, done ) + Vector3.Up * (model.Heights.Length > 1 ? Height( done ) : 4 * done * (1 - done) * reach * ThrowRise);
 				direction = (goal - from).Normal;
 				break;
 			case Flight.Straight:

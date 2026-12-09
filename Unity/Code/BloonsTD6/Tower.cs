@@ -397,6 +397,37 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		return !Scene.Trace.Sphere( InWater, at, at + Vector3.Up ).HitTriggersOnly().WithTag( "water" ).Run().Hit;
 	}
 
+	// When a tower next looks whether it stands on ice, and the ice it stands on.
+	TimeUntil iceLooked;
+	GameObject ice;
+	string iceShown;
+
+	/// <summary>
+	/// A tower in water stands on ice where a tower that freezes water reaches it, or it is one: the ice of the one
+	/// that shows first where two meet.
+	/// </summary>
+	void Freeze()
+	{
+		if ( !iceLooked ) return;
+		iceLooked = LooksForWater;
+		string wanted = null;
+		float high = 0;
+		if ( !lifted && Scene.FindAllWithTag( "water" ).Any() && Scene.Trace.Sphere( InWater, WorldPosition, WorldPosition + Vector3.Up ).HitTriggersOnly().WithTag( "water" ).Run().Hit )
+		{
+			int best = int.MinValue;
+			foreach ( var other in Scene.GetAll<Tower>() )
+			{
+				if ( other.Stats?.Freezes is not { } freezes || other.lifted ) continue;
+				if ( other != this && other.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) > freezes.Radius * BloonsTD6Mount.Scale ) continue;
+				if ( freezes.Priority > best ) (best, wanted, high) = (freezes.Priority, freezes.Ice, freezes.Height);
+			}
+		}
+		if ( wanted == iceShown && (wanted is null || ice.IsValid()) ) return;
+		iceShown = wanted;
+		if ( ice.IsValid() ) ice.Destroy();
+		ice = wanted is null ? null : Wear( wanted, high * BloonsTD6Mount.Scale );
+	}
+
 	// A beast is shown bigger the stronger others have made it.
 	static void Size( Helper beast )
 	{
@@ -787,6 +818,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		outlineMark ??= new( GameObject );
 		outlineMark.Update();
 		if ( Stats is { } tower && tower.Id + Guise != shown ) Show( tower );
+		Freeze();
 		// Let go, it is still in the air until it has fallen and come to rest.
 		if ( Networking.IsHost ) Lifted = PhysicsCarrier.IsValid() || GetComponent<Rigidbody>() is { MotionEnabled: true, Velocity.Length: > Companion.Airborne };
 		if ( Lifted != lifted && Renderer.IsValid() )

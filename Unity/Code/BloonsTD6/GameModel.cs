@@ -263,6 +263,15 @@ internal sealed partial class GameModel
 		/// <summary>How often it gets its whole pierce back (never if not above zero).</summary>
 		public float Refreshes;
 
+		/// <summary>It is as wide as the tower reaches and so much more, drawn at its own size for a width of so much.</summary>
+		public (float Past, float Drawn)? Linked;
+
+		/// <summary>What it shows as it is made, and whether at the tower that lets it go.</summary>
+		public (Effect Effect, bool AtTower)? Pops;
+
+		/// <summary>How high above its path it is drawn, through its flight.</summary>
+		public float[] Heights = [];
+
 		/// <summary>
 		/// As it goes it lets another projectile go so often at a bloon within its reach, if it must have one: a ball of lightning.
 		/// </summary>
@@ -642,6 +651,8 @@ internal sealed partial class GameModel
 		/// </summary>
 		public Effect? Placed { get; init; }
 		public string[] PlacedSounds { get; init; } = [];
+		/// <summary>It freezes the water it stands in, and towers' water so far round: how high the ice lies, what it looks like, and which shows where two meet.</summary>
+		public (float Radius, float Height, string Ice, int Priority)? Freezes { get; init; }
 
 		/// <summary>
 		/// How it goes round the tower that keeps it, if it does: so many degrees a second, this far out.
@@ -1333,6 +1344,10 @@ internal sealed partial class GameModel
 			("RefreshPierceModel", "ScaleDamageWithTimeModel", -10),
 			("AnimateAirUnitOnFireModel", "AlternateProjectileModel", 3),
 			("AlternateAnimationModel", "AlternateProjectileModel", -1),
+			("LinkProjectileRadiusToTowerRangeModel", "ParagonAssetSwapModel", -27),
+			("CreateTextEffectModel", "DamageModel", -6),
+			("FreezeNearbyWaterModel", "EziliSupportModel", 7),
+			("HeightOffsetProjectileModel", "FreezeModel", 7),
 			("RetargetOnContactModel", "ScaleDamageWithTimeModel", -3),
 			("CreateProjectileOnIntervalModel", "CreateProjectileOnExhaustFractionModel", 3),
 			("MultiEmissionModel", "EmissionOverTimeModel", 7),
@@ -1732,6 +1747,7 @@ internal sealed partial class GameModel
 			(float, float)? circles = null;
 			(Projectile, int, float)? orbited = null;
 			string[] placedSounds = [], upgradedSounds = [];
+			(float, float, string, int)? freezes = null;
 			foreach ( int behaviour in Objects( fields[i].Behaviours ) )
 			{
 				if ( ReadAttack( behaviour ) is { } attack ) attacks.Add( attack );
@@ -1747,6 +1763,12 @@ internal sealed partial class GameModel
 					flies = Flies( flown.GetValueOrDefault( behaviour ) );
 				}
 				if ( held?.Known == "SpiritTowerMovementModel" ) flies = Roams( held, behaviour );
+				// How far round it water freezes, how high its ice lies, what the ice looks like, and which ice shows where two meet.
+				if ( held?.Known == "FreezeNearbyWaterModel" && Row( held, behaviour, "ffsi" ) is var ice && ice[2] is string { Length: > 0 } iced )
+					freezes = ((float)ice[0], (float)ice[1], iced, (int)ice[3]);
+				// A projectile as wide as the tower reaches, past its range by so much, drawn at its size for so wide.
+				if ( held?.Known == "LinkProjectileRadiusToTowerRangeModel" && Row( held, behaviour, "offf" ) is var link && ReadProjectile( (int)link[0], 0 ) is { } linked )
+					linked.Linked = ((float)link[2], (float)link[3]);
 				// An effect and a flag.
 				// Degrees a frame, how far out, a flag, an offset and a flag.
 				if ( held?.Known == "OrbitingTowerModel" )
@@ -1829,7 +1851,7 @@ internal sealed partial class GameModel
 				// One that would stand off further than it reaches keeps to its tower's bloons, and goes right up to them.
 				else if ( drone.Flies is { Hovers: true, Reach: 0 } hovers && hovers.Stand >= reach ) helpers[h] = drone with { Flies = hovers with { Stand = 0, Reach = reach } };
 			}
-			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Circles = circles, Orbited = orbited, Placed = putDown, PlacedSounds = placedSounds, Upgraded = upgraded, UpgradedSounds = upgradedSounds, PartsAt = [.. offsets] };
+			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Circles = circles, Orbited = orbited, Placed = putDown, PlacedSounds = placedSounds, Freezes = freezes, Upgraded = upgraded, UpgradedSounds = upgradedSounds, PartsAt = [.. offsets] };
 		}
 
 		delegate Buff ReadBuffOf( ref int at, string id, float radius, bool own, string[] only );
@@ -3309,6 +3331,17 @@ internal sealed partial class GameModel
 						projectile.Pulses = (pulsed, ReadEmission( (int)row[2], out _ ), (int)row[3] / 60f, (bool)row[4], (float)row[5], (bool)row[10]);
 					break;
 				}
+				// What it shows as it is made, how long, and whether at the tower instead: cash or lives coming in.
+				case "CreateTextEffectModel":
+				{
+					var row = Row( section, id, "i|sfb" );
+					if ( row[1] is string { Length: > 0 } asset ) projectile.Pops = (new Effect( asset, (float)row[2], 1 ), (bool)row[3]);
+					break;
+				}
+				// How high it is drawn through its flight, as a list and as a curve.
+				case "HeightOffsetProjectileModel":
+					projectile.Heights = Floats( (int)Row( section, id, "i|oo" )[1] ) ?? [];
+					break;
 				// How often it forgets the bloons it has hit, so it can hit them again.
 				case "ClearHitBloonsModel":
 					projectile.Forgets = (float)Row( section, id, "i|f" )[1];
