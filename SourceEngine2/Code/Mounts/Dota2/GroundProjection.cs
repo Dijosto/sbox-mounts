@@ -16,8 +16,15 @@ internal static class GroundProjection
 
 	internal static Action<GameObject> Read( Dictionary<string, object> renderer )
 	{
-		if ( renderer.GetValueOrDefault( "m_hProjectedMaterial" ) is not string path
-			|| renderer.Keys.Any( k => k is not ("_class" or "m_hProjectedMaterial" or "m_bFlipHorizontal" or "m_bProjectWater") ) ) return null;
+		if ( renderer.Keys.Any( k => k is not ("_class" or "m_hProjectedMaterial" or "m_vecProjectedMaterials" or "m_bFlipHorizontal" or "m_bProjectWater") ) ) return null;
+
+		var path = (renderer.GetValueOrDefault( "m_hProjectedMaterial" ), renderer.GetValueOrDefault( "m_vecProjectedMaterials" )) switch
+		{
+			(string direct, null) => direct,
+			(null, object[] { Length: 1 } slots) when slots[0] is Dictionary<string, object> { Count: 1 } slot => slot.GetValueOrDefault( "m_hMaterial" ) as string,
+			_ => null
+		};
+		if ( path is null ) return null;
 
 		var material = Material.Load( $"mount://dota2/{path}" );
 		if ( material?.ShaderName != "shaders/dota/ground_projection.shader" ) return null;
