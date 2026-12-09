@@ -210,7 +210,11 @@ internal static class ParticlePrefab
 		bool instantaneous = emitter is null || emitter.GetValueOrDefault( "_class" ) as string == "C_OP_InstantaneousEmitter";
 		if ( !instantaneous && emitter.GetValueOrDefault( "_class" ) as string != "C_OP_ContinuousEmitter" ) return null;
 		string amountField = instantaneous ? "m_nParticlesToEmit" : "m_flEmitRate";
-		if ( instantaneous && emitter is not null && emitter.Keys.Any( key => key != "_class" && key != amountField && key is not ("m_nMinParticlesToEmit" or "m_nSnapshotControlPoint") ) ) return null;
+		if ( instantaneous && emitter is not null && emitter.Keys.Any( key => key != "_class" && key != amountField && key is not ("m_nMinParticlesToEmit" or "m_nSnapshotControlPoint" or "m_flStartTime") ) ) return null;
+		if ( !ParticleLiteral.Scalar( emitter?.GetValueOrDefault( "m_flStartTime" ) ?? 0, out float emissionStart )
+			|| !float.IsFinite( emissionStart ) || emissionStart < 0 ) return null;
+		// An opening burst belongs at collection start even when the rate emitter starts later.
+		if ( emissionStart > 0 && (initial > 0 || openingBurst > 0) ) return null;
 		float emissionDuration = 0;
 		if ( !instantaneous && (!ParticleLiteral.Scalar( emitter.GetValueOrDefault( "m_flEmissionDuration" ) ?? 0, out emissionDuration )
 			|| !float.IsFinite( emissionDuration ) || emissionDuration < 0) ) return null;
@@ -903,6 +907,7 @@ internal static class ParticlePrefab
 			else source = (ParticleEmitter)ringEmitter ?? sphere?.Create( go, move ) ?? go.AddComponent<ParticleBoxEmitter>();
 			if ( source is ParticleBoxEmitter box ) box.Size = Vector3.Zero;
 			source.Loop = false;
+			source.Delay = emissionStart;
 			source.Duration = instantaneous || emissionDuration > 0 ? emissionDuration : float.MaxValue;
 			source.Burst = initial + (instantaneous ? emission : openingBurst);
 			source.Rate = instantaneous ? 0 : emission;
