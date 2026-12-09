@@ -428,6 +428,25 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		ice = wanted is null ? null : Wear( wanted, high * BloonsTD6Mount.Scale );
 	}
 
+	readonly List<(GameObject Ring, float Drawn)> ranged = [];
+	float rangedAt;
+
+	/// <summary>
+	/// What is drawn round the tower as wide as it reaches is drawn wider as it reaches further: the Inferno Ring's
+	/// fire, the ice round an Arctic Wind.
+	/// </summary>
+	void Widen()
+	{
+		if ( ranged.Count == 0 || Stats is not { } tower ) return;
+		float reach = tower.Range * reaches + further;
+		if ( MathF.Abs( reach - rangedAt ) < 0.01f ) return;
+		rangedAt = reach;
+		foreach ( var (ring, drawn) in ranged )
+		{
+			if ( ring.IsValid() ) ring.LocalScale = reach / drawn;
+		}
+	}
+
 	// A beast is shown bigger the stronger others have made it.
 	static void Size( Helper beast )
 	{
@@ -489,6 +508,12 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			Wear( tower.Parts[i], 0, new Vector3( off.y, off.x, off.z ) * BloonsTD6Mount.Scale );
 		}
 		aircraft = Wear( tower.Aircraft, Flies * BloonsTD6Mount.Scale );
+		ranged.Clear();
+		foreach ( var (display, drawn) in tower.Ranged )
+		{
+			if ( Wear( display, 0 ) is { } ring ) ranged.Add( (ring, drawn) );
+		}
+		rangedAt = 0;
 		Keep( tower );
 		// What it is picked up and stands by takes in what it stands on, or it would sink into the ground by that much.
 		if ( still.IsValid() && still.GetComponent<SkinnedModelRenderer>() is { Model: { } stood } && Renderer.Model is { } turned && GetComponent<BoxCollider>() is { } box )
@@ -819,6 +844,9 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		outlineMark.Update();
 		if ( Stats is { } tower && tower.Id + Guise != shown ) Show( tower );
 		Freeze();
+		Widen();
+		if ( Networking.IsHost ) Ending();
+		Loop();
 		// Let go, it is still in the air until it has fallen and come to rest.
 		if ( Networking.IsHost ) Lifted = PhysicsCarrier.IsValid() || GetComponent<Rigidbody>() is { MotionEnabled: true, Velocity.Length: > Companion.Airborne };
 		if ( Lifted != lifted && Renderer.IsValid() )
@@ -1073,6 +1101,55 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	// Whether a tower near it has it see camo bloons, which is for what it throws to know.
 	internal bool SeesAll => sees;
 	TimeUntil helped, told, shownAttacking;
+
+	// What is shown so long is shown until the attack stops.
+	const float Unending = 1000;
+
+	/// <summary>Which of its attacks shows what it shows for as long as it goes on, now: none if below zero.</summary>
+	[Sync( SyncFlags.FromHost )] int Looping { get; set; } = -1;
+	GameObject loop;
+	int loopShown = -1;
+
+	/// <summary>
+	/// Shows what an attack shows for as long as it goes on while it does, as wide as the tower reaches where the
+	/// game draws it so: the Inferno Ring's fire.
+	/// </summary>
+	void Loop()
+	{
+		var attack = Looping >= 0 && Stats is { } tower && Looping < tower.Attacks.Length ? tower.Attacks[Looping] : null;
+		if ( Looping != loopShown || (attack is not null && !loop.IsValid()) )
+		{
+			loopShown = Looping;
+			loop?.Destroy();
+			loop = attack?.While is { } during ? GameEffect.Make( during.Asset, GameObject ) : null;
+			if ( loop.IsValid() ) loop.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+		}
+		if ( loop.IsValid() && attack?.While is { } shown ) loop.LocalScale = shown.Scale * Drawn( attack );
+	}
+
+	// The attack whose show while it attacks is on, and whose helper it is, to show its end when it stops.
+	(GameModel.Attack Attack, int Helper)? endsShown;
+	TimeSince lastAttacked;
+
+	// How much bigger than it is drawn what an attack shows while it goes on, as wide as the tower reaches.
+	float Drawn( GameModel.Attack attack ) => attack.WhileDrawn > 0 ? Reach( attack ) / attack.WhileDrawn : 1;
+
+	/// <summary>
+	/// What attacks with something to show as it stops shows it once it has stopped: the Inferno Ring's fire dying down.
+	/// </summary>
+	void Ending()
+	{
+		if ( Looping >= 0 && Stats is { } tower && lastAttacked >= MathF.Max( Looping < tower.Attacks.Length ? tower.Attacks[Looping].WhileFor : 0, 0.5f ) )
+		{
+			var stopped = Looping < tower.Attacks.Length ? tower.Attacks[Looping] : null;
+			Looping = -1;
+			if ( stopped?.WhileEnds is { } stop ) Projectile.Shown( stop.Asset, WorldPosition, WorldRotation, stop.Lifespan, stop.Scale * Drawn( stopped ) );
+		}
+		if ( endsShown is not { } ended || lastAttacked < MathF.Max( MathF.Max( ended.Attack.WhileFor, ended.Attack.While?.Lifespan ?? 0 ), 0.5f ) ) return;
+		endsShown = null;
+		if ( ended.Attack.WhileEnds is not { } end ) return;
+		Projectile.Shown( end.Asset, ended.Helper >= 0 && ended.Helper < helpers.Count ? Where( ended.Helper ) : WorldPosition, WorldRotation, end.Lifespan, end.Scale * Drawn( ended.Attack ) );
+	}
 
 	// What abilities show when their time is up, and when that is.
 	readonly List<(GameModel.Effect Shows, TimeUntil At)> ending = [];
@@ -1392,6 +1469,13 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		{
 			Bloon target = null;
 			bool sought = false;
+			// What shows for as long as it attacks goes on while it has something in reach to attack, between throws too.
+			if ( helper < 0 && Looping >= 0 && attack.While is { Lifespan: >= Unending } && Stats is { } tower && Looping < tower.Attacks.Length && tower.Attacks[Looping].While == attack.While )
+			{
+				target = Target( from, attack, flies );
+				sought = true;
+				if ( target is not null || Foe( from, attack ) is not null ) lastAttacked = 0;
+			}
 			foreach ( var weapon in attack.Weapons )
 			{
 				if ( ready.Count <= index ) ready.Add( 0 );
@@ -1556,11 +1640,16 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			if ( !thrown.Waits && weapon.Spin == 0 && !(aimed - from).IsNearZeroLength ) aim = (aimed - from).Normal;
 		}
 
-		if ( attack.While is { } during && shownAttacking )
+		// What is shown for as long as it goes on stays on the tower until it stops: the attack as the game has it, whatever has made it stronger.
+		int looped = attack.While is { Lifespan: >= Unending } && helper < 0 ? Array.FindIndex( Stats.Attacks, a => a.While == attack.While ) : -1;
+		if ( looped >= 0 ) Looping = looped;
+		else if ( attack.While is { } during && shownAttacking )
 		{
 			shownAttacking = MathF.Max( during.Lifespan, 0.5f );
-			Projectile.Shown( during.Asset, helper >= 0 ? Where( helper ) : WorldPosition, Rotation.LookAt( aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ) ), during.Lifespan, during.Scale );
+			Projectile.Shown( during.Asset, helper >= 0 ? Where( helper ) : WorldPosition, Rotation.LookAt( aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ) ), during.Lifespan, during.Scale * Drawn( attack ) );
+			endsShown = (attack, helper);
 		}
+		if ( attack.While is not null ) lastAttacked = 0;
 
 		// Where the game gives places for what is thrown to leave from, each throw leaves from the next of them.
 		var markers = emission.Markers;

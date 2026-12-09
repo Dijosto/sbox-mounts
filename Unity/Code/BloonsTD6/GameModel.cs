@@ -441,6 +441,15 @@ internal sealed partial class GameModel
 		/// </summary>
 		public Effect? While { get; init; }
 
+		/// <summary>How long after it last attacks it is still attacking, for what it shows meanwhile.</summary>
+		public float WhileFor { get; init; }
+
+		/// <summary>What is shown once as it stops attacking.</summary>
+		public Effect? WhileEnds { get; init; }
+
+		/// <summary>How wide what is shown while it attacks is drawn at its own size, in the game's units, if it is drawn as wide as the tower reaches.</summary>
+		public float WhileDrawn { get; init; }
+
 		/// <summary>How far round past what it attacks the tower turns, in degrees: none if it doesn't turn.</summary>
 		public float? Turned { get; init; }
 	}
@@ -677,6 +686,9 @@ internal sealed partial class GameModel
 		public string[] PlacedSounds { get; init; } = [];
 		/// <summary>It freezes the water it stands in, and towers' water so far round: how high the ice lies, what it looks like, and which shows where two meet.</summary>
 		public (float Radius, float Height, string Ice, int Priority)? Freezes { get; init; }
+
+		/// <summary>What is drawn round the tower as wide as it reaches, each with how wide it is drawn at its own size, in the game's units.</summary>
+		public (string Display, float Drawn)[] Ranged { get; init; } = [];
 
 		/// <summary>
 		/// How it goes round the tower that keeps it, if it does: so many degrees a second, this far out.
@@ -1780,6 +1792,7 @@ internal sealed partial class GameModel
 			(Projectile, int, float)? orbited = null;
 			string[] placedSounds = [], upgradedSounds = [];
 			(float, float, string, int)? freezes = null;
+			var ranged = new List<(string, float)>();
 			foreach ( int behaviour in Objects( fields[i].Behaviours ) )
 			{
 				if ( ReadAttack( behaviour ) is { } attack ) attacks.Add( attack );
@@ -1798,6 +1811,9 @@ internal sealed partial class GameModel
 				// How far round it water freezes, how high its ice lies, what the ice looks like, and which ice shows where two meet.
 				if ( held?.Known == "FreezeNearbyWaterModel" && Row( held, behaviour, "ffsi" ) is var ice && ice[2] is string { Length: > 0 } iced )
 					freezes = ((float)ice[0], (float)ice[1], iced, (int)ice[3]);
+				// What is drawn round the tower as wide as it reaches, and how wide it is drawn at its own size.
+				if ( held?.Known == "LinkDisplayScaleToTowerRangeModel" && Row( held, behaviour, "sffz" ) is var drawn && drawn[0] is string { Length: > 0 } ring && (float)drawn[2] > 0 && !ranged.Any( r => r.Item1 == ring ) )
+					ranged.Add( (ring, (float)drawn[2]) );
 				// A projectile as wide as the tower reaches, past its range by so much, drawn at its size for so wide.
 				if ( held?.Known == "LinkProjectileRadiusToTowerRangeModel" && Row( held, behaviour, "offf" ) is var link && ReadProjectile( (int)link[0], 0 ) is { } linked )
 					linked.Linked = ((float)link[2], (float)link[3]);
@@ -1883,7 +1899,22 @@ internal sealed partial class GameModel
 				// One that would stand off further than it reaches keeps to its tower's bloons, and goes right up to them.
 				else if ( drone.Flies is { Hovers: true, Reach: 0 } hovers && hovers.Stand >= reach ) helpers[h] = drone with { Flies = hovers with { Stand = 0, Reach = reach } };
 			}
-			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Circles = circles, Orbited = orbited, Placed = putDown, PlacedSounds = placedSounds, Freezes = freezes, Upgraded = upgraded, UpgradedSounds = upgradedSounds, PartsAt = [.. offsets] };
+			// What an attack shows while it goes on and as it stops, drawn as wide as the tower reaches, is the attack's to show.
+			for ( int k = 0; k < attacks.Count; k++ )
+			{
+				var whileAttacking = attacks[k];
+				if ( ranged.FirstOrDefault( r => r.Item1 == whileAttacking.While?.Asset || r.Item1 == whileAttacking.WhileEnds?.Asset ) is not { Item1: not null } link ) continue;
+				attacks[k] = whileAttacking with { WhileDrawn = link.Item2 };
+				ranged.RemoveAll( r => r.Item1 == whileAttacking.While?.Asset || r.Item1 == whileAttacking.WhileEnds?.Asset );
+			}
+			// What is drawn as wide as the tower reaches is drawn so, not also as it is.
+			for ( int k = parts.Count - 1; k >= 0; k-- )
+			{
+				if ( !ranged.Any( r => r.Item1 == parts[k] ) ) continue;
+				parts.RemoveAt( k );
+				offsets.RemoveAt( k );
+			}
+			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Circles = circles, Orbited = orbited, Placed = putDown, PlacedSounds = placedSounds, Freezes = freezes, Ranged = [.. ranged], Upgraded = upgraded, UpgradedSounds = upgradedSounds, PartsAt = [.. offsets] };
 		}
 
 		delegate Buff ReadBuffOf( ref int at, string id, float radius, bool own, string[] only );
@@ -2992,7 +3023,8 @@ internal sealed partial class GameModel
 			float range = F32( at + 8 );
 			bool seesCamo = true;
 			var aims = new List<BloonFilter>();
-			Effect? meanwhile = null;
+			Effect? meanwhile = null, ending = null;
+			float lingers = 0;
 			float? turned = null;
 			foreach ( int behaviour in Objects( I32( at + 4 ) ) )
 			{
@@ -3005,7 +3037,12 @@ internal sealed partial class GameModel
 				if ( Holding( behaviour ) is { Known: "RotateToTargetModel" } rotates && Row( rotates, behaviour, "bbbibbb" ) is var rotation && (bool)rotation[4] ) turned = (int)rotation[3];
 				if ( Holding( behaviour ) is { Known: "RotateToPointerModel" } ) turned = 0;
 				// How long until it is over, what is shown meanwhile and what as it ends.
-				if ( Holding( behaviour ) is { Known: "CreateEffectWhileAttackingModel" } during ) meanwhile ??= EffectOf( I32( Fields( during, behaviour, 0, 12 ) + 4 ) );
+				if ( Holding( behaviour ) is { Known: "CreateEffectWhileAttackingModel" } during && meanwhile is null )
+				{
+					meanwhile = EffectOf( I32( Fields( during, behaviour, 0, 12 ) + 4 ) );
+					ending = EffectOf( I32( Fields( during, behaviour, 0, 12 ) + 8 ) );
+					lingers = F32( Fields( during, behaviour, 0, 12 ) );
+				}
 			}
 
 			var weapons = new List<Weapon>();
@@ -3108,7 +3145,7 @@ internal sealed partial class GameModel
 				int other = weapons[i].AlsoFires >= 0 ? places.IndexOf( weapons[i].AlsoFires ) : -1;
 				if ( other >= 0 && other != i && weapons[other].Follows ) weapons[i] = weapons[i] with { Then = weapons[other] };
 			}
-			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, Filters = [.. aims], Turned = turned };
+			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned };
 		}
 
 		// AlternateProjectileModel: projectile, emission, interval, animation, priority. AlternatingEjectEffectModel:
