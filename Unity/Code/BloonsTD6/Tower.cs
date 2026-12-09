@@ -1381,9 +1381,14 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		return nearest;
 	}
 
+	// How many times each weapon has been used, for what it throws now and then in place of its own.
+	readonly Dictionary<GameModel.Weapon, int> uses = [];
+
 	void Use( GameModel.Weapon weapon, GameModel.Attack attack, Vector3 from, Bloon target, int helper, float ago = 0, BaseNpc foe = null )
 	{
-		var thrown = weapon.Projectile;
+		int used = uses[weapon] = uses.GetValueOrDefault( weapon ) + 1;
+		var instead = Array.Find( weapon.Alternates, a => used % a.Every == 0 );
+		var thrown = instead?.Projectile ?? weapon.Projectile;
 		var aimed = target.IsValid() ? target.WorldPosition : Middle( foe, foe.WorldPosition + Vector3.Up * (FoeHeight / 2) );
 		var aim = (aimed - from).Normal;
 		var goal = aimed;
@@ -1397,7 +1402,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			aim = (goal - from).WithZ( 0 ).Normal;
 		}
 
-		var emission = weapon.Emission;
+		var emission = instead?.Emission ?? weapon.Emission;
 		// What turns as it throws throws the way it has turned to, whatever it is aimed at.
 		if ( weapon.Spin != 0 ) aim = Rotation.FromYaw( -weapon.Spin * (Time.Now - ago) ).Forward;
 		bool allRound = emission.Kind == GameModel.Emit.Arc && emission.Spread >= 360;
@@ -1452,7 +1457,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		}
 		if ( markers.Length > 0 ) from = Leaves( 0 );
 
-		if ( weapon.Fired is { } fired ) Projectile.Shown( fired.Asset, from, Rotation.LookAt( aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ) ), fired.Lifespan, fired.Scale );
+		if ( (weapon.SecondFired is { } second && used % 2 == 0 ? second : weapon.Fired) is { } fired ) Projectile.Shown( fired.Asset, from, Rotation.LookAt( aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ) ), fired.Lifespan, fired.Scale );
 		if ( weapon.Sounds.Length > 0 ) Projectile.Heard( weapon.Sounds[Game.Random.Next( weapon.Sounds.Length )], from );
 
 		// What a falcon lands on it takes up, if it is no blimp.

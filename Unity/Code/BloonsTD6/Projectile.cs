@@ -107,6 +107,8 @@ public sealed class Projectile : Component
 		bool moves = model.Speed > 0 || model.Returns || model.Lobbed;
 		if ( model.Instant )
 		{
+			// Lightning that something else makes goes for the nearest bloon it can jump to.
+			if ( !target.IsValid() && model.Jumps > 0 ) target = Nearest( thrower, model, from, model.JumpRange * BloonsTD6Mount.Scale, null );
 			var lands = target.IsValid() ? target.WorldPosition : goal;
 			Bolt( model, from, lands );
 			Strike( thrower, model, lands, heading, target, depth, more );
@@ -278,20 +280,29 @@ public sealed class Projectile : Component
 		float reach = model.JumpRange * BloonsTD6Mount.Scale;
 		for ( int i = 0; i < model.Jumps; i++ )
 		{
-			Bloon next = null;
-			float least = reach;
-			foreach ( var bloon in scene.GetAll<Bloon>() )
-			{
-				if ( hit.Contains( bloon ) || bloon.Stats is null || Hidden( bloon, model, thrower ) ) continue;
-				float away = bloon.WorldPosition.Distance( at );
-				if ( away < least ) (next, least) = (bloon, away);
-			}
-			if ( next is null ) return;
+			if ( Nearest( thrower, model, at, reach, hit ) is not { } next ) return;
 			hit.Add( next );
 			Bolt( model, at, next.WorldPosition );
 			at = next.WorldPosition;
 			Touch( thrower, model, next, at, heading, null, depth );
 		}
+	}
+
+	/// <summary>
+	/// The bloon nearest a place within a distance that a projectile can touch, leaving out those given.
+	/// </summary>
+	static Bloon Nearest( GameObject thrower, GameModel.Projectile model, Vector3 at, float reach, HashSet<Bloon> besides )
+	{
+		if ( Game.ActiveScene is not { } scene ) return null;
+		Bloon next = null;
+		float least = reach;
+		foreach ( var bloon in scene.GetAll<Bloon>() )
+		{
+			if ( (besides?.Contains( bloon ) ?? false) || bloon.Stats is null || bloon.Dying || Hidden( bloon, model, thrower ) ) continue;
+			float away = bloon.WorldPosition.Distance( at );
+			if ( away < least ) (next, least) = (bloon, away);
+		}
+		return next;
 	}
 
 	/// <summary>

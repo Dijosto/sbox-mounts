@@ -19,8 +19,14 @@ internal sealed class UnityAnimation
 		Euler,
 
 		/// <summary>Whether the object is switched on: one value, on from a half up.</summary>
-		Active
+		Active,
+
+		/// <summary>Whether the object's own renderer draws (not its children): one value, on from a half up.</summary>
+		Enabled
 	}
+
+	/// <summary>Whether a track switches something on and off rather than moving it.</summary>
+	public static bool Switches( Property property ) => property is Property.Active or Property.Enabled;
 
 	/// <summary>
 	/// What one object's property does over the clip. Its values start at <see cref="Curve"/> in each frame.
@@ -50,8 +56,11 @@ internal sealed class UnityAnimation
 
 	const int TransformClass = 4, GameObjectClass = 1;
 
+	// The renderers a clip may switch: any renderer, a mesh's, a skinned mesh's, a sprite's.
+	static readonly int[] RendererClasses = [25, 23, 137, 212];
+
 	// A property other than a transform's is known by the checksum of its name.
-	static readonly uint ActiveAttribute = PathHash( "m_IsActive" );
+	static readonly uint ActiveAttribute = PathHash( "m_IsActive" ), EnabledAttribute = PathHash( "m_Enabled" );
 
 	public static UnityAnimation Read( UnityAsset asset )
 	{
@@ -84,6 +93,8 @@ internal sealed class UnityAnimation
 				tracks.Add( new( (uint)binding.Long( "path" ), (Property)(attribute - 1), binding.Int( "customType" ), curve ) );
 			else if ( binding.Int( "typeID" ) == GameObjectClass && attribute == ActiveAttribute && curve < animation.CurveCount )
 				tracks.Add( new( (uint)binding.Long( "path" ), Property.Active, 0, curve ) );
+			else if ( Array.IndexOf( RendererClasses, binding.Int( "typeID" ) ) >= 0 && attribute == EnabledAttribute && curve < animation.CurveCount )
+				tracks.Add( new( (uint)binding.Long( "path" ), Property.Enabled, 0, curve ) );
 			curve += size;
 		}
 		animation.Tracks = [.. tracks];

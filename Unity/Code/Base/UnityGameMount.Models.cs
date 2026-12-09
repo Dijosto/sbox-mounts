@@ -185,7 +185,7 @@ public abstract partial class UnityGameMount
 			var values = clip.Frame( 0 );
 			foreach ( var track in clip.Tracks )
 			{
-				if ( track.Property == UnityAnimation.Property.Active || !idle.Targets.TryGetValue( track.Path, out int index ) ) continue;
+				if ( UnityAnimation.Switches( track.Property ) || !idle.Targets.TryGetValue( track.Path, out int index ) ) continue;
 				var node = hierarchy.Nodes[index];
 				if ( moved.Add( index ) ) was.Add( (node, node.Position, node.Rotation, node.Scale) );
 				var value = values.Slice( track.Curve, track.Property == UnityAnimation.Property.Rotation ? 4 : 3 );
@@ -216,6 +216,7 @@ public abstract partial class UnityGameMount
 			var parts = FindParts( hierarchy, included, out bool animated, switchedOn: switchedOn );
 			DropHidden( hierarchy, parts );
 			groups = [];
+			rendererRest.Clear();
 			if ( switchClips.Count > 0 ) parts = Group( hierarchy, parts );
 
 			// A prefab the game keeps switched off until it wants it draws nothing as it is. It is shown as it
@@ -335,10 +336,10 @@ public abstract partial class UnityGameMount
 				var on = new Dictionary<int, bool[]>();
 				foreach ( var track in clip.Tracks )
 				{
-					if ( track.Property != UnityAnimation.Property.Active || !targets.TryGetValue( track.Path, out int node ) ) continue;
+					if ( !UnityAnimation.Switches( track.Property ) || !targets.TryGetValue( track.Path, out int node ) ) continue;
 					var frames = new bool[clip.FrameCount];
 					for ( int f = 0; f < frames.Length; f++ ) frames[f] = clip.Frame( f )[track.Curve] >= 0.5f;
-					on[node] = frames;
+					on[track.Property == UnityAnimation.Property.Enabled ? RendererKey( node ) : node] = frames;
 				}
 
 				// The game's scripts switch objects below the animated one by name when the clip calls them to.
@@ -360,6 +361,17 @@ public abstract partial class UnityGameMount
 			}
 			return found;
 		}
+
+		/// <summary>
+		/// What a clip switching an object's own renderer is kept under among the objects it switches: apart
+		/// from the object, as it hides only that renderer and not the objects below.
+		/// </summary>
+		internal static int RendererKey( int node ) => -(node + 1);
+
+		// How each renderer a clip switches rests when no clip switches it, by its key.
+		readonly Dictionary<int, bool> rendererRest = [];
+
+		bool Resting( UnityHierarchy hierarchy, int key ) => key >= 0 ? hierarchy.Nodes[key].Active : rendererRest.GetValueOrDefault( key, true );
 
 		static int Named( UnityHierarchy hierarchy, IEnumerable<int> nodes, string name )
 		{
@@ -386,13 +398,18 @@ public abstract partial class UnityGameMount
 			{
 				var chain = new List<int>();
 				for ( int index = part.Node.Index; index >= 0; index = hierarchy.Nodes[index].Parent ) if ( switched.Contains( index ) ) chain.Add( index );
+				if ( switched.Contains( RendererKey( part.Node.Index ) ) && part.Renderer.IsValid )
+				{
+					rendererRest[RendererKey( part.Node.Index )] = part.Renderer.Read().Bool( "m_Enabled" );
+					chain.Add( RendererKey( part.Node.Index ) );
+				}
 				if ( chain.Count == 0 )
 				{
 					kept.Add( part );
 					continue;
 				}
 				chain.Sort();
-				bool rest = chain.All( n => hierarchy.Nodes[n].Active );
+				bool rest = chain.All( n => Resting( hierarchy, n ) );
 				var key = string.Join( ",", chain );
 				if ( !known.TryGetValue( key, out int group ) )
 				{
@@ -412,14 +429,14 @@ public abstract partial class UnityGameMount
 		/// <summary>
 		/// Whether a group is on at each of a clip's frames, as '1' or '0'; empty if the clip doesn't switch it.
 		/// </summary>
-		static string Timeline( UnityHierarchy hierarchy, Dictionary<int, bool[]> on, int[] nodes, int frames )
+		string Timeline( UnityHierarchy hierarchy, Dictionary<int, bool[]> on, int[] nodes, int frames )
 		{
 			if ( !nodes.Any( on.ContainsKey ) ) return "";
 			var line = new char[frames];
 			for ( int f = 0; f < frames; f++ )
 			{
 				bool shown = true;
-				foreach ( int node in nodes ) shown &= on.TryGetValue( node, out var states ) ? states[Math.Min( f, states.Length - 1 )] : hierarchy.Nodes[node].Active;
+				foreach ( int node in nodes ) shown &= on.TryGetValue( node, out var states ) ? states[Math.Min( f, states.Length - 1 )] : Resting( hierarchy, node );
 				line[f] = shown ? '1' : '0';
 			}
 			return new string( line );
@@ -893,6 +910,8 @@ public abstract partial class UnityGameMount
 			var parts = new List<Part>();
 			var hidden = new bool[hierarchy.Nodes.Count];
 			animated = false;
+			// A renderer switched off as the prefab is made that a clip switches on.
+			bool RendererOn( UnityHierarchy.Node node ) => switchedOn?.Contains( RendererKey( node.Index ) ) ?? false;
 			foreach ( var node in hierarchy.Nodes )
 			{
 				hidden[node.Index] = !switchedOff && ((!node.Active && !(switchedOn?.Contains( node.Index ) ?? false)) || (node.Parent >= 0 && hidden[node.Parent]));
@@ -915,7 +934,7 @@ public abstract partial class UnityGameMount
 						case ClassId.SkinnedMeshRenderer:
 							var skin = component.Read();
 							var mesh = component.Resolve( skin.Pointer( "m_Mesh" ) );
-							if ( !skin.Bool( "m_Enabled" ) || mesh.ClassId != ClassId.Mesh ) break;
+							if ( !(skin.Bool( "m_Enabled" ) || RendererOn( node )) || mesh.ClassId != ClassId.Mesh ) break;
 							bool skinned = skin.Array( "m_Bones" ).Length > 0;
 							animated |= skinned;
 							parts.Add( new( node, component, mesh, skinned ) );
@@ -923,7 +942,7 @@ public abstract partial class UnityGameMount
 						case ClassId.SpriteRenderer:
 							var drawn = component.Read();
 							var sprite = component.Resolve( drawn.Pointer( "m_Sprite" ) );
-							if ( !drawn.Bool( "m_Enabled" ) || sprite.ClassId != ClassId.Sprite ) break;
+							if ( !(drawn.Bool( "m_Enabled" ) || RendererOn( node )) || sprite.ClassId != ClassId.Sprite ) break;
 							parts.Add( new( node, component, sprite, false, ((long)drawn.Int( "m_SortingLayer" ) << 32) + drawn.Int( "m_SortingOrder" ) ) );
 							break;
 					}
@@ -931,7 +950,7 @@ public abstract partial class UnityGameMount
 
 				if ( !filter.IsValid || !renderer.IsValid ) continue;
 				var drawing = renderer.Read();
-				if ( !drawing.Bool( "m_Enabled" ) ) continue;
+				if ( !(drawing.Bool( "m_Enabled" ) || RendererOn( node )) ) continue;
 				var pointer = filter.Read().Pointer( "m_Mesh" );
 				var shape = filter.Resolve( pointer );
 				if ( shape.ClassId != ClassId.Mesh )

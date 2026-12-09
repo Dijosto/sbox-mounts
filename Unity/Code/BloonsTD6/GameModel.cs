@@ -320,7 +320,25 @@ internal sealed partial class GameModel
 		/// How fast the way it throws turns, in degrees a second: what it throws leaves in a spiral.
 		/// </summary>
 		public float Spin { get; init; }
+
+		/// <summary>
+		/// What it throws instead, now and then: each of these on every so many throws of it, the first given
+		/// winning where two fall on the same throw.
+		/// </summary>
+		public Alternate[] Alternates { get; init; } = [];
+
+		/// <summary>
+		/// What is shown as it throws every other time, where it shows two things by turns.
+		/// </summary>
+		public Effect? SecondFired { get; init; }
 	}
+
+	/// <summary>
+	/// A projectile a weapon throws in place of its own on every so many throws, how it is let go then, and
+	/// which of them wins where two fall on the same throw (the higher).
+	/// </summary>
+	public sealed record Alternate( Projectile Projectile, Emission Emission, int Every, int Priority );
+
 	public sealed record Attack( float Range, Weapon[] Weapons, bool SeesCamo )
 	{
 		/// <summary>
@@ -1247,6 +1265,7 @@ internal sealed partial class GameModel
 			("FollowPathModel", "FreezeModel", -1),
 			("RotateModel", "ScaleDamageWithTimeModel", -2),
 			("FireWhenAlternateWeaponIsReadyModel", "EjectEffectModel", 7),
+			("AlternatingEjectEffectModel", "AlternateProjectileModel", 1),
 			("AdoraEmissionModel", "EmissionOverTimeModel", -5),
 			("AdoraTrackTargetModel", "AgeModel", -1),
 			("SilasTrackTargetModel", "ScaleDamageWithTimeModel", 7),
@@ -2867,6 +2886,8 @@ internal sealed partial class GameModel
 				string[] sounds = [];
 				int perRound = 0;
 				float spin = 0;
+				var alternates = new List<Alternate>();
+				Effect? second = null;
 				foreach ( int behaviour in Objects( behaviours ) )
 				{
 					var held = Holding( behaviour );
@@ -2875,6 +2896,25 @@ internal sealed partial class GameModel
 						if ( held?.Known == "EmissionsPerRoundFilterModel" ) perRound = I32( Fields( held, behaviour, 0, 4 ) );
 						if ( held?.Known == "SpinModel" ) spin = F32( Fields( held, behaviour, 0, 4 ) );
 						if ( held?.Known == "EjectEffectModel" ) fired ??= EffectOf( I32( Fields( held, behaviour, 0, 16 ) ) );
+						// The projectile, how it is let go, on every how many throws, the animation it is thrown with
+						// and its priority.
+						else if ( held?.Known == "AlternateProjectileModel" )
+						{
+							var row = Row( held, behaviour, AlternateLayout );
+							if ( (int)row[2] > 0 && ReadProjectile( (int)row[0], 0 ) is { Useful: true } other )
+							{
+								var how = ReadEmission( (int)row[1], out bool now );
+								if ( now ) other.Instant = true;
+								alternates.Add( new( other, how, (int)row[2], (int)row[4] ) );
+							}
+						}
+						// An eject effect's fields, then the second effect shown by turns with the first.
+						else if ( held?.Known == "AlternatingEjectEffectModel" )
+						{
+							var row = Row( held, behaviour, AlternatingEjectLayout );
+							fired ??= EffectOf( (int)row[0] );
+							second ??= EffectOf( (int)row[^2] );
+						}
 						// The beam a line is drawn as, when the line has none of its own: its picture, how long that is in
 						// the game's units, the effects at its end and its start, then flags.
 						else if ( held?.Known == "LineEffectModel" && let.Kind == Emit.Line && let.Beam is null )
@@ -2897,10 +2937,14 @@ internal sealed partial class GameModel
 						complaints.Add( e.Message );
 					}
 				}
-				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin } );
+				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin, Alternates = [.. alternates.OrderByDescending( a => a.Priority )], SecondFired = second } );
 			}
 			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, Filters = [.. aims] };
 		}
+
+		// AlternateProjectileModel: projectile, emission, interval, animation, priority. AlternatingEjectEffectModel:
+		// an EjectEffectModel's effect, lifespan, fullscreen and four flags, then the second asset (a byte when empty), effect and lifespan.
+		const string AlternateLayout = "ooiii", AlternatingEjectLayout = "ofibbbb|yof";
 
 		readonly Dictionary<int, object[][]> decoded = [];
 

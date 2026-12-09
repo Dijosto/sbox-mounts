@@ -284,7 +284,7 @@ public abstract partial class UnityGameMount
 			var tracks = new List<(int Node, UnityAnimation.Track Track)>();
 			foreach ( var track in clip.Tracks )
 			{
-				if ( track.Property != UnityAnimation.Property.Active && targets.TryGetValue( track.Path, out int node ) && included.Contains( node ) ) tracks.Add( (node, track) );
+				if ( !UnityAnimation.Switches( track.Property ) && targets.TryGetValue( track.Path, out int node ) && included.Contains( node ) ) tracks.Add( (node, track) );
 			}
 			if ( tracks.Count == 0 && !evenStill ) return null;
 
