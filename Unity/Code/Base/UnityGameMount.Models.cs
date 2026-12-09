@@ -1199,8 +1199,10 @@ public abstract partial class UnityGameMount
 						mesh.CreateVertexBuffer<SkinVertex>( vertices.Length, vertices );
 					}
 					mesh.CreateIndexBuffer( indices.Length, indices );
+					// Every mesh is of the first level of detail: a body group's choices are only ever there, so a mesh
+					// put at every level would give the model levels further off that leave the switched parts out.
 					if ( part.Group >= 0 ) builder.AddMesh( mesh, GroupName( part.Group ), groups[part.Group].Resting ? 0 : 1 );
-					else builder.AddMesh( mesh );
+					else builder.AddMesh( mesh, 0 );
 				}
 
 				// Sprites are pictures laid over the ground, not something to stand on.
