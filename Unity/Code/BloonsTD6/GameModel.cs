@@ -2562,16 +2562,19 @@ internal sealed partial class GameModel
 						// A flag, how far, a name, a height, a wait, a flag, a wait, a flag, a picture, a sound,
 						// what is shown where it leaves and where it comes, and what it throws on coming, and how.
 						case "DarkshiftModel":
-							jumps = Uneven( held, behaviour, 0, ( ref int next ) =>
+							var shift = Uneven( held, behaviour, 0, ( ref int next ) =>
 							{
 								float within = data[next] != 0 ? F32( next + 1 ) : 0;
 								next += 5;
 								Text( ref next, true );
 								next += 14;
-								var shown = (EffectOf( I32( next + 8 ) ), EffectOf( I32( next + 12 ) ), within);
+								var read = (Leaves: EffectOf( I32( next + 8 ) ), Arrives: EffectOf( I32( next + 12 ) ), within, Throws: I32( next + 16 ), How: I32( next + 20 ));
 								next += 24;
-								return ((Effect?, Effect?, float)?)shown;
+								return read;
 							} );
+							jumps = (shift.Leaves, shift.Arrives, shift.within);
+							// What it throws where it comes: Masked Dan's smash, that stuns what it lands among.
+							if ( ReadProjectile( shift.Throws, 0 ) is { Useful: true } landed ) once.Add( new( 0, ReadEmission( shift.How, out _ ), landed, null, [] ) );
 							break;
 						// Two pictures, what is shown, a wait, two messages, three sounds and a flag.
 						case "RedeployModel":
