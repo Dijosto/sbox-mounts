@@ -13,6 +13,9 @@ public struct Sticker : ISurface
 	[Srgb] Texture2D AccentEffectPattern;
 	[Srgb] Texture2D AccentEffectNoise;
 	Texture2D AccentEffectNormal;
+	[Feature] bool HologramLookupTexture;
+	[Srgb] Texture2D BackgroundHologramLookup;
+	[Srgb] Texture2D AccentHologramLookup;
 	float NormalStrength = 1;
 	float SpecularIntensity = 1;
 	float DiffuseLightingStrength = 0.75;
@@ -86,13 +89,30 @@ public struct Sticker : ISurface
 		float horizon = direction.z - direction.y / 3;
 		cube += 0.25 * pow( saturate( 1 - abs( horizon ) ), 10 ) * saturate( -400 * horizon );
 		float peak = max( cube.r, max( cube.g, cube.b ) );
-		float phase = sqrt( 1 - saturate( dot( i.View, foilNormal ) ) ) * 20 + peak * 2;
+		float phase = sqrt( 1 - saturate( dot( i.View, foilNormal ) ) ) * 20;
 		phase += lerp( bp * bg, ap * accent, a ) * lerp( BackgroundHologramPatternOffset, AccentHologramPatternOffset, a );
 		phase += lerp( bn * bg, an * accent, a ) * lerp( BackgroundHologramNoiseOffset, AccentHologramNoiseOffset, a );
-		float3 hue = saturate( abs( frac( phase + float3( 0, 2.0/3, 1.0/3 ) ) * 6 - 3 ) - 1 );
+		float3 foilColor;
+		if ( HologramLookupTexture )
+		{
+			float2 coord = float2( frac( phase ), 0.5 );
+			float3 lookup = lerp( i.Sample( BackgroundHologramLookup, coord ).rgb, i.Sample( AccentHologramLookup, coord ).rgb, a );
+			// The lookup supplies the hue. The reflection supplies its saturation and brightness.
+			float low = min( lookup.r, min( lookup.g, lookup.b ) );
+			float chroma = max( lookup.r, max( lookup.g, lookup.b ) ) - low;
+			float3 hue = chroma > 0 ? (lookup - low) / chroma : float3( 1, 0, 0 );
+			float floorValue = min( cube.r, min( cube.g, cube.b ) );
+			foilColor = lerp( floorValue, peak, hue );
+		}
+		else
+		{
+			phase += peak * 2;
+			float3 hue = saturate( abs( frac( phase + float3( 0, 2.0/3, 1.0/3 ) ) * 6 - 3 ) - 1 );
+			foilColor = hue * peak * 0.5 * saturate( sin( phase * 5 ) + 0.5 );
+		}
 		float facing = saturate( dot( i.View, o.Normal ) );
 		float hologram = effect * facing * lerp( BackgroundHologramStrength, AccentHologramStrength, a );
-		cube = lerp( cube, hue * peak * 0.5 * saturate( sin( phase * 5 ) + 0.5 ), hologram );
+		cube = lerp( cube, foilColor, hologram );
 		cube *= lerp( 1, 0.25, facing ) * lerp( CubeMapStrength, lerp( BackgroundCubeMapEffectStrength, AccentCubeMapEffectStrength, a ), effect );
 		cube *= lerp( 1, lerp( BackgroundEffectCubeMapTint.rgb, AccentEffectCubeMapTint.rgb, a ), effect );
 		o.Emission = cube * lerp( 1, color.rgb, BackgroundEffectCubemapDiffuseTint );
