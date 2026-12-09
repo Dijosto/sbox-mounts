@@ -2259,6 +2259,7 @@ internal sealed partial class GameModel
 				bool instead = false;
 				int hurts = 0;
 				Effect? effect = null;
+				bool effectEnds = false;
 				string[] sounds = [];
 				var helps = new List<(Buff, float)>();
 				Morph becomes = null;
@@ -2573,7 +2574,8 @@ internal sealed partial class GameModel
 						case "ImmunityModel":
 							at = Fields( held, behaviour, 0, 12 );
 							shields = F32( at );
-							effect ??= EffectOf( I32( at + 8 ) );
+							// What it shows is shown for as long as the bloons can't get through.
+							if ( effect is null && EffectOf( I32( at + 8 ) ) is { } shielding ) (effect, effectEnds) = (shielding, true);
 							break;
 						// How long between its strikes, their damage, how many bloons a strike goes on through,
 						// how long between them, for how long, what strikes and how.
@@ -2754,13 +2756,19 @@ internal sealed partial class GameModel
 							(ends, endsAfter) = (EffectOf( I32( at ) ), F32( at + 4 ));
 							break;
 						case "CreateEffectOnAbilityModel":
-							effect ??= EffectOf( I32( Fields( held, behaviour, 0, 9 ) ) );
+							if ( effect is null && EffectOf( I32( Fields( held, behaviour, 0, 9 ) ) ) is { } onAbility )
+							{
+								effect = onAbility;
+								effectEnds = data[Fields( held, behaviour, 0, 9 ) + 6] != 0;
+							}
 							break;
 						case "CreateSoundOnAbilityModel":
 							if ( sounds.Length == 0 ) sounds = SoundsAt( Fields( held, behaviour, 0, 12 ), 1 );
 							break;
 					}
 				}
+				// What the game ends as the ability does lasts only as long as it.
+				if ( effectEnds && MathF.Max( lasts, shields ) is > 0 and var over && effect is { } ending ) effect = ending with { Lifespan = MathF.Min( ending.Lifespan, over ) };
 				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { Icon = picture, Helps = [.. helps], Becomes = becomes, Gives = [.. gives], Cash = cash, Owed = owed, Repaid = repaid, CashFor = cashFor, CashPer = cashPer, MostCash = mostCash, Lives = lives, Guise = guise, GuiseFor = guiseFor, SlowsTo = slowsTo, SlowsFor = slowsFor, SlowWithin = slowWithin, SlowsTag = slowsTag, Readies = readies, Ends = ends, EndsAfter = endsAfter, Barrage = barrage, Faster = faster, Jumps = jumps, Shields = shields };
 			}
 			catch ( InvalidDataException e )
