@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 
 namespace HalfLifeAlyx;
 
-public sealed class AlyxMount : SourceEngine2.Source2GameMount
+public sealed partial class AlyxMount : SourceEngine2.Source2GameMount
 {
 	public override string Ident => "hlalyx";
 	public override string Title => "Half-Life: Alyx";
@@ -27,7 +27,7 @@ public sealed class AlyxMount : SourceEngine2.Source2GameMount
 	{
 		switch ( entity.TypeName )
 		{
-			case "hl_vr_texture_based_animatable": return KeyframeAnimation.Create( go, entity );
+			case "hl_vr_texture_based_animatable": return KeyframeAnimation.Create( this, go, entity );
 			case "logic_relay": return MapRelay.Create( go, entity );
 			case "point_render_attr_curve": return RenderAttributeCurve.Create( go, entity );
 			case "func_combine_barrier": break;

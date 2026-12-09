@@ -11,20 +11,21 @@ internal sealed class KeyframeAnimation : Component, IMapInput
 	ModelRenderer renderer;
 	float fps, frame;
 	int frameCount;
-	bool loop, playing;
+	bool loop;
 
-	internal static bool Create( GameObject go, MapLoader.ObjectEntry data )
+	internal static bool Create( AlyxMount mount, GameObject go, MapLoader.ObjectEntry data )
 	{
 		var model = data.GetResource<Model>( "model" );
 		if ( model is null || model.IsError ) return false;
 
-		var position = data.GetResource<Texture>( "texture_based_animation_position_keys" );
+		var position = data.GetResource<Texture>( AlyxMount.PositionKeys );
 		var rotation = data.GetResource<Texture>( "texture_based_animation_rotation_keys" );
 		if ( position is not { IsError: false } || rotation is not { IsError: false }
 			|| position.Width != rotation.Width || position.Height != rotation.Height ) return false;
 
-		var renderer = go.AddComponent<ModelRenderer>();
+		var renderer = go.AddComponent<KeyframeRenderer>( false );
 		renderer.Model = model;
+		renderer.AnimationBounds = mount.GetAnimationBounds( data, model, position );
 		renderer.Attributes.Set( "PositionKeyFrames", position );
 		renderer.Attributes.Set( "RotationKeyFrames", rotation );
 		renderer.Attributes.Set( "KeyFrameInvHeight", 1f / position.Height );
@@ -48,22 +49,21 @@ internal sealed class KeyframeAnimation : Component, IMapInput
 			case "Start":
 				frame = 0;
 				renderer.Attributes.Set( "KeyFrame", frame );
-				playing = true;
+				OnComponentUpdate = Advance;
 				break;
-			case "Stop": playing = false; break;
+			case "Stop": OnComponentUpdate = null; break;
 			case "Kill": GameObject.Destroy(); break;
 		}
 	}
 
-	protected override void OnUpdate()
+	void Advance()
 	{
-		if ( !playing ) return;
 		frame += Time.Delta * fps;
 		if ( loop ) frame %= frameCount;
 		else if ( frame >= frameCount - 1 )
 		{
 			frame = frameCount - 1;
-			playing = false;
+			OnComponentUpdate = null;
 		}
 		renderer.Attributes.Set( "KeyFrame", Math.Clamp( frame, 0, frameCount - 1 ) );
 	}
