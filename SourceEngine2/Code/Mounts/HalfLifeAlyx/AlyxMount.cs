@@ -28,6 +28,7 @@ public sealed partial class AlyxMount : SourceEngine2.Source2GameMount
 		switch ( entity.TypeName )
 		{
 			case "hl_vr_texture_based_animatable": return KeyframeAnimation.Create( this, go, entity );
+			case "info_particle_system": return SourceEngine2.MapParticle.Create( go, entity );
 			case "logic_relay": return MapRelay.Create( go, entity );
 			case "point_render_attr_curve": return RenderAttributeCurve.Create( go, entity );
 			case "func_combine_barrier": break;

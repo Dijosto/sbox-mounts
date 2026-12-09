@@ -1,7 +1,6 @@
 using Sandbox;
-using SourceEngine2;
 
-namespace CounterStrike2;
+namespace SourceEngine2;
 
 internal sealed class MapParticle : Component, IMapInput
 {
@@ -12,10 +11,10 @@ internal sealed class MapParticle : Component, IMapInput
 
 	public static bool Create( GameObject go, MapLoader.ObjectEntry data )
 	{
-		if ( data.GetString( "effect_name" ) is not { Length: > 0 } effect ) return false;
+		if ( data.GetMountedPath( "effect_name" ) is not { } effect ) return false;
 		var component = go.AddComponent<MapParticle>();
 		component.TargetName = data.TargetName;
-		component.path = $"mount://cs2/{effect}.prefab";
+		component.path = effect + ".prefab";
 		if ( data.GetValue<bool>( "start_active" ) ) component.StartEffect();
 		return true;
 	}
@@ -23,13 +22,14 @@ internal sealed class MapParticle : Component, IMapInput
 	void StartEffect()
 	{
 		if ( emitting ) return;
-		emitting = true;
 		if ( !instance.IsValid() )
 		{
 			if ( PrefabFile.Load( path ) is { } prefab )
 				instance = GameObject.Clone( prefab, global::Transform.Zero, GameObject );
+			emitting = instance.IsValid();
 			return;
 		}
+		emitting = true;
 		foreach ( var emitter in instance.GetComponentsInChildren<ParticleEmitter>( true ) )
 			emitter.Enabled = true;
 	}
