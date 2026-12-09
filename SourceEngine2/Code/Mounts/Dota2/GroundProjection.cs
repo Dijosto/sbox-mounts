@@ -16,7 +16,8 @@ internal static class GroundProjection
 
 	internal static Action<GameObject> Read( Dictionary<string, object> renderer )
 	{
-		if ( renderer.Keys.Any( k => k is not ("_class" or "m_hProjectedMaterial" or "m_vecProjectedMaterials" or "m_bFlipHorizontal" or "m_bProjectWater") ) ) return null;
+		if ( renderer.Keys.Any( k => k is not ("_class" or "m_hProjectedMaterial" or "m_vecProjectedMaterials" or "m_bFlipHorizontal" or "m_bProjectWater"
+			or "m_bEnableProjectedDepthControls" or "m_flMinProjectionDepth" or "m_flMaxProjectionDepth") ) ) return null;
 
 		var path = (renderer.GetValueOrDefault( "m_hProjectedMaterial" ), renderer.GetValueOrDefault( "m_vecProjectedMaterials" )) switch
 		{
@@ -25,6 +26,15 @@ internal static class GroundProjection
 			_ => null
 		};
 		if ( path is null ) return null;
+
+		Vector2 depth = default;
+		if ( renderer.GetValueOrDefault( "m_bEnableProjectedDepthControls" ) is true )
+		{
+			if ( !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flMinProjectionDepth" ), out var min )
+				|| !ParticleLiteral.Scalar( renderer.GetValueOrDefault( "m_flMaxProjectionDepth" ), out var max )
+				|| !float.IsFinite( min ) || !float.IsFinite( max ) || min >= max ) return null;
+			depth = new( min, max );
+		}
 
 		var material = Material.Load( $"mount://dota2/{path}" );
 		if ( material?.ShaderName != "shaders/dota/ground_projection.shader" ) return null;
@@ -37,6 +47,7 @@ internal static class GroundProjection
 		{
 			var draw = go.AddComponent<ParticleProjection>();
 			draw.Material = material;
+			draw.DepthRange = depth;
 			draw.FlipHorizontal = flip;
 		};
 	}
