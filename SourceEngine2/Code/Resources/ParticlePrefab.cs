@@ -67,6 +67,7 @@ internal static class ParticlePrefab
 			{
 				"cs2" => CounterStrike2.ProjectedParticle.Read( projected ),
 				"hlalyx" => HalfLifeAlyx.LiquidProjector.Read( projected ),
+				"dota2" => Dota2.GroundProjection.Read( projected ),
 				_ => null
 			};
 			if ( configureRenderer is null ) return null;
