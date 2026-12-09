@@ -91,11 +91,12 @@ public struct StaticOverlay : ISurface
 		float2 uv = i.Varyings.Primary;
 		float4 color = BlendMode == 3 ? i.Sample( ColorLinear, uv, filtering ) : i.Sample( Color, uv, filtering );
 		float3 tint = SrgbGammaToLinear( ColorTint ) * lerp( 1, i.VertexTint.rgb, ModelTintAmount ) * i.Varyings.Tint.rgb;
-		float tintMask = UseTintMask ? i.Sample( TintMask, uv, filtering ).r : 1;
-		float3 albedo = color.rgb * lerp( 1, tint, tintMask );
+		float tintMask = Lit && UseTintMask ? i.Sample( TintMask, uv, filtering ).r : 1;
+		float3 albedo = Lit ? color.rgb * lerp( 1, tint, tintMask ) : color.rgb;
 		float3 corrected;
-		o.Albedo = lerp( albedo, CorrectTextureColor( albedo, TextureColorCorrectionTint, AverageColor,
-			TextureColorContrast, TextureColorBrightness, TextureColorSaturation, corrected ), tintMask );
+		float3 adjusted = CorrectTextureColor( albedo, TextureColorCorrectionTint, AverageColor,
+			TextureColorContrast, TextureColorBrightness, TextureColorSaturation, corrected );
+		o.Albedo = Lit ? lerp( albedo, adjusted, tintMask ) : adjusted * tint;
 		o.Opacity = i.VertexTint.a * i.Varyings.Tint.a * ( BlendMode == 0 ? 1 : color.a ) * ( BlendMode == 0 || BlendMode == 2 ? 1 : OpacityScale );
 		o.AlphaTestReference = AlphaTestReference;
 		o.AntiAliasedEdgeStrength = AntiAliasedEdgeStrength;
