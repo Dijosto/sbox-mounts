@@ -94,7 +94,7 @@ public struct RiverWater : ISurface
 		float4 screen = lighting.ScreenReflection( 0 );
 		water += lerp( reflection, screen.rgb, screen.a ) * SrgbGammaToLinear( ReflectionTint )
 			* (Reflectance * saturate( 2 * depth ) * saturate( (depth - 0.05) * 20 ));
-		float highlight = pow( saturate( dot( ReflectionDir, reflect( -i.View, o.Normal ) ) ), ReflectionPower );
+		float highlight = pow( saturate( dot( ReflectionDir, reflect( i.View, o.Normal ) ) ), ReflectionPower );
 		water += highlight * SrgbGammaToLinear( ReflectionColor ) * i.SunColor;
 		if ( lighting.FogEnabled() ) water = lighting.VolumetricFog( lighting.Fog( water ) );
 		return float4( water, 1 );
