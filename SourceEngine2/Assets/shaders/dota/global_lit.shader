@@ -52,12 +52,13 @@ public struct GlobalLit : ISurface
 		i.UvDdx *= TexCoordScale;
 		i.UvDdy *= TexCoordScale;
 		float2 colorUv = uv;
-		float2 scroll = float2( 0, 1 );
+		float scrollOpacity = 1;
 		if ( ScrollUv != 0 )
 		{
-			scroll = i.Sample( ScrollSpeed, uv ).rg;
-			colorUv += scroll.r * ScrollUvDirection * ( i.Time * ScrollUvSpeed );
+			float4 scroll = i.Sample( ScrollSpeed, uv );
+			colorUv += scroll.g * ScrollUvDirection * ( i.Time * ScrollUvSpeed );
 			if ( ScrollUv == 2 ) uv = colorUv;
+			if ( Translucent ) scrollOpacity = ScrollUv == 2 ? i.Sample( ScrollSpeed, uv ).a : scroll.a;
 		}
 		float4 color = SolidColor ? float4( 1, 1, 1, 1 ) : Mod2x ? i.Sample( ColorLinear, colorUv ) : i.Sample( Color, colorUv );
 		float3 tint = ColorTint * i.VertexTint.rgb;
@@ -77,7 +78,7 @@ public struct GlobalLit : ISurface
 			o.Emission = mask.g * o.Albedo;
 		}
 		if ( UseAO ) o.AmbientOcclusion = i.Sample( AOMap, uv ).r;
-		float alpha = Translucent && ScrollUv != 0 ? scroll.g : color.a;
+		float alpha = Translucent && ScrollUv != 0 ? scrollOpacity : color.a;
 		o.Opacity = ( Translucent || AlphaTest ? alpha : 1.0 ) * OpacityScale * i.VertexTint.a;
 		if ( HasAlphaAnglePower && AlphaAnglePower > 0 )
 			o.Opacity *= pow( saturate( abs( dot( i.CameraDirection, o.Normal ) ) ), AlphaAnglePower );
