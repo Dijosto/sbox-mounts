@@ -574,6 +574,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	{
 		base.OnDestroy();
 		Uproot();
+		LetGoScrap();
 		if ( !Networking.IsHost ) return;
 		foreach ( var helper in helpers )
 		{
@@ -847,6 +848,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		Freeze();
 		Widen();
 		Grow();
+		Scrap();
 		if ( Networking.IsHost ) Ending();
 		Loop();
 		// Let go, it is still in the air until it has fallen and come to rest.
@@ -1164,6 +1166,93 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// Takes what the towers in reach of this one do for towers like it. Of several that do the same thing
 	/// it has one.
 	/// </summary>
+	// The bloons a bloonscrapper is drawing in, those it holds to shred, how big each was, and when it last shredded.
+	readonly List<Bloon> drawing = [], shredding = [];
+	readonly Dictionary<Bloon, Vector3> scrappedSizes = [];
+	TimeSince shredded;
+	// How fast it draws a bloon in for each of its game's suction, in the game's units a second; and how near itself,
+	// of how far it reaches, a bloon is when it is in.
+	const float PullPace = 8, TakenIn = 0.5f;
+
+	/// <summary>
+	/// Starts drawing a bloon in, if it has room for it and can shred it.
+	/// </summary>
+	internal void Suck( Bloon bloon )
+	{
+		if ( !Networking.IsHost || Stats?.Scrapper is not { } scrapper || bloon.IsScrapped || bloon.IsCarried || bloon.IsTranced || bloon.Dying || bloon.IsBlimp ) return;
+		if ( (bloon.Stats.Immune & scrapper.Shreds.CantPop) != 0 || drawing.Count + shredding.Count >= scrapper.Holds ) return;
+		bloon.Scrapper = this;
+		drawing.Add( bloon );
+	}
+
+	// Where it draws bloons into: what it flies, if it flies one.
+	Vector3 Intake => aircraft.IsValid() ? aircraft.WorldPosition : WorldPosition;
+
+	/// <summary>
+	/// Draws in the bloons it has hold of, and every so often shreds those it has in it, and what they let out.
+	/// </summary>
+	void Scrap()
+	{
+		if ( !Networking.IsHost || (drawing.Count == 0 && shredding.Count == 0) ) return;
+		if ( Stats?.Scrapper is not { } scrapper )
+		{
+			LetGoScrap();
+			return;
+		}
+		var intake = Intake;
+		float inside = Stats.Range * TakenIn * BloonsTD6Mount.Scale, step = scrapper.Pulls * PullPace * BloonsTD6Mount.Scale * Time.Delta;
+		for ( int i = drawing.Count - 1; i >= 0; i-- )
+		{
+			var bloon = drawing[i];
+			if ( !bloon.IsValid() || bloon.Scrapper != this ) { drawing.RemoveAt( i ); continue; }
+			var to = (intake - bloon.WorldPosition).WithZ( 0 );
+			if ( to.Length > inside ) { bloon.WorldPosition += to.Normal * MathF.Min( step, to.Length ); continue; }
+			drawing.RemoveAt( i );
+			Stow( bloon, intake );
+		}
+		shredding.RemoveAll( b => !b.IsValid() || b.Scrapper != this );
+		if ( shredding.Count == 0 || shredded < scrapper.Every ) return;
+		shredded = 0;
+		foreach ( var bloon in shredding.ToArray() )
+		{
+			for ( int hit = 0; hit < scrapper.Hits && bloon.IsValid() && bloon.Health > 0; hit++ )
+			{
+				var born = new List<Bloon>();
+				bloon.Hurt( scrapper.Shreds.DamageTo( bloon.Stats ), scrapper.Shreds.CantPop, GameObject, born );
+				// What it lets out is in the scrapper too.
+				foreach ( var child in born ) if ( child.IsValid() && child != bloon && !child.IsScrapped ) Stow( child, intake );
+			}
+		}
+		shredding.RemoveAll( b => !b.IsValid() || b.Health <= 0 );
+		foreach ( var gone in scrappedSizes.Keys.Where( b => !shredding.Contains( b ) ).ToArray() ) scrappedSizes.Remove( gone );
+	}
+
+	// Has a bloon in it, out of sight.
+	void Stow( Bloon bloon, Vector3 intake )
+	{
+		bloon.Scrapper = this;
+		scrappedSizes.TryAdd( bloon, bloon.WorldScale );
+		bloon.WorldPosition = intake;
+		bloon.WorldScale = 0.01f;
+		shredding.Add( bloon );
+	}
+
+	/// <summary>
+	/// Lets go of every bloon it has: they go back on their tracks as they were.
+	/// </summary>
+	void LetGoScrap()
+	{
+		foreach ( var bloon in drawing.Concat( shredding ) )
+		{
+			if ( !bloon.IsValid() || bloon.Scrapper != this ) continue;
+			bloon.Scrapper = null;
+			if ( scrappedSizes.TryGetValue( bloon, out var size ) ) bloon.WorldScale = size;
+		}
+		drawing.Clear();
+		shredding.Clear();
+		scrappedSizes.Clear();
+	}
+
 	// The brambles it has grown along the track: each, where it grows, how near the tower it is (0 far, 1 nearer,
 	// 2 nearest), how big it grows and how long since it began. Those still to grow, nearest first.
 	readonly List<(GameObject Look, Vector3 At, int Band, float Size, TimeSince Began)> brambles = [];
@@ -1640,7 +1729,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		Bloon target = null, far = null;
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
-			if ( bloon.Stats is null || bloon.Dying || (bloon.IsCamo && !attack.SeesCamo && !sees) || !attack.Lets( bloon.Stats ) || !bloon.Track.IsValid() ) continue;
+			if ( bloon.Stats is null || bloon.Dying || bloon.IsScrapped || (bloon.IsCamo && !attack.SeesCamo && !sees) || !attack.Lets( bloon.Stats ) || !bloon.Track.IsValid() ) continue;
 			if ( bloon.WorldPosition.WithZ( 0 ).Distance( from.WithZ( 0 ) ) > range + bloon.Radius )
 			{
 				if ( anywhere && (far is null || bloon.Travelled > far.Travelled) ) far = bloon;

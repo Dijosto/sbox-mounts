@@ -197,6 +197,16 @@ internal sealed partial class GameModel
 		public Trance Trance;
 
 		/// <summary>
+		/// Whether it draws what it touches into its tower, to be shredded there, and the tags of what it leaves.
+		/// </summary>
+		public string[] SucksBut;
+
+		/// <summary>
+		/// How far to either side of the way it goes it touches anything, in degrees: all round if none.
+		/// </summary>
+		public float Cone;
+
+		/// <summary>
 		/// Whether it is shown the same way up whichever way it goes.
 		/// </summary>
 		public bool Unturned;
@@ -323,7 +333,7 @@ internal sealed partial class GameModel
 		/// <summary>
 		/// Whether it does anything to a bloon, itself or by what it makes.
 		/// </summary>
-		public bool Useful => Damages || Trance is not null || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null || Knocks is not null || Blows is not null || Shoves is not null || Pulses is not null || OnPop.Length > 0;
+		public bool Useful => Damages || Trance is not null || SucksBut is not null || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null || Knocks is not null || Blows is not null || Shoves is not null || Pulses is not null || OnPop.Length > 0;
 
 		/// <summary>
 		/// What it does for a tower it is thrown at, and for how long: for good if no time. Such a one is
@@ -555,6 +565,12 @@ internal sealed partial class GameModel
 	/// A trance: how fast a bloon goes round, and a blimp, in radians a second; for how long; how far out, in the
 	/// game's units; and how long until it can be put in one again.
 	/// </summary>
+	/// <summary>
+	/// What a bloonscrapper holds and shreds: how many bloons at once, how fast it draws them in (the game's units a
+	/// second), how many hits each takes a shred, how often it shreds, and what each hit does.
+	/// </summary>
+	public sealed record Scrapper( int Holds, float Pulls, int Hits, float Every, Projectile Shreds );
+
 	public sealed record Trance( float Pace, float BlimpPace, float Seconds, float Radius, float Again );
 
 	public sealed record Dot( string Id, float Damage, float Every, float For, int CantPop, int Layers, bool Now, float Delay, BloonFilter[] Filters, float Chance, bool OnlyIfHurt, Bonus[] Bonuses, Effect? Shown, string Overlay )
@@ -730,6 +746,11 @@ internal sealed partial class GameModel
 		/// The brambles it grows along the track, if any.
 		/// </summary>
 		public Brambles Brambles { get; init; }
+
+		/// <summary>
+		/// What it draws bloons into and shreds them with, if it is a bloonscrapper.
+		/// </summary>
+		public Scrapper Scrapper { get; init; }
 
 		/// <summary>
 		/// Where each of <see cref="Parts"/> stands from the tower's middle, in the game's units: right, ahead and up.
@@ -1434,6 +1455,10 @@ internal sealed partial class GameModel
 			("MapBorderReboundModel", "KeepInBoundsModel", 11),
 			("ZeroRotationModel", "ThrowMarkerOffsetModel", 8),
 			("TranceBloonModel", "TravelCurvyModel", -2),
+			("HoverMovementModel", "EziliSupportModel", 22),
+			("BloonscrapperModel", "BeastHandlerPetModel", 4),
+			("AddToScrapperModel", "AgeModel", -2),
+			("FilterConeAngleModel", "FilterGlueLevelModel", -2),
 			("SpiritOfTheForestModel", "SpiritTowerMovementModel", -2),
 			("TranceTotemSpawnerModel", "FilterGlueLevelModel", -18),
 			("DamageOverTimeZoneModel", "DruidVengeanceEffectModel", -11),
@@ -1850,6 +1875,7 @@ internal sealed partial class GameModel
 			var discounts = new List<Discount>();
 			var slows = new List<SlowZone>();
 			Brambles brambles = null;
+			Scrapper scrapper = null;
 			float roundCash = 0;
 			string aircraft = null, body = null;
 			Flight flies = null, swoops = null;
@@ -1876,6 +1902,16 @@ internal sealed partial class GameModel
 				}
 				if ( held?.Known == "SpiritTowerMovementModel" ) flies = Roams( held, behaviour );
 				if ( held?.Known == "SpiritOfTheForestModel" ) brambles = Brambled( held, behaviour );
+				// How many it holds, how fast it draws them in, hits a shred, more to blimps and the most, whether it
+				// makes scrap, cashes it at the round's end and for how much, the text it shows, how far a blimp is
+				// drawn, deposits, overfill, what blows out, what shows while full, the shred's hit, whether it
+				// charges, how many blimps, whether they block others, the longest shred, how often, and the rest.
+				if ( held?.Known == "BloonscrapperModel" )
+				{
+					var row = Row( held, behaviour, "ififfbbfsffffooobibfffff" );
+					if ( ReadProjectile( (int)row[15], 0 ) is { } shred )
+						scrapper = new( (int)row[0], (float)row[1], Math.Max( (int)row[2], 1 ), (float)row[20], shred );
+				}
 				// How far round it water freezes, how high its ice lies, what the ice looks like, and which ice shows where two meet.
 				if ( held?.Known == "FreezeNearbyWaterModel" && Row( held, behaviour, "ffsi" ) is var ice && ice[2] is string { Length: > 0 } iced )
 					freezes = ((float)ice[0], (float)ice[1], iced, (int)ice[3]);
@@ -1982,7 +2018,9 @@ internal sealed partial class GameModel
 				parts.RemoveAt( k );
 				offsets.RemoveAt( k );
 			}
-			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], Brambles = brambles, RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Circles = circles, Orbited = orbited, Placed = putDown, PlacedSounds = placedSounds, Freezes = freezes, Ranged = [.. ranged], Upgraded = upgraded, UpgradedSounds = upgradedSounds, PartsAt = [.. offsets] };
+			// What keeps within its tower's reach goes no further from it than the tower reaches.
+			if ( flies is { Reach: < 0 } inRange ) flies = inRange with { Reach = ranges[i] };
+			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], Brambles = brambles, Scrapper = scrapper, RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Circles = circles, Orbited = orbited, Placed = putDown, PlacedSounds = placedSounds, Freezes = freezes, Ranged = [.. ranged], Upgraded = upgraded, UpgradedSounds = upgradedSounds, PartsAt = [.. offsets] };
 		}
 
 		delegate Buff ReadBuffOf( ref int at, string id, float radius, bool own, string[] only );
@@ -3020,6 +3058,13 @@ internal sealed partial class GameModel
 					int at = section.Body + HeliSize * (behaviour - section.First);
 					return new( true, F32( at ), F32( at + HeliStand ) );
 				}
+				// Slowest and fastest, the turn it slows for, its slowest and fastest turns, how fast it speeds up and slows,
+				// how far it tips, whether it keeps within its tower's reach, then how it charges and speeds up on pops.
+				if ( section?.Known == "HoverMovementModel" )
+				{
+					var hover = Row( section, behaviour, "ffffffffb" + "ffffffffffff" );
+					return new( true, (float)hover[1], 0, (bool)hover[8] ? -1 : 0 );
+				}
 				if ( section?.Known != "PathMovementModel" ) continue;
 				if ( paths is null )
 				{
@@ -3361,6 +3406,9 @@ internal sealed partial class GameModel
 
 			var projectile = new Projectile { Id = fields.Id, Display = fields.Display, Pierce = fields.Pierce, Radius = fields.Radius, SeesCamo = !HidesCamo( fields.Filters ), Filters = FiltersOf( Objects( fields.Filters ) ) };
 			projectiles[id] = projectile;
+			// How far to either side it touches, and whether that far is in.
+			foreach ( int filter in Objects( fields.Filters ) )
+				if ( Holding( filter ) is { Known: "FilterConeAngleModel" } cone ) projectile.Cone = (float)Row( cone, filter, "fb" )[0];
 			foreach ( int behaviour in Objects( fields.Behaviours ) )
 			{
 				var section = Holding( behaviour );
@@ -3425,6 +3473,14 @@ internal sealed partial class GameModel
 					break;
 				// How fast bloons and blimps go round, for how long, how far out, how much further for a bigger
 				// bloon, how long until again, then the damage it counts and the most, and its mutator.
+				// The tags of what it leaves, a list of them made from that, whether it makes scrap, how much a
+				// layer, and whether it gives scrap as it hurts.
+				case "AddToScrapperModel":
+				{
+					var row = Row( section, id, "i|zbib" );
+					projectile.SucksBut = ((string)row[1] ?? "").Split( ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries );
+					break;
+				}
 				case "TranceBloonModel":
 				{
 					int trance = Fields( section, id, Pass, 32 );

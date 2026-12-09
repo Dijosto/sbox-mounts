@@ -319,7 +319,7 @@ public sealed partial class Bloon : BaseNpc
 	/// </summary>
 	internal void Carry( GameObject by, float seconds )
 	{
-		if ( Unstoppable || IsTranced ) return;
+		if ( Unstoppable || IsTranced || IsScrapped ) return;
 		carrier = by;
 		dropped = seconds;
 	}
@@ -337,12 +337,18 @@ public sealed partial class Bloon : BaseNpc
 	internal bool IsTranced => tranced && !tranceEnds;
 
 	/// <summary>
+	/// The bloonscrapper drawing it in or holding it to shred: off its track, it goes where that puts it.
+	/// </summary>
+	internal Tower Scrapper;
+	internal bool IsScrapped => Scrapper.IsValid();
+
+	/// <summary>
 	/// Puts it in a trance: off its track, it goes round a place for a time, then is back where it was taken
 	/// from. One just out of a trance can't be put back in one for a while.
 	/// </summary>
 	internal void Entrance( Vector3 around, GameModel.Trance trance )
 	{
-		if ( !Networking.IsHost || Unstoppable || IsCarried || IsTranced || !untranced || trance.Seconds <= 0 ) return;
+		if ( !Networking.IsHost || Unstoppable || IsCarried || IsTranced || IsScrapped || !untranced || trance.Seconds <= 0 ) return;
 		tranced = true;
 		trancedAround = around.WithZ( 0 );
 		tranceHeight = WorldPosition.z;
@@ -503,6 +509,7 @@ public sealed partial class Bloon : BaseNpc
 			WorldPosition = carrier.WorldPosition - Vector3.Up * Radius;
 			return;
 		}
+		if ( IsScrapped ) return;
 		if ( IsTranced )
 		{
 			tranceAngle += trancePace * Time.Delta;

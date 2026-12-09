@@ -112,7 +112,7 @@ public sealed class Projectile : Component
 	/// tower that threw it is helped to.
 	/// </summary>
 	// What it can't touch: camo it doesn't see, and what its filters leave out.
-	static bool Hidden( Bloon bloon, GameModel.Projectile model, GameObject thrower ) => (bloon.IsCamo && !model.SeesCamo && !(thrower.IsValid() && thrower.GetComponent<Tower>() is { SeesAll: true })) || !model.Lets( bloon.Stats );
+	static bool Hidden( Bloon bloon, GameModel.Projectile model, GameObject thrower ) => bloon.IsScrapped || (bloon.IsCamo && !model.SeesCamo && !(thrower.IsValid() && thrower.GetComponent<Tower>() is { SeesAll: true })) || !model.Lets( bloon.Stats );
 
 	/// <summary>
 	/// Lets a projectile go. One that lands at once, or goes off where it is made, never takes shape: nor does
@@ -425,6 +425,8 @@ public sealed class Projectile : Component
 		int before = freed.Count;
 		foreach ( var mark in model.OnPop ) bloon.Mark( mark, thrower );
 		bool hurt = !model.Damages || bloon.Hurt( model.DamageTo( bloon.Stats ), model.CantPop, thrower, freed );
+		// A bloonscrapper's draws it in, unless it is of what it leaves.
+		if ( model.SucksBut is { } leaves && bloon.IsValid() && bloon.Health > 0 && !Array.Exists( leaves, bloon.Stats.Has ) && thrower.IsValid() && thrower.GetComponent<Tower>() is { } scrapper ) scrapper.Suck( bloon );
 		// A trance takes it off its track to go round where the projectile is.
 		if ( model.Trance is { } trance && bloon.IsValid() && bloon.Health > 0 ) bloon.Entrance( at, trance );
 		// What it lets go from what it hurts, if it may yet.
@@ -698,6 +700,8 @@ public sealed class Projectile : Component
 		{
 			if ( pierce <= 0 ) break;
 			if ( met.Contains( bloon ) || !Passes( before, after, bloon.WorldPosition, bloon.Radius + width ) ) continue;
+			// One that touches only what is ahead of it.
+			if ( model.Cone > 0 && !direction.WithZ( 0 ).IsNearZeroLength && Vector3.GetAngle( direction.WithZ( 0 ), (bloon.WorldPosition - after).WithZ( 0 ) ) > model.Cone ) continue;
 			if ( bloon.Stats is null || Hidden( bloon, model, thrower ) ) continue;
 			met.Add( bloon );
 			pierce--;
