@@ -45,9 +45,8 @@ void ApplyDirectionalDecals( float3 position, float4 screen, inout SurfaceOutput
 	o.AmbientOcclusion = receiver.AmbientOcclusion;
 }
 
-float3 LightDirectionalGloss<V>( SurfaceInput<V> i, inout SurfaceOutput o, float3 specular, float2 roughness, float3 direction, bool projected )
+SurfaceLight LightDirectionalGloss<V>( SurfaceInput<V> i, SurfaceOutput o, float3 specular, float2 roughness, float3 direction, bool projected )
 {
-	ApplyDirectionalDecals( i.Position, i.ScreenPosition, o, roughness );
 	FinalCombinerInput_t f = PS_InitFinalCombiner();
 	f = CalculateDiffuseAndSpecularFromAlbedoAndMetalness( f, o.Albedo, o.Metalness );
 	f.vPositionWs = i.Position;
@@ -68,9 +67,21 @@ float3 LightDirectionalGloss<V>( SurfaceInput<V> i, inout SurfaceOutput o, float
 	LightingTerms_t terms = InitLightingTerms();
 	ComputeDirectLighting( terms, f, cluster, float3( 0 ) );
 	// The probe mip uses the average filtered roughness. Its reflection direction uses the authored axis ratio.
+	float2 filteredRoughness = f.vRoughness;
 	f.vRoughness = IsotropicRoughnessFromAnisotropicRoughness( f.vRoughness ).xx;
 	CalculateIndirectLighting( terms, f, cluster );
-	PS_SboxOccludeLighting( f, terms );
-	return (terms.vDiffuse + terms.vIndirectDiffuse) * f.vDiffuseColor + terms.vSpecular + terms.vIndirectSpecular + o.Emission;
+	SurfaceLight light;
+	light.Diffuse = terms.vDiffuse;
+	light.IndirectDiffuse = terms.vIndirectDiffuse;
+	light.Specular = terms.vSpecular;
+	light.IndirectSpecular = terms.vIndirectSpecular;
+	light.DiffuseOcclusion = CalculateDiffuseAmbientOcclusion( f, terms );
+	light.SpecularOcclusion = CalculateSpecularAmbientOcclusion( f, terms );
+	light.DirectDiffuseOcclusion = o.AmbientOcclusionDirectDiffuse;
+	light.DirectSpecularOcclusion = o.AmbientOcclusionDirectSpecular;
+	light.DiffuseColor = f.vDiffuseColor;
+	light.SpecularColor = specular;
+	light.Roughness = filteredRoughness;
+	return light;
 }
 #endif

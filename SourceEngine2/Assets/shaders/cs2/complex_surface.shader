@@ -1,5 +1,5 @@
 import sbox.surface.v1;
-#include "sbox/classes/light.slangh"
+#include "anisotropic_gloss.slangh"
 #include "cubemap_fog.slangh"
 #include "surface_layers.slangh"
 #include "environment_brdf.slangh"
@@ -35,6 +35,8 @@ public struct ComplexSurface : ISurface
 	[Sampler( Filter.Bilinear, Address.Clamp )] SamplerState BrdfSampler;
 	[Feature] bool EnvironmentBrdfLookup;
 	Texture2D Normal;
+	[Srgb( false )] Texture2D AnisoGloss;
+	[Feature] bool AnisotropicGloss;
 	Texture2D AmbientOcclusion;
 	Texture2D TintMask;
 	[ParameterKey( "Metalness" )] Texture2D MetalnessMap;
@@ -129,25 +131,25 @@ public struct ComplexSurface : ISurface
 		}
 	}
 
-	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
+	void ReadMaterial( SurfaceInput<Varyings> i, inout SurfaceOutput o, out float2 roughness )
 	{
 		if ( TextureAddressModeU == 0 && TextureAddressModeV == 0 )
-			EvaluateMaterial( i, o, g_MaterialFiltering );
+			EvaluateMaterial( i, o, roughness, g_MaterialFiltering );
 		else if ( TextureAddressModeU == 2 && TextureAddressModeV == 2 )
-			EvaluateMaterial( i, o, ClampSampler );
+			EvaluateMaterial( i, o, roughness, ClampSampler );
 		else if ( TextureAddressModeU == 0 && TextureAddressModeV == 2 )
-			EvaluateMaterial( i, o, WrapUClampV );
+			EvaluateMaterial( i, o, roughness, WrapUClampV );
 		else if ( TextureAddressModeU == 1 && TextureAddressModeV == 0 )
-			EvaluateMaterial( i, o, MirrorUWrapV );
+			EvaluateMaterial( i, o, roughness, MirrorUWrapV );
 		else if ( TextureAddressModeU == 0 && TextureAddressModeV == 3 )
-			EvaluateMaterial( i, o, WrapUBorderV );
+			EvaluateMaterial( i, o, roughness, WrapUBorderV );
 		else if ( TextureAddressModeU == 3 && TextureAddressModeV == 3 )
-			EvaluateMaterial( i, o, BorderSampler );
+			EvaluateMaterial( i, o, roughness, BorderSampler );
 		else
-			EvaluateMaterial( i, o, g_MaterialFiltering );
+			EvaluateMaterial( i, o, roughness, g_MaterialFiltering );
 	}
 
-	void EvaluateMaterial( SurfaceInput<Varyings> i, inout SurfaceOutput o, SamplerState filtering )
+	void EvaluateMaterial( SurfaceInput<Varyings> i, inout SurfaceOutput o, out float2 roughness, SamplerState filtering )
 	{
 		float2 uv = i.Varyings.Primary;
 		float4 color = i.Sample( Color, uv, filtering );
@@ -157,7 +159,8 @@ public struct ComplexSurface : ISurface
 
 		float3 packed = i.Sample( Normal, uv, filtering ).rgb;
 		o.Normal = i.NormalFromHemiOctahedron( packed.rg );
-		o.Roughness = packed.b;
+		roughness = AnisotropicGloss ? i.Sample( AnisoGloss, uv, filtering ).rg : packed.bb;
+		o.Roughness = dot( roughness, float2( 0.5 ) );
 		o.Metalness = MetalnessTexture ? ( AlphaTest || Translucent ? i.Sample( MetalnessMap, uv, filtering ).g : color.a ) : Metalness;
 		o.AmbientOcclusion = i.Sample( AmbientOcclusion, LayerUv( uv, i.Uv2, UseSecondaryUvForAmbientOcclusion ), filtering ).r;
 		o.AmbientOcclusionDirectDiffuse = AmbientOcclusionDirectDiffuse;
@@ -207,11 +210,17 @@ public struct ComplexSurface : ISurface
 		o.Fog = FogEnabled && !UsesMapCubemapFog();
 	}
 
-	void ApplyEnvironmentReflection( SurfaceInput<Varyings> i, SurfaceOutput o, inout SurfaceLight light )
+	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
+	{
+		float2 roughness;
+		ReadMaterial( i, o, roughness );
+	}
+
+	void ApplyEnvironmentReflection( SurfaceInput<Varyings> i, SurfaceOutput o, inout SurfaceLight light, float3 reflectionNormal )
 	{
 		float roughness = dot( light.Roughness, float2( 0.5 ) );
 		float smoothness = saturate( 1 - roughness * roughness );
-		float3 ray = normalize( lerp( o.Normal, reflect( -i.View, o.Normal ), smoothness * (sqrt( smoothness ) + roughness * roughness) ) );
+		float3 ray = normalize( lerp( reflectionNormal, reflect( -i.View, reflectionNormal ), smoothness * (sqrt( smoothness ) + roughness * roughness) ) );
 		float coverage = 0.01;
 		float3 radiance = 0;
 		float4 irradianceSH = 0;
@@ -265,16 +274,38 @@ public struct ComplexSurface : ISurface
 
 	public float4 Shade<L : ISurfaceLighting>( SurfaceInput<Varyings> i, L lighting, inout SurfaceOutput o )
 	{
-		Evaluate( i, o );
-		o = lighting.ApplyDecals( o );
+		float2 roughness;
+		ReadMaterial( i, o, roughness );
+#if PROGRAM == VFX_PROGRAM_PS
+		if ( AnisotropicGloss ) ApplyDirectionalDecals( i.Position, i.ScreenPosition, o, roughness );
+		else
+#endif
+			o = lighting.ApplyDecals( o );
 		if ( !AlphaTest && !Translucent && !AdditiveBlend && i.VertexTint.a < 1 && g_nMSAASampleCount == 1 )
 			OpaqueFadeDepth( (o.Opacity + 0.5 + 1.0 / 255.0) * 0.5, i.ScreenPosition.xy );
 
 		float3 color = o.Albedo * (1 - o.Metalness) + o.Emission;
 		if ( !o.Unlit )
 		{
-			SurfaceLight light = lighting.LightMaterial( o );
-			if ( EnvironmentBrdfLookup ) ApplyEnvironmentReflection( i, o, light );
+			SurfaceLight light;
+			float3 reflectionNormal = o.Normal;
+#if PROGRAM == VFX_PROGRAM_PS
+			if ( AnisotropicGloss )
+			{
+				light = LightDirectionalGloss( i, o, lerp( 0.04, o.Albedo, o.Metalness ), roughness, i.TangentV, false );
+				float widest = max( roughness.x, roughness.y );
+				if ( EnvironmentBrdfLookup && widest > 0 && roughness.x != roughness.y )
+				{
+					float3 axis = roughness.x < roughness.y ? normalize( cross( i.TangentV, o.Normal ) ) : normalize( cross( o.Normal, i.TangentU ) );
+					float3 bent = cross( cross( i.View, axis ), axis );
+					if ( dot( bent, bent ) > 0 )
+						reflectionNormal = normalize( lerp( o.Normal, normalize( bent ), 0.5 * (1 - min( roughness.x, roughness.y ) / widest) ) );
+				}
+			}
+			else
+#endif
+				light = lighting.LightMaterial( o );
+			if ( EnvironmentBrdfLookup ) ApplyEnvironmentReflection( i, o, light, reflectionNormal );
 			color = light.Color( o );
 			if ( TransmissiveBackfaceNdotl ) color += TransmittedLight( i, o );
 		}

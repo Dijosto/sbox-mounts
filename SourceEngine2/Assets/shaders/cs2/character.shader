@@ -145,7 +145,8 @@ public struct Character : ISurface
 		if ( AnisotropicGloss )
 		{
 			float3 direction = SphericalProjectedAnisotropicTangents ? i.Varyings.GlossDirection : i.TangentV;
-			color = LightDirectionalGloss( i, o, specular, roughness, direction, SphericalProjectedAnisotropicTangents );
+			ApplyDirectionalDecals( i.Position, i.ScreenPosition, o, roughness );
+			color = LightDirectionalGloss( i, o, specular, roughness, direction, SphericalProjectedAnisotropicTangents ).Color( o );
 		}
 		else
 #endif
