@@ -692,9 +692,10 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		helper.Body.Sequence.Looping = true;
 	}
 
-	// How fast what goes round a tower goes, in degrees a second, how high it is carried as a share of the
-	// tower's height, and how often it hits what it is on: the game's model gives none of them.
-	const float OrbitTurns = 240, OrbitHigh = 0.5f, OrbitHits = 0.1f;
+	// How fast what goes round a tower goes, in degrees a second, and how often it hits what it is on: the game's
+	// model gives neither, and its own code turns a Glaive Lord's glaives half a turn a second, each spinning the
+	// other way four times as fast. They go round on the ground, raised only as far as their own prefab lifts them.
+	const float OrbitTurns = 180, OrbitSpins = -4, OrbitHits = 0.1f;
 	readonly List<GameObject> orbiting = [];
 	GameModel.Projectile orbits;
 	float orbitTurned;
@@ -720,14 +721,13 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		}
 		if ( round is not { } goes ) return;
 		orbitTurned += OrbitTurns * Time.Delta;
-		float high = Renderer.IsValid() && Renderer.Model is { } body ? body.Bounds.Size.z * OrbitHigh : 0;
 		bool hits = Networking.IsHost && orbitHit;
 		if ( hits ) orbitHit = OrbitHits;
 		for ( int i = 0; i < orbiting.Count; i++ )
 		{
-			var at = WorldPosition + Rotation.FromYaw( orbitTurned + 360f * i / orbiting.Count ).Forward * (goes.Out * BloonsTD6Mount.Scale) + Vector3.Up * high;
+			var at = WorldPosition + Rotation.FromYaw( orbitTurned + 360f * i / orbiting.Count ).Forward * (goes.Out * BloonsTD6Mount.Scale);
 			orbiting[i].WorldPosition = at;
-			orbiting[i].WorldRotation = Rotation.FromYaw( orbitTurned * 3 );
+			orbiting[i].WorldRotation = Rotation.FromYaw( orbitTurned * OrbitSpins );
 			if ( hits && goes.Thrown.Damages ) Projectile.Graze( GameObject, goes.Thrown, at );
 		}
 	}

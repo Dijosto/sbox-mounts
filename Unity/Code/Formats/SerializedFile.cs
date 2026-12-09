@@ -156,6 +156,7 @@ internal static class ClassId
 	public const int Avatar = 90;
 	public const int AnimatorController = 91;
 	public const int Animator = 95;
+	public const int TrailRenderer = 96;
 	public const int Animation = 111;
 	public const int MonoBehaviour = 114;
 	public const int MonoScript = 115;

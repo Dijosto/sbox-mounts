@@ -244,6 +244,10 @@ public sealed partial class BloonsTD6Mount : UnityGameMount
 	// A monkey's eyelids are a mesh over its eyes, which a script shows when it blinks.
 	private protected override string[] ShownBriefly => ["eyeMeshRenderer"];
 
+	// The game plays every particle system of the towers, bloons and projectiles it shows: a glaive's glow and a
+	// missile's smoke don't play on awake, and are started with the rest.
+	private protected override bool PlaysAllShown => true;
+
 	private protected override void MountEntities( MountContext context )
 	{
 		Mounted = this;

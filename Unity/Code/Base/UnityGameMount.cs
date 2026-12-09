@@ -153,6 +153,12 @@ public abstract partial class UnityGameMount : BaseGameMount
 	private protected virtual string[] ShownBriefly => [];
 
 	/// <summary>
+	/// Whether the game starts every particle system of a prefab it shows as a model, not only those that play on
+	/// awake: one whose code plays them all when it makes the object.
+	/// </summary>
+	private protected virtual bool PlaysAllShown => false;
+
+	/// <summary>
 	/// Adds the motions the game's scripts give the objects of a hierarchy: spinning, bobbing, swapping a mesh
 	/// for the next. A model plays them on its bones.
 	/// </summary>

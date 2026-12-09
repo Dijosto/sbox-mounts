@@ -30,6 +30,11 @@ public abstract partial class UnityGameMount
 		public bool[][] Shown { get; init; } = [];
 		public float ShownRate { get; init; } = 30;
 		public bool ShownLoops { get; init; }
+
+		/// <summary>
+		/// The trails its objects leave as they move, each on the object it is drawn for.
+		/// </summary>
+		public List<(UnityHierarchy.Node Node, UnityAsset Trail)> Trails { get; init; } = [];
 	}
 
 	/// <summary>
@@ -116,7 +121,7 @@ public abstract partial class UnityGameMount
 	/// Makes a prefab's particle systems under an object: all of them, or only those that start by themselves
 	/// when the prefab is made, with the ones they feed. The systems on objects its scripts move are moved with them.
 	/// </summary>
-	Dictionary<int, GameObject> AddSystems( GameObject root, Effect read, bool onlyAwake, HashSet<int> carried = null, HashSet<int> modelSwitched = null )
+	Dictionary<int, GameObject> AddSystems( GameObject root, Effect read, bool onlyAwake, HashSet<int> carried = null, HashSet<int> modelSwitched = null, bool asleepToo = false )
 	{
 		// A model's bones carry the systems on objects they were made for; the others the prefab's scripts move
 		// are put on objects made to be moved as they are.
@@ -147,9 +152,9 @@ public abstract partial class UnityGameMount
 		for ( int i = 0; i < made.Length; i++ )
 		{
 			bool fed = false;
-			foreach ( var feed in read.Fed ) fed |= feed.Child == i && (!onlyAwake || read.Systems[feed.Parent].Particles.PlaysOnAwake);
+			foreach ( var feed in read.Fed ) fed |= feed.Child == i && (!onlyAwake || asleepToo || read.Systems[feed.Parent].Particles.PlaysOnAwake);
 			var (node, particles) = read.Systems[i];
-			if ( onlyAwake && !fed && !particles.PlaysOnAwake ) continue;
+			if ( onlyAwake && !asleepToo && !fed && !particles.PlaysOnAwake ) continue;
 
 			// A model's clips are chosen as the game wants: its player switches the systems they switch. Without
 			// one, what the first clip switches is left out of what a model shows.
@@ -182,6 +187,13 @@ public abstract partial class UnityGameMount
 			switcher.Loops = read.ShownLoops;
 			switcher.Enabled = true;
 		}
+
+		// A trail is drawn where its object goes: one the model's bones carry is put where its bone is.
+		foreach ( var (node, trail) in read.Trails )
+		{
+			var drawn = writer.WriteTrail( root, node, trail, Carried( node.Index ) );
+			if ( Carried( node.Index ) ) hosts.TryAdd( node.Index, drawn.GameObject );
+		}
 		return hosts;
 	}
 
@@ -189,8 +201,8 @@ public abstract partial class UnityGameMount
 
 	/// <summary>
 	/// Gives an object drawing one of a game's prefabs what the prefab has that its model doesn't: the particle
-	/// systems that start by themselves when it is made. Returns what holds them, or null if it has none, or the
-	/// model isn't a prefab of a mounted game's.
+	/// systems that start by themselves when it is made, or all of them for a game that starts them all. Returns
+	/// what holds them, or null if it has none, or the model isn't a prefab of a mounted game's.
 	/// </summary>
 	internal static GameObject AddParticles( GameObject on, Model model ) => AddParticles( on, model, out _ );
 
@@ -214,12 +226,13 @@ public abstract partial class UnityGameMount
 		}
 		if ( !mount.prefabs.TryGetValue( path[(slash + 1)..^".vmdl".Length], out var prefab ) ) return null;
 		var read = mount.ReadEffect( prefab.Root );
-		if ( !read.Systems.Any( s => s.Particles.PlaysOnAwake ) ) return null;
+		bool all = mount.PlaysAllShown;
+		if ( !all && !read.Systems.Any( s => s.Particles.PlaysOnAwake ) && read.Trails.Count == 0 ) return null;
 		var byModel = SwitchedBy( model );
-		if ( !read.Systems.Select( ( s, i ) => i >= read.Shown.Length || read.Shown[i] is null || (byModel?.Contains( s.Node.Index ) ?? false) ).Any( x => x ) ) return null;
+		if ( read.Trails.Count == 0 && !read.Systems.Select( ( s, i ) => i >= read.Shown.Length || read.Shown[i] is null || (byModel?.Contains( s.Node.Index ) ?? false) ).Any( x => x ) ) return null;
 
 		var holder = new GameObject( on, true, "Particles" ) { Flags = GameObjectFlags.NotSaved, NetworkMode = NetworkMode.Never };
-		hosts = mount.AddSystems( holder, read, true, CarriersOf( model ), SwitchedBy( model ) );
+		hosts = mount.AddSystems( holder, read, true, CarriersOf( model ), SwitchedBy( model ), all );
 		return holder;
 	}
 
@@ -312,6 +325,14 @@ public abstract partial class UnityGameMount
 		var switchedOn = allSwitches.SelectMany( c => c.On ).Where( o => Array.IndexOf( o.Value, true ) >= 0 ).Select( o => o.Key ).ToHashSet();
 		bool SwitchedOn( UnityHierarchy.Node node ) => node.Active || switchedOn.Contains( node.Index );
 
+		// A trail is left by an object shown when the prefab is made: nothing here switches one on later.
+		var trails = new List<(UnityHierarchy.Node, UnityAsset)>();
+		bool Shows( UnityHierarchy.Node node )
+		{
+			for ( int index = node.Index; index >= 0; index = hierarchy.Nodes[index].Parent ) if ( !hierarchy.Nodes[index].Active ) return false;
+			return true;
+		}
+
 		foreach ( var node in hierarchy.Nodes )
 		{
 			hidden[node.Index] = !SwitchedOn( node ) || (node.Parent >= 0 && hidden[node.Parent]);
@@ -322,6 +343,7 @@ public abstract partial class UnityGameMount
 			{
 				if ( component.ClassId == ClassId.ParticleSystem ) system = component;
 				if ( component.ClassId == ClassId.ParticleSystemRenderer ) renderer = component;
+				if ( component.ClassId == ClassId.TrailRenderer && Shows( node ) && EffectWriter.LeavesTrail( component ) ) trails.Add( (node, component) );
 			}
 			if ( !system.IsValid ) continue;
 
@@ -376,6 +398,7 @@ public abstract partial class UnityGameMount
 		var rig = Rig( hierarchy, systems );
 		lock ( effects ) return effects[root] = new( systems, fed, length, rig )
 		{
+			Trails = trails,
 			Shown = shown,
 			ShownRate = clip?.Clip.FrameRate ?? 30,
 			ShownLoops = clip?.Clip.Loops ?? false
@@ -666,6 +689,7 @@ public abstract partial class UnityGameMount
 				WriteSize( effect, particles, born, length, framed ? 1 : picture.Width / (float)Math.Max( picture.Height, 1 ) );
 				WriteRotation( effect, particles, born );
 				WriteColor( effect, particles, look.Tint );
+				if ( sprites ) Linearise( effect );
 				WriteMotion( effect, particles, rotation, length );
 				if ( sprites ) WriteRenderer( host, particles, look, picture, length );
 				var skin = DrawsMeshes( particles ) ? ReadLook( particles.Drawn.Material ) : default;
@@ -832,6 +856,55 @@ public abstract partial class UnityGameMount
 			renderer.TintFromParticle = trails.InheritParticleColor;
 			renderer.Opaque = false;
 			renderer.BlendMode = look.Additive ? BlendMode.Lighten : BlendMode.Normal;
+		}
+
+		public static bool LeavesTrail( UnityAsset trail )
+		{
+			var data = trail.Read();
+			return data.Bool( "m_Enabled" ) && data.Array( "m_Materials" ) is { Length: > 0 } materials
+				&& trail.Resolve( ((UnityStruct)materials[0]).AsPointer() ).ClassId == ClassId.Material;
+		}
+
+		/// <summary>
+		/// Draws the trail one of the prefab's objects leaves as it moves, on an object of its own where that one is.
+		/// Unity's trail is as wide as it says, whatever its object is scaled by, and fades along its length as its
+		/// colours go: its material's tint, times them.
+		/// </summary>
+		public TrailRenderer WriteTrail( GameObject root, UnityHierarchy.Node node, UnityAsset trail, bool carried )
+		{
+			var data = trail.Read();
+			var host = new GameObject( root, true, node.Name )
+			{
+				LocalPosition = carried ? Vector3.Zero : Host.ToEngine( node.World.Translation ),
+				LocalRotation = carried ? Rotation.Identity : ToEngine( node.WorldRotation )
+			};
+			var look = ReadLook( trail.Resolve( ((UnityStruct)data.Array( "m_Materials" )[0]).AsPointer() ) );
+			var parameters = data.Struct( "m_Parameters" );
+			float length = Host.UnitsToInches;
+
+			var renderer = host.AddComponent<TrailRenderer>();
+			renderer.LifeTime = MathF.Max( data.Float( "m_Time" ), ShortestStretch );
+			renderer.PointDistance = MathF.Max( data.Float( "m_MinVertexDistance" ) * length, ClosestPoints );
+			renderer.MaxPoints = MostPoints;
+			renderer.Emitting = data.Bool( "m_Emitting" );
+#pragma warning disable CS0618 // The trail's own material takes the texture: a material made for it would have to come from the engine's line shader.
+			renderer.Texturing = TrailTextureConfig.Default with { Texture = Host.LoadTexture( look.Texture ) ?? Texture.White, WorldSpace = false, Scale = 1 };
+#pragma warning restore CS0618
+
+			var along = UnityGradient.Read( parameters.Struct( "colorGradient" ) );
+			var gradient = new Gradient();
+			foreach ( var (time, color) in along.Colors ) gradient.AddColor( time, (color * look.Tint).WithAlpha( 1 ) );
+			foreach ( var (time, alpha) in along.Alphas ) gradient.AddAlpha( time, alpha * look.Tint.a );
+			renderer.Color = gradient;
+
+			float wide = parameters.Float( "widthMultiplier" ) * length;
+			var width = UnityCurve.Read( parameters.Struct( "widthCurve" ) );
+			renderer.Width = width.Keys.Length > 0 ? ToCurve( width, wide, 0 ) : wide;
+			renderer.Face = parameters.Int( "alignment" ) == 1 ? SceneLineObject.FaceMode.Normal : SceneLineObject.FaceMode.Camera;
+			renderer.Opaque = false;
+			renderer.CastShadows = false;
+			renderer.BlendMode = look.Additive ? BlendMode.Lighten : BlendMode.Normal;
+			return renderer;
 		}
 
 		// A noise this fine or finer, by how often it varies across one of Unity's units, is as fine as noise is taken to be.
@@ -1161,6 +1234,30 @@ public abstract partial class UnityGameMount
 					GradientA = ToGradient( start.MaxGradient )
 				};
 			}
+		}
+
+		/// <summary>
+		/// Puts a system's colours in linear light for the engine's sprites, which draw a particle's colour as it is:
+		/// the game's are the sRGB colours Unity makes linear before it draws them.
+		/// </summary>
+		static void Linearise( ParticleEffect effect )
+		{
+			effect.Tint = Linear( effect.Tint );
+			var gradient = effect.Gradient;
+			gradient.ConstantA = Linear( gradient.ConstantA );
+			gradient.ConstantB = Linear( gradient.ConstantB );
+			gradient.GradientA = Linear( gradient.GradientA );
+			gradient.GradientB = Linear( gradient.GradientB );
+			effect.Gradient = gradient;
+		}
+
+		static Color Linear( Color c ) => new( LinearOf( c.r ), LinearOf( c.g ), LinearOf( c.b ), c.a );
+
+		static Gradient Linear( Gradient source )
+		{
+			var gradient = source;
+			gradient.Colors = [.. source.Colors.Select( f => new Gradient.ColorFrame( f.Time, Linear( f.Value ) ) )];
+			return gradient;
 		}
 
 		// Unity takes a share of a particle's speed over its limit off thirty times a second.
