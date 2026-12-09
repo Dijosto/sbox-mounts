@@ -491,6 +491,9 @@ internal sealed partial class GameModel
 		/// How far to either side of the track's middle what it throws onto the track can land.
 		/// </summary>
 		public float OffTrack { get; init; }
+
+		/// <summary>What is shown on the tower that put it down each time it attacks: a trance totem's song on its mermonkey.</summary>
+		public Effect? OnParent { get; init; }
 	}
 
 	/// <summary>
@@ -1420,6 +1423,7 @@ internal sealed partial class GameModel
 			("OrbitModel", "ParagonAssetSwapModel", -2),
 			("ScaleProjectileModel", "ScaleDamageWithTimeModel", 1),
 			("CreateEffectWhileAttackingModel", "FigureEightPatternModel", -6),
+			("CreateEffectOnParentOnAttackModel", "FigureEightPatternModel", -7),
 			("ProjectileCreateEffectOnEmitModel", "ProjectileFilterModel", -2),
 			("ChangeDamageTypeModel", "CreateEffectOnAbilityEndModel", -4),
 			("BloodSacrificeModel", "ArcaneMetamorphosisModel", 4),
@@ -3153,8 +3157,12 @@ internal sealed partial class GameModel
 			float? turned = null;
 			(float, float, float, float)? spotted = null;
 			float offTrack = 0;
+			Effect? onParent = null;
 			foreach ( int behaviour in Objects( I32( at + 4 ) ) )
 			{
+				// The effect, the one shown as it ends, and whether not while its tower is hidden.
+				if ( Holding( behaviour ) is { Known: "CreateEffectOnParentOnAttackModel" } parental && Row( parental, behaviour, "oob" ) is var parent )
+					onParent = EffectOf( (int)parent[0] );
 				// Whether it is on a sub-tower; then how near and how far, how wide a spot, its square, whether it can be
 				// picked, how far apart, whether it leaves the tower's place out, the ground it looks for (by name), two flags,
 				// how near the track it would rather be, and the towers it is for (by name).
@@ -3281,7 +3289,7 @@ internal sealed partial class GameModel
 				int other = weapons[i].AlsoFires >= 0 ? places.IndexOf( weapons[i].AlsoFires ) : -1;
 				if ( other >= 0 && other != i && weapons[other].Follows ) weapons[i] = weapons[i] with { Then = weapons[other] };
 			}
-			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned, Places = spotted, OffTrack = offTrack };
+			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned, Places = spotted, OffTrack = offTrack, OnParent = onParent };
 		}
 
 		// AlternateProjectileModel: projectile, emission, interval, animation, priority. AlternatingEjectEffectModel:

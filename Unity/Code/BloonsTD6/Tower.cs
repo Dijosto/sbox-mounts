@@ -1875,6 +1875,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			float wide = shooter is not null && Array.Find( shooter.Ranged, r => r.Item1 == fired.Asset ) is { Item2: > 0 } ring ? (shooter.Range > 0 ? shooter.Range : attack.Range) / ring.Item2 : 1;
 			Projectile.Shown( fired.Asset, from, Rotation.LookAt( aim.WithZ( 0 ).IsNearZeroLength ? WorldRotation.Forward : aim.WithZ( 0 ) ), fired.Lifespan, fired.Scale * wide );
 		}
+		// What the game shows on the tower that put down what attacks.
+		if ( helper >= 0 && attack.OnParent is { } parental ) Projectile.Shown( parental.Asset, WorldPosition, WorldRotation, parental.Lifespan, parental.Scale );
 		if ( weapon.Sounds.Length > 0 ) Projectile.Heard( weapon.Sounds[Game.Random.Next( weapon.Sounds.Length )], from );
 
 		// What a falcon lands on it takes up, if it is no blimp.
