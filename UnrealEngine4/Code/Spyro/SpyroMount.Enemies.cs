@@ -94,6 +94,28 @@ public sealed partial class SpyroMount
 	}
 
 	/// <summary>
+	/// A whirlwind that lifts: its capsule is the column of air, as high as the actor is set to carry, and the way
+	/// up takes as long as the timeline its blueprint runs it by.
+	/// </summary>
+	void PlaceWhirlwind( GameObject parent, UnrealLevel.Placed placed )
+	{
+		if ( placed.Class != "CapsuleComponent" || placed.Name != "Capsule" || placed.Owner is not { } actor || !actor.Has( "TravelHeight" ) || actor.Has( "PartnerPortalRow" ) ) return;
+		float half = placed.Properties.Float( "CapsuleHalfHeight", 44 ) * placed.Scale.z;
+		var column = Stand( parent, placed );
+		column.Name = $"{placed.OwnerName} column";
+		column.IsStatic = false;
+		column.WorldScale = 1;
+		column.WorldPosition = ToEngine( placed.Position - new Vector3( 0, 0, half ) );
+		var wind = column.AddComponent<Whirlwind>();
+		wind.Height = actor.Float( "TravelHeight", 300 ) * placed.Scale.z * Scale;
+		wind.Radius = placed.Properties.Float( "CapsuleRadius", 22 ) * MathF.Max( placed.Scale.x, placed.Scale.y ) * Scale;
+		wind.Duration = WhirlwindRise;
+	}
+
+	// The length of the timeline a whirlwind's blueprint carries its rider up by, in seconds.
+	const float WhirlwindRise = 1;
+
+	/// <summary>
 	/// A portal, or a whirlwind out of a level: the region the game takes its player away from leads to the level
 	/// its row of the game's table names, and the mark it sets a returning player down at is somewhere to arrive.
 	/// The rest of the actor is placed as any other.
@@ -144,6 +166,7 @@ public sealed partial class SpyroMount
 		}
 		if ( PlaceLoot( parent, placed ) || PlaceChest( parent, placed ) ) return true;
 		PlacePortal( parent, placed );
+		PlaceWhirlwind( parent, placed );
 		if ( placed.Class == "FalconEnemyStateComponent" ) return true;
 		var siblings = placed.Level.Siblings( placed );
 		if ( !siblings.Exists( s => s.Class == "FalconEnemyComponent" ) ) return false;
