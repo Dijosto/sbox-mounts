@@ -1,0 +1,96 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+
+namespace UnrealEngine4.Formats;
+
+/// <summary>
+/// A .pak archive: the game's cooked files packed together, each split into zlib blocks.
+/// </summary>
+internal sealed class PakFile
+{
+	const uint Magic = 0x5A6F12E1;
+	const int FooterSize = 44;
+
+	internal sealed record Entry( PakFile Pak, long Offset, long Size, long UncompressedSize, int Compression, long[] Blocks, int BlockSize );
+
+	readonly Func<Stream> open;
+
+	/// <summary>
+	/// Every file in the archive by its path from the game's root, such as Falcon/Content/Maps/Title.umap.
+	/// </summary>
+	public Dictionary<string, Entry> Entries { get; } = new( StringComparer.OrdinalIgnoreCase );
+
+	public PakFile( Func<Stream> open )
+	{
+		this.open = open;
+		using var stream = open();
+		Span<byte> footer = stackalloc byte[FooterSize];
+		stream.Position = stream.Length - FooterSize;
+		stream.ReadExactly( footer );
+		if ( BinaryPrimitives.ReadUInt32LittleEndian( footer ) != Magic ) throw new InvalidDataException( "Invalid pak signature." );
+		int version = BinaryPrimitives.ReadInt32LittleEndian( footer[4..] );
+		// Version 4 added the encrypted-index flag just ahead of the footer; later versions change the entry layout.
+		if ( version is < 3 or > 4 ) throw new InvalidDataException( $"Unsupported pak version {version}." );
+		if ( version == 4 )
+		{
+			stream.Position = stream.Length - FooterSize - 1;
+			if ( stream.ReadByte() != 0 ) throw new InvalidDataException( "The pak index is encrypted." );
+		}
+		long indexOffset = BinaryPrimitives.ReadInt64LittleEndian( footer[8..] );
+		long indexSize = BinaryPrimitives.ReadInt64LittleEndian( footer[16..] );
+
+		var index = new byte[indexSize];
+		stream.Position = indexOffset;
+		stream.ReadExactly( index );
+		var reader = new UnrealReader( index );
+		// Paths are relative to a mount point three folders below the game's root.
+		string mount = reader.ReadString().Replace( "../../../", "" );
+		int count = reader.ReadInt32();
+		for ( int i = 0; i < count; i++ )
+		{
+			string name = mount + reader.ReadString();
+			long offset = reader.ReadInt64();
+			long size = reader.ReadInt64();
+			long uncompressed = reader.ReadInt64();
+			int compression = reader.ReadInt32();
+			reader.Skip( 20 ); // SHA-1
+			long[] blocks = null;
+			if ( compression != 0 ) blocks = reader.ReadArray<long>( reader.ReadInt32() * 2 );
+			bool encrypted = reader.ReadByte() != 0;
+			int blockSize = reader.ReadInt32();
+			if ( encrypted ) continue;
+			// The same header is repeated ahead of the file's data.
+			long header = 8 + 8 + 8 + 4 + 20 + (blocks is null ? 0 : 4 + blocks.Length * 8) + 1 + 4;
+			Entries[name] = new Entry( this, offset + header, size, uncompressed, compression, blocks, blockSize );
+		}
+	}
+
+	public byte[] Read( Entry entry )
+	{
+		var data = new byte[entry.UncompressedSize];
+		using var stream = open();
+		if ( entry.Compression == 0 )
+		{
+			stream.Position = entry.Offset;
+			stream.ReadExactly( data );
+			return data;
+		}
+
+		if ( entry.Compression != 1 ) throw new InvalidDataException( $"Unsupported pak compression {entry.Compression}." );
+		int written = 0;
+		for ( int i = 0; i < entry.Blocks.Length; i += 2 )
+		{
+			var block = new byte[entry.Blocks[i + 1] - entry.Blocks[i]];
+			stream.Position = entry.Blocks[i];
+			stream.ReadExactly( block );
+			int length = (int)Math.Min( entry.BlockSize, entry.UncompressedSize - written );
+			using var zlib = new ZLibStream( new MemoryStream( block ), CompressionMode.Decompress );
+			zlib.ReadExactly( data, written, length );
+			written += length;
+		}
+		return data;
+	}
+}
