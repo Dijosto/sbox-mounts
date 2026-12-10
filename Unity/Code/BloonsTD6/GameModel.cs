@@ -116,9 +116,17 @@ internal sealed partial class GameModel
 	/// <summary>
 	/// When a projectile makes another: on touching a bloon, or when it is used up or its time is out.
 	/// </summary>
-	public enum When { Contact, Spent }
+	public enum When { Contact, Spent, Midway }
 
-	public sealed record Made( When When, Emission Emission, Projectile Projectile );
+	/// <summary>
+	/// What a projectile makes, when, and how. What it makes midway it makes once, when it has used up so much
+	/// of its pierce or lived so much of its life, of each as a share: or when it is spent, if neither came.
+	/// </summary>
+	public sealed record Made( When When, Emission Emission, Projectile Projectile )
+	{
+		public float Pierced { get; init; } = 1;
+		public float Lived { get; init; } = -1;
+	}
 
 	/// <summary>
 	/// What a weapon lets go. Distances are in the game's units, times in seconds.
@@ -3790,7 +3798,14 @@ internal sealed partial class GameModel
 					Makes( projectile, When.Contact, Fields( section, id, Pass, 16 ), depth );
 					break;
 				case "CreateProjectileOnExhaustFractionModel":
-					Makes( projectile, When.Spent, Fields( section, id, Pass, 19 ), depth );
+				{
+					// What it makes when so much of its pierce is used or of its life gone: whole is when it is spent.
+					at = Fields( section, id, Pass, 19 );
+					float pierced = F32( at + 8 ), lived = F32( at + 12 );
+					bool midway = pierced < 1 || (lived >= 0 && lived < 1);
+					Makes( projectile, midway ? When.Midway : When.Spent, at, depth, pierced, lived );
+					break;
+				}
 					break;
 				// The same, and then how far apart it makes them on its way: here it makes them where it ends.
 				case "CreateDistanceProjectileOnExhaustFractionModel":
@@ -3879,10 +3894,10 @@ internal sealed partial class GameModel
 			if ( section.End - section.Body != (long)each * section.Count ) throw new InvalidDataException( $"{section.Known ?? section.Class} isn't laid out as expected." );
 		}
 
-		void Makes( Projectile projectile, When when, int at, int depth )
+		void Makes( Projectile projectile, When when, int at, int depth, float pierced = 1, float lived = -1 )
 		{
 			if ( ReadProjectile( I32( at ), depth + 1 ) is not { Useful: true } made ) return;
-			projectile.Makes.Add( new( when, ReadEmission( I32( at + 4 ), out _ ), made ) );
+			projectile.Makes.Add( new( when, ReadEmission( I32( at + 4 ), out _ ), made ) { Pierced = pierced, Lived = lived } );
 		}
 
 		Dictionary<int, string> shownAs;

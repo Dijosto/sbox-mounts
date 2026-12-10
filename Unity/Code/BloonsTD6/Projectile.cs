@@ -306,20 +306,32 @@ public sealed class Projectile : Component
 
 
 	/// <summary>
-	/// Lightning that has landed jumps on to the nearest bloon it hasn't hit, as often as it can.
+	/// Lightning that has landed forks: from each bloon it strikes it splits into as many bolts as it
+	/// splits into, each to the nearest bloon near enough that it hasn't struck yet, and those fork again,
+	/// for as many forkings as its pierce.
 	/// </summary>
 	static void Jump( GameObject thrower, GameModel.Projectile model, Bloon first, Vector3 at, Vector3 heading, int depth )
 	{
-		if ( model.Jumps <= 0 || Game.ActiveScene is not { } scene ) return;
+		if ( model.Jumps <= 0 || Game.ActiveScene is null || !first.IsValid() ) return;
 		var hit = new HashSet<Bloon> { first };
 		float reach = model.JumpRange * BloonsTD6Mount.Scale;
-		for ( int i = 0; i < model.Jumps; i++ )
+		var reached = new List<Vector3> { at };
+		for ( int forks = (int)MathF.Max( model.Pierce, 1 ); forks > 0 && reached.Count > 0; forks-- )
 		{
-			if ( Nearest( thrower, model, at, reach, hit ) is not { } next ) return;
-			hit.Add( next );
-			Bolt( model, at, next.WorldPosition );
-			at = next.WorldPosition;
-			Touch( thrower, model, next, at, heading, null, depth );
+			var next = new List<Vector3>();
+			foreach ( var from in reached )
+			{
+				for ( int i = 0; i < model.Jumps; i++ )
+				{
+					if ( Nearest( thrower, model, from, reach, hit ) is not { } struck ) break;
+					hit.Add( struck );
+					var to = struck.WorldPosition;
+					Bolt( model, from, to );
+					Touch( thrower, model, struck, to, heading, null, depth );
+					next.Add( to );
+				}
+			}
+			reached = next;
 		}
 	}
 
@@ -517,18 +529,42 @@ public sealed class Projectile : Component
 		for ( int i = 0; i < emission.Count; i++ ) Launch( thrower, model, at, Heading( emission, i, heading ), null, at, 0, depth );
 	}
 
-	static void Make( GameObject thrower, GameModel.Projectile model, GameModel.When when, Vector3 at, Vector3 heading, int depth )
+	static void Make( GameObject thrower, GameModel.Projectile model, GameModel.When when, Vector3 at, Vector3 heading, int depth, HashSet<GameModel.Made> done = null )
 	{
 		if ( when == GameModel.When.Spent && model.Builds.Length > 0 && thrower.IsValid() && thrower.GetComponent<Tower>() is { } owner ) owner.Raise( model.Builds, at );
 		foreach ( var made in model.Makes )
 		{
-			if ( made.When != when ) continue;
-			for ( int i = 0; i < made.Emission.Count; i++ )
-			{
-				// What is to be picked up drops to the ground and lies there: a crate from a plane.
-				if ( made.Projectile.Collected ) Collectable.Drop( made.Projectile, at, at.WithZ( thrower.IsValid() ? thrower.WorldPosition.z : at.z ) );
-				else Launch( thrower, made.Projectile, at, Heading( made.Emission, i, heading ), null, at, 0, depth + 1 );
-			}
+			// What it was to make midway and hasn't, it makes as it is spent.
+			bool now = made.When == when || (when == GameModel.When.Spent && made.When == GameModel.When.Midway && !(done?.Contains( made ) ?? false));
+			if ( now ) MakeOne( thrower, made, at, heading, depth );
+		}
+	}
+
+	static void MakeOne( GameObject thrower, GameModel.Made made, Vector3 at, Vector3 heading, int depth )
+	{
+		for ( int i = 0; i < made.Emission.Count; i++ )
+		{
+			// What is to be picked up drops to the ground and lies there: a crate from a plane.
+			if ( made.Projectile.Collected ) Collectable.Drop( made.Projectile, at, at.WithZ( thrower.IsValid() ? thrower.WorldPosition.z : at.z ) );
+			else Launch( thrower, made.Projectile, at, Heading( made.Emission, i, heading ), null, at, 0, depth + 1 );
+		}
+	}
+
+	readonly HashSet<GameModel.Made> madeMidway = [];
+
+	/// <summary>
+	/// Makes what it makes midway once it has used so much of its pierce or lived so much of its life.
+	/// </summary>
+	void Midway( Vector3 at, Vector3 heading )
+	{
+		float used = full > 0 ? 1 - pierce / full : 0;
+		float life = flight == Flight.Lying ? (model.Age > 0 ? made / model.Age : 0) : reach > 0 ? flown / reach : 0;
+		foreach ( var one in model.Makes )
+		{
+			if ( one.When != GameModel.When.Midway || madeMidway.Contains( one ) ) continue;
+			if ( !((one.Pierced < 1 && used >= one.Pierced) || (one.Lived >= 0 && one.Lived < 1 && life >= one.Lived)) ) continue;
+			madeMidway.Add( one );
+			MakeOne( thrower, one, at, heading, depth );
 		}
 	}
 
@@ -744,10 +780,11 @@ public sealed class Projectile : Component
 			}
 		}
 
+		Midway( after, direction );
 		bool over = flight == Flight.Lying ? made > model.Age : flown >= reach;
 		if ( pierce > 0 && !over ) return;
 		Tell( model, GameModel.When.Spent, after, direction );
-		Make( thrower, model, GameModel.When.Spent, after, direction, depth );
+		Make( thrower, model, GameModel.When.Spent, after, direction, depth, madeMidway );
 		GameObject.Destroy();
 	}
 
