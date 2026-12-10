@@ -503,9 +503,52 @@ public sealed partial class Bloon : BaseNpc
 		if ( model is not null ) Art.Model = model;
 	}
 
+	sealed class Spike
+	{
+		public GameModel.Projectile Model;
+		public GameObject Thrower;
+		public TimeUntil Ends;
+		public TimeSince Cleared;
+		public float Pierce;
+		public readonly HashSet<Bloon> Met = [];
+	}
+
+	readonly List<Spike> spikes = [];
+
+	/// <summary>
+	/// Has it carry something that hurts the bloons that run into it, for so long: one of a kind at a time.
+	/// </summary>
+	internal void Carry( GameModel.Projectile carried, float lasts, GameObject thrower )
+	{
+		spikes.RemoveAll( s => s.Model == carried );
+		spikes.Add( new Spike { Model = carried, Thrower = thrower, Ends = lasts > 0 ? lasts : 1, Cleared = 0, Pierce = carried.Pierce } );
+	}
+
+	// What it carries hurts the bloons that come into it, so many in all, forgetting them now and then to hurt them again.
+	void Prick()
+	{
+		for ( int i = spikes.Count - 1; i >= 0; i-- )
+		{
+			var spike = spikes[i];
+			if ( spike.Ends || spike.Pierce <= 0 ) { spikes.RemoveAt( i ); continue; }
+			if ( spike.Model.Forgets > 0 && spike.Cleared > spike.Model.Forgets ) { spike.Met.Clear(); spike.Cleared = 0; }
+			float reach = spike.Model.Radius * BloonsTD6Mount.Scale + Radius;
+			foreach ( var other in Scene.GetAll<Bloon>().ToList() )
+			{
+				if ( spike.Pierce <= 0 ) break;
+				if ( other == this || spike.Met.Contains( other ) || !other.IsValid() ) continue;
+				if ( other.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) > reach + other.Radius ) continue;
+				if ( other.Stats is not { } kind || !Projectile.Prick( spike.Thrower, spike.Model, other ) ) continue;
+				spike.Met.Add( other );
+				spike.Pierce -= spike.Model.Cost( kind );
+			}
+		}
+	}
+
 	protected override void Think()
 	{
 		if ( Stats is null ) return;
+		if ( spikes.Count > 0 && !Spent ) Prick();
 		if ( grownFrom is not null && sinceGrew > RegrowSeconds ) Regrow();
 		if ( !Track.IsValid() ) return;
 		if ( IsCarried )

@@ -98,7 +98,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// Which bloon in reach a tower attacks, as the game lets the player choose: the furthest along the
 	/// track, the least far along, the nearest to the tower, or the strongest.
 	/// </summary>
-	public enum Priority { First, Last, Close, Strong, Submerge }
+	public enum Priority { First, Last, Close, Strong, Submerge, Pursuit }
 
 	[Property, ClientEditable, Group( "Tower" ), Sync( SyncFlags.FromHost )] public Priority Targeting { get; set; }
 
@@ -115,7 +115,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// <summary>
 	/// Whether the game lets the player pick a spot for it to fire at.
 	/// </summary>
-	public bool PicksPoint => Stats?.Attacks.Any( a => a.AtPoint ) ?? false;
+	public bool PicksPoint => (Stats?.Attacks.Any( a => a.AtPoint ) ?? false) || Stats is { Piloted: true };
 
 	// The spot an attack fires at, if it fires at one now.
 	Vector3? PointFor( GameModel.Attack attack ) => attack.ClosestTrack ? ClosestTrack( Reach( attack ) * BloonsTD6Mount.Scale ) : attack.AtPoint && AimsAtPoint ? AimPoint : null;
@@ -280,9 +280,10 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	{
 		// Choosing whom to attack gives up the spot it was set to fire at.
 		AimsAtPoint = false;
-		// Only a submarine that can go down has going down among its choices.
-		int kinds = Enum.GetValues<Priority>().Length - (Stats is { Submerges: true } ? 0 : 1);
-		Targeting = (Priority)((((int)Targeting + step) % kinds + kinds) % kinds);
+		// Only a submarine that can go down has going down among its choices, and only a helicopter that can chase, chasing.
+		var kinds = Enum.GetValues<Priority>().Where( p => p switch { Priority.Submerge => Stats is { Submerges: true }, Priority.Pursuit => Stats is { Pursues: true }, _ => true } ).ToArray();
+		int now = Math.Max( Array.IndexOf( kinds, Targeting ), 0 );
+		Targeting = kinds[((now + step) % kinds.Length + kinds.Length) % kinds.Length];
 	}
 
 	/// <summary>
@@ -291,6 +292,13 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	[Rpc.Host]
 	internal void AskPoint( Vector3 at )
 	{
+		// A helicopter is sent there, wherever that is.
+		if ( Stats is { Piloted: true } && !Stats.Attacks.Any( a => a.AtPoint ) )
+		{
+			AimPoint = at;
+			AimsAtPoint = true;
+			return;
+		}
 		if ( Stats?.Attacks.FirstOrDefault( a => a.AtPoint ) is not { } attack ) return;
 		if ( attack.Point.InReach )
 		{
@@ -1023,6 +1031,18 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			if ( target is null || bloon.Travelled > target.Travelled ) target = bloon;
 		}
 		var goal = target is null ? Vector3.Zero : (target.WorldPosition - WorldPosition).WithZ( 0 );
+		// A helicopter goes where the player sent it, or stays over its pad, unless it is set to chase the bloons:
+		// the game's Follow Touch and Lock In Place, and Pursuit where it has that.
+		if ( kept is null && Stats is { Piloted: true } && !(Targeting == Priority.Pursuit && Stats.Pursues) )
+		{
+			goal = AimsAtPoint ? (AimPoint - WorldPosition).WithZ( 0 ) : Vector3.Zero;
+			var waits = goal - flown;
+			if ( waits.Length > Near * BloonsTD6Mount.Scale ) flown += waits.Normal * MathF.Min( speed * Time.Delta, waits.Length );
+			// It turns to what it shoots at.
+			if ( target is not null ) heading = Rotation.LookAt( (target.WorldPosition - WorldPosition).WithZ( 0 ) - flown );
+			else if ( waits.Length > Near * BloonsTD6Mount.Scale ) heading = Rotation.LookAt( waits );
+			return;
+		}
 		if ( kept is not null )
 		{
 			// Those a tower keeps don't sit on one another: they wait at places of their own about it, moving
@@ -1747,7 +1767,9 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		bool down = helper < 0 && Stats is { Submerges: true } && Targeting == Priority.Submerge;
 		foreach ( var attack in attacks )
 		{
-			if ( helper < 0 && attack.Submerged != down && Stats is { Submerges: true } )
+			// One that leaves to another what that one has in reach waits while it has something.
+			bool leaves = attack.LeavesTo is { } other && Stats is { } own && Array.Find( own.Attacks, a => a.Name == other ) is { } before && Target( from, before, flies ) is not null;
+			if ( leaves || (helper < 0 && attack.Submerged != down && Stats is { Submerges: true }) )
 			{
 				for ( int skipped = 0; skipped < attack.Weapons.Length; skipped++ ) if ( ready.Count <= index++ ) ready.Add( 0 );
 				continue;
@@ -1847,6 +1869,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				continue;
 			}
 			if ( attack.Sector is { } sector && !InSector( sector, from, bloon.WorldPosition ) ) continue;
+			if ( attack.PassesFrozen && bloon.IsFrozen ) continue;
+			if ( attack.Nearest > 0 && bloon.WorldPosition.WithZ( 0 ).Distance( from.WithZ( 0 ) ) < attack.Nearest * BloonsTD6Mount.Scale ) continue;
 			if ( target is null || Before( bloon, target, from ) ) target = bloon;
 		}
 		return target ?? far;

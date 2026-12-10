@@ -120,7 +120,17 @@ public sealed class Projectile : Component
 	/// tower that threw it is helped to.
 	/// </summary>
 	// What it can't touch: camo it doesn't see, and what its filters leave out.
-	static bool Hidden( Bloon bloon, GameModel.Projectile model, GameObject thrower ) => bloon.IsScrapped || (bloon.IsCamo && !model.SeesCamo && !(thrower.IsValid() && thrower.GetComponent<Tower>() is { SeesAll: true })) || !model.Lets( bloon.Stats );
+	/// <summary>
+	/// What a bloon carries does to another that runs into it, if it may.
+	/// </summary>
+	internal static bool Prick( GameObject thrower, GameModel.Projectile model, Bloon bloon )
+	{
+		if ( bloon.Stats is null || bloon.Spent || bloon.Dying || Hidden( bloon, model, thrower ) || (model.PassesFrozen && bloon.IsFrozen) ) return false;
+		Touch( thrower, model, bloon, bloon.WorldPosition, Vector3.Forward, null, 1 );
+		return true;
+	}
+
+	static bool Hidden( Bloon bloon, GameModel.Projectile model, GameObject thrower ) => bloon.IsScrapped || (model.PassesFrozen && bloon.IsFrozen) || (bloon.IsCamo && !model.SeesCamo && !(thrower.IsValid() && thrower.GetComponent<Tower>() is { SeesAll: true })) || !model.Lets( bloon.Stats );
 
 	/// <summary>
 	/// Lets a projectile go. One that lands at once, or goes off where it is made, never takes shape: nor does
@@ -459,10 +469,12 @@ public sealed class Projectile : Component
 		bool holds = model.SlowFor > 0 && (!blimp || model.SlowsBlimps) && (!model.Freezes || (bloon.Stats.Immune & model.CantPop) == 0);
 		if ( holds ) bloon.Slow( model.SlowTo, model.SlowFor, model.Freezes, model.HoldOverlay );
 		Pushes( model, bloon );
+		// Icicles it leaves the bloon carrying, for those that run into it.
+		if ( model.GivesCarry is { } carry ) bloon.Carry( carry.Carried, carry.For, thrower );
 		var freed = born ?? [];
 		int before = freed.Count;
 		foreach ( var mark in model.OnPop ) bloon.Mark( mark, thrower );
-		bool hurt = !model.Damages || bloon.Hurt( model.DamageTo( bloon.Stats ) + Wrath( model ), model.CantPop, thrower, freed );
+		bool hurt = !model.Damages || bloon.Hurt( ForCash( model, model.DamageTo( bloon.Stats ) ) + Wrath( model ), model.CantPop, thrower, freed );
 		// A bloonscrapper's draws it in, unless it is of what it leaves.
 		if ( model.SucksBut is { } leaves && bloon.IsValid() && bloon.Health > 0 && !Array.Exists( leaves, bloon.Stats.Has ) && thrower.IsValid() && thrower.GetComponent<Tower>() is { } scrapper ) scrapper.Suck( bloon );
 		// A shrink potion turns it into another bloon.
@@ -573,6 +585,22 @@ public sealed class Projectile : Component
 	/// <summary>
 	/// What its wrath adds to a blow: so much for every so much strength of bloons on the field, up to the most.
 	/// </summary>
+	/// <summary>
+	/// The damage it does with what the player's cash adds: as much as the game gives where upgrades cost nothing.
+	/// </summary>
+	static float ForCash( GameModel.Projectile model, float damage )
+	{
+		if ( model.ForCash.Length == 0 ) return damage;
+		float cash = Game.ActiveScene is { } scene && BloonSpawner.Charging( scene ) is { } spawner ? spawner.Cash : float.MaxValue;
+		foreach ( var kind in model.ForCash.GroupBy( c => c.Stack ) )
+		{
+			var reached = kind.Where( c => cash >= c.From ).OrderByDescending( c => c.From ).FirstOrDefault();
+			if ( reached.Stack is null ) continue;
+			damage = (damage + reached.Add) * reached.Times;
+		}
+		return damage;
+	}
+
 	static float Wrath( GameModel.Projectile model )
 	{
 		if ( model.Wrath is not { } wrath || Game.ActiveScene is not { } scene ) return 0;

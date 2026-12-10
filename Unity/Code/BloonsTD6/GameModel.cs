@@ -153,6 +153,12 @@ internal sealed partial class GameModel
 		public Bonus[] Bonuses = [];
 
 		/// <summary>
+		/// More damage while the player has so much cash: how many times as much, how much more, from how much cash,
+		/// and the name those of one kind go by, of which only the most it has reached counts. A Trade Empire's shots.
+		/// </summary>
+		public (float Times, float Add, float From, string Stack)[] ForCash = [];
+
+		/// <summary>
 		/// The damage it does to a bloon of a kind.
 		/// </summary>
 		public float DamageTo( Bloon bloon )
@@ -390,6 +396,16 @@ internal sealed partial class GameModel
 		public (string Tag, int More)[] Costs = [];
 
 		/// <summary>
+		/// What it leaves a bloon carrying, and for how long: icicles that hurt the bloons that run into it.
+		/// </summary>
+		public (Projectile Carried, float For)? GivesCarry;
+
+		/// <summary>
+		/// Whether it leaves frozen bloons alone.
+		/// </summary>
+		public bool PassesFrozen;
+
+		/// <summary>
 		/// Whether only the bloon it was aimed at goes on being hurt: what a falcon carries, not the rest it grabbed.
 		/// </summary>
 		public bool WearsTargetOnly;
@@ -601,6 +617,32 @@ internal sealed partial class GameModel
 		/// Whether it is what a submarine attacks with while it is down, and with nothing else then.
 		/// </summary>
 		public bool Submerged { get; init; }
+
+		/// <summary>
+		/// Whether it leaves frozen bloons alone: Absolute Zero freezes again only what has thawed.
+		/// </summary>
+		public bool PassesFrozen { get; init; }
+
+		/// <summary>
+		/// The name the game knows it by.
+		/// </summary>
+		public string Name { get; init; }
+
+		/// <summary>
+		/// How near the tower a bloon may be and still be too near to attack: a Desperado's rifle.
+		/// </summary>
+		public float Nearest { get; init; }
+
+		/// <summary>
+		/// The attack of the same tower that, while it has something to attack, this one leaves to it: a Desperado's
+		/// pistol leaves to the rifle what is far enough for that.
+		/// </summary>
+		public string LeavesTo { get; init; }
+
+		/// <summary>
+		/// Whether its helicopter can be set to chase the bloons it attacks, rather than wait where it is sent.
+		/// </summary>
+		public bool Pursues { get; init; }
 
 		/// <summary>
 		/// How far to either side of the track's middle what it throws onto the track can land.
@@ -871,6 +913,16 @@ internal sealed partial class GameModel
 		/// Whether it can go under the water, as the player chooses, and attack with something else there.
 		/// </summary>
 		public bool Submerges => Attacks.Any( a => a.Submerged );
+
+		/// <summary>
+		/// Whether its helicopter can be set to chase bloons.
+		/// </summary>
+		public bool Pursues => Attacks.Any( a => a.Pursues );
+
+		/// <summary>
+		/// Whether it is a helicopter, which waits where the player sends it, over its pad until then.
+		/// </summary>
+		public bool Piloted => Flies is { Hovers: true, Strafe: > 0 };
 
 		/// <summary>
 		/// The brambles it grows along the track, if any.
@@ -1566,6 +1618,13 @@ internal sealed partial class GameModel
 			("CheckAirUnitOverTrackModel", "CreateSoundOnProjectileCreatedModel", -7),
 			("FilterTargetAngleModel", "FilterGlueLevelModel", 15),
 			("SubmergeModel", "SpiritTowerMovementModel", 7),
+			("DamageModifierForCashAmountModel", "DamageModel", 4),
+			("CarryProjectileModel", "DamageOverTimeModel", -16),
+			("FilterMutatedTargetModel", "FilterGlueLevelModel", 7),
+			("FilterFrozenBloonsModel", "FilterGlueLevelModel", -1),
+			("FilterIfAttackHasTargetModel", "FilterGlueLevelModel", 1),
+			("AttackMinimumRangeModel", "AttackModel", 4),
+			("PursuitSettingModel", "FigureEightPatternModel", 13),
 			("DamageModifierWrathModel", "DamageModel", 13),
 			("ProjectileCreateEffectOnEmitModel", "ProjectileFilterModel", -2),
 			("ChangeDamageTypeModel", "CreateEffectOnAbilityEndModel", -4),
@@ -3333,6 +3392,10 @@ internal sealed partial class GameModel
 			(float, float, float, float)? spotted = null;
 			bool closest = false;
 			(float, float, bool)? sector = null;
+			bool passesFrozen = false;
+			float nearest = 0;
+			bool pursues = false;
+			string leavesTo = null;
 			float offTrack = 0;
 			Effect? onParent = null;
 			foreach ( int behaviour in Objects( I32( at + 4 ) ) )
@@ -3349,6 +3412,9 @@ internal sealed partial class GameModel
 					offTrack = (float)track[2];
 				// How far round it looks, a flag and how far off the track: it lays on the track where it comes nearest.
 				if ( Holding( behaviour ) is { Known: "CloseTargetTrackModel" } ) closest = true;
+				// How near is too near.
+				if ( Holding( behaviour ) is { Known: "AttackMinimumRangeModel" } minimum ) nearest = (float)Row( minimum, behaviour, "f" )[0];
+				if ( Holding( behaviour ) is { Known: "PursuitSettingModel" } ) pursues = true;
 				if ( Holding( behaviour ) is { Known: "RandomPositionModel" } spots && Row( spots, behaviour, RandomPositionLayout ) is var spot )
 					spotted = ((float)spot[1], (float)spot[2], (float)spot[11], (float)spot[6]);
 				if ( Holding( behaviour ) is { Known: "AttackFilterModel" } filter )
@@ -3359,6 +3425,9 @@ internal sealed partial class GameModel
 					foreach ( int each in Objects( I32( Fields( filter, behaviour, 0, 4 ) ) ) )
 						if ( Holding( each ) is { Known: "FilterTargetAngleModel" } angle && Row( angle, each, "ffb" ) is var slice && (float)slice[0] is > 0 and < 360 )
 							sector = ((float)slice[0], (float)slice[1], (bool)slice[2]);
+						else if ( Holding( each ) is { Known: "FilterFrozenBloonsModel" } ) passesFrozen = true;
+						// The attack whose having a target holds this one back.
+						else if ( Holding( each ) is { Known: "FilterIfAttackHasTargetModel" } other ) leavesTo = (string)Row( other, each, "z" )[0];
 				}
 				// Whether the tower turns to what it attacks, and how far round past it: a ship turns its side to it.
 				if ( Holding( behaviour ) is { Known: "RotateToTargetModel" } rotates && Row( rotates, behaviour, "bbbibbb" ) is var rotation && (bool)rotation[4] ) turned = (int)rotation[3];
@@ -3482,7 +3551,7 @@ internal sealed partial class GameModel
 				int other = weapons[i].AlsoFires >= 0 ? places.IndexOf( weapons[i].AlsoFires ) : -1;
 				if ( other >= 0 && other != i && weapons[other].Follows ) weapons[i] = weapons[i] with { Then = weapons[other] };
 			}
-			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned, Places = spotted, ClosestTrack = closest, Sector = sector, OffTrack = offTrack, OnParent = onParent, Point = aimPoint };
+			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned, Places = spotted, ClosestTrack = closest, Sector = sector, PassesFrozen = passesFrozen, Nearest = nearest, LeavesTo = leavesTo, Pursues = pursues, Name = section.Names?[id - section.First], OffTrack = offTrack, OnParent = onParent, Point = aimPoint };
 		}
 
 		// AlternateProjectileModel: projectile, emission, interval, animation, priority. AlternatingEjectEffectModel:
@@ -3661,6 +3730,13 @@ internal sealed partial class GameModel
 					if ( ReadBonus( section, id ) is { } bonus ) projectile.Bonuses = [.. projectile.Bonuses, bonus];
 					break;
 				// More damage to bloons of some kinds: the kind, the kinds, how many times as much, how much more, and a flag.
+				// How many times as much, how much more, from how much cash, and what those that don't add up go by.
+				case "DamageModifierForCashAmountModel":
+				{
+					var row = Row( section, id, "i|fffz" );
+					projectile.ForCash = [.. projectile.ForCash, ((float)row[1], (float)row[2], (float)row[3], (string)row[4] ?? "")];
+					break;
+				}
 				case "DamageModifierForBloonTypeModel":
 				{
 					var row = Row( section, id, "i|zoffb" );
@@ -4016,6 +4092,12 @@ internal sealed partial class GameModel
 					break;
 				case "ProjectileFilterModel":
 					if ( HidesCamo( I32( Fields( section, id, Pass, 4 ) ) ) ) projectile.SeesCamo = false;
+					// What leaves alone bloons that are frozen: what they are frozen by, all of them, and whether it is only those.
+					foreach ( int each in Objects( I32( Fields( section, id, Pass, 4 ) ) ) )
+						if ( Holding( each ) is { Known: "FilterMutatedTargetModel" } mutated && Row( mutated, each, "zob" ) is var by && !(bool)by[2]
+							&& (Strings( (int)by[1] ) is { Length: > 0 } ids ? ids : [(string)by[0] ?? ""]).Any( m => m.StartsWith( "Ice" ) || m == "AbsoluteZero" ) )
+							projectile.PassesFrozen = true;
+					if ( Objects( I32( Fields( section, id, Pass, 4 ) ) ).Any( f => Holding( f )?.Known == "FilterFrozenBloonsModel" ) ) projectile.PassesFrozen = true;
 					projectile.Filters = [.. projectile.Filters, .. FiltersOf( Objects( I32( Fields( section, id, Pass, 4 ) ) ) )];
 					break;
 				case "AddBehaviorToBloonModel":
@@ -4033,6 +4115,9 @@ internal sealed partial class GameModel
 						// Cash it gives when it pops while it has this: so much, and so many times what it is worth, with what is shown.
 						if ( Holding( given ) is { Known: "GiveCashOnPopModel" } pays && Row( pays, given, "ffsfb" ) is var pay )
 							projectile.OnPop = [.. projectile.OnPop, new( (float)row[4], null, null, (float)pay[1], pay[2] is string { Length: > 0 } cashShown ? new Effect( cashShown, (float)pay[3], 1 ) : null, (float)pay[0] )];
+						// What the bloon carries while it has this: a projectile, and how it is let go.
+						if ( Holding( given ) is { Known: "CarryProjectileModel" } carry && depth < Deepest && ReadProjectile( (int)Row( carry, given, "oo" )[0], depth + 1 ) is { } carried && carried.Damages )
+							projectile.GivesCarry = (carried, (float)row[4]);
 						if ( Holding( given ) is not { Known: "DamageOverTimeModel" } dots ) continue;
 						// Damage, how many at a time, what stops it (and stopped it at first), how often, what is
 						// shown and for how long, whether it starts at once, whether that turns with the bloon,
