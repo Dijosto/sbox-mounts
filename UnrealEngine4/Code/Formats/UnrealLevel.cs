@@ -19,6 +19,11 @@ internal sealed class UnrealLevel
 		/// Where each copy of the component's mesh stands, for a component that draws its mesh many times over.
 		/// </summary>
 		public List<(Vector3 Position, Quaternion Rotation, Vector3 Scale)> Instances { get; init; }
+
+		/// <summary>
+		/// Whether the component is left undrawn while the game runs.
+		/// </summary>
+		public bool Hidden { get; init; }
 	}
 
 	public List<Placed> Components { get; } = [];
@@ -52,12 +57,9 @@ internal sealed class UnrealLevel
 			if ( export.Outer <= 0 || export.Name.EndsWith( "_GEN_VARIABLE" ) || package.Exports[export.Outer - 1].Name.StartsWith( "Default__" ) ) continue;
 			if ( Place( i + 1, 0 ) is not { } place ) continue;
 			var values = Properties( i + 1 );
-			if ( !values.Bool( "bVisible", true ) || values.Bool( "bHiddenInGame" ) ) continue;
-
-			// An actor hidden in the game hides all its components.
-			var actor = Properties( export.Outer );
-			if ( actor.Bool( "bHidden" ) ) continue;
-			var placed = new Placed( export.Name, type, new UnrealExport( package, export ), values, place.Position, place.Rotation, place.Scale );
+			// A component not drawn still stands where it is, to be walked on or into; so do all of an actor hidden in the game.
+			bool hidden = !values.Bool( "bVisible", true ) || values.Bool( "bHiddenInGame" ) || Properties( export.Outer ).Bool( "bHidden" );
+			var placed = new Placed( export.Name, type, new UnrealExport( package, export ), values, place.Position, place.Rotation, place.Scale ) { Hidden = hidden };
 			if ( type.Contains( "InstancedStaticMeshComponent" ) ) placed = placed with { Instances = ReadInstances( placed ) };
 			Components.Add( placed );
 		}

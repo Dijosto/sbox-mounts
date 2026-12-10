@@ -50,6 +50,13 @@ public abstract partial class UnrealGameMount
 	/// </summary>
 	void Place( GameObject parent, UnrealLevel.Placed placed )
 	{
+		// What the game leaves undrawn is still there to stand on: a level's collision is often a mesh of its own.
+		if ( placed.Hidden )
+		{
+			if ( placed.Class == "StaticMeshComponent" ) PlaceMesh( parent, placed, false );
+			return;
+		}
+
 		if ( placed.Instances is { } copies )
 		{
 			foreach ( var (position, rotation, scale) in copies ) PlaceMesh( parent, placed with { Position = position, Rotation = rotation, Scale = scale } );
@@ -161,15 +168,22 @@ public abstract partial class UnrealGameMount
 		renderer.Sequence.Name = animation;
 	}
 
-	void PlaceMesh( GameObject parent, UnrealLevel.Placed placed )
+	void PlaceMesh( GameObject parent, UnrealLevel.Placed placed, bool drawn = true )
 	{
 		string mesh = placed.Properties.Object( "StaticMesh" ).Path;
 		if ( mesh is null ) return;
 		var model = Model.Load( ResourceUri( mesh, "vmdl" ) );
 		if ( model is null || model.IsError ) return;
 
+		// A component collides as its mesh was set up to unless it says otherwise; one that only overlaps is a trigger, and no ground.
+		var body = placed.Properties.Struct( "BodyInstance" );
+		string profile = body?.String( "CollisionProfileName" ) ?? "";
+		bool solid = profile != "NoCollision" && !profile.StartsWith( "Overlap" ) && !profile.Contains( "Trigger" ) && body?.String( "CollisionEnabled" )?.EndsWith( "NoCollision" ) != true && body?.String( "CollisionEnabled" )?.EndsWith( "QueryOnly" ) != true;
+		solid = solid && model.Physics is { Parts.Count: > 0 };
+		if ( !drawn && !solid ) return;
+
 		var overrides = placed.Properties.Array( "OverrideMaterials" );
-		if ( overrides.Length > 0 && overrides[0] is UnrealObject { IsNull: false } first && Content.Find( first.Path ) is { } skin )
+		if ( drawn && overrides.Length > 0 && overrides[0] is UnrealObject { IsNull: false } first && Content.Find( first.Path ) is { } skin )
 		{
 			var dome = UnrealMaterial.Read( skin, masters );
 			if ( dome.Master == SkyDomeMaster )
@@ -180,20 +194,20 @@ public abstract partial class UnrealGameMount
 		}
 
 		var obj = Stand( parent, placed );
-		var renderer = obj.AddComponent<ModelRenderer>();
-		renderer.Model = model;
-		for ( int i = 0; i < overrides.Length; i++ )
+		if ( drawn )
 		{
-			// Loaded by its place in the mount: a scene keeps its materials by their paths.
-			if ( overrides[i] is not UnrealObject { IsNull: false } material || Content.Find( material.Path ) is null ) continue;
-			if ( Material.Load( ResourceUri( material.Path, "vmat" ) ) is { } replacement ) renderer.Materials.SetOverride( i, replacement );
+			var renderer = obj.AddComponent<ModelRenderer>();
+			renderer.Model = model;
+			for ( int i = 0; i < overrides.Length; i++ )
+			{
+				// Loaded by its place in the mount: a scene keeps its materials by their paths.
+				if ( overrides[i] is not UnrealObject { IsNull: false } material || Content.Find( material.Path ) is null ) continue;
+				if ( Material.Load( ResourceUri( material.Path, "vmat" ) ) is { } replacement ) renderer.Materials.SetOverride( i, replacement );
+			}
+			if ( !placed.Properties.Bool( "CastShadow", true ) ) renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
 		}
-		if ( !placed.Properties.Bool( "CastShadow", true ) ) renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
 
-		// A component collides as its mesh was set up to unless it says otherwise.
-		var body = placed.Properties.Struct( "BodyInstance" );
-		bool solid = body?.String( "CollisionProfileName" ) != "NoCollision" && body?.String( "CollisionEnabled" )?.EndsWith( "NoCollision" ) != true;
-		if ( solid && model.Physics is { Parts.Count: > 0 } )
+		if ( solid )
 		{
 			var collider = obj.AddComponent<ModelCollider>();
 			collider.Model = model;
