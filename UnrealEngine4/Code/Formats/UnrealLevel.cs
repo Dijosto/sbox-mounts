@@ -141,6 +141,40 @@ internal sealed class UnrealLevel
 	}
 
 	/// <summary>
+	/// The colours a level's artist painted on one placed mesh, over the mesh's own: a buffer to each level of
+	/// detail that was painted, following the component's properties. None if it was never painted.
+	/// </summary>
+	internal static Color32[][] ReadPaint( UnrealExport component )
+	{
+		try
+		{
+			var reader = component.Open();
+			int end = reader.Position + (int)component.Export.Size;
+			UnrealProperties.Read( reader );
+			if ( reader.ReadBool32() ) reader.Skip( 16 );
+			int lods = reader.ReadInt32();
+			if ( lods <= 0 || lods > 8 ) return null;
+			var paint = new Color32[lods][];
+			bool any = false;
+			for ( int l = 0; l < lods && reader.Position + 18 <= end; l++ )
+			{
+				// A level of detail leads with what was stripped from it, and the id of its built lighting.
+				reader.Skip( 1 );
+				bool stripped = (reader.ReadByte() & 1) != 0;
+				reader.Skip( 16 );
+				if ( stripped || reader.ReadByte() == 0 ) continue;
+				paint[l] = UnrealStaticMesh.ReadColors( reader );
+				any |= paint[l] is not null;
+			}
+			return any ? paint : null;
+		}
+		catch ( Exception )
+		{
+			return null;
+		}
+	}
+
+	/// <summary>
 	/// The copies an instanced component draws. They follow its properties as a block of matrices, each
 	/// a copy's place within the component.
 	/// </summary>

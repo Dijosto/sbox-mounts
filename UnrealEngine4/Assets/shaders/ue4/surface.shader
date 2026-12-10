@@ -79,7 +79,10 @@ public struct UnrealSurface : ISurface
 	float3 LayerShape = float3( 0, 1, 0 );
 
 	// Whether the second layer lies where the paint is least, and whether the vertices' colour shades the surface.
-	float2 LayerPaint;
+	float4 LayerPaint;
+	// Where the second layer lies when not by the vertices' alpha: 1 by their red, 2 on what faces up, as
+	// (amount, offset, sharpness) shape it.
+	float3 LayerSlope = float3( 1, 0, 1 );
 
 	// How much more or less than its picture each layer's colour is saturated.
 	float Saturation;
@@ -110,10 +113,14 @@ public struct UnrealSurface : ISurface
 		// heights is given, soonest where it stands highest.
 		float layer = 0;
 		float2 uv2 = i.Uv * UvScale2;
+		// A second layer laid over the world rather than the mesh repeats every so far across the ground.
+		if ( LayerPaint.w > 0 ) uv2 = i.Position.xy / LayerPaint.w;
 		if ( Layered > 0 )
 		{
-			float paint = LayerPaint.x > 0 ? 1 - i.Varyings.Color.a : i.Varyings.Color.a;
+			float paint = LayerPaint.z > 0.5 ? i.Varyings.Color.r : i.Varyings.Color.a;
+			if ( LayerPaint.x > 0 ) paint = 1 - paint;
 			layer = saturate( ( paint + LayerShape.x - 0.5 ) / max( LayerShape.y, 0.01 ) + 0.5 );
+			if ( LayerPaint.z > 1.5 ) layer = pow( saturate( normalize( i.Normal ).z * LayerSlope.x + LayerSlope.y ), max( LayerSlope.z, 0.01 ) );
 			if ( LayerMapUse.x > 0 )
 			{
 				float height = i.Sample( LayerMapTexture, i.Uv * UvScale )[int( LayerMapUse.y )];

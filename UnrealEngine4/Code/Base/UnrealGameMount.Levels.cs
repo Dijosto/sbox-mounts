@@ -398,6 +398,15 @@ public abstract partial class UnrealGameMount
 			renderer.Model = model;
 			Reskin( renderer, overrides );
 			if ( !placed.Properties.Bool( "CastShadow", true ) || !placed.Properties.Bool( "bCastDynamicShadow", true ) ) renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+
+			// A copy its level's artist painted is drawn with that paint: where its moss lies, or its sand.
+			if ( placed.Class == "StaticMeshComponent" && UnrealLevel.ReadPaint( placed.Export ) is { } paint && paint[0] is { } coat && Array.Exists( coat, c => c.r != 255 || c.g != 255 || c.b != 255 || c.a != 255 ) )
+			{
+				var painted = obj.AddComponent<Painted>();
+				painted.Mount = Ident;
+				painted.Mesh = mesh;
+				painted.Source = placed.Export.Path;
+			}
 		}
 
 		if ( shades )

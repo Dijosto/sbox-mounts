@@ -95,6 +95,31 @@ public sealed partial class SpyroMount
 			}
 		}
 
+		// Misty Bog's stone: a second surface, tinted, where a placed copy's vertices were painted free of red.
+		if ( material.Textures.ContainsKey( "VC_R_Albedo" ) && material.Textures.ContainsKey( "Albedo" ) && (!material.Switches.TryGetValue( "VC_R", out bool mossy ) || mossy) )
+		{
+			inputs.Color2 = "VC_R_Albedo";
+			if ( material.Textures.ContainsKey( "VC_R_Normal" ) ) inputs.Normal2 = "VC_R_Normal";
+			inputs.Tint2 = material.Vector( "VC_R_AlbedoTint", Color.White ).WithAlpha( 1 );
+			float repeat = material.Scalar( "Tiling_VC_R", 1 );
+			inputs.Repeat2 = new Vector2( repeat, repeat );
+			inputs.LayerRange = 1 / (1 + 2 * MathF.Max( material.Scalar( "MaskContrast", 0 ), 0 ));
+			inputs.LayerBy = LayerSource.Red;
+			inputs.LayerFlipped = true;
+		}
+
+		// Magic Crafters' rock: snow, tinted, lying across the world on what faces up.
+		if ( material.Textures.ContainsKey( "Snow_Diffuse" ) && material.Scalars.ContainsKey( "Snow_AMount" ) && (!material.Switches.TryGetValue( "SnowBlend", out bool snowy ) || snowy) && material.Scalar( "Snow_AMount", 0 ) > 0 )
+		{
+			inputs.Color2 = "Snow_Diffuse";
+			if ( material.Textures.ContainsKey( "SNOW_Normal" ) ) inputs.Normal2 = "SNOW_Normal";
+			if ( material.Textures.ContainsKey( "Snow_RMSE" ) ) inputs.Roughness2 = ("Snow_RMSE", 0);
+			inputs.Tint2 = material.Vector( "Snow_Color", Color.White ).WithAlpha( 1 );
+			inputs.LayerBy = LayerSource.Up;
+			inputs.LayerSlope = new Vector3( material.Scalar( "Snow_AMount", 1 ), material.Scalar( "Snow_Blend", 0 ), MathF.Max( material.Scalar( "Snow_Sharpness", 1 ), 0.01f ) );
+			inputs.LayerWorldRepeat = MathF.Max( material.Scalar( "SNOW_U", 200 ), 1 );
+		}
+
 		// Ground's pictures repeat as it is set to, and are as saturated as it is set to.
 		if ( material.Scalars.ContainsKey( "UV RepeatX" ) && material.Scalars.ContainsKey( "Diffuse Map Saturation" ) )
 		{

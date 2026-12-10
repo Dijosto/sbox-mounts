@@ -62,6 +62,8 @@ public abstract partial class UnrealGameMount
 	/// <summary>
 	/// Which of a material's texture parameters feeds each input of a surface, and from which channel.
 	/// </summary>
+	protected internal enum LayerSource { Alpha, Red, Up }
+
 	protected sealed class SurfaceInputs
 	{
 		public string Color, Normal, Emission;
@@ -88,6 +90,12 @@ public abstract partial class UnrealGameMount
 		/// colour shades the surface besides.
 		/// </summary>
 		public bool LayerFlipped, LayerShaded;
+		/// <summary>What says where the second layer lies: the vertices' alpha, their red, or how far the surface faces up.</summary>
+		public LayerSource LayerBy;
+		/// <summary>For a layer on what faces up: how much of it, moved by how much, and how sharp its edge.</summary>
+		public Vector3 LayerSlope = new( 1, 0, 1 );
+		/// <summary>How far across the world the second layer's pictures repeat, in Unreal's units; none if they follow the mesh.</summary>
+		public float LayerWorldRepeat;
 
 		/// <summary>How sharply a glow fades where its surface turns away from the eye; not at all at nought.</summary>
 		public float Facing;
@@ -412,7 +420,8 @@ public abstract partial class UnrealGameMount
 		material.Set( "g_vTint2", new Vector3( inputs.Tint2.r, inputs.Tint2.g, inputs.Tint2.b ) );
 		material.Set( "g_vUvScale2", inputs.Repeat2 );
 		material.Set( "g_vLayerShape", new Vector3( inputs.LayerBias, inputs.LayerRange, inputs.LayerMapInverted ? 1 : 0 ) );
-		material.Set( "g_vLayerPaint", new Vector2( inputs.LayerFlipped ? 1 : 0, inputs.LayerShaded ? 1 : 0 ) );
+		material.Set( "g_vLayerPaint", new Vector4( inputs.LayerFlipped ? 1 : 0, inputs.LayerShaded ? 1 : 0, (int)inputs.LayerBy, inputs.LayerWorldRepeat * Scale ) );
+		material.Set( "g_vLayerSlope", inputs.LayerSlope );
 		material.Set( "g_flFacingFade", inputs.Facing );
 		material.Set( "g_flSaturation", inputs.Saturation );
 		material.Set( "g_flSaturation2", inputs.Saturation2 );

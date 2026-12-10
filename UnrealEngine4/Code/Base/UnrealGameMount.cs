@@ -39,6 +39,7 @@ public abstract partial class UnrealGameMount : BaseGameMount
 	protected override Task Mount( MountContext context )
 	{
 		Content = new UnrealContent();
+		lock ( mounted ) mounted[Ident] = this;
 		var worlds = new List<string>();
 		var systems = new List<string>();
 		var blueprints = new List<string>();

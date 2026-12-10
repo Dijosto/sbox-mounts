@@ -182,56 +182,96 @@ public abstract partial class UnrealGameMount
 
 	sealed class StaticMeshLoader( string source ) : ResourceLoader<UnrealGameMount>
 	{
-		protected override object Load()
+		protected override object Load() => Host.BuildStaticMesh( source, Path, null );
+	}
+
+	/// <summary>
+	/// A static mesh as a model: every level of detail it keeps, and the collision it was set up with. Painted
+	/// over, where a level's artist painted the one copy of it, with that copy's colours in place of its own.
+	/// </summary>
+	internal Model BuildStaticMesh( string source, string name, Color32[][] paint )
+	{
+		var export = Content.Find( source );
+		var mesh = new UnrealStaticMesh( export );
+		var slots = mesh.Properties.Array( "StaticMaterials" );
+		var builder = Model.Builder.WithName( name );
+
+		for ( int l = 0; l < mesh.Lods.Length; l++ )
 		{
-			var export = Host.Content.Find( source );
-			var mesh = new UnrealStaticMesh( export );
-			var slots = mesh.Properties.Array( "StaticMaterials" );
-			var builder = Model.Builder.WithName( Path );
-
-			for ( int l = 0; l < mesh.Lods.Length; l++ )
+			var lod = mesh.Lods[l];
+			var colors = paint is not null && l < paint.Length && paint[l] is { } own && own.Length == lod.Positions.Length ? own : lod.Colors;
+			var vertices = new List<Vertex>( lod.Positions.Length );
+			var bounds = new BBox();
+			for ( int i = 0; i < lod.Positions.Length; i++ )
 			{
-				var lod = mesh.Lods[l];
-				var vertices = new List<Vertex>( lod.Positions.Length );
-				var bounds = new BBox();
-				for ( int i = 0; i < lod.Positions.Length; i++ )
+				var position = ToEngine( lod.Positions[i] );
+				bounds = i == 0 ? new BBox( position, position ) : bounds.AddPoint( position );
+				var tangent = lod.Tangents[i];
+				vertices.Add( new Vertex
 				{
-					var position = Host.ToEngine( lod.Positions[i] );
-					bounds = i == 0 ? new BBox( position, position ) : bounds.AddPoint( position );
-					var tangent = lod.Tangents[i];
-					vertices.Add( new Vertex
-					{
-						Position = position,
-						Normal = ToEngineDirection( lod.Normals[i] ),
-						// Mirroring the space flips which way the bitangent runs.
-						Tangent = new Vector4( ToEngineDirection( new Vector3( tangent.x, tangent.y, tangent.z ) ), -tangent.w ),
-						Uv = lod.TexCoords[0][i],
-						Uv2 = lod.TexCoords[Math.Min( 1, lod.TexCoords.Length - 1 )][i],
-						// Unreal paints its vertices with masks for a material's graph to read: a material of two layers
-						// reads where its second lies. One never painted is white all through.
-						Color = lod.Colors is not null && i < lod.Colors.Length ? lod.Colors[i] : Color32.White
-					} );
-				}
-
-				foreach ( var section in lod.Sections )
-				{
-					if ( section.Triangles == 0 ) continue;
-					var slot = section.Material < slots.Length ? slots[section.Material] as UnrealProperties : null;
-					var material = Host.LoadMaterial( slot?.Object( "MaterialInterface" ).Path ) ?? Host.DefaultMaterial;
-					var part = new Mesh( material ) { Bounds = bounds };
-					part.CreateVertexBuffer( vertices.Count, vertices );
-					part.CreateIndexBuffer( section.Triangles * 3, lod.Indices.AsSpan( section.FirstIndex, section.Triangles * 3 ) );
-					builder.AddMesh( part, l );
-				}
-
-				// Unreal draws a level of detail while the bounds' diameter covers no more of the screen than its size.
-				if ( l > 0 && l < 8 && mesh.ScreenSizes[l] > 0 )
-					builder.WithLodDistance( l, 100 * mesh.Radius * Host.Scale / (LodReferenceHeight * mesh.ScreenSizes[l]) );
+					Position = position,
+					Normal = ToEngineDirection( lod.Normals[i] ),
+					// Mirroring the space flips which way the bitangent runs.
+					Tangent = new Vector4( ToEngineDirection( new Vector3( tangent.x, tangent.y, tangent.z ) ), -tangent.w ),
+					Uv = lod.TexCoords[0][i],
+					Uv2 = lod.TexCoords[Math.Min( 1, lod.TexCoords.Length - 1 )][i],
+					// Unreal paints its vertices with masks for a material's graph to read: a material of two layers
+					// reads where its second lies. One never painted is white all through.
+					Color = colors is not null && i < colors.Length ? colors[i] : Color32.White
+				} );
 			}
 
-			Host.AddCollision( builder, mesh, export.Content.Resolve( mesh.BodySetup ) );
-			return builder.Create();
+			foreach ( var section in lod.Sections )
+			{
+				if ( section.Triangles == 0 ) continue;
+				var slot = section.Material < slots.Length ? slots[section.Material] as UnrealProperties : null;
+				var material = LoadMaterial( slot?.Object( "MaterialInterface" ).Path ) ?? DefaultMaterial;
+				var part = new Mesh( material ) { Bounds = bounds };
+				part.CreateVertexBuffer( vertices.Count, vertices );
+				part.CreateIndexBuffer( section.Triangles * 3, lod.Indices.AsSpan( section.FirstIndex, section.Triangles * 3 ) );
+				builder.AddMesh( part, l );
+			}
+
+			// Unreal draws a level of detail while the bounds' diameter covers no more of the screen than its size.
+			if ( l > 0 && l < 8 && mesh.ScreenSizes[l] > 0 )
+				builder.WithLodDistance( l, 100 * mesh.Radius * Scale / (LodReferenceHeight * mesh.ScreenSizes[l]) );
 		}
+
+		// A painted copy is only drawn: what stands in its place is the mesh itself.
+		if ( paint is null ) AddCollision( builder, mesh, export.Content.Resolve( mesh.BodySetup ) );
+		return builder.Create();
+	}
+
+	/// <summary>
+	/// The model of one placed mesh as its level's artist painted it, made when it is first asked for.
+	/// </summary>
+	internal Model PaintedModel( string mesh, string component )
+	{
+		lock ( paintedModels )
+		{
+			if ( paintedModels.TryGetValue( component, out var known ) ) return known;
+		}
+		Model model = null;
+		try
+		{
+			if ( Content.Find( component ) is { } placed && UnrealLevel.ReadPaint( placed ) is { } paint ) model = BuildStaticMesh( mesh, $"{ResourcePath( component )}.painted", paint );
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"{Ident}: painted {component}: {e.Message}" );
+		}
+		lock ( paintedModels ) paintedModels[component] = model;
+		return model;
+	}
+
+	readonly Dictionary<string, Model> paintedModels = new( StringComparer.OrdinalIgnoreCase );
+
+	// The mounts there are, by name: what stands in a level asks its own for what only it can make.
+	static readonly Dictionary<string, UnrealGameMount> mounted = new( StringComparer.OrdinalIgnoreCase );
+
+	internal static UnrealGameMount Find( string ident )
+	{
+		lock ( mounted ) return ident is not null && mounted.TryGetValue( ident, out var mount ) ? mount : null;
 	}
 
 	/// <summary>
