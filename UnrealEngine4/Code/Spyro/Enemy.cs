@@ -96,6 +96,9 @@ public sealed class EnemyCue
 	public string Sound { get; set; }
 	public string Effect { get; set; }
 	public Vector3 Offset { get; set; }
+
+	/// <summary>The bone the effect is let off from, the offset then being from it; with none, from the enemy.</summary>
+	public string Bone { get; set; }
 }
 
 /// <summary>
@@ -108,6 +111,9 @@ public sealed class EnemyShot
 	/// <summary>Where it starts, beside the enemy, and the way it goes when it is not aimed.</summary>
 	public Vector3 Offset { get; set; }
 	public Vector3 Heading { get; set; } = Vector3.Forward;
+
+	/// <summary>The bone it starts from, the offset then being from where that is; with none, from the enemy.</summary>
+	public string Bone { get; set; }
 
 	/// <summary>Aimed at the player as it is let off; lobbed, it is thrown up to come down on them.</summary>
 	public bool Aimed { get; set; }
@@ -611,6 +617,7 @@ public sealed class Enemy : BaseNpc
 	void Fire( EnemyShot made )
 	{
 		var from = WorldTransform.PointToWorld( made.Offset );
+		if ( made.Bone is not null && Renderer.IsValid() && Renderer.TryGetBoneTransform( made.Bone, out var bone ) ) from = bone.Position + WorldRotation * made.Offset;
 		var aim = player.IsValid() ? player.WorldPosition + Vector3.Up * 24 : from + WorldRotation.Forward * 200;
 		var velocity = (made.Aimed || made.Lobbed ? (aim - from).Normal : WorldRotation * made.Heading) * made.Speed;
 		float fall = made.Fall;
@@ -666,7 +673,11 @@ public sealed class Enemy : BaseNpc
 		if ( made.Sound is not null && GameResource.Load<SoundEvent>( made.Sound ) is { } sound ) Sound.Play( sound, WorldPosition );
 		if ( made.Effect is not null && PrefabFile.Load( made.Effect ) is { } effect )
 		{
-			var spawned = GameObject.Clone( effect, new Transform( WorldTransform.PointToWorld( made.Offset ), WorldRotation ) );
+			// An effect is as large as the body it comes from, and comes from the bone it is given where it is given one.
+			var size = Renderer.IsValid() ? Renderer.WorldScale : Vector3.One;
+			var at = new Transform( WorldTransform.PointToWorld( made.Offset ), WorldRotation, size );
+			if ( made.Bone is not null && Renderer.IsValid() && Renderer.TryGetBoneTransform( made.Bone, out var bone ) ) at = new Transform( bone.PointToWorld( made.Offset ), bone.Rotation, size );
+			var spawned = GameObject.Clone( effect, at );
 			spawned.NetworkMode = NetworkMode.Never;
 		}
 	}

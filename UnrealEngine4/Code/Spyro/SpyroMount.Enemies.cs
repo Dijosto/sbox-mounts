@@ -264,6 +264,8 @@ public sealed partial class SpyroMount
 		enemy.IdleSequence ??= Plainest( sequences.Keys, "idle" );
 		enemy.MoveSequence ??= Plainest( sequences.Keys, "run" ) ?? Plainest( sequences.Keys, "walk" ) ?? Plainest( sequences.Keys, "locomotion" ) ?? Plainest( sequences.Keys, "move" );
 
+		var sockets = Sockets( meshPath );
+
 		// A place beside the body, as the body's own animations give it, in the enemy's terms.
 		Vector3 Beside( Vector3 unreal ) => Local( bodyPlace + (Vector3)System.Numerics.Vector3.Transform( unreal * bodySize, bodyTurn ) );
 
@@ -350,7 +352,18 @@ public sealed partial class SpyroMount
 							if ( SoundEventUri( notify.Properties.Object( "Event" ).Path ) is { } sound ) state.Cues.Add( new EnemyCue { Time = notify.Time, Sound = sound } );
 							break;
 						case "AnimNotify_PlayParticleEffect":
-							if ( notify.Properties.Object( "PSTemplate" ).Path is { } effect ) state.Cues.Add( new EnemyCue { Time = notify.Time, Effect = ResourceUri( effect, "prefab" ), Offset = Beside( notify.Properties.Vector( "LocationOffset" ) ) } );
+							if ( notify.Properties.Object( "PSTemplate" ).Path is { } effect )
+							{
+								var made = new EnemyCue { Time = notify.Time, Effect = ResourceUri( effect, "prefab" ), Offset = Beside( notify.Properties.Vector( "LocationOffset" ) ) };
+								if ( notify.Properties.String( "SocketName" ) is { } hung && hung != "None" )
+								{
+									// Hung from a socket, it is the socket's bone it comes from, the socket's own place on the bone added.
+									var (bone, place) = sockets.TryGetValue( hung, out var socket ) ? socket : (hung, default);
+									made.Bone = bone;
+									made.Offset = ToEngine( place + notify.Properties.Vector( "LocationOffset" ) );
+								}
+								state.Cues.Add( made );
+							}
 							break;
 						case "FalconNotify_SpawnProjectileFromStateMachine":
 							// Named for the one of the state's projectiles it lets off: "Projectile: StompArc".
@@ -383,7 +396,8 @@ public sealed partial class SpyroMount
 				state.Shots.Add( new EnemyShot
 				{
 					Time = time,
-					Offset = Beside( start?.Vector( "Translation" ) ?? default ),
+					Bone = settings.String( "OwnerSocketName" ) is { } hand && hand != "None" ? (sockets.TryGetValue( hand, out var held ) ? held.Bone : hand) : null,
+					Offset = settings.String( "OwnerSocketName" ) is { } from && from != "None" ? ToEngine( (start?.Vector( "Translation" ) ?? default) * size ) : Beside( start?.Vector( "Translation" ) ?? default ),
 					Heading = ToEngineDirection( heading ).Normal,
 					Aimed = (settings.String( "Orientation" ) ?? "").Contains( "OrientTo" ),
 					Lobbed = settings.String( "LobType" ) is { } lob && !lob.EndsWith( "::None" ),
@@ -437,6 +451,35 @@ public sealed partial class SpyroMount
 	/// </summary>
 	static string Plainest( IEnumerable<string> names, string word ) =>
 		names.Where( n => n.Contains( word, StringComparison.OrdinalIgnoreCase ) ).OrderBy( n => n.Length ).ThenBy( n => n, StringComparer.Ordinal ).FirstOrDefault();
+
+	/// <summary>
+	/// The sockets of a skinned mesh, its own and its skeleton's: each the bone it is on and its place on that bone.
+	/// </summary>
+	Dictionary<string, (string Bone, Vector3 Place)> Sockets( string meshPath )
+	{
+		var sockets = new Dictionary<string, (string, Vector3)>( StringComparer.OrdinalIgnoreCase );
+		try
+		{
+			var skeleton = Content.Find( meshPath, "SkeletalMesh" )?.Properties().Object( "Skeleton" ).Path;
+			foreach ( var path in new[] { skeleton, meshPath } )
+			{
+				if ( path is null ) continue;
+				var package = Content.Package( path.Split( '.' )[0] );
+				if ( package is null ) continue;
+				foreach ( var export in package.Exports )
+				{
+					if ( package.ClassName( export ) != "SkeletalMeshSocket" ) continue;
+					var socket = new UnrealExport( package, export ).Properties();
+					if ( socket.String( "SocketName" ) is { } name && socket.String( "BoneName" ) is { } bone ) sockets[name] = (bone, socket.Vector( "RelativeLocation" ));
+				}
+			}
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"{meshPath} sockets: {e.Message}" );
+		}
+		return sockets;
+	}
 
 	/// <summary>
 	/// The keys of a curve asset, each a time and the value there.
