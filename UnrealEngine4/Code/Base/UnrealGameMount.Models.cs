@@ -50,7 +50,8 @@ public abstract partial class UnrealGameMount
 						Tangent = new Vector4( ToEngineDirection( new Vector3( tangent.x, tangent.y, tangent.z ) ), -tangent.w ),
 						Uv = lod.TexCoords[0][i],
 						Uv2 = lod.TexCoords[Math.Min( 1, lod.TexCoords.Length - 1 )][i],
-						Color = lod.Colors is null ? Color32.White : lod.Colors[i]
+						// Unreal paints its vertices with masks for a material's graph to read; here a vertex's colour tints it.
+						Color = Color32.White
 					} );
 				}
 

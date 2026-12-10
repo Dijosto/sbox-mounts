@@ -180,20 +180,42 @@ public abstract partial class UnrealGameMount
 		return null;
 	}
 
+	/// <summary>
+	/// The colour of a material that takes its surface from colours alone: the first, by name, of its
+	/// colour parameters that isn't one for light, sky or glow.
+	/// </summary>
+	static Color? Colored( UnrealMaterial material )
+	{
+		string[] words = ["color", "albedo"];
+		string[] unless = ["emissive", "glow", "sun", "halo", "subsurface", "specular", "light", "horizon", "zenith", "sky", "fog", "rim", "shadow", "fresnel", "outline"];
+		string found = null;
+		foreach ( var name in material.Vectors.Keys )
+		{
+			if ( !Array.Exists( words, w => name.Contains( w, StringComparison.OrdinalIgnoreCase ) ) ) continue;
+			if ( Array.Exists( unless, w => name.Contains( w, StringComparison.OrdinalIgnoreCase ) ) ) continue;
+			if ( found is null || string.CompareOrdinal( name, found ) < 0 ) found = name;
+		}
+		// Said as a colour that may be missing: a bare null would be read as the text of one.
+		if ( found is null ) return null;
+		return material.Vectors[found];
+	}
+
 	Material CreateMaterial( UnrealMaterial source, string name )
 	{
 		var material = Material.Create( name, SurfaceShader );
 		var inputs = FindInputs( source );
 		material.SetFeature( "F_ALPHA_TEST", source.IsMasked ? 1 : 0 );
-		material.SetFeature( "F_TRANSLUCENT", source.IsTranslucent ? 1 : 0 );
+		bool additive = source.BlendMode == "BLEND_Additive";
+		material.SetFeature( "F_TRANSLUCENT", source.IsTranslucent && !additive ? 1 : 0 );
+		material.SetFeature( "F_ADDITIVE_BLEND", additive ? 1 : 0 );
 		material.SetFeature( "F_RENDER_BACKFACES", source.TwoSided ? 1 : 0 );
 		material.Set( "g_flAlphaReference", source.OpacityClip );
 		material.Set( "g_flUnlit", source.IsUnlit ? 1f : 0f );
-		material.Set( "g_flAdditive", source.BlendMode == "BLEND_Additive" ? 1f : 0f );
+		material.Set( "g_flAdditive", additive ? 1f : 0f );
 
 		// A surface with no colour texture is the colour its material names; one that only adds light starts from black.
 		var tint = Vector( source, "Tint Color", "Color Tint", "Tint", "Albedo Tint" );
-		if ( inputs.Color is null ) tint ??= Vector( source, "Color", "BaseColor", "Base Color", "Diffuse Color", "Albedo Color" ) ?? (source.BlendMode == "BLEND_Additive" ? Color.Black : new Color( 0.5f, 0.5f, 0.5f ));
+		if ( inputs.Color is null ) tint ??= Vector( source, "Color", "BaseColor", "Base Color", "Diffuse Color", "Albedo Color" ) ?? Colored( source ) ?? (additive ? Color.Black : new Color( 0.5f, 0.5f, 0.5f ));
 		var color = tint ?? Color.White;
 		material.Set( "g_vTint", new Vector3( color.r, color.g, color.b ) );
 		material.Set( "g_flOpacityValue", source.IsTranslucent ? Scalar( source, "Opacity" ) ?? 1 : 1 );
@@ -204,6 +226,8 @@ public abstract partial class UnrealGameMount
 
 		Bind( material, source, "Color", inputs.Color, 0 );
 		Bind( material, source, "Normal", inputs.Normal, 0 );
+		// Light given off is a colour: a texture of plain values under an emissive name is a mask for something else.
+		if ( inputs.Emission is not null && source.Textures.TryGetValue( inputs.Emission, out var glowing ) && !IsSrgb( glowing ) ) inputs.Emission = null;
 		Bind( material, source, "Emission", inputs.Emission, 0 );
 		Bind( material, source, "Roughness", inputs.Roughness.Texture, inputs.Roughness.Channel );
 		Bind( material, source, "Metalness", inputs.Metalness.Texture, inputs.Metalness.Channel );
@@ -214,11 +238,13 @@ public abstract partial class UnrealGameMount
 
 	/// <summary>
 	/// Gives one input of the surface shader its texture, saying which channel to read and whether
-	/// the texture holds sRGB. An input left without a texture keeps the shader's default.
+	/// the texture holds sRGB.
 	/// </summary>
 	void Bind( Material material, UnrealMaterial source, string input, string parameter, int channel )
 	{
 		// An input is named by a parameter of the material, or by the path of a texture its master samples.
+		// An input left unused says so: a value never set is not zero to the shader.
+		material.Set( $"g_v{input}Use", new Vector2( 0, 0 ) );
 		if ( parameter is null ) return;
 		if ( !source.Textures.TryGetValue( parameter, out var path ) ) path = parameter.StartsWith( '/' ) ? parameter : null;
 		if ( path is null || LoadTexture( path ) is not { } texture ) return;

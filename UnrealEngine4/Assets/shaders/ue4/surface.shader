@@ -6,6 +6,7 @@ public struct UnrealSurface : ISurface
 {
 	[Feature, AlphaTest] bool AlphaTest;
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
+	[Feature, Blend( BlendMode.Additive )] bool AdditiveBlend;
 	[Feature, TwoSided] bool RenderBackfaces;
 
 	[InputDefault( Inputs.Color, 1, 1, 1, 1 )] Texture2D ColorTexture;

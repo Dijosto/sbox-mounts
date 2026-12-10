@@ -58,16 +58,18 @@ public abstract partial class UnrealGameMount
 			case "PointLightComponent":
 				{
 					var light = Stand( parent, placed ).AddComponent<PointLight>();
-					light.LightColor = LightColor( placed.Properties );
+					light.LightColor = LocalLightColor( placed.Properties );
 					light.Radius = placed.Properties.Float( "AttenuationRadius", 1000 ) * Scale;
+					light.Attenuation = 1;
 					light.Shadows = placed.Properties.Bool( "CastShadows", true ) && placed.Properties.Bool( "CastDynamicShadows", true );
 					break;
 				}
 			case "SpotLightComponent":
 				{
 					var light = Stand( parent, placed ).AddComponent<SpotLight>();
-					light.LightColor = LightColor( placed.Properties );
+					light.LightColor = LocalLightColor( placed.Properties );
 					light.Radius = placed.Properties.Float( "AttenuationRadius", 1000 ) * Scale;
+					light.Attenuation = 1;
 					light.ConeOuter = placed.Properties.Float( "OuterConeAngle", 44 );
 					light.ConeInner = placed.Properties.Float( "InnerConeAngle", 0 );
 					light.Shadows = placed.Properties.Bool( "CastShadows", true ) && placed.Properties.Bool( "CastDynamicShadows", true );
@@ -75,21 +77,32 @@ public abstract partial class UnrealGameMount
 				}
 			case "DirectionalLightComponent":
 				{
+					// The level's shadows were baked: its sun casts them here whether or not it did while the game ran.
 					var light = Stand( parent, placed ).AddComponent<DirectionalLight>();
-					light.LightColor = LightColor( placed.Properties );
+					light.LightColor = LightColor( placed.Properties ) * (placed.Properties.Float( "Intensity", MathF.PI ) / MathF.PI);
 					light.Shadows = placed.Properties.Bool( "CastShadows", true );
 					break;
 				}
 		}
 	}
 
+	static Color LightColor( UnrealProperties light ) => light.Get( "LightColor", new Color32( 255, 255, 255, 255 ) ).ToColor();
+
 	/// <summary>
-	/// A light's colour at its brightness.
+	/// The colour of a point or spot light. Unreal's surfaces take a light of brightness pi as full white, and a
+	/// candela lights that much at a metre, falling off with the square of the distance; the engine's
+	/// lights of attenuation one are their colour at a hundred inches, falling off the same way.
 	/// </summary>
-	static Color LightColor( UnrealProperties light )
+	Color LocalLightColor( UnrealProperties light )
 	{
-		var color = light.Get( "LightColor", new Color32( 255, 255, 255, 255 ) ).ToColor();
-		return color * light.Float( "Intensity", MathF.PI );
+		float candelas = light.Float( "Intensity", 5000 );
+		switch ( light.String( "IntensityUnits", "ELightUnits::Unitless" ) )
+		{
+			case "ELightUnits::Unitless": candelas /= 625; break; // sixteen to the candela, over a hundred squared
+			case "ELightUnits::Lumens": candelas /= 4 * MathF.PI; break;
+		}
+		float metre = 100 * Scale;
+		return LightColor( light ) * (candelas * metre * metre / 10000 / MathF.PI);
 	}
 
 	/// <summary>
