@@ -42,6 +42,9 @@ public abstract partial class UnrealGameMount
 		public string Color, Normal, Emission;
 		public (string Texture, int Channel) Roughness, Metalness, Occlusion, Opacity;
 
+		/// <summary>Where the surface gives off its light: one channel of a packed map, over whatever colour its glow is.</summary>
+		public (string Texture, int Channel) Glow;
+
 		/// <summary>A mask over the whole surface, and the colour of the coat it lays over the rest.</summary>
 		public (string Texture, int Channel) Blend;
 		public Color BlendTint = new( 1, 1, 1 );
@@ -87,7 +90,7 @@ public abstract partial class UnrealGameMount
 			inputs.Emission ??= First( material, own, "Emissive Map", "Emissive", "Emissive_Map", "EmissiveMap" );
 
 			// Packed maps are named for their channels in order: ORM is occlusion, roughness, metalness.
-			if ( own && First( material, own, "ORM", "ORM01", "ARME Map", "RMSE_Map" ) is { } packed )
+			if ( own && First( material, own, "ORM", "ORM01", "ARME Map", "RMSE_Map" ) is { } packed && !(packed == "ARME Map" && material.Switches.TryGetValue( "useARME_PBR", out bool packs ) && !packs) )
 			{
 				string letters = packed.Split( ' ', '_' )[0].TrimEnd( '0', '1' );
 				for ( int channel = 0; channel < letters.Length; channel++ )
@@ -97,6 +100,7 @@ public abstract partial class UnrealGameMount
 						case 'O' or 'A': inputs.Occlusion = (packed, channel); break;
 						case 'R': inputs.Roughness = (packed, channel); break;
 						case 'M': inputs.Metalness = (packed, channel); break;
+						case 'E': inputs.Glow = (packed, channel); break;
 					}
 				}
 			}
@@ -315,6 +319,9 @@ public abstract partial class UnrealGameMount
 
 		Bind( material, source, "Color", inputs.Color, 0 );
 		Bind( material, source, "Normal", inputs.Normal, 0 );
+		// A master whose glow is a branch of its graph gives off none where that branch was left out.
+		foreach ( var (flag, on) in source.Switches )
+			if ( !on && flag.Replace( " ", "" ).Replace( "_", "" ).ToLowerInvariant() is "useemissive" or "emissive" or "useemission" or "enableemissive" or "hasemissive" ) (inputs.Emission, inputs.Glow) = (null, default);
 		// Light given off is a colour: a texture of plain values under an emissive name is a mask for something else.
 		if ( inputs.Emission is not null && source.Textures.TryGetValue( inputs.Emission, out var glowing ) && !IsSrgb( glowing ) ) inputs.Emission = null;
 
@@ -325,6 +332,7 @@ public abstract partial class UnrealGameMount
 				if ( source.Graph.TryGetValue( cut, out var mask ) && string.Equals( mask.Texture, lit, StringComparison.OrdinalIgnoreCase ) ) inputs.Emission = null;
 		}
 		Bind( material, source, "Emission", inputs.Emission, 0 );
+		Bind( material, source, "Glow", inputs.Glow.Texture, inputs.Glow.Channel );
 		Bind( material, source, "Roughness", inputs.Roughness.Texture, inputs.Roughness.Channel );
 		Bind( material, source, "Metalness", inputs.Metalness.Texture, inputs.Metalness.Channel );
 		Bind( material, source, "Occlusion", inputs.Occlusion.Texture, inputs.Occlusion.Channel );

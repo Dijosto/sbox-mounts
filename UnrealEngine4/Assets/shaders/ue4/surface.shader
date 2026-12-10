@@ -12,6 +12,8 @@ public struct UnrealSurface : ISurface
 	[InputDefault( Inputs.Color, 1, 1, 1, 1 )] Texture2D ColorTexture;
 	Texture2D NormalTexture;
 	Texture2D EmissionTexture;
+	// Where the surface gives off its light, for one whose glow is kept as one channel of a packed map.
+	Texture2D GlowTexture;
 	Texture2D RoughnessTexture;
 	Texture2D MetalnessTexture;
 	Texture2D OcclusionTexture;
@@ -24,6 +26,7 @@ public struct UnrealSurface : ISurface
 	float2 ColorUse;
 	float2 NormalUse;
 	float2 EmissionUse;
+	float2 GlowUse;
 	float2 RoughnessUse;
 	float2 MetalnessUse;
 	float2 OcclusionUse;
@@ -90,6 +93,7 @@ public struct UnrealSurface : ISurface
 		o.Metalness = MetalnessUse.x > 0 ? Channel( i, MetalnessTexture, MetalnessUse ) : MetalnessValue;
 		if ( OcclusionUse.x > 0 ) o.AmbientOcclusion = Channel( i, OcclusionTexture, OcclusionUse );
 		if ( EmissionUse.x > 0 ) o.Emission = Read( i, EmissionTexture, EmissionUse ).rgb * EmissionScale;
+		if ( GlowUse.x > 0 ) o.Emission = ( EmissionUse.x > 0 ? o.Emission : EmissionScale ) * i.Sample( GlowTexture, i.Uv * UvScale + i.Time * UvScroll )[int( GlowUse.y )];
 
 		if ( Unlit > 0 )
 		{

@@ -46,6 +46,11 @@ internal sealed class UnrealMaterial
 	public Dictionary<string, Color> Vectors { get; } = new( StringComparer.OrdinalIgnoreCase );
 
 	/// <summary>
+	/// The switches the material's shader was built with: each a branch of its master's graph taken or left.
+	/// </summary>
+	public Dictionary<string, bool> Switches { get; } = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>
 	/// Whether the master's opacity mask is a dithered fade, not a shape cut out of the surface.
 	/// </summary>
 	public bool DitheredMask { get; private set; }
@@ -99,6 +104,7 @@ internal sealed class UnrealMaterial
 				material.Samples = defaults.Samples;
 				foreach ( var (name, value) in defaults.Scalars ) material.Scalars.TryAdd( name, value );
 				foreach ( var (name, value) in defaults.Vectors ) material.Vectors.TryAdd( name, value );
+				foreach ( var (name, value) in defaults.Switches ) material.Switches.TryAdd( name, value );
 				break;
 			}
 
@@ -115,6 +121,9 @@ internal sealed class UnrealMaterial
 				material.Scalars.TryAdd( ParameterName( value ), value.Float( "ParameterValue" ) );
 			foreach ( UnrealProperties value in properties.Array( "VectorParameterValues" ) )
 				material.Vectors.TryAdd( ParameterName( value ), value.Get<Color>( "ParameterValue" ) );
+			if ( properties.Struct( "StaticParameters" ) is { } statics )
+				foreach ( var item in statics.Array( "StaticSwitchParameters" ) )
+					if ( item is UnrealProperties value && value.Bool( "bOverride" ) ) material.Switches.TryAdd( ParameterName( value ), value.Bool( "Value" ) );
 			export = export.Content.Resolve( properties.Object( "Parent" ) );
 		}
 		material.BlendMode ??= "BLEND_Opaque";
@@ -162,6 +171,7 @@ internal sealed class UnrealMaterial
 			{
 				if ( properties.Object( "Texture" ) is { IsNull: false } texture ) material.Textures.TryAdd( name, texture.Path );
 			}
+			else if ( type is "MaterialExpressionStaticSwitchParameter" or "MaterialExpressionStaticBoolParameter" ) material.Switches.TryAdd( name, properties.Bool( "DefaultValue" ) );
 			else if ( type == "MaterialExpressionScalarParameter" ) material.Scalars.TryAdd( name, properties.Float( "DefaultValue" ) );
 			else if ( type == "MaterialExpressionVectorParameter" ) material.Vectors.TryAdd( name, properties.Get<Color>( "DefaultValue" ) );
 		}

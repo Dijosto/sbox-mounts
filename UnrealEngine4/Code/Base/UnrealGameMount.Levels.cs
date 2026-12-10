@@ -155,6 +155,33 @@ public abstract partial class UnrealGameMount
 	internal virtual void AddGame( MountContext context, List<string> blueprints ) { }
 
 	/// <summary>
+	/// The socket each component of a blueprint is hung from, for those its construction hangs from one.
+	/// </summary>
+	internal Dictionary<string, string> ClassSockets( string blueprint )
+	{
+		var hung = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+		string name = blueprint;
+		for ( int depth = 0; depth < 8 && name is not null && Content.Package( name ) is { } package; depth++ )
+		{
+			name = null;
+			foreach ( var export in package.Exports )
+			{
+				if ( export.Name.StartsWith( "Default__" ) && export.Outer == 0 )
+				{
+					if ( export.Template < 0 && package.ObjectPath( export.Template ) is { } parent && parent.Contains( '.' ) ) name = parent[..parent.IndexOf( '.' )];
+					continue;
+				}
+				if ( package.ClassName( export ) != "SCS_Node" ) continue;
+				var node = new UnrealExport( package, export ).Properties();
+				if ( node.String( "AttachToName" ) is not { } socket || socket == "None" || node.Object( "ComponentTemplate" ).Name is not { } key ) continue;
+				if ( key.EndsWith( "_GEN_VARIABLE" ) ) key = key[..^"_GEN_VARIABLE".Length];
+				hung.TryAdd( key, socket );
+			}
+		}
+		return hung;
+	}
+
+	/// <summary>
 	/// The components a blueprint's class gives its actors, by the names it knows them by, each as the class
 	/// leaves it: its own, those of the classes it is made from, and what it changes of theirs.
 	/// </summary>

@@ -77,7 +77,7 @@ public sealed partial class SpyroMount
 			{
 				Game.ActiveScene.Enabled = false;
 				var go = new GameObject( true, title );
-				if ( Host.BuildEnemy( go, title, parts, defaults, 1 ) is null ) return Task.FromResult<object>( null );
+				if ( Host.BuildEnemy( go, title, parts, defaults, 1, Host.ClassSockets( blueprint ) ) is null ) return Task.FromResult<object>( null );
 			}
 			return Task.FromResult<object>( prefab = builder.Create() );
 		}
@@ -179,7 +179,7 @@ public sealed partial class SpyroMount
 	/// <summary>
 	/// Makes an object an enemy: its body, its hull, what moves it, and the states that run it.
 	/// </summary>
-	Enemy BuildEnemy( GameObject go, string title, Dictionary<string, (string Class, UnrealProperties Properties)> parts, UnrealProperties defaults, float size )
+	Enemy BuildEnemy( GameObject go, string title, Dictionary<string, (string Class, UnrealProperties Properties)> parts, UnrealProperties defaults, float size, Dictionary<string, string> attached = null )
 	{
 		string meshPath = EnemyMesh( parts );
 		var model = meshPath is null ? null : Model.Load( ResourceUri( meshPath, "vmdl" ) );
@@ -265,6 +265,46 @@ public sealed partial class SpyroMount
 		enemy.MoveSequence ??= Plainest( sequences.Keys, "run" ) ?? Plainest( sequences.Keys, "walk" ) ?? Plainest( sequences.Keys, "locomotion" ) ?? Plainest( sequences.Keys, "move" );
 
 		var sockets = Sockets( meshPath );
+
+		// What it holds: an actor of its own in the game, here its mesh on the bone whose socket it is hung from.
+		foreach ( var (key, part) in parts )
+		{
+			if ( part.Class != "ChildActorComponent" || part.Properties.Object( "ChildActorClass" ).Path is not { } held || !held.Contains( '.' ) ) continue;
+			string socketName = part.Properties.String( "AttachSocketName" ) ?? attached?.GetValueOrDefault( key );
+			if ( socketName is null || socketName == "None" ) continue;
+			var (bone, place, turn) = sockets.TryGetValue( socketName, out var socket ) ? socket : (socketName, default, default);
+
+			var pieces = ClassComponents( held[..held.IndexOf( '.' )], out _ );
+			foreach ( var piece in pieces.Values )
+			{
+				string path = piece.Class switch
+				{
+					"SkeletalMeshComponent" => piece.Properties.Object( "SkeletalMesh" ).Path,
+					"StaticMeshComponent" => piece.Properties.Object( "StaticMesh" ).Path,
+					_ => null
+				};
+				if ( path is null || !piece.Properties.Bool( "bVisible", true ) || piece.Properties.Bool( "bHiddenInGame" ) ) continue;
+				var form = Model.Load( ResourceUri( path, "vmdl" ) );
+				if ( form is null || form.IsError ) continue;
+
+				// On the bone: the socket's place there, then the holder's own setting of it, then the piece's in its actor.
+				var onBone = new Transform( ToEngine( place ), ToEngine( turn ) );
+				var set = new Transform( ToEngine( part.Properties.Vector( "RelativeLocation" ) ), ToEngine( part.Properties.Get<UnrealRotator>( "RelativeRotation" ) ) );
+				var own = new Transform( ToEngine( piece.Properties.Vector( "RelativeLocation" ) ), ToEngine( piece.Properties.Get<UnrealRotator>( "RelativeRotation" ) ) );
+				var whole = onBone.ToWorld( set ).ToWorld( own );
+
+				var thing = new GameObject( go, true, key );
+				var drawn = thing.AddComponent<ModelRenderer>();
+				drawn.Model = form;
+				Reskin( drawn, piece.Properties.Array( "OverrideMaterials" ) );
+				var hold = thing.AddComponent<Held>();
+				hold.Body = renderer;
+				hold.Bone = bone;
+				hold.Place = whole.Position;
+				hold.Turn = whole.Rotation;
+				hold.Size = part.Properties.Vector( "RelativeScale3D", new Vector3( 1, 1, 1 ) ) * piece.Properties.Vector( "RelativeScale3D", new Vector3( 1, 1, 1 ) );
+			}
+		}
 
 		// A place beside the body, as the body's own animations give it, in the enemy's terms.
 		Vector3 Beside( Vector3 unreal ) => Local( bodyPlace + (Vector3)System.Numerics.Vector3.Transform( unreal * bodySize, bodyTurn ) );
@@ -358,7 +398,7 @@ public sealed partial class SpyroMount
 								if ( notify.Properties.String( "SocketName" ) is { } hung && hung != "None" )
 								{
 									// Hung from a socket, it is the socket's bone it comes from, the socket's own place on the bone added.
-									var (bone, place) = sockets.TryGetValue( hung, out var socket ) ? socket : (hung, default);
+									var (bone, place, _) = sockets.TryGetValue( hung, out var socket ) ? socket : (hung, default, default);
 									made.Bone = bone;
 									made.Offset = ToEngine( place + notify.Properties.Vector( "LocationOffset" ) );
 								}
@@ -455,9 +495,9 @@ public sealed partial class SpyroMount
 	/// <summary>
 	/// The sockets of a skinned mesh, its own and its skeleton's: each the bone it is on and its place on that bone.
 	/// </summary>
-	Dictionary<string, (string Bone, Vector3 Place)> Sockets( string meshPath )
+	Dictionary<string, (string Bone, Vector3 Place, UnrealRotator Turn)> Sockets( string meshPath )
 	{
-		var sockets = new Dictionary<string, (string, Vector3)>( StringComparer.OrdinalIgnoreCase );
+		var sockets = new Dictionary<string, (string, Vector3, UnrealRotator)>( StringComparer.OrdinalIgnoreCase );
 		try
 		{
 			var skeleton = Content.Find( meshPath, "SkeletalMesh" )?.Properties().Object( "Skeleton" ).Path;
@@ -470,7 +510,7 @@ public sealed partial class SpyroMount
 				{
 					if ( package.ClassName( export ) != "SkeletalMeshSocket" ) continue;
 					var socket = new UnrealExport( package, export ).Properties();
-					if ( socket.String( "SocketName" ) is { } name && socket.String( "BoneName" ) is { } bone ) sockets[name] = (bone, socket.Vector( "RelativeLocation" ));
+					if ( socket.String( "SocketName" ) is { } name && socket.String( "BoneName" ) is { } bone ) sockets[name] = (bone, socket.Vector( "RelativeLocation" ), socket.Get<UnrealRotator>( "RelativeRotation" ));
 				}
 			}
 		}
