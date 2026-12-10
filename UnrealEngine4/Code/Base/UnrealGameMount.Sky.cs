@@ -99,6 +99,27 @@ public abstract partial class UnrealGameMount
 		ambient.Color = new Color( tint.r * sum.x, tint.g * sum.y, tint.b * sum.z );
 	}
 
+	/// <summary>
+	/// What a sky light gives shiny surfaces to reflect wherever no capture reaches: the level as it looks from
+	/// where it is entered, over the whole of it, under every capture the level has of its own.
+	/// </summary>
+	internal void PlaceSkyReflection( GameObject root )
+	{
+		if ( root.GetComponentInChildren<AmbientLight>() is null ) return;
+		if ( root.GetComponentInChildren<SpawnPoint>() is not { } start ) return;
+		var go = new GameObject( true, "Sky Reflection" ) { Parent = root, IsStatic = true };
+		go.WorldPosition = start.WorldPosition + Vector3.Up * 150 * Scale;
+		var probe = go.AddComponent<EnvmapProbe>();
+		probe.Mode = EnvmapProbe.EnvmapProbeMode.Realtime;
+		probe.UpdateStrategy = EnvmapProbe.CubemapDynamicUpdate.OnEnabled;
+		probe.Bounds = new BBox( new Vector3( -SkyReach ), new Vector3( SkyReach ) );
+		probe.ZFar = SkyReach;
+		probe.Priority = 0;
+	}
+
+	// How far a sky light's reflection reaches: past the ends of any level.
+	const float SkyReach = 200000;
+
 	// Unreal's captures see this far when none is set for them, and reach this far.
 	const float ReflectionReach = 3000;
 
@@ -122,6 +143,7 @@ public abstract partial class UnrealGameMount
 			: new Vector3( placed.Properties.Float( "InfluenceRadius", ReflectionReach ) * Scale * MathF.Abs( scale.z ) );
 		probe.Bounds = new BBox( -reach, reach );
 		probe.ZFar = MathF.Max( reach.Length * 4, 4096 );
+		probe.Priority = 1;
 		float bright = placed.Properties.Float( "Brightness", 1 );
 		probe.TintColor = new Color( bright, bright, bright );
 	}

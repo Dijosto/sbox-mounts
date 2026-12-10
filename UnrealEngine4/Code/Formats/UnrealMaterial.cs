@@ -58,7 +58,12 @@ internal sealed class UnrealMaterial
 	/// <summary>
 	/// Whether parts of the surface are cut away where its opacity mask is low.
 	/// </summary>
-	public bool IsMasked => BlendMode == "BLEND_Masked" && !DitheredMask;
+	/// <summary>
+	/// Whether an instance itself asks to be cut out, whatever its master does with its own mask.
+	/// </summary>
+	public bool MaskedByInstance { get; private set; }
+
+	public bool IsMasked => BlendMode == "BLEND_Masked" && (!DitheredMask || MaskedByInstance);
 	public bool IsTranslucent => BlendMode is "BLEND_Translucent" or "BLEND_Additive" or "BLEND_Modulate" or "BLEND_AlphaComposite";
 	public bool IsUnlit => ShadingModel == "MSM_Unlit";
 
@@ -110,7 +115,11 @@ internal sealed class UnrealMaterial
 
 			if ( properties.Struct( "BasePropertyOverrides" ) is { } overrides )
 			{
-				if ( overrides.Has( "BlendMode" ) ) material.BlendMode ??= overrides.String( "BlendMode" );
+				if ( overrides.Has( "BlendMode" ) && material.BlendMode is null )
+				{
+					material.BlendMode = overrides.String( "BlendMode" );
+					material.MaskedByInstance = material.BlendMode == "BLEND_Masked";
+				}
 				if ( overrides.Has( "ShadingModel" ) ) material.ShadingModel ??= overrides.String( "ShadingModel" );
 				if ( overrides.Has( "TwoSided" ) ) twoSided ??= overrides.Bool( "TwoSided" );
 				if ( overrides.Has( "OpacityMaskClipValue" ) ) clip ??= overrides.Float( "OpacityMaskClipValue" );

@@ -73,12 +73,36 @@ public abstract partial class UnrealGameMount
 	{
 		try
 		{
-			return Content.Find( path ) is { } export && new UnrealTexture( export ).Format is "PF_DXT5" or "PF_B8G8R8A8" or "PF_FloatRGBA";
+			if ( Content.Find( path ) is not { } export ) return false;
+			var texture = new UnrealTexture( export );
+			if ( texture.Format is "PF_DXT5" or "PF_B8G8R8A8" or "PF_FloatRGBA" ) return true;
+			return texture.Format == "PF_DXT1" && CutOut( texture );
 		}
 		catch ( Exception )
 		{
 			return false;
 		}
+	}
+
+	/// <summary>
+	/// Whether a DXT1 texture cuts holes: the format has no alpha channel, but a block whose first colour is no
+	/// greater than its second keeps its fourth index for a texel that is not there. A small mip says as much as
+	/// the whole picture.
+	/// </summary>
+	static bool CutOut( UnrealTexture texture )
+	{
+		var mip = texture.Mips[^1];
+		foreach ( var candidate in texture.Mips )
+			if ( Math.Min( candidate.Width, candidate.Height ) >= 32 ) mip = candidate;
+		var data = texture.Read( mip );
+		for ( int block = 0; block + 8 <= data.Length; block += 8 )
+		{
+			if ( BitConverter.ToUInt16( data.Slice( block, 2 ) ) > BitConverter.ToUInt16( data.Slice( block + 2, 2 ) ) ) continue;
+			uint indices = BitConverter.ToUInt32( data.Slice( block + 4, 4 ) );
+			for ( int texel = 0; texel < 16; texel++ )
+				if ( ((indices >> (texel * 2)) & 3) == 3 ) return true;
+		}
+		return false;
 	}
 
 	static ImageFormat? FormatOf( string format ) => format switch
