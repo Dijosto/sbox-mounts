@@ -162,9 +162,11 @@ public sealed class Projectile : Component
 			Strike( thrower, model, lands, heading, target, depth, more );
 			Jump( thrower, model, target, lands, heading, depth );
 			// What lasts where it lands and lets go of more while it lasts stays there for that: a Mermonkey's tentacles.
-			if ( model.Pulses is null || model.Age <= GameModel.Projectile.Brief ) return;
+			// So does what lasts there hitting the bloons in it again and again: a Wall of Fire.
+			bool burns = model.Forgets > 0 && model.Damages;
+			if ( (model.Pulses is null && !burns) || model.Age <= GameModel.Projectile.Brief ) return;
 			from = goal = lands;
-			model = model with { Instant = false, Unchecked = true };
+			model = model with { Instant = false, Unchecked = !burns };
 			moves = false;
 		}
 		// What falls to the ground lies falling until it lands, and goes off then if nothing says it lasts longer.
