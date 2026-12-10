@@ -125,6 +125,10 @@ public abstract partial class UnrealGameMount
 
 		/// <summary>How far the textures run across the surface each second.</summary>
 		public Vector2 Scroll;
+		/// <summary>How much of its normal map's relief the surface keeps.</summary>
+		public float Relief = 1;
+		/// <summary>How rough a surface with no map of its roughness is, where its kind says.</summary>
+		public float? Smoothness;
 
 		/// <summary>A colour the whole surface is washed toward, and how far: none of the way to all of it.</summary>
 		public Color Wash = new( 1, 1, 1 );
@@ -374,7 +378,7 @@ public abstract partial class UnrealGameMount
 		var color = tint ?? Color.White;
 		material.Set( "g_vTint", new Vector3( color.r, color.g, color.b ) );
 		material.Set( "g_flOpacityValue", source.IsTranslucent ? Math.Clamp( Scalar( source, "Opacity" ) ?? 1, 0, 1 ) : 1 );
-		material.Set( "g_flRoughnessValue", Scalar( source, "Roughness" ) ?? 0.5f );
+		material.Set( "g_flRoughnessValue", inputs.Smoothness ?? Scalar( source, "Roughness" ) ?? 0.5f );
 		material.Set( "g_flMetalnessValue", Scalar( source, "Metallic", "Metalness", "Metal" ) ?? 0 );
 		var glow = Vector( source, "Emissive Color", "Emissive Tint", "EmissiveColor" ) ?? Color.White;
 		material.Set( "g_vEmissionScale", new Vector3( glow.r, glow.g, glow.b ) * (Scalar( source, "Emissive Strength", "Emissive Intensity", "Emissive Power", "EmissiveStrength" ) ?? 1) );
@@ -438,6 +442,7 @@ public abstract partial class UnrealGameMount
 		material.Set( "g_flBlendRoughness", Scalar( source, "Roughness" ) ?? 1 );
 		material.Set( "g_vUvScale", inputs.Repeat );
 		material.Set( "g_vUvScroll", inputs.Scroll );
+		material.Set( "g_flNormalStrength", inputs.Relief );
 		material.Set( "g_vBlendScale", inputs.BlendRepeat );
 		material.Set( "g_vWash", new Vector3( inputs.Wash.r, inputs.Wash.g, inputs.Wash.b ) );
 		material.Set( "g_flWashAmount", inputs.WashAmount );

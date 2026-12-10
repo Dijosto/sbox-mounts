@@ -67,6 +67,8 @@ public struct UnrealSurface : ISurface
 
 	// How far the surface's textures run across it each second, as flowing water's do.
 	float2 UvScroll = 0;
+	// How much of its normal map's relief the first layer keeps.
+	float NormalStrength = 1;
 	float3 BlendTint = 1;
 	float BlendRoughness = 1;
 	float2 BlendScale = 1;
@@ -152,6 +154,7 @@ public struct UnrealSurface : ISurface
 		{
 			float3 normal = float3( 0, 0, 1 );
 			if ( NormalUse.x > 0 ) normal = ComputeNormalFromRGTexture( i.Sample( NormalTexture, i.Uv * UvScale + i.Time * UvScroll ).xy );
+			normal = normalize( float3( normal.xy * NormalStrength, normal.z ) );
 			if ( Layered > 0 )
 			{
 				float3 over = float3( 0, 0, 1 );

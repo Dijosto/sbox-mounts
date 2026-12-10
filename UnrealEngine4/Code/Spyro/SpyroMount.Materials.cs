@@ -48,6 +48,25 @@ public sealed partial class SpyroMount
 			inputs.Scroll = new Vector2( 0, -WaterFall );
 		}
 
+		// Still water in a cave: one colour, smooth, its ripples a normal map drifting across it.
+		if ( material.Textures.Count == 0 && material.Vectors.TryGetValue( "Color", out var pool ) && material.Scalars.ContainsKey( "Panning Speed" ) && material.Scalars.ContainsKey( "Wave Speed" ) )
+		{
+			inputs.Color = null;
+			inputs.Tint = pool.WithAlpha( 1 );
+			inputs.Smoothness = StillWater;
+			inputs.Relief = Math.Clamp( material.Scalar( "Normal Intensity", 1 ), 0, 1 );
+			foreach ( var (texture, sampler) in material.Samples )
+			{
+				if ( sampler != "SAMPLERTYPE_Normal" ) continue;
+				inputs.Normal = texture;
+				break;
+			}
+			float repeat = material.Scalar( "Tiling", 1 );
+			inputs.Repeat = new Vector2( repeat, repeat );
+			float drift = material.Scalar( "Panning Speed", 0 );
+			inputs.Scroll = new Vector2( drift, drift );
+		}
+
 		// Ground of two layers: a second surface over the first where the mesh's vertices are painted for it, its
 		// edge following a map of heights where the material uses one. Each layer has its own tint, its own
 		// saturation and its own count of repeats.
@@ -190,4 +209,7 @@ public sealed partial class SpyroMount
 
 	// How fast falling water's streaks run down it, in lengths of its texture a second.
 	const float WaterFall = 0.6f;
+
+	// How rough still water is: near a mirror.
+	const float StillWater = 0.08f;
 }
