@@ -92,8 +92,8 @@ public abstract partial class UnrealGameMount
 		material.SetFeature( "F_ALPHA_TEST", source.IsMasked ? 1 : 0 );
 		material.SetFeature( "F_TRANSLUCENT", source.IsTranslucent ? 1 : 0 );
 		material.SetFeature( "F_RENDER_BACKFACES", source.TwoSided ? 1 : 0 );
-		material.Set( "AlphaReference", source.OpacityClip );
-		material.Set( "Unlit", source.IsUnlit ? 1f : 0f );
+		material.Set( "g_flAlphaReference", source.OpacityClip );
+		material.Set( "g_flUnlit", source.IsUnlit ? 1f : 0f );
 
 		Bind( material, source, "Color", inputs.Color, 0 );
 		Bind( material, source, "Normal", inputs.Normal, 0 );
@@ -112,9 +112,9 @@ public abstract partial class UnrealGameMount
 	void Bind( Material material, UnrealMaterial source, string input, string parameter, int channel )
 	{
 		if ( parameter is null || !source.Textures.TryGetValue( parameter, out var path ) || LoadTexture( path ) is not { } texture ) return;
-		material.Set( $"{input}Texture", texture );
+		material.Set( $"g_t{input}Texture", texture );
 		// The use: 1 marks a texture bound, 2 one holding sRGB.
-		material.Set( $"{input}Use", new Vector2( IsSrgb( path ) ? 2 : 1, channel ) );
+		material.Set( $"g_v{input}Use", new Vector2( IsSrgb( path ) ? 2 : 1, channel ) );
 	}
 
 	sealed class MaterialLoader( string source ) : ResourceLoader<UnrealGameMount>

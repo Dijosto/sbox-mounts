@@ -53,9 +53,8 @@ public abstract partial class UnrealGameMount
 			offset += source.Mips[i].Size;
 		}
 
-		var builder = Texture.Create( source.Mips[first].Width, source.Mips[first].Height, format ).WithName( name ).WithData( data );
-		if ( source.Mips.Length - first > 1 ) builder = builder.WithMips( source.Mips.Length - first );
-		return builder.Finish();
+		return new Texture2DBuilder().WithName( name ).WithSize( source.Mips[first].Width, source.Mips[first].Height )
+			.WithFormat( format ).WithMips( source.Mips.Length - first ).WithData( data ).WithStaticUsage().Finish();
 	}
 
 	static ImageFormat? FormatOf( string format ) => format switch
