@@ -466,6 +466,15 @@ public sealed partial class SpyroMount
 								state.Cues.Add( made );
 							}
 							break;
+						case "AnimNotifyState_Trail":
+							// The trail of a swing: stretched between two sockets for as long as the notify lasts.
+							if ( notify.Properties.Object( "PSTemplate" ).Path is { } swung && notify.Properties.String( "FirstSocketName" ) is { } nearName && notify.Properties.String( "SecondSocketName" ) is { } farName )
+							{
+								var (nearBone, nearPlace, _) = sockets.TryGetValue( nearName, out var nearSocket ) ? nearSocket : (nearName, default, default);
+								var (farBone, farPlace, _) = sockets.TryGetValue( farName, out var farSocket ) ? farSocket : (farName, default, default);
+								state.Cues.Add( new EnemyCue { Time = notify.Time, Effect = ResourceUri( swung, "prefab" ), Bone = nearBone, Offset = ToEngine( nearPlace ), FarBone = farBone, FarOffset = ToEngine( farPlace ), Length = MathF.Max( notify.Duration, 0.05f ) } );
+							}
+							break;
 						case "FalconNotify_SpawnProjectileFromStateMachine":
 							// Named for the one of the state's projectiles it lets off: "Projectile: StompArc".
 							fired.Add( (notify.Name[(notify.Name.IndexOf( ':' ) + 1)..].Trim(), notify.Time) );

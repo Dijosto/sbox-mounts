@@ -105,8 +105,7 @@ public abstract partial class UnrealGameMount
 	bool BuildEmitter( GameObject parent, UnrealParticleSystem.Emitter source )
 	{
 		// A ribbon is drawn behind its emitter as it is carried; a trail between the bones of what swings it.
-		if ( source.Type == "ParticleModuleTypeDataRibbon" ) return BuildRibbon( parent, source );
-		if ( source.Type == "ParticleModuleTypeDataAnimTrail" ) return false;
+		if ( source.Type is "ParticleModuleTypeDataRibbon" or "ParticleModuleTypeDataAnimTrail" ) return BuildRibbon( parent, source );
 		var required = source.Required;
 		var spawn = source.Module( "ParticleModuleSpawn" );
 		var rate = UnrealDistribution.Read( spawn?.Struct( "Rate" ) );
@@ -293,6 +292,9 @@ public abstract partial class UnrealGameMount
 		var root = new GameObject( parent, true, source.Name ) { NetworkMode = NetworkMode.Never };
 		root.LocalPosition = ToEngine( required.Vector( "EmitterOrigin" ) );
 		var ribbon = root.AddComponent<Ribbon>();
+		ribbon.Swung = source.Type == "ParticleModuleTypeDataAnimTrail";
+		int loops = required.Int( "EmitterLoops" );
+		ribbon.Duration = ribbon.Swung || loops == 0 ? 0 : Math.Max( required.Float( "EmitterDuration", 1 ), 0.01f ) * loops;
 
 		var life = source.Value( "ParticleModuleLifetime", "Lifetime" );
 		ribbon.Lifetime = life is null || life.Peak <= 0 ? 1 : Middle( life, 0 );
@@ -303,6 +305,7 @@ public abstract partial class UnrealGameMount
 		var spaced = source.Module( "ParticleModuleSpawnPerUnit" );
 		float each = UnrealDistribution.Read( spaced?.Struct( "SpawnPerUnit" ) )?.Entry( 0, 0 ) ?? 0;
 		float spacing = each > 0 ? (spaced.Float( "UnitScalar", 50 ) / each) * Scale : 8;
+		if ( ribbon.Swung ) spacing = 2;
 		ribbon.Spacing = Math.Clamp( spacing, 1, 64 );
 		ribbon.Most = Math.Clamp( type?.Int( "MaxParticleInTrailCount", 500 ) ?? 500, 8, 256 );
 
@@ -320,7 +323,8 @@ public abstract partial class UnrealGameMount
 			ribbon.Tint = bright;
 		}
 
-		ribbon.TileLength = (type?.Float( "TilingDistance" ) ?? 0) * Scale;
+		// Its picture runs once along the whole of it: the distance it is given to tile by is for a second set of
+		// texture coordinates, which its materials do not read.
 		if ( required.Object( "Material" ).Path is { } material && Content.Find( material ) is { } export )
 		{
 			var look = UnrealMaterial.Read( export, masters );
@@ -330,7 +334,7 @@ public abstract partial class UnrealGameMount
 				ribbon.Additive = look.BlendMode == "BLEND_Additive" || !HasAlpha( picture );
 			}
 		}
-		return required.Int( "EmitterLoops" ) == 0;
+		return !ribbon.Swung && loops == 0;
 	}
 
 	/// <summary>

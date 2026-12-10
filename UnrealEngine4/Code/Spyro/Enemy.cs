@@ -99,6 +99,13 @@ public sealed class EnemyCue
 
 	/// <summary>The bone the effect is let off from, the offset then being from it; with none, from the enemy.</summary>
 	public string Bone { get; set; }
+
+	/// <summary>
+	/// For the trail of a swing: the second bone it is stretched to, how far off that bone, and how long the swing lasts.
+	/// </summary>
+	public string FarBone { get; set; }
+	public Vector3 FarOffset { get; set; }
+	public float Length { get; set; }
 }
 
 /// <summary>
@@ -679,6 +686,9 @@ public sealed class Enemy : BaseNpc
 			if ( made.Bone is not null && Renderer.IsValid() && Renderer.TryGetBoneTransform( made.Bone, out var bone ) ) at = new Transform( bone.PointToWorld( made.Offset ), bone.Rotation, size );
 			var spawned = GameObject.Clone( effect, at );
 			spawned.NetworkMode = NetworkMode.Never;
+			if ( made.FarBone is not null && Renderer.IsValid() )
+				foreach ( var ribbon in spawned.GetComponentsInChildren<UnrealEngine4.Ribbon>( true ) )
+					if ( ribbon.Swung ) ribbon.Swing( Renderer, made.Bone, made.Offset, made.FarBone, made.FarOffset, made.Length );
 		}
 	}
 
