@@ -347,6 +347,11 @@ internal sealed partial class GameModel
 		/// <summary>
 		/// Whether it does anything to a bloon, itself or by what it makes.
 		/// </summary>
+		/// <summary>
+		/// How far it flies, picked anew each time between these two, in the game's units: when set, its life is that.
+		/// </summary>
+		public (float Least, float Most)? Flies;
+
 		public bool Useful => Damages || Trance is not null || SucksBut is not null || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null || Knocks is not null || Blows is not null || Shoves is not null || Pulses is not null || OnPop.Length > 0;
 
 		/// <summary>
@@ -653,6 +658,11 @@ internal sealed partial class GameModel
 		/// Whether it can be used as soon as the tower has it: else, as in the game, it is a third of its cooldown away.
 		/// </summary>
 		public bool StartsReady { get; init; }
+
+		/// <summary>
+		/// Whether it goes off by itself, when ready, as a bloon gets away: Bomb Blitz.
+		/// </summary>
+		public bool OnLeak { get; init; }
 
 		/// <summary>How long until a tower that has just been given it can use it.</summary>
 		public float FirstReady => StartsReady ? 0 : Cooldown / 3;
@@ -1455,6 +1465,7 @@ internal sealed partial class GameModel
 			("ScaleProjectileModel", "ScaleDamageWithTimeModel", 1),
 			("CreateEffectWhileAttackingModel", "FigureEightPatternModel", -6),
 			("CreateEffectOnParentOnAttackModel", "FigureEightPatternModel", -7),
+			("RandomRangeTravelStraitModel", "ProjectileFilterModel", 8),
 			("TargetSelectedPointModel", "BeastHandlerPetModel", -29),
 			("DamageModifierWrathModel", "DamageModel", 13),
 			("ProjectileCreateEffectOnEmitModel", "ProjectileFilterModel", -2),
@@ -2372,7 +2383,7 @@ internal sealed partial class GameModel
 
 		// What follows an ability's names, picture and behaviours, and where in it is how long it takes to be ready again.
 		// and whether it is ready as soon as the tower has it.
-		const int AbilityRest = 49, AbilityCooldown = 45, AbilityStartsReady = 28;
+		const int AbilityRest = 49, AbilityCooldown = 45, AbilityStartsReady = 28, AbilityOnLivesLost = 19;
 
 		// An attack an ability turns on: the attacks, seven flags, of which the third turns the tower's own
 		// attacks off, and how long they stay on.
@@ -2385,7 +2396,7 @@ internal sealed partial class GameModel
 		{
 			try
 			{
-				var (name, picture, behaviours, cooldown, startsReady) = Uneven( section, id, 0, ( ref int at ) =>
+				var (name, picture, behaviours, cooldown, startsReady, onLeak) = Uneven( section, id, 0, ( ref int at ) =>
 				{
 					// Its class's name, the name it is shown by and what it is said to do, then its picture.
 					Text( ref at, true );
@@ -2393,10 +2404,14 @@ internal sealed partial class GameModel
 					Text( ref at, true );
 					string icon = Text( ref at, false );
 					int holds = I32( at );
+					// Whether it goes off by itself as a bloon is about to get away, or as one does.
+					bool preLeak = data[at + 4] != 0, leak = data[at + 5] != 0;
 					at += 6;
 					Text( ref at, true );
 					at += AbilityRest;
-					return (shown, icon, holds, F32( at - AbilityRest + AbilityCooldown ), data[at - AbilityRest + AbilityStartsReady] != 0);
+					// ... or as lives are lost.
+					return (shown, icon, holds, F32( at - AbilityRest + AbilityCooldown ), data[at - AbilityRest + AbilityStartsReady] != 0,
+						preLeak || leak || data[at - AbilityRest + AbilityOnLivesLost] != 0);
 				} );
 
 				var attacks = new List<Attack>();
@@ -2916,7 +2931,7 @@ internal sealed partial class GameModel
 				}
 				// What the game ends as the ability does lasts only as long as it.
 				if ( effectEnds && MathF.Max( lasts, shields ) is > 0 and var over && effect is { } ending ) effect = ending with { Lifespan = MathF.Min( ending.Lifespan, over ) };
-				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { StartsReady = startsReady, Icon = picture, Helps = [.. helps], Becomes = becomes, Gives = [.. gives], Cash = cash, Owed = owed, Repaid = repaid, CashFor = cashFor, CashPer = cashPer, MostCash = mostCash, Lives = lives, Guise = guise, GuiseFor = guiseFor, SlowsTo = slowsTo, SlowsFor = slowsFor, SlowWithin = slowWithin, SlowsTag = slowsTag, Readies = readies, Ends = ends, EndsAfter = endsAfter, Barrage = barrage, Faster = faster, Jumps = jumps, Shields = shields };
+				return new( name ?? "Ability", cooldown, [.. attacks], lasts, instead, [.. once], [.. makes], hurts, effect, sounds ) { StartsReady = startsReady, OnLeak = onLeak, Icon = picture, Helps = [.. helps], Becomes = becomes, Gives = [.. gives], Cash = cash, Owed = owed, Repaid = repaid, CashFor = cashFor, CashPer = cashPer, MostCash = mostCash, Lives = lives, Guise = guise, GuiseFor = guiseFor, SlowsTo = slowsTo, SlowsFor = slowsFor, SlowWithin = slowWithin, SlowsTag = slowsTag, Readies = readies, Ends = ends, EndsAfter = endsAfter, Barrage = barrage, Faster = faster, Jumps = jumps, Shields = shields };
 			}
 			catch ( InvalidDataException e )
 			{
@@ -3517,6 +3532,14 @@ internal sealed partial class GameModel
 					projectile.Speed = F32( at );
 					projectile.Lifespan = F32( at + 4 );
 					break;
+				// What flies straight out as far as somewhere between two lengths, at its speed: a cluster bomb's bomblets.
+				case "RandomRangeTravelStraitModel":
+				{
+					var flies = Row( section, id, "i|fff" );
+					projectile.Speed = (float)flies[3];
+					projectile.Flies = ((float)flies[1], (float)flies[2]);
+					break;
+				}
 				// Whether it then forgets the bloons it has hit, and whether it turns to face its new way.
 				case "ProjectileBlockerCollisionReboundModel":
 					projectile.Rebounds = true;

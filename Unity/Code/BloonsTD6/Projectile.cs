@@ -192,7 +192,8 @@ public sealed class Projectile : Component
 			// Aimed up or down at what it was thrown at, it goes on level once it has come as far: one that lasts
 			// went on climbing into the sky or down into the ground.
 			projectile.levels = from.WithZ( 0 ).Distance( goal.WithZ( 0 ) );
-			projectile.reach = model.Lifespan > 0 ? projectile.speed * model.Lifespan : range > 0 ? range * PastRange : NoRange * scale;
+			projectile.reach = model.Flies is { } flies ? Game.Random.Float( flies.Least, MathF.Max( flies.Least, flies.Most ) ) * scale
+				: model.Lifespan > 0 ? projectile.speed * model.Lifespan : range > 0 ? range * PastRange : NoRange * scale;
 		}
 		else
 		{
@@ -227,7 +228,7 @@ public sealed class Projectile : Component
 		foreach ( var bloon in caught )
 		{
 			if ( pierce <= 0 ) break;
-			if ( !bloon.IsValid() || bloon.Stats is null || Hidden( bloon, model, thrower ) ) continue;
+			if ( !bloon.IsValid() || bloon.Stats is null || bloon.Spent || Hidden( bloon, model, thrower ) ) continue;
 			Tell( model, GameModel.When.Contact, bloon.WorldPosition, heading );
 			Touch( thrower, model, bloon, at, heading, null, depth );
 			pierce--;
@@ -258,7 +259,7 @@ public sealed class Projectile : Component
 		var caught = new List<(Bloon Bloon, float At)>();
 		foreach ( var bloon in scene.GetAll<Bloon>() )
 		{
-			if ( bloon.Stats is null || Hidden( bloon, model, thrower ) ) continue;
+			if ( bloon.Stats is null || bloon.Spent || Hidden( bloon, model, thrower ) ) continue;
 			float at = Math.Clamp( Vector3.Dot( bloon.WorldPosition - from, along ), 0, length );
 			if ( bloon.WorldPosition.Distance( from + along * at ) <= radius + bloon.Radius ) caught.Add( (bloon, at) );
 		}
@@ -345,7 +346,7 @@ public sealed class Projectile : Component
 		float least = reach;
 		foreach ( var bloon in scene.GetAll<Bloon>() )
 		{
-			if ( (besides?.Contains( bloon ) ?? false) || bloon.Stats is null || bloon.Dying || Hidden( bloon, model, thrower ) ) continue;
+			if ( (besides?.Contains( bloon ) ?? false) || bloon.Stats is null || bloon.Spent || bloon.Dying || Hidden( bloon, model, thrower ) ) continue;
 			float away = bloon.WorldPosition.Distance( at );
 			if ( away < least ) (next, least) = (bloon, away);
 		}
@@ -418,7 +419,7 @@ public sealed class Projectile : Component
 		float width = model.Radius * BloonsTD6Mount.Scale;
 		foreach ( var bloon in thrower.Scene.GetAll<Bloon>().ToArray() )
 		{
-			if ( bloon.Stats is null || Hidden( bloon, model, thrower ) || bloon.WorldPosition.WithZ( 0 ).Distance( at.WithZ( 0 ) ) > bloon.Radius + width ) continue;
+			if ( bloon.Stats is null || bloon.Spent || Hidden( bloon, model, thrower ) || bloon.WorldPosition.WithZ( 0 ).Distance( at.WithZ( 0 ) ) > bloon.Radius + width ) continue;
 			Touch( thrower, model, bloon, bloon.WorldPosition, (bloon.WorldPosition - thrower.WorldPosition).WithZ( 0 ).Normal, null, 0 );
 		}
 	}
@@ -551,7 +552,7 @@ public sealed class Projectile : Component
 		if ( fieldAt != Time.Now )
 		{
 			fieldAt = Time.Now;
-			fieldStrength = scene.GetAll<Bloon>().Where( b => b.Stats is not null && !b.Dying ).Sum( b => BloonKind.Strength( b.Stats ) );
+			fieldStrength = scene.GetAll<Bloon>().Where( b => b.Stats is not null && !b.Spent && !b.Dying ).Sum( b => BloonKind.Strength( b.Stats ) );
 		}
 		return MathF.Min( MathF.Floor( fieldStrength / wrath.Every ) * wrath.Adds, wrath.Most );
 	}
@@ -754,7 +755,7 @@ public sealed class Projectile : Component
 			if ( met.Contains( bloon ) || !Passes( before, after, bloon.WorldPosition, bloon.Radius + width ) ) continue;
 			// One that touches only what is ahead of it.
 			if ( model.Cone > 0 && !direction.WithZ( 0 ).IsNearZeroLength && Vector3.GetAngle( direction.WithZ( 0 ), (bloon.WorldPosition - after).WithZ( 0 ) ) > model.Cone ) continue;
-			if ( bloon.Stats is null || Hidden( bloon, model, thrower ) ) continue;
+			if ( bloon.Stats is null || bloon.Spent || Hidden( bloon, model, thrower ) ) continue;
 			met.Add( bloon );
 			pierce--;
 			Art = Look( pierce );
@@ -831,7 +832,7 @@ public sealed class Projectile : Component
 		float best = most;
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
-			if ( bloon.Stats is null || bloon.Dying || met.Contains( bloon ) || Hidden( bloon, model, thrower ) ) continue;
+			if ( bloon.Stats is null || bloon.Spent || bloon.Dying || met.Contains( bloon ) || Hidden( bloon, model, thrower ) ) continue;
 			float away = bloon.WorldPosition.Distance( to );
 			if ( away < best && away >= least ) (nearest, best) = (bloon, away);
 		}
@@ -844,7 +845,7 @@ public sealed class Projectile : Component
 		float least = range > 0 ? range : NoRange * BloonsTD6Mount.Scale;
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
-			if ( bloon.Stats is null || met.Contains( bloon ) || Hidden( bloon, model, thrower ) ) continue;
+			if ( bloon.Stats is null || bloon.Spent || met.Contains( bloon ) || Hidden( bloon, model, thrower ) ) continue;
 			float away = bloon.WorldPosition.Distance( to );
 			if ( away < least ) (nearest, least) = (bloon, away);
 		}

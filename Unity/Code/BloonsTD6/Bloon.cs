@@ -156,6 +156,10 @@ public sealed partial class Bloon : BaseNpc
 	float startingHealth;
 	int tracks;
 
+	// When it came to the end and towers were asked to use their abilities on it, and how long it waits for them.
+	TimeSince? warned;
+	const float LeakWait = 0.2f;
+
 	// The bloon a regrow bloon grows back to, by the game's name for it.
 	string grownFrom;
 	TimeSince sinceGrew;
@@ -532,6 +536,17 @@ public sealed partial class Bloon : BaseNpc
 		while ( Distance >= Track.Length )
 		{
 			var next = Track.TakeNext();
+			// As one is about to get away, towers whose ability the game sets off then, such as Bomb Blitz, use it if
+			// ready: it waits a moment at the end for them, and gets away only if it lives through it.
+			if ( next is null )
+			{
+				if ( warned is null && Tower.Leaking( Scene ) ) warned = 0;
+				if ( warned is { } since && since < LeakWait )
+				{
+					Distance = Track.Length - 0.01f;
+					break;
+				}
+			}
 			if ( next is null || ++tracks > MostTracks )
 			{
 				if ( next is null ) BloonSpawner.Leaked( Scene, Stats );
@@ -618,9 +633,14 @@ public sealed partial class Bloon : BaseNpc
 		marks.Clear();
 	}
 
+	/// <summary>
+	/// Whether it has popped: it stays until the frame ends, but nothing more can hit it, nor spend pierce on it.
+	/// </summary>
+	internal bool Spent { get; private set; }
+
 	public bool Hurt( float damage, int cantPop, GameObject attacker, List<Bloon> born = null )
 	{
-		if ( !Networking.IsHost || Stats is null || !GameObject.IsValid() || damage <= 0 ) return false;
+		if ( !Networking.IsHost || Stats is null || Spent || !GameObject.IsValid() || damage <= 0 ) return false;
 		(gameHit, shruggedOff, stoppedBy, this.born) = (true, false, cantPop, born);
 		try
 		{
@@ -636,6 +656,11 @@ public sealed partial class Bloon : BaseNpc
 	protected override void OnDamaging( IDamageable.DamageEvent e )
 	{
 		if ( Stats is null ) return;
+		if ( Spent )
+		{
+			e.Cancelled = true;
+			return;
+		}
 
 		// Any other weapon pops a layer at least, and a blast is stopped by what stops the game's.
 		float damage = gameHit ? e.DamageInfo.Damage / DamagePerLayer : MathF.Max( 1, MathF.Ceiling( e.DamageInfo.Damage / DamagePerLayer ) );
@@ -665,6 +690,7 @@ public sealed partial class Bloon : BaseNpc
 			return;
 		}
 
+		Spent = true;
 		var left = new List<(GameModel.Bloon Bloon, float Health)>();
 		int pops = 1;
 		foreach ( var child in Stats.Children ) Release( BloonKind.Stats( child ), IsBlimp ? 0 : damage - health, cantPop, left, ref pops );
@@ -678,6 +704,8 @@ public sealed partial class Bloon : BaseNpc
 			var bloon = child.GetComponent<Bloon>( true );
 			bloon.Variant = left[i].Bloon.Id;
 			bloon.startingHealth = left[i].Health;
+			// Its health from the moment it is let out: another blast in the same moment hits what is left of it.
+			(bloon.MaxHealth, bloon.Health) = (left[i].Bloon.Health * DamagePerLayer, left[i].Health * DamagePerLayer);
 			bloon.Track = Track;
 			bloon.Distance = MathF.Max( Distance - i * Spacing * BloonsTD6Mount.Scale, 0 );
 			bloon.Travelled = Travelled - (Distance - bloon.Distance);

@@ -121,7 +121,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	Vector3? PointFor( GameModel.Attack attack ) => attack.AtPoint && AimsAtPoint ? AimPoint : null;
 
 	// Whether there are bloons about for what fires at a spot to fire at: it fires only while there are.
-	bool BloonsAbout() => Scene.GetAll<Bloon>().Any( b => b.Stats is not null && !b.Dying && b.Track.IsValid() );
+	bool BloonsAbout() => Scene.GetAll<Bloon>().Any( b => b.Stats is not null && !b.Spent && !b.Dying && b.Track.IsValid() );
 
 	// Whether one bloon is to be attacked before another.
 	bool Before( Bloon bloon, Bloon other, Vector3 from )
@@ -173,6 +173,27 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	void Ask( int ability, bool use )
 	{
 		if ( use && Networking.IsHost ) asked |= 1 << ability;
+	}
+
+	/// <summary>
+	/// A bloon is about to get away: every tower with an ability the game sets off then, such as Bomb Blitz, uses it
+	/// if it is ready. Whether any will.
+	/// </summary>
+	internal static bool Leaking( Scene scene )
+	{
+		if ( !Networking.IsHost ) return false;
+		bool any = false;
+		foreach ( var tower in scene.GetAll<Tower>() )
+		{
+			if ( tower.Stats is not { } stats ) continue;
+			for ( int i = 0; i < stats.Abilities.Length && i < tower.cooled.Count; i++ )
+			{
+				if ( !stats.Abilities[i].OnLeak || !tower.cooled[i] ) continue;
+				tower.asked |= 1 << i;
+				any = true;
+			}
+		}
+		return any;
 	}
 
 	[Rpc.Host]
@@ -673,7 +694,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			Bloon near = null;
 			foreach ( var bloon in Scene.GetAll<Bloon>() )
 			{
-				if ( bloon.Stats is not null && (near is null || bloon.WorldPosition.DistanceSquared( at ) < near.WorldPosition.DistanceSquared( at )) ) near = bloon;
+				if ( bloon.Stats is not null && !bloon.Spent && (near is null || bloon.WorldPosition.DistanceSquared( at ) < near.WorldPosition.DistanceSquared( at )) ) near = bloon;
 			}
 			if ( near is not null )
 			{
@@ -978,7 +999,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
 			// What it has hold of it doesn't go for again: it carries that to the next, or back to its tower.
-			if ( bloon.Stats is null || !bloon.Track.IsValid() || bloon.IsCarried || bloon.IsTranced ) continue;
+			if ( bloon.Stats is null || bloon.Spent || !bloon.Track.IsValid() || bloon.IsCarried || bloon.IsTranced ) continue;
 			if ( reach > 0 && bloon.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) > reach + bloon.Radius ) continue;
 			if ( target is null || bloon.Travelled > target.Travelled ) target = bloon;
 		}
@@ -1388,7 +1409,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		float reach = grown.Reach * BloonsTD6Mount.Scale;
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
-			if ( bloon.Stats is null ) continue;
+			if ( bloon.Stats is null || bloon.Spent ) continue;
 			var at = bloon.WorldPosition.WithZ( 0 );
 			int band = -1;
 			foreach ( var bramble in brambles ) if ( bramble.Band > band && bramble.At.WithZ( 0 ).Distance( at ) <= reach ) band = bramble.Band;
@@ -1541,7 +1562,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			// One that moves the tower is the player's to use, as in the game, where they say where it goes: used by
 			// itself it had towers wander off after the bloons. By hand it goes where the bloons are.
 			if ( !byHand ) return false;
-			target = Scene.GetAll<Bloon>().Where( b => b.IsValid() && b.Stats is not null ).OrderBy( b => b.WorldPosition.DistanceSquared( WorldPosition ) ).FirstOrDefault();
+			target = Scene.GetAll<Bloon>().Where( b => b.IsValid() && b.Stats is not null && !b.Spent ).OrderBy( b => b.WorldPosition.DistanceSquared( WorldPosition ) ).FirstOrDefault();
 			if ( target is null ) return false;
 			var gap = (target.WorldPosition - WorldPosition).WithZ( 0 );
 			float goes = MathF.Max( gap.Length - reach.Range * BloonsTD6Mount.Scale * JumpsNear, 0 );
@@ -1624,7 +1645,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		{
 			foreach ( var bloon in Scene.GetAll<Bloon>() )
 			{
-				if ( bloon.Stats is null || (ability.SlowsTag is { Length: > 0 } tag && !bloon.Stats.Has( tag )) ) continue;
+				if ( bloon.Stats is null || bloon.Spent || (ability.SlowsTag is { Length: > 0 } tag && !bloon.Stats.Has( tag )) ) continue;
 				if ( ability.SlowWithin >= 0 && bloon.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) > (ability.SlowWithin > 0 ? ability.SlowWithin : tower.Range) * BloonsTD6Mount.Scale ) continue;
 				bloon.Zone( ability.SlowsTo, ability.SlowsFor );
 			}
@@ -1648,14 +1669,14 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		if ( ability.Shields > 0 ) BloonSpawner.Shield( Scene, ability.Shields );
 		if ( ability.Barrage is { } barrage )
 		{
-			foreach ( var blimp in Scene.GetAll<Bloon>().Where( b => b.IsValid() && b.Stats is not null && b.IsBlimp ).OrderByDescending( b => b.Health ).Take( barrage.Most ).ToArray() )
+			foreach ( var blimp in Scene.GetAll<Bloon>().Where( b => b.IsValid() && b.Stats is not null && !b.Spent && b.IsBlimp ).OrderByDescending( b => b.Health ).Take( barrage.Most ).ToArray() )
 				blimp.Wear( barrage.Damage, barrage.Every, barrage.For, 0, GameObject );
 		}
 		if ( ability.Hurts > 0 )
 		{
 			foreach ( var bloon in Scene.GetAll<Bloon>().ToArray() )
 			{
-				if ( bloon.IsValid() && bloon.Stats is not null ) bloon.Hurt( ability.Hurts, 0, GameObject );
+				if ( bloon.IsValid() && bloon.Stats is not null && !bloon.Spent ) bloon.Hurt( ability.Hurts, 0, GameObject );
 			}
 		}
 		return true;
@@ -1747,7 +1768,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				}
 				// What lies in wait on the track is laid while there are bloons on their way anywhere, as the game lays it all
 				// through a round, not only once one is near.
-				if ( target is null && weapon.Projectile.Waits ) target = Scene.GetAll<Bloon>().FirstOrDefault( b => b.Stats is not null && !b.Dying && b.Track.IsValid() );
+				if ( target is null && weapon.Projectile.Waits ) target = Scene.GetAll<Bloon>().FirstOrDefault( b => b.Stats is not null && !b.Spent && !b.Dying && b.Track.IsValid() );
 				// With no bloon to attack, it attacks an NPC that is hostile.
 				var foe = target is null && point is null ? Foe( from, attack ) : null;
 				if ( target is null && foe is null && point is null ) break;
@@ -1776,7 +1797,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		Bloon target = null, far = null;
 		foreach ( var bloon in Scene.GetAll<Bloon>() )
 		{
-			if ( bloon.Stats is null || bloon.Dying || bloon.IsScrapped || (bloon.IsCamo && !attack.SeesCamo && !sees) || !attack.Lets( bloon.Stats ) || !bloon.Track.IsValid() ) continue;
+			if ( bloon.Stats is null || bloon.Spent || bloon.Dying || bloon.IsScrapped || (bloon.IsCamo && !attack.SeesCamo && !sees) || !attack.Lets( bloon.Stats ) || !bloon.Track.IsValid() ) continue;
 			if ( bloon.WorldPosition.WithZ( 0 ).Distance( from.WithZ( 0 ) ) > range + bloon.Radius )
 			{
 				if ( anywhere && (far is null || bloon.Travelled > far.Travelled) ) far = bloon;
