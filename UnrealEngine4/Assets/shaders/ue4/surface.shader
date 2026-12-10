@@ -41,12 +41,15 @@ public struct UnrealSurface : ISurface
 
 	// How many times the surface's textures repeat across its uv, and the coat's colour and roughness.
 	float2 UvScale = 1;
+
+	// How far the surface's textures run across it each second, as flowing water's do.
+	float2 UvScroll = 0;
 	float3 BlendTint = 1;
 	float BlendRoughness = 1;
 
 	float4 Read( SurfaceInput i, MaterialTexture2D texture, float2 use )
 	{
-		float4 texel = i.Sample( texture, i.Uv * UvScale );
+		float4 texel = i.Sample( texture, i.Uv * UvScale + i.Time * UvScroll );
 		if ( use.x > 1.5 ) texel.rgb = SrgbGammaToLinear( texel.rgb );
 		return texel;
 	}
@@ -67,7 +70,7 @@ public struct UnrealSurface : ISurface
 		// Unreal's normal maps keep X and Y, with green pointing down the texture.
 		if ( NormalUse.x > 0 )
 		{
-			float3 normal = ComputeNormalFromRGTexture( i.Sample( NormalTexture, i.Uv * UvScale ).xy );
+			float3 normal = ComputeNormalFromRGTexture( i.Sample( NormalTexture, i.Uv * UvScale + i.Time * UvScroll ).xy );
 			o.Normal = TransformNormal( normal, i.Normal, i.TangentU, i.TangentV );
 		}
 
@@ -75,7 +78,7 @@ public struct UnrealSurface : ISurface
 		if ( BlendUse.x > 0 )
 		{
 			// The mask is laid out over the whole surface, not repeated with its textures.
-			float coat = saturate( i.Sample( BlendTexture, i.Uv )[int( BlendUse.y )] );
+			float coat = saturate( i.Sample( BlendTexture, i.Uv + i.Time * UvScroll )[int( BlendUse.y )] );
 			o.Albedo = lerp( o.Albedo, BlendTint * i.VertexTint.rgb, coat );
 			o.Roughness = lerp( o.Roughness, BlendRoughness, coat );
 		}

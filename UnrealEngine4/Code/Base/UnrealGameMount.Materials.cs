@@ -48,6 +48,12 @@ public abstract partial class UnrealGameMount
 
 		/// <summary>How many times the surface's textures repeat across its uv.</summary>
 		public Vector2 Repeat = Vector2.One;
+
+		/// <summary>The colour the surface is, where its game's own material says so in a way of its own.</summary>
+		public Color? Tint;
+
+		/// <summary>How far the textures run across the surface each second.</summary>
+		public Vector2 Scroll;
 	}
 
 	/// <summary>
@@ -272,7 +278,7 @@ public abstract partial class UnrealGameMount
 		material.Set( "g_flAdditive", additive ? 1f : 0f );
 
 		// A surface with no colour texture is the colour its material names; one that only adds light starts from black.
-		var tint = Vector( source, "Tint Color", "Color Tint", "Tint", "Albedo Tint" );
+		var tint = inputs.Tint ?? Vector( source, "Tint Color", "Color Tint", "Tint", "Albedo Tint" );
 
 		// A colour named as its texture is, less the word for a texture, is what that texture is multiplied by.
 		if ( tint is null && inputs.Color is { } pictured )
@@ -317,6 +323,7 @@ public abstract partial class UnrealGameMount
 		material.Set( "g_vBlendTint", new Vector3( inputs.BlendTint.r, inputs.BlendTint.g, inputs.BlendTint.b ) );
 		material.Set( "g_flBlendRoughness", Scalar( source, "Roughness" ) ?? 1 );
 		material.Set( "g_vUvScale", inputs.Repeat );
+		material.Set( "g_vUvScroll", inputs.Scroll );
 		return material;
 	}
 

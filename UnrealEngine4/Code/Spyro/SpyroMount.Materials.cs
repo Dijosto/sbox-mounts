@@ -27,6 +27,28 @@ public sealed partial class SpyroMount
 			inputs.Repeat = new Vector2( material.Scalar( "Tiling X", 1 ), material.Scalar( "Tiling Y", 1 ) );
 		}
 
+		// Falling water. One texture holds its three masks: where its colour varies, its streaks, and its lines of
+		// foam. It is its colour with half its variation and a quarter its streaks, as those masks cover it, the foam
+		// laid over where its mask says, all of it running down.
+		if ( material.Vectors.TryGetValue( "Water - Foam Color", out var foam ) && material.Vectors.TryGetValue( "Water - Base Color", out var water ) )
+		{
+			var varied = material.Vector( "Water - Base Variation", default );
+			var streaks = material.Vector( "Water - Stripes Color", water );
+			var body = new Color( water.r + varied.r * 0.5f, water.g + varied.g * 0.5f, water.b + varied.b * 0.5f );
+			inputs.Tint = new Color( body.r + (streaks.r - body.r) * 0.25f, body.g + (streaks.g - body.g) * 0.25f, body.b + (streaks.b - body.b) * 0.25f );
+			foreach ( var (texture, sampler) in material.Samples )
+			{
+				if ( sampler != "SAMPLERTYPE_Masks" ) continue;
+				inputs.Blend = (texture, 2);
+				inputs.BlendTint = foam;
+				break;
+			}
+			inputs.Scroll = new Vector2( 0, -WaterFall );
+		}
+
 		return inputs;
 	}
+
+	// How fast falling water's streaks run down it, in lengths of its texture a second.
+	const float WaterFall = 0.6f;
 }
