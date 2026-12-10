@@ -1708,9 +1708,12 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				var foe = target is null ? Foe( from, attack ) : null;
 				if ( target is null && foe is null ) break;
 				float every = weapon.Interval * slower;
-				ready[mine] = every;
-				// One that throws more often than the game is drawn throws all it should have since.
-				int throws = every > 0 && every < Time.Delta ? Math.Clamp( (int)(Time.Delta / every), 1, MostThrows ) : 1;
+				// It keeps the game's beat: the part of this frame it stood ready comes off its next wait, and
+				// one that throws more often than the game is drawn throws all it should have in that time. A
+				// tower that waited longer for a bloon starts the beat afresh.
+				float late = Math.Clamp( -(float)ready[mine], 0, Time.Delta );
+				int throws = every > 0 ? Math.Clamp( 1 + (int)(late / every), 1, MostThrows ) : 1;
+				ready[mine] = every > 0 ? every - late % every : every;
 				// Where another weapon stands in for it on the side the target is, that one fires.
 				var firing = Side( weapon, target?.WorldPosition ?? (foe.IsValid() ? foe.WorldPosition : WorldPosition) );
 				for ( int thrown = throws - 1; thrown >= 0 && (target.IsValid() || foe.IsValid()); thrown-- ) Use( firing, attack, from, target, helper, thrown * every, foe );
