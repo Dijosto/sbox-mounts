@@ -248,6 +248,10 @@ public abstract partial class UnrealGameMount
 
 		// A surface with no colour texture is the colour its material names; one that only adds light starts from black.
 		var tint = Vector( source, "Tint Color", "Color Tint", "Tint", "Albedo Tint" );
+
+		// A picture shaded from one colour at its heart to another at its edge takes the colour between them.
+		if ( tint is null && Vector( source, "Color_In", "Color In", "Inner Color" ) is { } inner && Vector( source, "Color_Out", "Color Out", "Outer Color" ) is { } outer )
+			tint = new Color( (inner.r + outer.r) * 0.5f, (inner.g + outer.g) * 0.5f, (inner.b + outer.b) * 0.5f );
 		if ( inputs.Color is null ) tint ??= Vector( source, "Color", "BaseColor", "Base Color", "Diffuse Color", "Albedo Color" ) ?? Colored( source ) ?? (additive ? Color.Black : new Color( 0.5f, 0.5f, 0.5f ));
 		var color = tint ?? Color.White;
 		material.Set( "g_vTint", new Vector3( color.r, color.g, color.b ) );

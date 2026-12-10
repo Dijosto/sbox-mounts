@@ -68,6 +68,11 @@ public abstract partial class UnrealGameMount
 			case "StaticMeshComponent":
 				PlaceMesh( parent, placed );
 				break;
+			case "ParticleSystemComponent":
+				// One left switched off waits on something in the game to start it.
+				if ( placed.Properties.Bool( "bAutoActivate", true ) && Content.Find( placed.Properties.Object( "Template" ).Path ?? "" ) is { Class: "ParticleSystem" } system )
+					BuildParticles( Stand( parent, placed ), UnrealParticleSystem.Read( system ) );
+				break;
 			case "SkyLightComponent":
 				PlaceSkyLight( parent, placed );
 				break;

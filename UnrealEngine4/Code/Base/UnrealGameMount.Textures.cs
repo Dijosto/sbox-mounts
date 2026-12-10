@@ -36,7 +36,7 @@ public abstract partial class UnrealGameMount
 	/// </summary>
 	internal bool IsSrgb( string path ) => Content.Find( path ) is { } export && new UnrealTexture( export ).Srgb;
 
-	Texture CreateTexture( UnrealTexture source, string name )
+	Texture CreateTexture( UnrealTexture source, string name, int columns = 1, int rows = 1 )
 	{
 		if ( source.Mips.Length == 0 || FormatOf( source.Format ) is not { } format ) return null;
 
@@ -54,8 +54,16 @@ public abstract partial class UnrealGameMount
 			offset += source.Mips[i].Size;
 		}
 
-		return new Texture2DBuilder().WithName( name ).WithSize( source.Mips[first].Width, source.Mips[first].Height )
-			.WithFormat( format ).WithMips( source.Mips.Length - first ).WithData( data ).WithStaticUsage().Finish();
+		var builder = new Texture2DBuilder().WithName( name ).WithSize( source.Mips[first].Width, source.Mips[first].Height )
+			.WithFormat( format ).WithMips( source.Mips.Length - first ).WithData( data ).WithStaticUsage();
+		if ( columns * rows > 1 )
+		{
+			// A sheet of frames, read across each row and then down.
+			var frames = new Rect[columns * rows];
+			for ( int i = 0; i < frames.Length; i++ ) frames[i] = new Rect( (i % columns) / (float)columns, (i / columns) / (float)rows, 1f / columns, 1f / rows );
+			builder = builder.AddSequence( frames, frames.Length, false );
+		}
+		return builder.Finish();
 	}
 
 	/// <summary>
