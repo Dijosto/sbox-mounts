@@ -161,6 +161,9 @@ public abstract partial class UnrealGameMount
 			if ( material.Inherited.Contains( name ) == own ) continue;
 			if ( !Array.Exists( words, w => name.Contains( w, StringComparison.OrdinalIgnoreCase ) ) ) continue;
 			if ( Array.Exists( unless, w => name.Contains( w, StringComparison.OrdinalIgnoreCase ) ) ) continue;
+
+			// A noise texture under any name is there to be scrolled and mixed, not shown.
+			if ( material.Textures[name].Contains( "Noise", StringComparison.OrdinalIgnoreCase ) ) continue;
 			if ( found is null || string.CompareOrdinal( name, found ) < 0 ) found = name;
 		}
 		return found;
@@ -186,7 +189,7 @@ public abstract partial class UnrealGameMount
 	/// </summary>
 	static Color? Colored( UnrealMaterial material )
 	{
-		string[] words = ["color", "albedo"];
+		string[] words = ["color", "albedo", "diffuse"];
 		string[] unless = ["emissive", "glow", "sun", "halo", "subsurface", "specular", "light", "horizon", "zenith", "sky", "fog", "rim", "shadow", "fresnel", "outline"];
 		string found = null;
 		foreach ( var name in material.Vectors.Keys )
@@ -218,7 +221,7 @@ public abstract partial class UnrealGameMount
 		if ( inputs.Color is null ) tint ??= Vector( source, "Color", "BaseColor", "Base Color", "Diffuse Color", "Albedo Color" ) ?? Colored( source ) ?? (additive ? Color.Black : new Color( 0.5f, 0.5f, 0.5f ));
 		var color = tint ?? Color.White;
 		material.Set( "g_vTint", new Vector3( color.r, color.g, color.b ) );
-		material.Set( "g_flOpacityValue", source.IsTranslucent ? Scalar( source, "Opacity" ) ?? 1 : 1 );
+		material.Set( "g_flOpacityValue", source.IsTranslucent ? Math.Clamp( Scalar( source, "Opacity" ) ?? 1, 0, 1 ) : 1 );
 		material.Set( "g_flRoughnessValue", Scalar( source, "Roughness" ) ?? 0.5f );
 		material.Set( "g_flMetalnessValue", Scalar( source, "Metallic", "Metalness", "Metal" ) ?? 0 );
 		var glow = Vector( source, "Emissive Color", "Emissive Tint", "EmissiveColor" ) ?? Color.White;

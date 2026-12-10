@@ -13,7 +13,13 @@ internal sealed class UnrealLevel
 	/// <summary>
 	/// A component placed in the world.
 	/// </summary>
-	internal sealed record Placed( string Name, string Class, UnrealExport Export, UnrealProperties Properties, Vector3 Position, Quaternion Rotation, Vector3 Scale );
+	internal sealed record Placed( string Name, string Class, UnrealExport Export, UnrealProperties Properties, Vector3 Position, Quaternion Rotation, Vector3 Scale )
+	{
+		/// <summary>
+		/// Where each copy of the component's mesh stands, for a component that draws its mesh many times over.
+		/// </summary>
+		public List<(Vector3 Position, Quaternion Rotation, Vector3 Scale)> Instances { get; init; }
+	}
 
 	public List<Placed> Components { get; } = [];
 
@@ -51,7 +57,9 @@ internal sealed class UnrealLevel
 			// An actor hidden in the game hides all its components.
 			var actor = Properties( export.Outer );
 			if ( actor.Bool( "bHidden" ) ) continue;
-			Components.Add( new Placed( export.Name, type, new UnrealExport( package, export ), values, place.Position, place.Rotation, place.Scale ) );
+			var placed = new Placed( export.Name, type, new UnrealExport( package, export ), values, place.Position, place.Rotation, place.Scale );
+			if ( type.Contains( "InstancedStaticMeshComponent" ) ) placed = placed with { Instances = ReadInstances( placed ) };
+			Components.Add( placed );
 		}
 	}
 
@@ -90,6 +98,61 @@ internal sealed class UnrealLevel
 		}
 		places[index] = (position, rotation, scale);
 		return (position, rotation, scale);
+	}
+
+	/// <summary>
+	/// The copies an instanced component draws. They follow its properties as a block of matrices, each
+	/// a copy's place within the component.
+	/// </summary>
+	static List<(Vector3, Quaternion, Vector3)> ReadInstances( Placed placed )
+	{
+		var instances = new List<(Vector3, Quaternion, Vector3)>();
+		try
+		{
+			var reader = placed.Export.Open();
+			UnrealProperties.Read( reader );
+			int start = reader.Position;
+
+			// The block is led by the size of a matrix and the count of them; what comes before it differs
+			// between kinds of component.
+			for ( int at = start + 8; at < start + 64; at++ )
+			{
+				reader.Position = at;
+				if ( reader.ReadInt32() != 64 ) continue;
+				int count = reader.ReadInt32();
+				if ( count < 0 || count > 1 << 20 ) continue;
+				for ( int i = 0; i < count; i++ )
+				{
+					var m = new System.Numerics.Matrix4x4(
+						reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(),
+						reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(),
+						reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(),
+						reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle() );
+					var x = new System.Numerics.Vector3( m.M11, m.M12, m.M13 );
+					var y = new System.Numerics.Vector3( m.M21, m.M22, m.M23 );
+					var z = new System.Numerics.Vector3( m.M31, m.M32, m.M33 );
+					var scale = new Vector3( x.Length(), y.Length(), z.Length() );
+					if ( scale.x <= 0 || scale.y <= 0 || scale.z <= 0 ) continue;
+
+					// A mirrored copy is a turned one scaled backwards along one axis.
+					if ( System.Numerics.Vector3.Dot( System.Numerics.Vector3.Cross( x, y ), z ) < 0 )
+					{
+						scale.x = -scale.x;
+						x = -x;
+					}
+					x /= MathF.Abs( scale.x ); y /= scale.y; z /= scale.z;
+					var turn = Quaternion.CreateFromRotationMatrix( new System.Numerics.Matrix4x4( x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1 ) );
+					var local = new Vector3( m.M41, m.M42, m.M43 );
+					instances.Add( (placed.Position + (Vector3)System.Numerics.Vector3.Transform( local * placed.Scale, placed.Rotation ), Quaternion.Normalize( placed.Rotation * turn ), placed.Scale * scale) );
+				}
+				break;
+			}
+		}
+		catch ( Exception )
+		{
+			// A block cut short leaves the copies read so far.
+		}
+		return instances;
 	}
 
 	/// <summary>

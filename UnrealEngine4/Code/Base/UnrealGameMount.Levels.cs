@@ -50,6 +50,12 @@ public abstract partial class UnrealGameMount
 	/// </summary>
 	void Place( GameObject parent, UnrealLevel.Placed placed )
 	{
+		if ( placed.Instances is { } copies )
+		{
+			foreach ( var (position, rotation, scale) in copies ) PlaceMesh( parent, placed with { Position = position, Rotation = rotation, Scale = scale } );
+			return;
+		}
+
 		switch ( placed.Class )
 		{
 			case "StaticMeshComponent":
