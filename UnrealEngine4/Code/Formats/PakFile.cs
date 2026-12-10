@@ -87,7 +87,8 @@ internal sealed class PakFile
 			stream.Position = entry.Blocks[i];
 			stream.ReadExactly( block );
 			int length = (int)Math.Min( entry.BlockSize, entry.UncompressedSize - written );
-			using var zlib = new ZLibStream( new MemoryStream( block ), CompressionMode.Decompress );
+			// A zlib block: two header bytes, then the deflated data.
+			using var zlib = new DeflateStream( new MemoryStream( block, 2, block.Length - 2 ), CompressionMode.Decompress );
 			zlib.ReadExactly( data, written, length );
 			written += length;
 		}

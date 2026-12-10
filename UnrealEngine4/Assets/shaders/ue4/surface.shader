@@ -1,0 +1,69 @@
+// An Unreal material's surface: each input reads one channel of whichever texture the material's master packs it in.
+import sbox.surface.v1;
+
+[Features( FeatureSet.Sbox ), VertexLayout( VertexLayout.Standard )]
+public struct UnrealSurface : ISurface
+{
+	[Feature, AlphaTest] bool AlphaTest;
+	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
+	[Feature, TwoSided] bool RenderBackfaces;
+
+	[InputDefault( Inputs.Color, 1, 1, 1, 1 )] Texture2D ColorTexture;
+	Texture2D NormalTexture;
+	Texture2D EmissionTexture;
+	Texture2D RoughnessTexture;
+	Texture2D MetalnessTexture;
+	Texture2D OcclusionTexture;
+	Texture2D OpacityTexture;
+
+	// For each input: whether a texture is bound (1, or 2 when it holds sRGB), and the channel read.
+	float2 ColorUse;
+	float2 NormalUse;
+	float2 EmissionUse;
+	float2 RoughnessUse;
+	float2 MetalnessUse;
+	float2 OcclusionUse;
+	float2 OpacityUse;
+
+	float AlphaReference = 0.3333;
+	float Unlit;
+
+	float4 Read( SurfaceInput i, MaterialTexture2D texture, float2 use )
+	{
+		float4 texel = i.Sample( texture, i.Uv );
+		if ( use.x > 1.5 ) texel.rgb = SrgbGammaToLinear( texel.rgb );
+		return texel;
+	}
+
+	float Channel( SurfaceInput i, MaterialTexture2D texture, float2 use )
+	{
+		return Read( i, texture, use )[int( use.y )];
+	}
+
+	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
+	{
+		float4 color = ColorUse.x > 0 ? Read( i, ColorTexture, ColorUse ) : float4( 0.5, 0.5, 0.5, 1 );
+		o.Albedo = color.rgb * i.VertexTint.rgb;
+		o.AlphaTestReference = AlphaReference;
+		if ( OpacityUse.x > 0 ) o.Opacity = Channel( i, OpacityTexture, OpacityUse );
+
+		// Unreal's normal maps keep X and Y, with green pointing down the texture.
+		if ( NormalUse.x > 0 )
+		{
+			float3 normal = ComputeNormalFromRGTexture( i.Sample( NormalTexture, i.Uv ).xy );
+			o.Normal = TransformNormal( normal, i.Normal, i.TangentU, i.TangentV );
+		}
+
+		o.Roughness = RoughnessUse.x > 0 ? Channel( i, RoughnessTexture, RoughnessUse ) : 0.5;
+		o.Metalness = MetalnessUse.x > 0 ? Channel( i, MetalnessTexture, MetalnessUse ) : 0;
+		if ( OcclusionUse.x > 0 ) o.AmbientOcclusion = Channel( i, OcclusionTexture, OcclusionUse );
+		if ( EmissionUse.x > 0 ) o.Emission = Read( i, EmissionTexture, EmissionUse ).rgb;
+
+		if ( Unlit > 0 )
+		{
+			o.Emission += o.Albedo;
+			o.Albedo = 0;
+			o.AmbientOcclusion = 0;
+		}
+	}
+}

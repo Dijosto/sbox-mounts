@@ -1,7 +1,8 @@
 using System;
 using System.Buffers.Binary;
 using System.IO;
-using System.Runtime.InteropServices;
+using Sandbox;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace UnrealEngine4.Formats;
@@ -44,7 +45,8 @@ internal sealed class UnrealReader( byte[] data, UnrealPackage package = null )
 	public T[] ReadArray<T>( int count ) where T : unmanaged
 	{
 		var values = new T[count];
-		ReadSpan( checked(count * Marshal.SizeOf<T>()) ).CopyTo( MemoryMarshal.AsBytes( values.AsSpan() ) );
+		using var reader = ByteStream.CreateReader( ReadSpan( checked(count * Unsafe.SizeOf<T>()) ) );
+		for ( int i = 0; i < count; i++ ) values[i] = reader.Read<T>();
 		return values;
 	}
 
@@ -55,7 +57,7 @@ internal sealed class UnrealReader( byte[] data, UnrealPackage package = null )
 	{
 		int stride = ReadInt32();
 		int count = ReadInt32();
-		if ( stride != Marshal.SizeOf<T>() && count != 0 ) throw new InvalidDataException( $"Expected {Marshal.SizeOf<T>()}-byte elements, found {stride}." );
+		if ( stride != Unsafe.SizeOf<T>() && count != 0 ) throw new InvalidDataException( $"Expected {Unsafe.SizeOf<T>()}-byte elements, found {stride}." );
 		return ReadArray<T>( count );
 	}
 

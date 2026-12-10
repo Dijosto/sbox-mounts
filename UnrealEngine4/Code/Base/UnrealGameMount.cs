@@ -1,0 +1,96 @@
+using Sandbox;
+using Sandbox.Mounting;
+using System;
+using System.Threading.Tasks;
+using UnrealEngine4.Formats;
+
+namespace UnrealEngine4.Base;
+
+/// <summary>
+/// A game built with Unreal Engine 4, mounted from the paks it ships.
+/// </summary>
+public abstract partial class UnrealGameMount : BaseGameMount
+{
+	BaseFileSystem files;
+	internal UnrealContent Content { get; private set; }
+
+	/// <summary>
+	/// The project's folder in the game's install directory: the one holding Content/Paks.
+	/// </summary>
+	protected abstract string ProjectName { get; }
+
+	/// <summary>
+	/// How many inches one of Unreal's centimetres covers.
+	/// </summary>
+	protected virtual float Scale => 1f / 2.54f;
+
+	/// <summary>
+	/// The largest side a texture is loaded at. Larger ones start from a smaller mip.
+	/// </summary>
+	protected virtual int MaxTextureSize => 2048;
+
+	protected override void Initialize( InitializeContext context )
+	{
+		if ( context.IsAppInstalled( SteamAppId.Value ) ) files = context.GetFileSystem( SteamAppId.Value );
+		IsInstalled = files is not null;
+	}
+
+	protected override Task Mount( MountContext context )
+	{
+		Content = new UnrealContent();
+		string folder = $"{ProjectName}/Content/Paks";
+		foreach ( var name in files.FindFile( folder, "*.pak" ) )
+		{
+			string path = $"{folder}/{name}";
+			Content.Add( new PakFile( () => files.OpenRead( path ) ) );
+		}
+
+		foreach ( var asset in AssetRegistry.Read( Content.ReadFile( $"{ProjectName}/AssetRegistry.bin" ) ) )
+		{
+			// Only a package's main asset is listed: the objects inside it load with it.
+			if ( !asset.Package.EndsWith( $"/{asset.Name}", StringComparison.OrdinalIgnoreCase ) ) continue;
+			string path = asset.Package.TrimStart( '/' );
+			string source = $"{asset.Package}.{asset.Name}";
+			switch ( asset.Class )
+			{
+				case "StaticMesh":
+					context.Add( ResourceType.Model, path, new StaticMeshLoader( source ) );
+					break;
+				case "Texture2D":
+					context.Add( ResourceType.Texture, path, new TextureLoader( source ) );
+					break;
+				case "Material":
+				case "MaterialInstanceConstant":
+					context.Add( ResourceType.Material, path, new MaterialLoader( source ) );
+					break;
+			}
+		}
+
+		IsMounted = true;
+		return Task.CompletedTask;
+	}
+
+	protected override void Shutdown()
+	{
+		lock ( textures ) textures.Clear();
+		lock ( materials ) materials.Clear();
+		Content = null;
+	}
+
+	/// <summary>
+	/// A position in Unreal's space, in the engine's: centimetres become inches, and Y is mirrored
+	/// because Unreal's space is left-handed.
+	/// </summary>
+	internal Vector3 ToEngine( Vector3 position ) => new Vector3( position.x, -position.y, position.z ) * Scale;
+
+	internal static Vector3 ToEngineDirection( Vector3 direction ) => new( direction.x, -direction.y, direction.z );
+
+	/// <summary>
+	/// Where the mount lists an object: its package's name without the leading slash.
+	/// </summary>
+	internal static string ResourcePath( string objectPath )
+	{
+		int dot = objectPath.IndexOf( '.' );
+		return (dot < 0 ? objectPath : objectPath[..dot]).TrimStart( '/' );
+	}
+}
