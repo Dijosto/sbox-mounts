@@ -22,6 +22,13 @@ public struct UnrealSurface : ISurface
 	// A second coat laid over the first where a mask says, as grass lies over the rock of a hill.
 	Texture2D BlendTexture;
 
+	// A second layer of surface, with pictures of its own, lying over the first where the mesh's vertices are
+	// painted for it; a map of heights may say which of the first layer's bumps it reaches last.
+	Texture2D Color2Texture;
+	Texture2D Normal2Texture;
+	Texture2D Roughness2Texture;
+	Texture2D LayerMapTexture;
+
 	// For each input: whether a texture is bound (1, or 2 when it holds sRGB), and the channel read.
 	float2 ColorUse;
 	float2 NormalUse;
@@ -32,6 +39,10 @@ public struct UnrealSurface : ISurface
 	float2 OcclusionUse;
 	float2 OpacityUse;
 	float2 BlendUse;
+	float2 Color2Use;
+	float2 Normal2Use;
+	float2 Roughness2Use;
+	float2 LayerMapUse;
 
 	float AlphaReference = 0.3333;
 	float Unlit;
@@ -50,6 +61,17 @@ public struct UnrealSurface : ISurface
 	float3 BlendTint = 1;
 	float BlendRoughness = 1;
 	float2 BlendScale = 1;
+
+	// Whether there is a second layer; its tint, how many times its textures repeat, and how its paint is read:
+	// what is added to the paint, the range it is spread over, and whether the map of heights is turned over.
+	float Layered;
+	float3 Tint2 = 1;
+	float2 UvScale2 = 1;
+	float3 LayerShape = float3( 0, 1, 0 );
+
+	// How much more or less than its picture each layer's colour is saturated.
+	float Saturation;
+	float Saturation2;
 
 	// A colour the whole surface is washed toward, and how far.
 	float3 Wash = 1;
@@ -70,19 +92,54 @@ public struct UnrealSurface : ISurface
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
 		float4 color = ColorUse.x > 0 ? Read( i, ColorTexture, ColorUse ) : float4( 1, 1, 1, 1 );
-		o.Albedo = lerp( color.rgb * Tint, Wash, WashAmount ) * i.VertexTint.rgb;
+		color.rgb = lerp( dot( color.rgb, float3( 0.3, 0.59, 0.11 ) ), color.rgb, 1 + Saturation );
+
+		// How far the second layer lies over the first here: the paint of the mesh's vertices, and where a map of
+		// heights is given, soonest where it stands highest.
+		float layer = 0;
+		float2 uv2 = i.Uv * UvScale2;
+		if ( Layered > 0 )
+		{
+			layer = saturate( ( i.VertexTint.r + LayerShape.x - 0.5 ) / max( LayerShape.y, 0.01 ) + 0.5 );
+			if ( LayerMapUse.x > 0 )
+			{
+				float height = i.Sample( LayerMapTexture, i.Uv * UvScale )[int( LayerMapUse.y )];
+				if ( LayerShape.z > 0 ) height = 1 - height;
+				layer = saturate( height - 1 + 2 * layer );
+			}
+			float3 second = float3( 1, 1, 1 );
+			if ( Color2Use.x > 0 )
+			{
+				second = i.Sample( Color2Texture, uv2 ).rgb;
+				if ( Color2Use.x > 1.5 ) second = SrgbGammaToLinear( second );
+			}
+			second = lerp( dot( second, float3( 0.3, 0.59, 0.11 ) ), second, 1 + Saturation2 ) * Tint2;
+			o.Albedo = lerp( color.rgb * Tint, second, layer );
+		}
+		else
+		{
+			o.Albedo = lerp( color.rgb * Tint, Wash, WashAmount ) * i.VertexTint.rgb;
+		}
 		o.AlphaTestReference = AlphaReference;
 		o.Opacity = OpacityUse.x > 0 ? Channel( i, OpacityTexture, OpacityUse ) : OpacityValue;
 		o.Additive = Additive > 0;
 
 		// Unreal's normal maps keep X and Y, with green pointing down the texture.
-		if ( NormalUse.x > 0 )
+		if ( NormalUse.x > 0 || ( Layered > 0 && Normal2Use.x > 0 ) )
 		{
-			float3 normal = ComputeNormalFromRGTexture( i.Sample( NormalTexture, i.Uv * UvScale + i.Time * UvScroll ).xy );
+			float3 normal = float3( 0, 0, 1 );
+			if ( NormalUse.x > 0 ) normal = ComputeNormalFromRGTexture( i.Sample( NormalTexture, i.Uv * UvScale + i.Time * UvScroll ).xy );
+			if ( Layered > 0 )
+			{
+				float3 over = float3( 0, 0, 1 );
+				if ( Normal2Use.x > 0 ) over = ComputeNormalFromRGTexture( i.Sample( Normal2Texture, uv2 ).xy );
+				normal = normalize( lerp( normal, over, layer ) );
+			}
 			o.Normal = TransformNormal( normal, i.Normal, i.TangentU, i.TangentV );
 		}
 
 		o.Roughness = RoughnessUse.x > 0 ? Channel( i, RoughnessTexture, RoughnessUse ) : RoughnessValue;
+		if ( Layered > 0 && Roughness2Use.x > 0 ) o.Roughness = lerp( o.Roughness, i.Sample( Roughness2Texture, uv2 )[int( Roughness2Use.y )], layer );
 		if ( BlendUse.x > 0 )
 		{
 			// The mask is laid out over the whole surface, not repeated with its textures.

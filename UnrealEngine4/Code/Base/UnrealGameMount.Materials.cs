@@ -14,6 +14,31 @@ public abstract partial class UnrealGameMount
 	readonly Dictionary<string, UnrealMaterial> masters = new( StringComparer.OrdinalIgnoreCase );
 
 	/// <summary>
+	/// Whether a material has a second layer its mesh's vertices are painted for: such a mesh hands its paint on
+	/// as its vertices' colour, where another hands on plain white.
+	/// </summary>
+	internal bool Painted( string path )
+	{
+		if ( path is null ) return false;
+		lock ( painted )
+		{
+			if ( painted.TryGetValue( path, out bool known ) ) return known;
+		}
+		bool layered = false;
+		try
+		{
+			if ( Content.Find( path ) is { } export ) layered = FindInputs( UnrealMaterial.Read( export, masters ) ).Color2 is not null;
+		}
+		catch ( Exception )
+		{
+		}
+		lock ( painted ) painted[path] = layered;
+		return layered;
+	}
+
+	readonly Dictionary<string, bool> painted = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>
 	/// The material at an object path. Made once, however many meshes use it, and named by its place
 	/// in the mount: a scene saved with it finds it again by that.
 	/// </summary>
@@ -44,6 +69,26 @@ public abstract partial class UnrealGameMount
 
 		/// <summary>Where the surface gives off its light: one channel of a packed map, over whatever colour its glow is.</summary>
 		public (string Texture, int Channel) Glow;
+
+		/// <summary>
+		/// A second layer of surface lying over the first where the mesh's vertices are painted for it: its
+		/// pictures, its tint and how many times its textures repeat.
+		/// </summary>
+		public string Color2, Normal2;
+		public (string Texture, int Channel) Roughness2;
+		public Color Tint2 = global::Color.White;
+		public Vector2 Repeat2 = Vector2.One;
+
+		/// <summary>A map of heights the second layer reaches last where it is lowest, or first where it is turned over.</summary>
+		public (string Texture, int Channel) LayerMap;
+		public bool LayerMapInverted;
+
+		/// <summary>What is added to the vertices' paint, and the range it is spread over.</summary>
+		public float LayerBias;
+		public float LayerRange = 1;
+
+		/// <summary>How much more or less than its picture each layer's colour is saturated: none at nought, grey at one under.</summary>
+		public float Saturation, Saturation2;
 
 		/// <summary>A mask over the whole surface, and the colour of the coat it lays over the rest.</summary>
 		public (string Texture, int Channel) Blend;
@@ -333,6 +378,17 @@ public abstract partial class UnrealGameMount
 		}
 		Bind( material, source, "Emission", inputs.Emission, 0 );
 		Bind( material, source, "Glow", inputs.Glow.Texture, inputs.Glow.Channel );
+
+		material.Set( "g_flLayered", inputs.Color2 is null ? 0f : 1f );
+		material.Set( "g_vTint2", new Vector3( inputs.Tint2.r, inputs.Tint2.g, inputs.Tint2.b ) );
+		material.Set( "g_vUvScale2", inputs.Repeat2 );
+		material.Set( "g_vLayerShape", new Vector3( inputs.LayerBias, inputs.LayerRange, inputs.LayerMapInverted ? 1 : 0 ) );
+		material.Set( "g_flSaturation", inputs.Saturation );
+		material.Set( "g_flSaturation2", inputs.Saturation2 );
+		Bind( material, source, "Color2", inputs.Color2, 0 );
+		Bind( material, source, "Normal2", inputs.Normal2, 0 );
+		Bind( material, source, "Roughness2", inputs.Roughness2.Texture, inputs.Roughness2.Channel );
+		Bind( material, source, "LayerMap", inputs.LayerMap.Texture, inputs.LayerMap.Channel );
 		Bind( material, source, "Roughness", inputs.Roughness.Texture, inputs.Roughness.Channel );
 		Bind( material, source, "Metalness", inputs.Metalness.Texture, inputs.Metalness.Channel );
 		Bind( material, source, "Occlusion", inputs.Occlusion.Texture, inputs.Occlusion.Channel );

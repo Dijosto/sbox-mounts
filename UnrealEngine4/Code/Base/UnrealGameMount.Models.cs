@@ -24,6 +24,21 @@ public abstract partial class UnrealGameMount
 	Material DefaultMaterial => Material.Load( "materials/default.vmat" );
 
 	/// <summary>
+	/// A mesh's vertices with the paint a material of two layers reads: how far its second layer lies over each,
+	/// kept by Unreal as the vertex's alpha. A mesh never painted is the second layer throughout.
+	/// </summary>
+	static List<Vertex> Paint( List<Vertex> vertices, Color32[] colors )
+	{
+		var painted = new List<Vertex>( vertices.Count );
+		for ( int i = 0; i < vertices.Count; i++ )
+		{
+			byte paint = colors is not null && i < colors.Length ? colors[i].a : (byte)255;
+			painted.Add( vertices[i] with { Color = new Color32( paint, paint, paint, 255 ) } );
+		}
+		return painted;
+	}
+
+	/// <summary>
 	/// A mesh bent along a curve, as one component of a level bends it: a length of wall trim or of ivy. The mesh
 	/// lies along its X; each slice across that is carried to its place on the curve, turned to the curve's
 	/// heading, and rolled, sized and shifted as the curve's ends say.
@@ -110,8 +125,10 @@ public abstract partial class UnrealGameMount
 			{
 				if ( section.Triangles == 0 ) continue;
 				var slot = section.Material < slots.Length ? slots[section.Material] as UnrealProperties : null;
-				var part = new Mesh( Host.LoadMaterial( slot?.Object( "MaterialInterface" ).Path ) ?? Host.DefaultMaterial ) { Bounds = bounds };
-				part.CreateVertexBuffer( vertices.Count, vertices );
+				string path = slot?.Object( "MaterialInterface" ).Path;
+				var part = new Mesh( Host.LoadMaterial( path ) ?? Host.DefaultMaterial ) { Bounds = bounds };
+				var drawn = Host.Painted( path ) ? Paint( vertices, lod.Colors ) : vertices;
+				part.CreateVertexBuffer( drawn.Count, drawn );
 				part.CreateIndexBuffer( section.Triangles * 3, lod.Indices.AsSpan( section.FirstIndex, section.Triangles * 3 ) );
 				builder.AddMesh( part );
 			}
@@ -211,13 +228,21 @@ public abstract partial class UnrealGameMount
 					} );
 				}
 
+				// A material of two layers is given the paint that says where its second lies: the vertices' alpha.
+				List<Vertex> layered = null;
 				foreach ( var section in lod.Sections )
 				{
 					if ( section.Triangles == 0 ) continue;
 					var slot = section.Material < slots.Length ? slots[section.Material] as UnrealProperties : null;
-					var material = Host.LoadMaterial( slot?.Object( "MaterialInterface" ).Path ) ?? Host.DefaultMaterial;
+					string path = slot?.Object( "MaterialInterface" ).Path;
+					var material = Host.LoadMaterial( path ) ?? Host.DefaultMaterial;
 					var part = new Mesh( material ) { Bounds = bounds };
-					part.CreateVertexBuffer( vertices.Count, vertices );
+					if ( Host.Painted( path ) )
+					{
+						layered ??= Paint( vertices, lod.Colors );
+						part.CreateVertexBuffer( layered.Count, layered );
+					}
+					else part.CreateVertexBuffer( vertices.Count, vertices );
 					part.CreateIndexBuffer( section.Triangles * 3, lod.Indices.AsSpan( section.FirstIndex, section.Triangles * 3 ) );
 					builder.AddMesh( part, l );
 				}

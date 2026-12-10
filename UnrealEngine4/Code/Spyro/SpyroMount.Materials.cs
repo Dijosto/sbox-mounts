@@ -48,6 +48,33 @@ public sealed partial class SpyroMount
 			inputs.Scroll = new Vector2( 0, -WaterFall );
 		}
 
+		// Ground of two layers: a second surface over the first where the mesh's vertices are painted for it, its
+		// edge following a map of heights where the material uses one. Each layer has its own tint, its own
+		// saturation and its own count of repeats.
+		bool own = material.Textures.ContainsKey( "Diffuse Map L2" ) && !material.Inherited.Contains( "Diffuse Map L2" );
+		bool byAlpha = material.Scalars.ContainsKey( "Vert Alpha Range" )
+			|| (material.Switches.TryGetValue( "useVertexAlphaMask", out bool masked ) && masked && material.Switches.TryGetValue( "useLayerBlend", out bool blends ) && blends);
+		if ( own && byAlpha )
+		{
+			inputs.Color2 = "Diffuse Map L2";
+			if ( !material.Inherited.Contains( "Normal Map L2" ) ) inputs.Normal2 = "Normal Map L2";
+			if ( !material.Inherited.Contains( "Roughness Map L2" ) ) inputs.Roughness2 = ("Roughness Map L2", 0);
+			inputs.Tint2 = material.Vector( "Tint Color L2", Color.White );
+			inputs.Saturation2 = material.Scalar( "Diffuse Map Saturation L2", 0 );
+			inputs.Repeat2 = new Vector2( material.Scalar( "UV RepeatX L2", 1 ), material.Scalar( "UV RepeatY L2", 1 ) );
+			if ( material.Switches.TryGetValue( "Use Blend Map", out bool mapped ) && mapped && !material.Inherited.Contains( "Blend Map" ) ) inputs.LayerMap = ("Blend Map", 0);
+			inputs.LayerMapInverted = material.Switches.TryGetValue( "Blend Map Invert", out bool inverted ) && inverted;
+			inputs.LayerBias = material.Scalar( "Vert Alpha Bias", 0 );
+			inputs.LayerRange = material.Scalar( "Vert Alpha Range", 1 );
+		}
+
+		// Ground's pictures repeat as it is set to, and are as saturated as it is set to.
+		if ( material.Scalars.ContainsKey( "UV RepeatX" ) && material.Scalars.ContainsKey( "Diffuse Map Saturation" ) )
+		{
+			inputs.Repeat = new Vector2( material.Scalar( "UV RepeatX", 1 ), material.Scalar( "UV RepeatY", 1 ) );
+			inputs.Saturation = material.Scalar( "Diffuse Map Saturation", 0 );
+		}
+
 		// A field of lava: a picture of grey cloud, drifting, its dark the lava's own colour and its light the colour
 		// of where it is hottest, giving off its own light.
 		if ( material.Vectors.TryGetValue( "LavaColor", out var lava ) && material.Vectors.TryGetValue( "LavaFlowColor", out var flowing ) )
