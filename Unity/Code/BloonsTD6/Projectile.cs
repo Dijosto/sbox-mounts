@@ -249,8 +249,8 @@ public sealed class Projectile : Component
 			if ( pierce <= 0 ) break;
 			if ( !bloon.IsValid() || bloon.Stats is null || bloon.Spent || Hidden( bloon, model, thrower ) ) continue;
 			Tell( model, GameModel.When.Contact, bloon.WorldPosition, heading );
-			Touch( thrower, model, bloon, at, heading, null, depth );
-			pierce--;
+			Touch( thrower, model.WearsTargetOnly && bloon != aimedAt && model.WearDamage > 0 ? model with { WearDamage = 0 } : model, bloon, at, heading, null, depth );
+			pierce -= model.Cost( bloon.Stats );
 		}
 		if ( model.Damages && Game.ActiveScene is { } all )
 		{

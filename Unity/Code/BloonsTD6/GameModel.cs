@@ -380,6 +380,26 @@ internal sealed partial class GameModel
 		public bool GoesWithTower;
 
 		/// <summary>
+		/// How much more of its pierce bloons with some tags take than one: a falcon's grab carries fewer heavy bloons.
+		/// </summary>
+		public (string Tag, int More)[] Costs = [];
+
+		/// <summary>
+		/// Whether only the bloon it was aimed at goes on being hurt: what a falcon carries, not the rest it grabbed.
+		/// </summary>
+		public bool WearsTargetOnly;
+
+		/// <summary>
+		/// How much of its pierce a bloon takes.
+		/// </summary>
+		public int Cost( Bloon bloon )
+		{
+			int more = 0;
+			foreach ( var (tag, extra) in Costs ) if ( bloon is not null && bloon.Has( tag ) ) more = Math.Max( more, extra );
+			return 1 + more;
+		}
+
+		/// <summary>
 		/// What a bloon trap does: how much of the bloons' worth it takes, how many times that it pays, what it
 		/// leaves once full, and how long it takes to close.
 		/// </summary>
@@ -3104,6 +3124,9 @@ internal sealed partial class GameModel
 		// what it goes for, how long it waits between swoops, and the damage it does as it lands on a bloon. Its
 		// speed is at the start. Then the damage it goes on doing to a bloon it holds, and how often.
 		const int SwoopBase = 1, SwoopSize = 217, SwoopNear = 16, SwoopWait = 20, SwoopDamage = 28, SwoopHeld = 32, SwoopHurts = 40;
+		// Where in it is how much more of its grab a lead, a ceramic, a MOAB, a BFB, a ZOMG and a DDT take, and how
+		// far round where it lands and how much it grabs.
+		const int SwoopCosts = 114, SwoopGrabs = 205, SwoopTakes = 209;
 
 		/// <summary>
 		/// How a falcon attacks, which has no weapon: it flies at a bloon no further from its handler than its
@@ -3119,7 +3142,13 @@ internal sealed partial class GameModel
 			{
 				if ( Holding( behaviour ) is not { Known: "GyrfalconPatternModel" } pattern ) continue;
 				int own = Fields( pattern, behaviour, SwoopBase, SwoopSize );
-				var talons = new Projectile { Id = "Talons", Display = "", Pierce = 1, Instant = true, Carries = true };
+				// It takes hold of as many of the bloons round where it lands as it can grab, the heavier taking more of that.
+				string[] heavy = ["Lead", "Ceramic", "Moab", "Bfb", "Zomg", "Ddt"];
+				var talons = new Projectile
+				{
+					Id = "Talons", Display = "", Pierce = Math.Max( I32( own + SwoopTakes ), 1 ), Radius = MathF.Max( F32( own + SwoopGrabs ), 0 ), Instant = true, Carries = true, WearsTargetOnly = true,
+					Costs = [.. heavy.Select( ( tag, i ) => (tag, I32( own + SwoopCosts + 4 * i )) ).Where( c => c.Item2 > 0 )]
+				};
 				int damage = I32( own + SwoopDamage );
 				ReadBehaviour( talons, Holding( damage ), damage, 0 );
 				if ( !talons.Damages ) return null;
