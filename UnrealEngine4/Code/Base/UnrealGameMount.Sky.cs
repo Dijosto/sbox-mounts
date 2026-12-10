@@ -98,4 +98,31 @@ public abstract partial class UnrealGameMount
 		var ambient = new GameObject( true, placed.Name ) { Parent = parent, IsStatic = true }.AddComponent<AmbientLight>();
 		ambient.Color = new Color( tint.r * sum.x, tint.g * sum.y, tint.b * sum.z );
 	}
+
+	// Unreal's captures see this far when none is set for them, and reach this far.
+	const float ReflectionReach = 3000;
+
+	/// <summary>
+	/// A reflection capture: what shiny surfaces within its reach reflect. Unreal's own are saved with a level's
+	/// built lighting; here each is taken of the level as it stands, once, when the level starts.
+	/// </summary>
+	void PlaceReflection( GameObject parent, UnrealLevel.Placed placed )
+	{
+		var go = Stand( parent, placed );
+		var scale = go.WorldScale;
+		go.WorldScale = 1;
+		go.WorldRotation = Rotation.Identity;
+		var probe = go.AddComponent<EnvmapProbe>();
+		probe.Mode = EnvmapProbe.EnvmapProbeMode.Realtime;
+		probe.UpdateStrategy = EnvmapProbe.CubemapDynamicUpdate.OnEnabled;
+
+		// A sphere's reach is its radius; a box's is the box it is scaled to.
+		var reach = placed.Class.StartsWith( "Box" )
+			? new Vector3( MathF.Abs( scale.x ), MathF.Abs( scale.y ), MathF.Abs( scale.z ) ) * Scale
+			: new Vector3( placed.Properties.Float( "InfluenceRadius", ReflectionReach ) * Scale * MathF.Abs( scale.z ) );
+		probe.Bounds = new BBox( -reach, reach );
+		probe.ZFar = MathF.Max( reach.Length * 4, 4096 );
+		float bright = placed.Properties.Float( "Brightness", 1 );
+		probe.TintColor = new Color( bright, bright, bright );
+	}
 }

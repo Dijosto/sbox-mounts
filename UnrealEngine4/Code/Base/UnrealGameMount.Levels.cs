@@ -92,6 +92,9 @@ public abstract partial class UnrealGameMount
 			case "SkyLightComponent":
 				PlaceSkyLight( parent, placed );
 				break;
+			case "SphereReflectionCaptureComponent" or "BoxReflectionCaptureComponent":
+				PlaceReflection( parent, placed );
+				break;
 			case "SkeletalMeshComponent":
 				PlaceSkeletalMesh( parent, placed );
 				break;
