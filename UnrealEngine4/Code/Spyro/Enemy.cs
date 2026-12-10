@@ -157,6 +157,8 @@ public sealed class Enemy : BaseNpc
 	TimeUntil wander;
 	string shown;
 	Vector3 velocity, struckFrom, held;
+	TimeSince flown;
+	bool standing;
 	TimeSince still;
 	NavMeshAgent agent;
 	GameObject player;
@@ -167,6 +169,7 @@ public sealed class Enemy : BaseNpc
 		base.OnStart();
 		origin = WorldPosition;
 		facing = WorldRotation;
+		begun = 0;
 		if ( Renderer.IsValid() ) Renderer.UseAnimGraph = false;
 		if ( Networking.IsHost ) Enter( InitialState is not null && Find( InitialState ) is not null ? InitialState : States.Count > 0 ? States[0].Name : null );
 	}
@@ -174,7 +177,7 @@ public sealed class Enemy : BaseNpc
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		if ( Networking.IsHost && state is not null ) Tick();
+		if ( Networking.IsHost && state is not null && Grounded() ) Tick();
 		Show();
 	}
 
@@ -206,11 +209,7 @@ public sealed class Enemy : BaseNpc
 	{
 		var next = Find( name );
 		if ( state?.ExitEffect is { } burst ) Burst( burst, WorldPosition );
-		if ( state is { Movement: EnemyMovement.Launched } && agent.IsValid() )
-		{
-			agent.UpdatePosition = true;
-			agent.SetAgentPosition( WorldPosition );
-		}
+		if ( state is { Movement: EnemyMovement.Launched } && GetComponent<Rigidbody>() is { } landed ) landed.GravityScale = 1;
 
 		// A dying enemy is done when its states would stand it up again, or leave it waiting on the player to go away.
 		if ( state is { DestroyOnExit: true } || dying && (next is null || next == Find( InitialState ) || !next.Triggers.Exists( t => (t.Kinds & (EnemyTrigger.Timed | EnemyTrigger.Played | EnemyTrigger.Arrived)) != 0 )) )
@@ -229,7 +228,8 @@ public sealed class Enemy : BaseNpc
 		held = WorldPosition;
 		wander = 0;
 		Movement?.Stop();
-		if ( Hull.IsValid() ) Hull.Enabled = !state.DisableCollision;
+		// Flung, it still has the ground to come down on.
+		if ( Hull.IsValid() ) Hull.Enabled = !state.DisableCollision || state.Movement == EnemyMovement.Launched;
 		if ( state.Movement == EnemyMovement.Launched )
 		{
 			// Flung up and away from what struck it.
@@ -237,8 +237,16 @@ public sealed class Enemy : BaseNpc
 			away = away.LengthSquared < 1 ? WorldRotation.Backward : away.Normal;
 			float angle = state.LaunchAngle * MathF.PI / 180;
 			velocity = away * MathF.Cos( angle ) * state.LaunchSpeed + Vector3.Up * MathF.Sin( angle ) * state.LaunchSpeed;
-			agent = GetComponent<NavMeshAgent>();
-			if ( agent.IsValid() ) agent.UpdatePosition = false;
+
+			// It falls as things fall in its own game, whatever pulls at the scene it is in.
+			if ( GetComponent<Rigidbody>() is { } flung )
+			{
+				standing = false;
+				flung.Locking = new PhysicsLock { Pitch = true, Roll = true };
+				if ( MathF.Abs( Scene.PhysicsWorld.Gravity.z ) > 1 ) flung.GravityScale = Gravity / MathF.Abs( Scene.PhysicsWorld.Gravity.z );
+			}
+			Launch( velocity );
+			flown = 0;
 		}
 		if ( state.Movement is >= EnemyMovement.Waypoints and <= EnemyMovement.WaypointsReversedLooped && Waypoints.Count > 0 )
 		{
@@ -257,6 +265,34 @@ public sealed class Enemy : BaseNpc
 		state = null;
 		if ( dying ) FinishDeath();
 		else GameObject.Destroy();
+	}
+
+	bool grounded;
+	TimeSince begun;
+
+	/// <summary>
+	/// Whether there is ground laid out to walk on yet. A level works its navigation out after it has loaded, and
+	/// an enemy sent off before then walks whatever part of it is there, which may be under the world.
+	/// </summary>
+	bool Grounded()
+	{
+		if ( grounded ) return true;
+		var ground = Scene.NavMesh;
+		if ( ground.IsEnabled && begun < 60 )
+		{
+			if ( ground.IsGenerating ) return false;
+			if ( ground.GetClosestPoint( origin ) is not { } near || near.Distance( origin ) > 64 ) return false;
+			if ( agent.IsValid() && agent.UpdatePosition ) agent.SetAgentPosition( near );
+		}
+
+		// Its game sets an enemy down on the floor under where it was put, which is a little way up as often as not.
+		var floor = Scene.Trace.Ray( origin + Vector3.Up * 16, origin - Vector3.Up * 64 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "player", "npc", "trigger" ).Run();
+		if ( floor.Hit && !floor.StartedSolid )
+		{
+			origin = floor.HitPosition;
+			WorldPosition = origin;
+		}
+		return grounded = true;
 	}
 
 	void Tick()
@@ -280,6 +316,14 @@ public sealed class Enemy : BaseNpc
 
 		Move();
 		bool moving = Movement is { IsMoving: true };
+
+		// Standing, it stays where it stands: a body left to itself creeps down whatever slope it is on.
+		bool stands = state.Movement != EnemyMovement.Launched && IsOnGround && !moving;
+		if ( stands != standing && GetComponent<Rigidbody>() is { } weight )
+		{
+			standing = stands;
+			weight.Locking = new PhysicsLock { X = stands, Y = stands, Pitch = true, Roll = true };
+		}
 		if ( state.Sequence is not null ) Play( state.Sequence, state.Loops, state.Rate );
 		else if ( (moving ? MoveSequence ?? IdleSequence : IdleSequence ?? MoveSequence) is { } standing ) Play( standing, true, 1 );
 
@@ -349,29 +393,9 @@ public sealed class Enemy : BaseNpc
 				if ( player.IsValid() ) Go( WorldPosition + (WorldPosition - player.WorldPosition).WithZ( 0 ).Normal * 400, 8 );
 				break;
 			case EnemyMovement.Launched:
-				{
-					if ( arrived ) break;
-					velocity += Vector3.Down * Gravity * Time.Delta;
-					var to = WorldPosition + velocity * Time.Delta;
-					var hit = Scene.Trace.Ray( WorldPosition + Vector3.Up * 4, to + Vector3.Up * 4 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "player", "npc", "trigger" ).Run();
-					if ( !hit.Hit )
-					{
-						WorldPosition = to;
-						break;
-					}
-
-					// It comes down where it lands; a wall only stops it going on.
-					if ( hit.Normal.z > 0.5f && velocity.z <= 0 )
-					{
-						WorldPosition = hit.HitPosition;
-						arrived = true;
-					}
-					else
-					{
-						velocity = velocity.WithX( 0 ).WithY( 0 ).WithZ( MathF.Min( velocity.z, 0 ) );
-					}
-					break;
-				}
+				// The throw is the body's own: it has got there when it is down again.
+				if ( !arrived && ((flown > 0.2f && IsOnGround) || flown > 6) ) arrived = true;
+				break;
 			case EnemyMovement.ReturnToOrigin:
 				if ( arrived ) WorldRotation = Rotation.Slerp( WorldRotation, facing, Time.Delta * 6 );
 				else Go( origin, 8 );

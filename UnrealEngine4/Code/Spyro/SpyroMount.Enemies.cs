@@ -224,7 +224,8 @@ public sealed partial class SpyroMount
 		agent.MaxSpeed = speed;
 		agent.Acceleration = movement.Float( "MaxAcceleration", 2048 ) * size * Scale;
 		var navigation = go.AddComponent<NavigationLayer>();
-		navigation.MovementMode = NavigationLayer.MovementModes.Kinematic;
+		// A body of its own on the ground: the routes laid over these hills run well under and over the ground itself.
+		navigation.MovementMode = NavigationLayer.MovementModes.Physics;
 		navigation.WalkSpeed = speed;
 		navigation.RunSpeed = speed;
 		go.AddComponent<SensesLayer>();
