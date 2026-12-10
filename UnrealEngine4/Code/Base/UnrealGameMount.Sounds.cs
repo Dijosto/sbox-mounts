@@ -12,6 +12,15 @@ public abstract partial class UnrealGameMount
 	readonly Dictionary<string, (string Path, int Count, (float Least, float Most)? Repeat)> soundEvents = new( StringComparer.OrdinalIgnoreCase );
 
 	/// <summary>
+	/// Where the mount lists the sound event of a Wwise event, given the event's object path; null if it plays nothing.
+	/// </summary>
+	internal string SoundEventUri( string eventPath )
+	{
+		if ( eventPath is null ) return null;
+		return soundEvents.TryGetValue( eventPath[(eventPath.LastIndexOf( '.' ) + 1)..], out var found ) ? $"mount://{Ident}/{found.Path}.sound" : null;
+	}
+
+	/// <summary>
 	/// Puts a sound in a world where one of its components plays a Wwise event: the birds and waterfalls of a level,
 	/// and its music, which is heard the same wherever the listener stands.
 	/// </summary>

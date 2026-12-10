@@ -50,6 +50,8 @@ public abstract partial class UnrealGameMount
 	/// </summary>
 	void Place( GameObject parent, UnrealLevel.Placed placed )
 	{
+		if ( PlaceActor( parent, placed ) ) return;
+
 		// What the game leaves undrawn is still there to stand on: a level's collision is often a mesh of its own.
 		if ( placed.Hidden )
 		{
@@ -113,6 +115,54 @@ public abstract partial class UnrealGameMount
 		}
 	}
 
+	/// <summary>
+	/// Lets a game put what its own kinds of actor are in a world: returns whether it took the component,
+	/// which is then placed no other way.
+	/// </summary>
+	internal virtual bool PlaceActor( GameObject parent, UnrealLevel.Placed placed ) => false;
+
+	/// <summary>
+	/// Lets a game list what is its own: the things its blueprints make.
+	/// </summary>
+	internal virtual void AddGame( MountContext context, List<string> blueprints ) { }
+
+	/// <summary>
+	/// The components a blueprint's class gives its actors, by the names it knows them by, each as the class
+	/// leaves it: its own, those of the classes it is made from, and what it changes of theirs.
+	/// </summary>
+	internal Dictionary<string, (string Class, UnrealProperties Properties)> ClassComponents( string blueprint, out UnrealProperties defaults )
+	{
+		var parts = new Dictionary<string, (string, UnrealProperties)>( StringComparer.OrdinalIgnoreCase );
+		defaults = new UnrealProperties();
+		string name = blueprint;
+		for ( int depth = 0; depth < 8 && name is not null && Content.Package( name ) is { } package; depth++ )
+		{
+			name = null;
+			foreach ( var export in package.Exports )
+			{
+				string type = package.ClassName( export ) ?? "";
+				if ( export.Name.StartsWith( "Default__" ) && export.Outer == 0 )
+				{
+					if ( depth == 0 ) defaults = Content.Inherited( new UnrealExport( package, export ) );
+					if ( export.Template < 0 && package.ObjectPath( export.Template ) is { } parent && parent.Contains( '.' ) ) name = parent[..parent.IndexOf( '.' )];
+					continue;
+				}
+				if ( export.Outer <= 0 || (!type.EndsWith( "Component" ) && !type.EndsWith( "Component_C" )) ) continue;
+				string key = export.Name.EndsWith( "_GEN_VARIABLE" ) ? export.Name[..^"_GEN_VARIABLE".Length] : export.Name;
+				if ( parts.ContainsKey( key ) ) continue;
+				try
+				{
+					parts[key] = (type, Content.Inherited( new UnrealExport( package, export ) ));
+				}
+				catch ( Exception )
+				{
+					// One that cannot be read is left to the class above.
+				}
+			}
+		}
+		return parts;
+	}
+
 	static Color LightColor( UnrealProperties light ) => light.Get( "LightColor", new Color32( 255, 255, 255, 255 ) ).ToColor();
 
 	/// <summary>
@@ -135,7 +185,7 @@ public abstract partial class UnrealGameMount
 	/// <summary>
 	/// An object standing where a component stands.
 	/// </summary>
-	GameObject Stand( GameObject parent, UnrealLevel.Placed placed )
+	internal GameObject Stand( GameObject parent, UnrealLevel.Placed placed )
 	{
 		var rotation = placed.Rotation;
 		return new GameObject( true, placed.Name )
@@ -181,7 +231,7 @@ public abstract partial class UnrealGameMount
 	/// <summary>
 	/// Dresses a placed mesh in the materials its component gives in place of the mesh's own.
 	/// </summary>
-	void Reskin( ModelRenderer renderer, object[] overrides, bool rigged = false )
+	internal void Reskin( ModelRenderer renderer, object[] overrides, bool rigged = false )
 	{
 		for ( int i = 0; i < overrides.Length; i++ )
 		{

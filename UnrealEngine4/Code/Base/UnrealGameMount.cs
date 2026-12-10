@@ -23,7 +23,7 @@ public abstract partial class UnrealGameMount : BaseGameMount
 	/// <summary>
 	/// How many inches one of Unreal's centimetres covers.
 	/// </summary>
-	protected virtual float Scale => 1f / 2.54f;
+	protected internal virtual float Scale => 1f / 2.54f;
 
 	/// <summary>
 	/// The largest side a texture is loaded at. Larger ones start from a smaller mip.
@@ -41,6 +41,7 @@ public abstract partial class UnrealGameMount : BaseGameMount
 		Content = new UnrealContent();
 		var worlds = new List<string>();
 		var systems = new List<string>();
+		var blueprints = new List<string>();
 		var audio = new List<(string Name, string Path)>();
 		string folder = $"{ProjectName}/Content/Paks";
 		foreach ( var name in files.FindFile( folder, "*.pak" ) )
@@ -76,6 +77,9 @@ public abstract partial class UnrealGameMount : BaseGameMount
 				case "AkAudioEvent":
 					audio.Add( (asset.Name, path) );
 					break;
+				case "Blueprint":
+					blueprints.Add( asset.Package );
+					break;
 				case "ParticleSystem":
 					systems.Add( source );
 					break;
@@ -91,6 +95,7 @@ public abstract partial class UnrealGameMount : BaseGameMount
 
 		AddParticles( context, systems );
 		AddSounds( context, audio );
+		AddGame( context, blueprints );
 
 		// A world streamed in by another is a part of that one's level, not a level to visit.
 		var parts = new HashSet<string>( StringComparer.OrdinalIgnoreCase );

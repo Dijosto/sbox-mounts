@@ -31,6 +31,11 @@ internal sealed class UnrealLevel
 		public string OwnerClass { get; init; }
 
 		public UnrealProperties Owner { get; init; }
+
+		/// <summary>
+		/// The world the component is placed in.
+		/// </summary>
+		public UnrealLevel Level { get; init; }
 	}
 
 	public List<Placed> Components { get; } = [];
@@ -66,7 +71,7 @@ internal sealed class UnrealLevel
 			var values = Properties( i + 1 );
 			// A component not drawn still stands where it is, to be walked on or into; so do all of an actor hidden in the game.
 			bool hidden = !values.Bool( "bVisible", true ) || values.Bool( "bHiddenInGame" ) || Properties( export.Outer ).Bool( "bHidden" );
-			var placed = new Placed( export.Name, type, new UnrealExport( package, export ), values, place.Position, place.Rotation, place.Scale ) { Hidden = hidden, OwnerClass = package.ClassName( package.Exports[export.Outer - 1] ), Owner = Properties( export.Outer ) };
+			var placed = new Placed( export.Name, type, new UnrealExport( package, export ), values, place.Position, place.Rotation, place.Scale ) { Hidden = hidden, OwnerClass = package.ClassName( package.Exports[export.Outer - 1] ), Owner = Properties( export.Outer ), Level = this };
 			if ( type.Contains( "InstancedStaticMeshComponent" ) ) placed = placed with { Instances = ReadInstances( placed ) };
 			Components.Add( placed );
 		}
@@ -76,6 +81,25 @@ internal sealed class UnrealLevel
 	/// The class of the actor a component belongs to.
 	/// </summary>
 	public string OuterClass( Placed placed ) => placed.Export.Export.Outer > 0 ? package.ClassName( package.Exports[placed.Export.Export.Outer - 1] ) : null;
+
+	Dictionary<int, List<Placed>> actors;
+
+	/// <summary>
+	/// Every component of the actor a component belongs to, itself among them.
+	/// </summary>
+	public List<Placed> Siblings( Placed placed )
+	{
+		if ( actors is null )
+		{
+			actors = [];
+			foreach ( var component in Components )
+			{
+				if ( !actors.TryGetValue( component.Export.Export.Outer, out var list ) ) actors[component.Export.Export.Outer] = list = [];
+				list.Add( component );
+			}
+		}
+		return actors.GetValueOrDefault( placed.Export.Export.Outer ) ?? [];
+	}
 
 	UnrealProperties Properties( int index )
 	{

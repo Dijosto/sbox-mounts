@@ -5,7 +5,7 @@ namespace UnrealEngine4.Spyro;
 /// <summary>
 /// Spyro Reignited Trilogy
 /// </summary>
-public sealed class SpyroMount : UnrealGameMount
+public sealed partial class SpyroMount : UnrealGameMount
 {
 	public override string Ident => "spyro";
 	public override string Title => "Spyro Reignited Trilogy";

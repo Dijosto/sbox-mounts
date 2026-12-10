@@ -1,0 +1,517 @@
+using Sandbox;
+using Sandbox.Npcs;
+using System;
+using System.Collections.Generic;
+
+namespace UnrealEngine4.Spyro;
+
+/// <summary>
+/// How an enemy gets about while it is in a state.
+/// </summary>
+public enum EnemyMovement
+{
+	None,
+	FacePlayer,
+	SeekPlayer,
+	FleeFromPlayer,
+	Waypoints,
+	WaypointsLooped,
+	WaypointsReversed,
+	WaypointsReversedLooped,
+	ReturnToOrigin,
+	Wander,
+	Launched
+}
+
+/// <summary>
+/// What moves an enemy from one state to the next. The kinds are bits, and several may be asked of at once.
+/// </summary>
+public sealed class EnemyTrigger
+{
+	/// <summary>The state has lasted <see cref="Time"/> seconds.</summary>
+	public const int Timed = 1;
+	/// <summary>The player is within <see cref="Distance"/>.</summary>
+	public const int Near = 2;
+	/// <summary>The player is beyond <see cref="Distance"/>.</summary>
+	public const int Far = 4;
+	/// <summary>The state's animation has played through.</summary>
+	public const int Played = 8;
+	/// <summary>The enemy has got where the state sent it.</summary>
+	public const int Arrived = 16;
+	/// <summary>The enemy has hurt someone in this state.</summary>
+	public const int Struck = 32;
+	/// <summary>The enemy has been hurt.</summary>
+	public const int Hurt = 64;
+	public const int Known = Timed | Near | Far | Played | Arrived | Struck | Hurt;
+
+	public int Kinds { get; set; }
+
+	/// <summary>
+	/// Whether every kind asked of must hold, rather than any one.
+	/// </summary>
+	public bool All { get; set; }
+	public string Next { get; set; }
+
+	/// <summary>
+	/// States to pick the next from at random, in place of <see cref="Next"/>.
+	/// </summary>
+	public List<string> Among { get; set; } = [];
+	public float Time { get; set; }
+	public float Distance { get; set; }
+}
+
+/// <summary>
+/// A sound or an effect an enemy sets off at a moment of a state.
+/// </summary>
+public sealed class EnemyCue
+{
+	public float Time { get; set; }
+	public string Sound { get; set; }
+	public string Effect { get; set; }
+	public Vector3 Offset { get; set; }
+}
+
+/// <summary>
+/// Where an enemy's blow lands, and when in the state: a box beside it that hurts who stands in it.
+/// </summary>
+public sealed class EnemyRegion
+{
+	public float From { get; set; }
+	public float Until { get; set; } = float.MaxValue;
+	public Vector3 Center { get; set; }
+	public Vector3 Extents { get; set; }
+	public float Damage { get; set; }
+}
+
+/// <summary>
+/// One state of an enemy: the animation it plays, how it moves, and what takes it on to another.
+/// </summary>
+public sealed class EnemyState
+{
+	public string Name { get; set; }
+
+	/// <summary>
+	/// The animation played through the state. With none the enemy stands or runs as it moves.
+	/// </summary>
+	public string Sequence { get; set; }
+	public float Rate { get; set; } = 1;
+	public float Length { get; set; }
+	public bool Loops { get; set; }
+	public EnemyMovement Movement { get; set; }
+	public bool DisableCollision { get; set; }
+	public bool DestroyOnExit { get; set; }
+	public float WanderRadius { get; set; }
+	public float WanderDelay { get; set; }
+
+	/// <summary>
+	/// How fast and how steeply a blow flings the enemy, in a state it is flung through.
+	/// </summary>
+	public float LaunchSpeed { get; set; }
+	public float LaunchAngle { get; set; }
+
+	/// <summary>
+	/// An effect let off where the enemy is as it leaves the state.
+	/// </summary>
+	public string ExitEffect { get; set; }
+	public List<EnemyTrigger> Triggers { get; set; } = [];
+	public List<EnemyCue> Cues { get; set; } = [];
+	public List<EnemyRegion> Regions { get; set; } = [];
+}
+
+/// <summary>
+/// An enemy of Spyro's, run by the states its blueprint gives it: each state plays an animation and moves the
+/// enemy in one way, and triggers take it from state to state as the player comes near, time passes or it is hurt.
+/// </summary>
+[Library( "spyro_enemy" )]
+public sealed class Enemy : BaseNpc
+{
+	[Property] public List<EnemyState> States { get; set; } = [];
+	[Property] public List<EnemyTrigger> GlobalTriggers { get; set; } = [];
+	[Property] public string InitialState { get; set; }
+	[Property] public string IdleSequence { get; set; }
+	[Property] public string MoveSequence { get; set; }
+	[Property] public float Speed { get; set; } = 80;
+
+	/// <summary>
+	/// How fast the enemy turns to face what it faces, in degrees a second.
+	/// </summary>
+	[Property] public float TurnRate { get; set; } = 360;
+
+	/// <summary>
+	/// The path the enemy walks in the states that send it along one.
+	/// </summary>
+	[Property] public List<Vector3> Waypoints { get; set; } = [];
+	[Property] public GameObject Hull { get; set; }
+
+	// The animation playing, whether it repeats, how fast, and a count that changes when it starts afresh.
+	[Sync( SyncFlags.FromHost )] string Playing { get; set; }
+
+	EnemyState state;
+	TimeSince entered;
+	Vector3 origin;
+	Rotation facing;
+	int waypoint, cue, starts;
+	bool arrived, struck, hurt, dying;
+	Vector3 goal;
+	TimeSince sent = 10;
+	TimeUntil wander;
+	string shown;
+	Vector3 velocity, struckFrom, held;
+	TimeSince still;
+	NavMeshAgent agent;
+	GameObject player;
+	TimeSince looked = 10;
+
+	protected override void OnStart()
+	{
+		base.OnStart();
+		origin = WorldPosition;
+		facing = WorldRotation;
+		if ( Renderer.IsValid() ) Renderer.UseAnimGraph = false;
+		if ( Networking.IsHost ) Enter( InitialState is not null && Find( InitialState ) is not null ? InitialState : States.Count > 0 ? States[0].Name : null );
+	}
+
+	protected override void OnUpdate()
+	{
+		base.OnUpdate();
+		if ( Networking.IsHost && state is not null ) Tick();
+		Show();
+	}
+
+	EnemyState Find( string name ) => name is null ? null : States.Find( s => string.Equals( s.Name, name, StringComparison.OrdinalIgnoreCase ) );
+
+	/// <summary>
+	/// Plays what the host says is playing, from its start when it is newly begun.
+	/// </summary>
+	void Show()
+	{
+		if ( Playing == shown || !Renderer.IsValid() ) return;
+		shown = Playing;
+		var parts = (shown ?? "").Split( '|' );
+		if ( parts.Length < 4 || parts[0].Length == 0 ) return;
+		Renderer.Sequence.Name = parts[0];
+		Renderer.Sequence.Looping = parts[1] == "1";
+		Renderer.Sequence.Time = 0;
+		Renderer.PlaybackRate = float.TryParse( parts[2], System.Globalization.CultureInfo.InvariantCulture, out float rate ) ? rate : 1;
+	}
+
+	void Play( string sequence, bool loops, float rate )
+	{
+		string wanted = $"{sequence}|{(loops ? 1 : 0)}|{rate.ToString( System.Globalization.CultureInfo.InvariantCulture )}|";
+		if ( Playing is not null && Playing.StartsWith( wanted ) && Playing.EndsWith( $"|{starts}" ) ) return;
+		Playing = $"{wanted}{starts}";
+	}
+
+	void Enter( string name )
+	{
+		var next = Find( name );
+		if ( state?.ExitEffect is { } burst ) Burst( burst, WorldPosition );
+		if ( state is { Movement: EnemyMovement.Launched } && agent.IsValid() )
+		{
+			agent.UpdatePosition = true;
+			agent.SetAgentPosition( WorldPosition );
+		}
+
+		// A dying enemy is done when its states would stand it up again, or leave it waiting on the player to go away.
+		if ( state is { DestroyOnExit: true } || dying && (next is null || next == Find( InitialState ) || !next.Triggers.Exists( t => (t.Kinds & (EnemyTrigger.Timed | EnemyTrigger.Played | EnemyTrigger.Arrived)) != 0 )) )
+		{
+			Leave();
+			return;
+		}
+		if ( next is null ) return;
+		state = next;
+		entered = 0;
+		cue = 0;
+		starts++;
+		arrived = struck = false;
+		sent = 10;
+		still = 0;
+		held = WorldPosition;
+		wander = 0;
+		Movement?.Stop();
+		if ( Hull.IsValid() ) Hull.Enabled = !state.DisableCollision;
+		if ( state.Movement == EnemyMovement.Launched )
+		{
+			// Flung up and away from what struck it.
+			var away = (WorldPosition - struckFrom).WithZ( 0 );
+			away = away.LengthSquared < 1 ? WorldRotation.Backward : away.Normal;
+			float angle = state.LaunchAngle * MathF.PI / 180;
+			velocity = away * MathF.Cos( angle ) * state.LaunchSpeed + Vector3.Up * MathF.Sin( angle ) * state.LaunchSpeed;
+			agent = GetComponent<NavMeshAgent>();
+			if ( agent.IsValid() ) agent.UpdatePosition = false;
+		}
+		if ( state.Movement is >= EnemyMovement.Waypoints and <= EnemyMovement.WaypointsReversedLooped && Waypoints.Count > 0 )
+		{
+			// A path is joined at the point of it nearest by.
+			waypoint = 0;
+			for ( int i = 1; i < Waypoints.Count; i++ )
+				if ( Waypoints[i].DistanceSquared( WorldPosition ) < Waypoints[waypoint].DistanceSquared( WorldPosition ) ) waypoint = i;
+		}
+	}
+
+	/// <summary>
+	/// The enemy is done with: dead, if it was dying, and gone either way.
+	/// </summary>
+	void Leave()
+	{
+		state = null;
+		if ( dying ) FinishDeath();
+		else GameObject.Destroy();
+	}
+
+	void Tick()
+	{
+		if ( looked > 0.25f )
+		{
+			looked = 0;
+			player = null;
+			foreach ( var candidate in Scene.FindAllWithTag( "player" ) )
+				if ( !player.IsValid() || candidate.WorldPosition.DistanceSquared( WorldPosition ) < player.WorldPosition.DistanceSquared( WorldPosition ) ) player = candidate;
+		}
+		float distance = player.IsValid() ? player.WorldPosition.Distance( WorldPosition ) : float.MaxValue;
+
+		// Fallen out of the world, it is put back where it began.
+		if ( WorldPosition.z < origin.z - 2000 )
+		{
+			WorldPosition = origin;
+			GetComponent<NavMeshAgent>()?.SetAgentPosition( origin );
+			if ( GetComponent<Rigidbody>() is { } body ) body.Velocity = default;
+		}
+
+		Move();
+		bool moving = Movement is { IsMoving: true };
+		if ( state.Sequence is not null ) Play( state.Sequence, state.Loops, state.Rate );
+		else if ( (moving ? MoveSequence ?? IdleSequence : IdleSequence ?? MoveSequence) is { } standing ) Play( standing, true, 1 );
+
+		while ( cue < state.Cues.Count && state.Cues[cue].Time <= entered )
+		{
+			Cue( States.IndexOf( state ), cue );
+			cue++;
+		}
+
+		if ( !struck && player.IsValid() )
+		{
+			foreach ( var region in state.Regions )
+			{
+				if ( entered < region.From || entered > region.Until ) continue;
+				var within = WorldTransform.PointToLocal( player.WorldPosition + Vector3.Up * 24 ) - region.Center;
+				if ( MathF.Abs( within.x ) > region.Extents.x + 16 || MathF.Abs( within.y ) > region.Extents.y + 16 || MathF.Abs( within.z ) > region.Extents.z + 32 ) continue;
+				struck = true;
+				player.GetComponentInParent<IDamageable>()?.OnDamage( new DamageInfo( region.Damage, GameObject, GameObject ) { Origin = WorldPosition, Position = player.WorldPosition } );
+				break;
+			}
+		}
+
+		var fired = Fired( state.Triggers, distance ) ?? Fired( GlobalTriggers, distance );
+		hurt = false;
+		if ( fired is null )
+		{
+			// A death that nothing ends is over when it has played.
+			if ( dying && entered > MathF.Max( state.Length, 1 ) + 4 ) Leave();
+			return;
+		}
+		Enter( fired.Among.Count > 0 ? fired.Among[Game.Random.Int( 0, fired.Among.Count - 1 )] : fired.Next );
+	}
+
+	EnemyTrigger Fired( List<EnemyTrigger> triggers, float distance )
+	{
+		foreach ( var trigger in triggers )
+		{
+			int held = 0;
+			if ( entered >= trigger.Time ) held |= EnemyTrigger.Timed;
+			if ( distance <= trigger.Distance ) held |= EnemyTrigger.Near;
+			if ( distance >= trigger.Distance && distance < float.MaxValue ) held |= EnemyTrigger.Far;
+			if ( !state.Loops && entered >= state.Length ) held |= EnemyTrigger.Played;
+			if ( arrived ) held |= EnemyTrigger.Arrived;
+			if ( struck ) held |= EnemyTrigger.Struck;
+			if ( hurt && !dying ) held |= EnemyTrigger.Hurt;
+
+			// A kind this does not know of never holds.
+			bool fires = trigger.All ? trigger.Kinds != 0 && (trigger.Kinds & held) == trigger.Kinds : (trigger.Kinds & held & EnemyTrigger.Known) != 0;
+			if ( !fires ) continue;
+			if ( trigger.Among.Count == 0 && Find( trigger.Next ) is null && !(dying || state.DestroyOnExit) ) continue;
+			return trigger;
+		}
+		return null;
+	}
+
+	void Move()
+	{
+		switch ( state.Movement )
+		{
+			case EnemyMovement.FacePlayer:
+				if ( player.IsValid() ) Face( player.WorldPosition );
+				break;
+			case EnemyMovement.SeekPlayer:
+				if ( player.IsValid() ) Go( player.WorldPosition, 24 );
+				break;
+			case EnemyMovement.FleeFromPlayer:
+				if ( player.IsValid() ) Go( WorldPosition + (WorldPosition - player.WorldPosition).WithZ( 0 ).Normal * 400, 8 );
+				break;
+			case EnemyMovement.Launched:
+				{
+					if ( arrived ) break;
+					velocity += Vector3.Down * Gravity * Time.Delta;
+					var to = WorldPosition + velocity * Time.Delta;
+					var hit = Scene.Trace.Ray( WorldPosition + Vector3.Up * 4, to + Vector3.Up * 4 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "player", "npc", "trigger" ).Run();
+					if ( !hit.Hit )
+					{
+						WorldPosition = to;
+						break;
+					}
+
+					// It comes down where it lands; a wall only stops it going on.
+					if ( hit.Normal.z > 0.5f && velocity.z <= 0 )
+					{
+						WorldPosition = hit.HitPosition;
+						arrived = true;
+					}
+					else
+					{
+						velocity = velocity.WithX( 0 ).WithY( 0 ).WithZ( MathF.Min( velocity.z, 0 ) );
+					}
+					break;
+				}
+			case EnemyMovement.ReturnToOrigin:
+				if ( arrived ) WorldRotation = Rotation.Slerp( WorldRotation, facing, Time.Delta * 6 );
+				else Go( origin, 8 );
+				break;
+			case EnemyMovement.Wander:
+				if ( arrived && wander )
+				{
+					arrived = false;
+					sent = 10;
+					goal = origin + new Vector3( Game.Random.Float( -1, 1 ), Game.Random.Float( -1, 1 ), 0 ).Normal * Game.Random.Float( 0, state.WanderRadius );
+				}
+				bool was = arrived;
+				if ( !arrived ) Go( goal == default ? origin : goal, 8 );
+				if ( arrived && !was ) wander = state.WanderDelay;
+				break;
+			case EnemyMovement.Waypoints or EnemyMovement.WaypointsLooped or EnemyMovement.WaypointsReversed or EnemyMovement.WaypointsReversedLooped:
+				{
+					if ( Waypoints.Count == 0 )
+					{
+						arrived = true;
+						break;
+					}
+					if ( arrived ) break;
+					waypoint = Math.Clamp( waypoint, 0, Waypoints.Count - 1 );
+					if ( WorldPosition.WithZ( 0 ).Distance( Waypoints[waypoint].WithZ( 0 ) ) > 20 )
+					{
+						Go( Waypoints[waypoint], 8 );
+						bool reached = arrived;
+						arrived = false;
+						if ( !reached ) break;
+					}
+					bool back = state.Movement is EnemyMovement.WaypointsReversed or EnemyMovement.WaypointsReversedLooped;
+					bool loops = state.Movement is EnemyMovement.WaypointsLooped or EnemyMovement.WaypointsReversedLooped;
+					int next = waypoint + (back ? -1 : 1);
+					if ( next < 0 || next >= Waypoints.Count )
+					{
+						if ( !loops )
+						{
+							arrived = true;
+							Movement?.Stop();
+							break;
+						}
+						next = back ? Waypoints.Count - 1 : 0;
+					}
+					waypoint = next;
+					sent = 10;
+					break;
+				}
+		}
+	}
+
+	/// <summary>
+	/// Heads for a place, and knows when it is there.
+	/// </summary>
+	void Go( Vector3 target, float reach )
+	{
+		if ( WorldPosition.WithZ( 0 ).Distance( target.WithZ( 0 ) ) <= reach + 4 )
+		{
+			arrived = true;
+			return;
+		}
+
+		// Somewhere it cannot get to is as good as got to once it has stopped getting nearer.
+		if ( WorldPosition.Distance( held ) > 6 )
+		{
+			held = WorldPosition;
+			still = 0;
+		}
+		else if ( still > 1.5f )
+		{
+			still = 0;
+			arrived = true;
+			return;
+		}
+		if ( sent < 0.3f && goal.Distance( target ) < 24 ) return;
+		sent = 0;
+		goal = target;
+		if ( Movement.IsValid() ) Movement.MoveTo( target, reach, Speed );
+	}
+
+	void Face( Vector3 target )
+	{
+		var toward = (target - WorldPosition).WithZ( 0 );
+		if ( toward.LengthSquared < 1 ) return;
+		float from = WorldRotation.Yaw(), turn = Rotation.LookAt( toward ).Yaw() - from;
+		turn -= MathF.Round( turn / 360 ) * 360;
+		WorldRotation = Rotation.FromYaw( from + Math.Clamp( turn, -TurnRate * Time.Delta, TurnRate * Time.Delta ) );
+	}
+
+	// What falls in Spyro's worlds falls as fast as anything of Unreal's: 980 centimetres a second, each second.
+	const float Gravity = 980 / 2.54f;
+
+	[Rpc.Broadcast]
+	void Burst( string effect, Vector3 at )
+	{
+		if ( PrefabFile.Load( effect ) is not { } prefab ) return;
+		var spawned = GameObject.Clone( prefab, new Transform( at, WorldRotation ) );
+		spawned.NetworkMode = NetworkMode.Never;
+	}
+
+	[Rpc.Broadcast]
+	void Cue( int stateIndex, int cueIndex )
+	{
+		if ( stateIndex < 0 || stateIndex >= States.Count || cueIndex < 0 || cueIndex >= States[stateIndex].Cues.Count ) return;
+		var made = States[stateIndex].Cues[cueIndex];
+		if ( made.Sound is not null && GameResource.Load<SoundEvent>( made.Sound ) is { } sound ) Sound.Play( sound, WorldPosition );
+		if ( made.Effect is not null && PrefabFile.Load( made.Effect ) is { } effect )
+		{
+			var spawned = GameObject.Clone( effect, new Transform( WorldTransform.PointToWorld( made.Offset ), WorldRotation ) );
+			spawned.NetworkMode = NetworkMode.Never;
+		}
+	}
+
+	// Whatever hits an enemy takes one of its hit points, as a charge or a flame does.
+	protected override void OnDamaging( IDamageable.DamageEvent e ) => e.AcceptedDamage = MathF.Min( e.AcceptedDamage, 1 );
+
+	protected override void OnDamaged( IDamageable.DamageEvent e )
+	{
+		hurt = true;
+		struckFrom = e.Instigator.IsValid() ? e.Instigator.WorldPosition : WorldPosition + WorldRotation.Forward;
+	}
+
+	protected override bool BeginDeathSequence( IDamageable.DeathEvent death )
+	{
+		if ( state is null ) return false;
+
+		// The state it dies in is the one its being hurt leads to.
+		EnemyState last = null;
+		foreach ( var list in new[] { state.Triggers, GlobalTriggers } )
+			foreach ( var trigger in list )
+				if ( last is null && (trigger.Kinds & EnemyTrigger.Hurt) != 0 ) last = Find( trigger.Next );
+		last ??= States.Find( s => s.Name is not null && s.Name.Contains( "Death", StringComparison.OrdinalIgnoreCase ) );
+		if ( last is null ) return false;
+		if ( state.ExitEffect is { } burst ) Burst( burst, WorldPosition );
+		struckFrom = death.Instigator.IsValid() ? death.Instigator.WorldPosition : struckFrom;
+		state = null;
+		Enter( last.Name );
+		dying = true;
+		return true;
+	}
+
+	protected override GameObject CreateRagdoll() => null;
+}

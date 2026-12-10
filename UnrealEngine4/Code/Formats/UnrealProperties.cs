@@ -17,11 +17,16 @@ internal sealed class UnrealProperties
 	public bool Has( string name ) => values.ContainsKey( name );
 
 	/// <summary>
-	/// Takes every property this object leaves unset from another.
+	/// Takes every property this object leaves unset from another. A struct saves only the fields changed in it,
+	/// so one both have takes its unset fields the same way.
 	/// </summary>
 	public void Fill( UnrealProperties defaults )
 	{
-		foreach ( var (name, value) in defaults.values ) values.TryAdd( name, value );
+		foreach ( var (name, value) in defaults.values )
+		{
+			if ( !values.TryGetValue( name, out var own ) ) values[name] = value;
+			else if ( own is UnrealProperties inner && value is UnrealProperties under && !ReferenceEquals( inner, under ) ) inner.Fill( under );
+		}
 	}
 	public object Get( string name ) => values.GetValueOrDefault( name );
 

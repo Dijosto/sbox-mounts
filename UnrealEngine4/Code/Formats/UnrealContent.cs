@@ -89,11 +89,10 @@ internal sealed class UnrealContent
 	{
 		if ( reference.IsNull ) return null;
 		if ( reference.Index > 0 ) return new UnrealExport( reference.Package, reference.Package.Exports[reference.Index - 1] );
-		string path = reference.Path;
-		int dot = path.IndexOf( '.' );
-		if ( dot < 0 ) return null;
-		var package = Package( path[..dot] );
-		return package?.FindPath( path[(dot + 1)..] ) is { } export ? new UnrealExport( package, export ) : null;
+		var (name, chain) = reference.Package.ObjectChain( reference.Index );
+		if ( chain.Length == 0 ) return null;
+		var package = Package( name );
+		return package?.FindChain( chain ) is { } export ? new UnrealExport( package, export ) : null;
 	}
 
 	/// <summary>

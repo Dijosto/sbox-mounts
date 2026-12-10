@@ -117,7 +117,9 @@ public abstract partial class UnrealGameMount
 			}
 		}
 
-		if ( inputs.Opacity.Texture is null && inputs.Color is not null && (material.IsMasked || material.IsTranslucent) ) inputs.Opacity = (inputs.Color, 3);
+		// A picture cuts its own shape only if it was saved with one: a master may be cut by something it works out,
+		// a character's dissolving away for one, and its picture then has no alpha to read.
+		if ( inputs.Opacity.Texture is null && inputs.Color is not null && (material.IsMasked || material.IsTranslucent) && HasAlpha( material.Textures.GetValueOrDefault( inputs.Color ) ?? inputs.Color ) ) inputs.Opacity = (inputs.Color, 3);
 		return inputs;
 	}
 

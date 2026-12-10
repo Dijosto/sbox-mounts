@@ -174,11 +174,28 @@ internal sealed class UnrealPackage
 	}
 
 	/// <summary>
+	/// The names that lead to an object from its package, outermost first, and the package they start in.
+	/// A name may itself hold a dot or a colon, which a path written out cannot tell from its own.
+	/// </summary>
+	public (string Package, string[] Names) ObjectChain( int index )
+	{
+		var chain = new System.Collections.Generic.List<string>();
+		int i = index;
+		for ( ; i != 0 && !(i < 0 && Outer( i ) == 0); i = Outer( i ) ) chain.Add( ObjectName( i ) );
+		chain.Reverse();
+		return (i < 0 ? Imports[-i - 1].Name : Name, chain.ToArray());
+	}
+
+	/// <summary>
 	/// Finds an export by its path inside the package: Object, or Object:Inner.Deeper.
 	/// </summary>
-	public Export FindPath( string path )
+	public Export FindPath( string path ) => FindChain( path.Split( ':', '.' ) );
+
+	/// <summary>
+	/// Finds an export by the names that lead to it, outermost first.
+	/// </summary>
+	public Export FindChain( string[] parts )
 	{
-		var parts = path.Split( ':', '.' );
 		foreach ( var export in Exports )
 		{
 			if ( !string.Equals( export.Name, parts[^1], StringComparison.OrdinalIgnoreCase ) ) continue;
