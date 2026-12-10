@@ -126,6 +126,9 @@ public sealed class EnemyState
 public sealed class Enemy : BaseNpc
 {
 	[Property] public List<EnemyState> States { get; set; } = [];
+
+	/// <summary>What it leaves behind when it is beaten, as prefabs: the gems it was carrying.</summary>
+	[Property] public List<string> Drops { get; set; } = [];
 	[Property] public List<EnemyTrigger> GlobalTriggers { get; set; } = [];
 	[Property] public string InitialState { get; set; }
 	[Property] public string IdleSequence { get; set; }
@@ -531,6 +534,7 @@ public sealed class Enemy : BaseNpc
 		if ( last is null ) return false;
 		if ( state.ExitEffect is { } burst ) Burst( burst, WorldPosition );
 		struckFrom = death.Instigator.IsValid() ? death.Instigator.WorldPosition : struckFrom;
+		Loot.Spill( Drops, WorldPosition + Vector3.Up * 16 );
 		state = null;
 		Enter( last.Name );
 		dying = true;

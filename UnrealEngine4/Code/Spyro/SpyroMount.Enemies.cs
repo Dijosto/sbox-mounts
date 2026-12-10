@@ -45,6 +45,7 @@ public sealed partial class SpyroMount
 			loader.Tags.Add( "npc" );
 			context.Add( ResourceType.PrefabFile, $"entities/npcs/{file}.prefab", loader );
 		}
+		AddLoot( context, blueprints );
 	}
 
 	/// <summary>
@@ -104,7 +105,7 @@ public sealed partial class SpyroMount
 			if ( placed.Owner?.Object( "RootComponent" ).Name is not { } root || root == placed.Name ) PlaceSpawn( parent, placed, false );
 			return true;
 		}
-		if ( PlaceLoot( parent, placed ) ) return true;
+		if ( PlaceLoot( parent, placed ) || PlaceChest( parent, placed ) ) return true;
 		if ( placed.Class == "FalconEnemyStateComponent" ) return true;
 		var siblings = placed.Level.Siblings( placed );
 		if ( !siblings.Exists( s => s.Class == "FalconEnemyComponent" ) ) return false;
@@ -129,6 +130,8 @@ public sealed partial class SpyroMount
 			return true;
 		}
 
+		enemy.Drops = Holds( placed );
+
 		// It stands on its feet, where its capsule's middle was.
 		go.WorldPosition -= Vector3.Up * capsule.Properties.Float( "CapsuleHalfHeight", 88 ) * capsule.Scale.z * Scale;
 
@@ -150,50 +153,6 @@ public sealed partial class SpyroMount
 			}
 		}
 		Game.ActiveScene.NavMesh.IsEnabled = true;
-		return true;
-	}
-
-	/// <summary>
-	/// A gem, or whatever else is to be picked up: all its actor is made of goes under one object, which is gone
-	/// when a player has walked into it.
-	/// </summary>
-	bool PlaceLoot( GameObject parent, UnrealLevel.Placed placed )
-	{
-		if ( placed.Owner is not { } actor || !actor.Has( "LootValue" ) || !actor.Has( "LootCollectedSFX" ) ) return false;
-		if ( actor.Object( "RootComponent" ).Name != placed.Name ) return true;
-
-		var go = Stand( parent, placed );
-		go.Name = Spaced( (placed.OwnerClass ?? "Loot").Replace( "BP_", "" ).Replace( "_C", "" ).Replace( "_", " " ) );
-		go.IsStatic = false;
-		go.WorldScale = 1;
-		go.NetworkMode = NetworkMode.Object;
-		float reach = 0;
-		var middle = Vector3.Zero;
-		foreach ( var part in placed.Level.Siblings( placed ) )
-		{
-			// The region it is taken in is its own to make; a decal under it and what marks its path in the editor are not drawn.
-			if ( part.Class == "SphereComponent" )
-			{
-				if ( part.Name != "CollectionRegion" ) continue;
-				reach = part.Properties.Float( "SphereRadius", 32 ) * MathF.Abs( part.Scale.z ) * Scale;
-				middle = go.WorldTransform.PointToLocal( ToEngine( part.Position ) );
-				continue;
-			}
-			PlaceComponent( go, part );
-		}
-		foreach ( var child in go.Children ) child.IsStatic = false;
-
-		// It is walked through, not into.
-		foreach ( var solid in go.GetComponentsInChildren<Collider>().ToList() ) solid.Destroy();
-
-		var region = go.AddComponent<SphereCollider>();
-		region.IsTrigger = true;
-		region.Radius = reach > 0 ? reach : 24;
-		region.Center = middle;
-		var loot = go.AddComponent<Loot>();
-		loot.Value = actor.Int( "LootValue", 1 );
-		loot.CollectSound = SoundEventUri( actor.Object( "LootCollectedSFX" ).Path );
-		loot.CollectEffect = actor.Object( "LootCollectedVFX" ).Path is { } effect ? ResourceUri( effect, "prefab" ) : null;
 		return true;
 	}
 

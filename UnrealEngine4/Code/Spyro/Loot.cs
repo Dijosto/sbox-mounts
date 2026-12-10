@@ -1,5 +1,6 @@
 using Sandbox;
 using System;
+using System.Collections.Generic;
 
 namespace UnrealEngine4.Spyro;
 
@@ -10,6 +11,9 @@ namespace UnrealEngine4.Spyro;
 [Title( "Spyro Loot" ), Category( "Spyro" ), Icon( "diamond" )]
 public sealed class Loot : Component, Component.ITriggerListener
 {
+	/// <summary>What it is called.</summary>
+	[Property] public string Title { get; set; }
+
 	/// <summary>What it is worth to whoever takes it.</summary>
 	[Property] public int Value { get; set; } = 1;
 
@@ -18,6 +22,70 @@ public sealed class Loot : Component, Component.ITriggerListener
 
 	/// <summary>The effect left where it lay.</summary>
 	[Property] public string CollectEffect { get; set; }
+
+	/// <summary>How long after it lands it can first be taken.</summary>
+	[Property] public float Wait { get; set; } = 0.3f;
+
+	/// <summary>
+	/// Throws items out of something broken or beaten: each springs up and comes down a little way off. Host only.
+	/// </summary>
+	public static void Spill( List<string> items, Vector3 from )
+	{
+		if ( !Networking.IsHost || items is null ) return;
+		for ( int i = 0; i < items.Count; i++ )
+		{
+			if ( PrefabFile.Load( items[i] ) is not { } prefab ) continue;
+			var go = GameObject.Clone( prefab, new Transform( from, Rotation.FromYaw( Game.Random.Float( 0, 360 ) ) ) );
+			float turn = (i + Game.Random.Float( 0, 1 )) / items.Count * MathF.PI * 2;
+			go.Name = go.GetComponent<Loot>()?.Title ?? go.Name;
+			if ( go.GetComponent<Loot>() is { } loot ) loot.Toss( new Vector3( MathF.Cos( turn ), MathF.Sin( turn ), 0 ) * Game.Random.Float( 25, 45 ) + Vector3.Up * 190 );
+			go.NetworkSpawn();
+		}
+	}
+
+	// It falls as things fall in its own game.
+	const float Gravity = 980 / 2.54f;
+
+	Vector3 thrown;
+	bool flying;
+	TimeSince landed = 10;
+
+	void Toss( Vector3 velocity )
+	{
+		thrown = velocity;
+		flying = true;
+	}
+
+	protected override void OnFixedUpdate()
+	{
+		if ( IsProxy ) return;
+		if ( waited && !flying && landed >= Wait )
+		{
+			waited = false;
+			foreach ( var other in GetComponent<SphereCollider>()?.Touching ?? [] ) Reach( other );
+		}
+		if ( !flying ) return;
+		thrown += Vector3.Down * Gravity * Time.Delta;
+		var to = WorldPosition + thrown * Time.Delta;
+		var hit = Scene.Trace.Ray( WorldPosition + Vector3.Up * 2, to ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "player", "npc", "trigger" ).Run();
+		if ( !hit.Hit )
+		{
+			WorldPosition = to;
+			return;
+		}
+
+		// It stays where it comes down; a wall only stops it going on.
+		if ( hit.Normal.z > 0.5f && thrown.z <= 0 )
+		{
+			WorldPosition = hit.HitPosition;
+			flying = false;
+			landed = 0;
+		}
+		else
+		{
+			thrown = thrown.WithX( 0 ).WithY( 0 ).WithZ( MathF.Min( thrown.z, 0 ) );
+		}
+	}
 
 	// How long it takes to fly to its taker.
 	const float Flight = 0.25f;
@@ -28,8 +96,17 @@ public sealed class Loot : Component, Component.ITriggerListener
 
 	void ITriggerListener.OnTriggerEnter( Collider other )
 	{
+		Reach( other );
+	}
+
+	// Someone stood in it before it could be taken, and may be standing there still.
+	bool waited;
+
+	void Reach( Collider other )
+	{
 		if ( !Networking.IsHost || taker.IsValid() || !other.GameObject.Tags.Has( "player" ) ) return;
-		Take( other.GameObject.Root );
+		if ( flying || landed < Wait ) waited = true;
+		else Take( other.GameObject.Root );
 	}
 
 	[Rpc.Broadcast]
