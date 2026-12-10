@@ -1,3 +1,4 @@
+using System;
 using Sandbox;
 using UnrealEngine4.Formats;
 
@@ -11,20 +12,21 @@ public sealed partial class SpyroMount
 
 		// A hill: rock tiled over its sides, and the level's grass where a mask over the whole of it says, in the
 		// colours its fields of grass are given.
-		if ( material.Textures.ContainsKey( "Mask" ) && material.Vectors.TryGetValue( "Albedo", out var grass ) && material.Vectors.ContainsKey( "Gradient - Top" ) )
+		if ( material.Textures.ContainsKey( "Mask" ) && material.Vectors.ContainsKey( "Albedo" ) && material.Vectors.ContainsKey( "Gradient - Top" ) )
 		{
-			foreach ( string pattern in new[] { "Pattern 1", "Pattern 2" } )
-			{
-				if ( !material.Vectors.TryGetValue( $"{pattern} - Albedo", out var patch ) ) continue;
-
-				// A pattern covers about half the ground it is spread over, at the strength it is given.
-				float share = material.Scalar( $"{pattern} - Str", 0 ) * 0.5f;
-				grass = new Color( grass.r + (patch.r - grass.r) * share, grass.g + (patch.g - grass.g) * share, grass.b + (patch.b - grass.b) * share );
-			}
-
 			inputs.Blend = ("Mask", 0);
-			inputs.BlendTint = grass;
+			inputs.BlendTint = Ground( material );
 			inputs.Repeat = new Vector2( material.Scalar( "Tiling X", 1 ), material.Scalar( "Tiling Y", 1 ) );
+		}
+
+		// What grows from the ground: the ground's colour at its root, its own picture toward its tip. How soon the
+		// one gives way to the other is a power of the height up it, so over the whole of it the picture has the
+		// share that power leaves it: grass is mostly the ground's colour, a flower mostly its own.
+		if ( material.Textures.ContainsKey( "Tips - Albedo Texture" ) && material.Vectors.ContainsKey( "Albedo" ) )
+		{
+			inputs.Color ??= "Tips - Albedo Texture";
+			inputs.Wash = Ground( material );
+			inputs.WashAmount = 1 - 1 / (MathF.Max( material.Scalar( "Roots - Ground Color Falloff", 1 ), 0 ) + 1);
 		}
 
 		// Falling water. One texture holds its three masks: where its colour varies, its streaks, and its lines of
@@ -47,6 +49,24 @@ public sealed partial class SpyroMount
 		}
 
 		return inputs;
+	}
+
+	/// <summary>
+	/// The colour of a level's grassy ground, as a material that lies on it or grows from it is given it: its
+	/// colour, with the colours of the patterns spread over it.
+	/// </summary>
+	static Color Ground( UnrealMaterial material )
+	{
+		var grass = material.Vector( "Albedo", new Color( 1, 1, 1 ) );
+		foreach ( string pattern in new[] { "Pattern 1", "Pattern 2" } )
+		{
+			if ( !material.Vectors.TryGetValue( $"{pattern} - Albedo", out var patch ) ) continue;
+
+			// A pattern covers about half the ground it is spread over, at the strength it is given.
+			float share = material.Scalar( $"{pattern} - Str", 0 ) * 0.5f;
+			grass = new Color( grass.r + (patch.r - grass.r) * share, grass.g + (patch.g - grass.g) * share, grass.b + (patch.b - grass.b) * share );
+		}
+		return grass;
 	}
 
 	// How fast falling water's streaks run down it, in lengths of its texture a second.

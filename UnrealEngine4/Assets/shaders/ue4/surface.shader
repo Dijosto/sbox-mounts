@@ -47,6 +47,10 @@ public struct UnrealSurface : ISurface
 	float3 BlendTint = 1;
 	float BlendRoughness = 1;
 
+	// A colour the whole surface is washed toward, and how far.
+	float3 Wash = 1;
+	float WashAmount = 0;
+
 	float4 Read( SurfaceInput i, MaterialTexture2D texture, float2 use )
 	{
 		float4 texel = i.Sample( texture, i.Uv * UvScale + i.Time * UvScroll );
@@ -62,7 +66,7 @@ public struct UnrealSurface : ISurface
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
 		float4 color = ColorUse.x > 0 ? Read( i, ColorTexture, ColorUse ) : float4( 1, 1, 1, 1 );
-		o.Albedo = color.rgb * Tint * i.VertexTint.rgb;
+		o.Albedo = lerp( color.rgb * Tint, Wash, WashAmount ) * i.VertexTint.rgb;
 		o.AlphaTestReference = AlphaReference;
 		o.Opacity = OpacityUse.x > 0 ? Channel( i, OpacityTexture, OpacityUse ) : OpacityValue;
 		o.Additive = Additive > 0;

@@ -54,6 +54,10 @@ public abstract partial class UnrealGameMount
 
 		/// <summary>How far the textures run across the surface each second.</summary>
 		public Vector2 Scroll;
+
+		/// <summary>A colour the whole surface is washed toward, and how far: none of the way to all of it.</summary>
+		public Color Wash = new( 1, 1, 1 );
+		public float WashAmount;
 	}
 
 	/// <summary>
@@ -324,6 +328,8 @@ public abstract partial class UnrealGameMount
 		material.Set( "g_flBlendRoughness", Scalar( source, "Roughness" ) ?? 1 );
 		material.Set( "g_vUvScale", inputs.Repeat );
 		material.Set( "g_vUvScroll", inputs.Scroll );
+		material.Set( "g_vWash", new Vector3( inputs.Wash.r, inputs.Wash.g, inputs.Wash.b ) );
+		material.Set( "g_flWashAmount", inputs.WashAmount );
 		return material;
 	}
 
