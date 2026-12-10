@@ -695,14 +695,15 @@ public sealed partial class Bloon : BaseNpc
 
 	/// <summary>
 	/// What is left of a bloon let out by a pop, once the damage that popped its parent has carried over
-	/// into it: itself, or what it lets out in turn. A blimp passes none of it on.
+	/// into it: itself, or what it lets out in turn. A blimp passes none of it on. As in the game, only the
+	/// bloon hit is asked whether it can be popped: what carries over pops what is inside whatever it is.
 	/// </summary>
 	static void Release( GameModel.Bloon bloon, float damage, int cantPop, List<(GameModel.Bloon, float)> left, ref int pops )
 	{
 		if ( bloon is null ) return;
-		if ( (bloon.Immune & cantPop) != 0 || damage < bloon.Health )
+		if ( damage < bloon.Health )
 		{
-			left.Add( (bloon, (bloon.Immune & cantPop) != 0 ? bloon.Health : bloon.Health - damage) );
+			left.Add( (bloon, bloon.Health - damage) );
 			return;
 		}
 		pops++;
