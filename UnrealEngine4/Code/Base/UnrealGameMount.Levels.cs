@@ -52,7 +52,14 @@ public abstract partial class UnrealGameMount
 	void Place( GameObject parent, UnrealLevel.Placed placed )
 	{
 		if ( PlaceActor( parent, placed ) ) return;
+		PlaceComponent( parent, placed );
+	}
 
+	/// <summary>
+	/// Places one component by what kind of thing it is, whatever its actor is.
+	/// </summary>
+	internal void PlaceComponent( GameObject parent, UnrealLevel.Placed placed )
+	{
 		// What the game leaves undrawn is still there to stand on: a level's collision is often a mesh of its own.
 		if ( placed.Hidden )
 		{

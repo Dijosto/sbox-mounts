@@ -41,6 +41,13 @@ public abstract partial class UnrealGameMount
 	{
 		public string Color, Normal, Emission;
 		public (string Texture, int Channel) Roughness, Metalness, Occlusion, Opacity;
+
+		/// <summary>A mask over the whole surface, and the colour of the coat it lays over the rest.</summary>
+		public (string Texture, int Channel) Blend;
+		public Color BlendTint = new( 1, 1, 1 );
+
+		/// <summary>How many times the surface's textures repeat across its uv.</summary>
+		public Vector2 Repeat = Vector2.One;
 	}
 
 	/// <summary>
@@ -306,6 +313,10 @@ public abstract partial class UnrealGameMount
 		Bind( material, source, "Metalness", inputs.Metalness.Texture, inputs.Metalness.Channel );
 		Bind( material, source, "Occlusion", inputs.Occlusion.Texture, inputs.Occlusion.Channel );
 		Bind( material, source, "Opacity", inputs.Opacity.Texture, inputs.Opacity.Channel );
+		Bind( material, source, "Blend", inputs.Blend.Texture, inputs.Blend.Channel );
+		material.Set( "g_vBlendTint", new Vector3( inputs.BlendTint.r, inputs.BlendTint.g, inputs.BlendTint.b ) );
+		material.Set( "g_flBlendRoughness", Scalar( source, "Roughness" ) ?? 1 );
+		material.Set( "g_vUvScale", inputs.Repeat );
 		return material;
 	}
 

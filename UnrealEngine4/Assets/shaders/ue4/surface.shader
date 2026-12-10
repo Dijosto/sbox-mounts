@@ -17,6 +17,9 @@ public struct UnrealSurface : ISurface
 	Texture2D OcclusionTexture;
 	Texture2D OpacityTexture;
 
+	// A second coat laid over the first where a mask says, as grass lies over the rock of a hill.
+	Texture2D BlendTexture;
+
 	// For each input: whether a texture is bound (1, or 2 when it holds sRGB), and the channel read.
 	float2 ColorUse;
 	float2 NormalUse;
@@ -25,6 +28,7 @@ public struct UnrealSurface : ISurface
 	float2 MetalnessUse;
 	float2 OcclusionUse;
 	float2 OpacityUse;
+	float2 BlendUse;
 
 	float AlphaReference = 0.3333;
 	float Unlit;
@@ -35,9 +39,14 @@ public struct UnrealSurface : ISurface
 	float MetalnessValue = 0;
 	float3 EmissionScale = 1;
 
+	// How many times the surface's textures repeat across its uv, and the coat's colour and roughness.
+	float2 UvScale = 1;
+	float3 BlendTint = 1;
+	float BlendRoughness = 1;
+
 	float4 Read( SurfaceInput i, MaterialTexture2D texture, float2 use )
 	{
-		float4 texel = i.Sample( texture, i.Uv );
+		float4 texel = i.Sample( texture, i.Uv * UvScale );
 		if ( use.x > 1.5 ) texel.rgb = SrgbGammaToLinear( texel.rgb );
 		return texel;
 	}
@@ -58,11 +67,18 @@ public struct UnrealSurface : ISurface
 		// Unreal's normal maps keep X and Y, with green pointing down the texture.
 		if ( NormalUse.x > 0 )
 		{
-			float3 normal = ComputeNormalFromRGTexture( i.Sample( NormalTexture, i.Uv ).xy );
+			float3 normal = ComputeNormalFromRGTexture( i.Sample( NormalTexture, i.Uv * UvScale ).xy );
 			o.Normal = TransformNormal( normal, i.Normal, i.TangentU, i.TangentV );
 		}
 
 		o.Roughness = RoughnessUse.x > 0 ? Channel( i, RoughnessTexture, RoughnessUse ) : RoughnessValue;
+		if ( BlendUse.x > 0 )
+		{
+			// The mask is laid out over the whole surface, not repeated with its textures.
+			float coat = saturate( i.Sample( BlendTexture, i.Uv )[int( BlendUse.y )] );
+			o.Albedo = lerp( o.Albedo, BlendTint * i.VertexTint.rgb, coat );
+			o.Roughness = lerp( o.Roughness, BlendRoughness, coat );
+		}
 		o.Metalness = MetalnessUse.x > 0 ? Channel( i, MetalnessTexture, MetalnessUse ) : MetalnessValue;
 		if ( OcclusionUse.x > 0 ) o.AmbientOcclusion = Channel( i, OcclusionTexture, OcclusionUse );
 		if ( EmissionUse.x > 0 ) o.Emission = Read( i, EmissionTexture, EmissionUse ).rgb * EmissionScale;
