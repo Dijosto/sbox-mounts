@@ -151,6 +151,8 @@ public abstract partial class UnrealGameMount
 
 		var renderer = Stand( parent, placed ).AddComponent<SkinnedModelRenderer>();
 		renderer.Model = model;
+		Reskin( renderer, placed.Properties.Array( "OverrideMaterials" ), true );
+		if ( !placed.Properties.Bool( "CastShadow", true ) || !placed.Properties.Bool( "bCastDynamicShadow", true ) ) renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
 		string wanted = placed.Properties.String( "AnimationMode" ) == "EAnimationMode::AnimationSingleNode" ? placed.Properties.Struct( "AnimationData" )?.Object( "AnimToPlay" ).Name : null;
 		string animation = null, idle = null;
 		for ( int i = 0; i < model.AnimationCount; i++ )
@@ -166,6 +168,22 @@ public abstract partial class UnrealGameMount
 		if ( animation is null ) return;
 		renderer.UseAnimGraph = false;
 		renderer.Sequence.Name = animation;
+	}
+
+	/// <summary>
+	/// Dresses a placed mesh in the materials its component gives in place of the mesh's own.
+	/// </summary>
+	void Reskin( ModelRenderer renderer, object[] overrides, bool rigged = false )
+	{
+		for ( int i = 0; i < overrides.Length; i++ )
+		{
+			// Loaded by its place in the mount: a scene keeps its materials by their paths.
+			if ( overrides[i] is not UnrealObject { IsNull: false } material || Content.Find( material.Path ) is not { } found ) continue;
+
+			// A second layer over a rigged mesh is a state its actor blends in as it plays, a flower's scorching for one: it starts as the mesh's own.
+			if ( rigged && UnrealMaterial.Read( found, masters ).Textures.ContainsKey( "Diffuse Map L2" ) ) continue;
+			if ( Material.Load( ResourceUri( material.Path, "vmat" ) ) is { } replacement ) renderer.Materials.SetOverride( i, replacement );
+		}
 	}
 
 	void PlaceMesh( GameObject parent, UnrealLevel.Placed placed, bool drawn = true )
@@ -198,13 +216,8 @@ public abstract partial class UnrealGameMount
 		{
 			var renderer = obj.AddComponent<ModelRenderer>();
 			renderer.Model = model;
-			for ( int i = 0; i < overrides.Length; i++ )
-			{
-				// Loaded by its place in the mount: a scene keeps its materials by their paths.
-				if ( overrides[i] is not UnrealObject { IsNull: false } material || Content.Find( material.Path ) is null ) continue;
-				if ( Material.Load( ResourceUri( material.Path, "vmat" ) ) is { } replacement ) renderer.Materials.SetOverride( i, replacement );
-			}
-			if ( !placed.Properties.Bool( "CastShadow", true ) ) renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+			Reskin( renderer, overrides );
+			if ( !placed.Properties.Bool( "CastShadow", true ) || !placed.Properties.Bool( "bCastDynamicShadow", true ) ) renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
 		}
 
 		if ( solid )
