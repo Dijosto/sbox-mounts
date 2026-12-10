@@ -23,6 +23,7 @@ public abstract partial class UnrealGameMount
 		{
 			var root = new GameObject( true, System.IO.Path.GetFileName( world ) ) { IsStatic = true };
 			Add( world, root, new HashSet<string>( StringComparer.OrdinalIgnoreCase ) );
+			Host.FinishLevel( root );
 		}
 
 		void Add( string path, GameObject root, HashSet<string> seen )
@@ -67,6 +68,9 @@ public abstract partial class UnrealGameMount
 
 		switch ( placed.Class )
 		{
+			case "CapsuleComponent" when placed.OwnerClass == "PlayerStart":
+				PlaceSpawn( parent, placed );
+				break;
 			case "StaticMeshComponent":
 				PlaceMesh( parent, placed );
 				break;
@@ -122,6 +126,11 @@ public abstract partial class UnrealGameMount
 	internal virtual bool PlaceActor( GameObject parent, UnrealLevel.Placed placed ) => false;
 
 	/// <summary>
+	/// Lets a game look over a world once every part of it is placed.
+	/// </summary>
+	internal virtual void FinishLevel( GameObject root ) { }
+
+	/// <summary>
 	/// Lets a game list what is its own: the things its blueprints make.
 	/// </summary>
 	internal virtual void AddGame( MountContext context, List<string> blueprints ) { }
@@ -161,6 +170,19 @@ public abstract partial class UnrealGameMount
 			}
 		}
 		return parts;
+	}
+
+	/// <summary>
+	/// A place players start at, where a capsule the size of one stands: on its feet, facing as it faces.
+	/// </summary>
+	internal void PlaceSpawn( GameObject parent, UnrealLevel.Placed capsule, bool standing = true )
+	{
+		var stand = Stand( parent, capsule );
+		stand.Name = capsule.OwnerName ?? stand.Name;
+		if ( standing ) stand.WorldPosition -= Vector3.Up * capsule.Properties.Float( "CapsuleHalfHeight", 88 ) * capsule.Scale.z * Scale;
+		stand.WorldRotation = Rotation.FromYaw( stand.WorldRotation.Yaw() );
+		stand.WorldScale = 1;
+		stand.AddComponent<SpawnPoint>();
 	}
 
 	static Color LightColor( UnrealProperties light ) => light.Get( "LightColor", new Color32( 255, 255, 255, 255 ) ).ToColor();

@@ -30,6 +30,8 @@ internal sealed class UnrealLevel
 		/// </summary>
 		public string OwnerClass { get; init; }
 
+		public string OwnerName { get; init; }
+
 		public UnrealProperties Owner { get; init; }
 
 		/// <summary>
@@ -71,7 +73,7 @@ internal sealed class UnrealLevel
 			var values = Properties( i + 1 );
 			// A component not drawn still stands where it is, to be walked on or into; so do all of an actor hidden in the game.
 			bool hidden = !values.Bool( "bVisible", true ) || values.Bool( "bHiddenInGame" ) || Properties( export.Outer ).Bool( "bHidden" );
-			var placed = new Placed( export.Name, type, new UnrealExport( package, export ), values, place.Position, place.Rotation, place.Scale ) { Hidden = hidden, OwnerClass = package.ClassName( package.Exports[export.Outer - 1] ), Owner = Properties( export.Outer ), Level = this };
+			var placed = new Placed( export.Name, type, new UnrealExport( package, export ), values, place.Position, place.Rotation, place.Scale ) { Hidden = hidden, OwnerClass = package.ClassName( package.Exports[export.Outer - 1] ), OwnerName = package.Exports[export.Outer - 1].Name, Owner = Properties( export.Outer ), Level = this };
 			if ( type.Contains( "InstancedStaticMeshComponent" ) ) placed = placed with { Instances = ReadInstances( placed ) };
 			Components.Add( placed );
 		}

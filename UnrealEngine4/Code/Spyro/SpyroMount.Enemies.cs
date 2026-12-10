@@ -98,6 +98,12 @@ public sealed partial class SpyroMount
 	/// </summary>
 	internal override bool PlaceActor( GameObject parent, UnrealLevel.Placed placed )
 	{
+		// A level begins where its start stands: an actor of the game's own, rooted at a capsule as a player's start is.
+		if ( placed.Class == "CapsuleComponent" && placed.OwnerName?.EndsWith( "_LevelStart", StringComparison.OrdinalIgnoreCase ) == true )
+		{
+			if ( placed.Owner?.Object( "RootComponent" ).Name is not { } root || root == placed.Name ) PlaceSpawn( parent, placed, false );
+			return true;
+		}
 		if ( placed.Class == "FalconEnemyStateComponent" ) return true;
 		var siblings = placed.Level.Siblings( placed );
 		if ( !siblings.Exists( s => s.Class == "FalconEnemyComponent" ) ) return false;
@@ -144,6 +150,26 @@ public sealed partial class SpyroMount
 		}
 		Game.ActiveScene.NavMesh.IsEnabled = true;
 		return true;
+	}
+
+	/// <summary>
+	/// Players start a level at its start. The other starts a hub has are where each of its portals lets a player
+	/// back out, and are only somewhere to begin in a world with no start of its own.
+	/// </summary>
+	internal override void FinishLevel( GameObject root )
+	{
+		var spawns = root.GetComponentsInChildren<SpawnPoint>().ToList();
+		if ( !spawns.Exists( s => s.GameObject.Name.EndsWith( "_LevelStart", StringComparison.OrdinalIgnoreCase ) ) ) return;
+		foreach ( var spawn in spawns )
+		{
+			if ( !spawn.GameObject.Name.EndsWith( "_LevelStart", StringComparison.OrdinalIgnoreCase ) )
+			{
+				spawn.GameObject.Destroy();
+				continue;
+			}
+
+			spawn.GameObject.GetOrAddComponent<LevelStart>();
+		}
 	}
 
 	/// <summary>
