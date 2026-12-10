@@ -436,7 +436,7 @@ public sealed class Projectile : Component
 		var freed = born ?? [];
 		int before = freed.Count;
 		foreach ( var mark in model.OnPop ) bloon.Mark( mark, thrower );
-		bool hurt = !model.Damages || bloon.Hurt( model.DamageTo( bloon.Stats ), model.CantPop, thrower, freed );
+		bool hurt = !model.Damages || bloon.Hurt( model.DamageTo( bloon.Stats ) + Wrath( model ), model.CantPop, thrower, freed );
 		// A bloonscrapper's draws it in, unless it is of what it leaves.
 		if ( model.SucksBut is { } leaves && bloon.IsValid() && bloon.Health > 0 && !Array.Exists( leaves, bloon.Stats.Has ) && thrower.IsValid() && thrower.GetComponent<Tower>() is { } scrapper ) scrapper.Suck( bloon );
 		// A trance takes it off its track to go round where the projectile is.
@@ -538,6 +538,22 @@ public sealed class Projectile : Component
 			bool now = made.When == when || (when == GameModel.When.Spent && made.When == GameModel.When.Midway && !(done?.Contains( made ) ?? false));
 			if ( now ) MakeOne( thrower, made, at, heading, depth );
 		}
+	}
+
+	static float fieldStrength, fieldAt = -1;
+
+	/// <summary>
+	/// What its wrath adds to a blow: so much for every so much strength of bloons on the field, up to the most.
+	/// </summary>
+	static float Wrath( GameModel.Projectile model )
+	{
+		if ( model.Wrath is not { } wrath || Game.ActiveScene is not { } scene ) return 0;
+		if ( fieldAt != Time.Now )
+		{
+			fieldAt = Time.Now;
+			fieldStrength = scene.GetAll<Bloon>().Where( b => b.Stats is not null && !b.Dying ).Sum( b => BloonKind.Strength( b.Stats ) );
+		}
+		return MathF.Min( MathF.Floor( fieldStrength / wrath.Every ) * wrath.Adds, wrath.Most );
 	}
 
 	static void MakeOne( GameObject thrower, GameModel.Made made, Vector3 at, Vector3 heading, int depth )

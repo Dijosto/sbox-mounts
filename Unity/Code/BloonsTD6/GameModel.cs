@@ -210,6 +210,12 @@ internal sealed partial class GameModel
 		public string[] SucksBut;
 
 		/// <summary>
+		/// The more bloons there are about, the harder it hits: so much more for every so much of their
+		/// strength on the field, up to the most.
+		/// </summary>
+		public (float Every, float Adds, float Most)? Wrath;
+
+		/// <summary>
 		/// How far to either side of the way it goes it touches anything, in degrees: all round if none.
 		/// </summary>
 		public float Cone;
@@ -1432,6 +1438,7 @@ internal sealed partial class GameModel
 			("ScaleProjectileModel", "ScaleDamageWithTimeModel", 1),
 			("CreateEffectWhileAttackingModel", "FigureEightPatternModel", -6),
 			("CreateEffectOnParentOnAttackModel", "FigureEightPatternModel", -7),
+			("DamageModifierWrathModel", "DamageModel", 13),
 			("ProjectileCreateEffectOnEmitModel", "ProjectileFilterModel", -2),
 			("ChangeDamageTypeModel", "CreateEffectOnAbilityEndModel", -4),
 			("BloodSacrificeModel", "ArcaneMetamorphosisModel", 4),
@@ -3460,6 +3467,13 @@ internal sealed partial class GameModel
 				case "DamageModifierForTagModel":
 					if ( ReadBonus( section, id ) is { } bonus ) projectile.Bonuses = [.. projectile.Bonuses, bonus];
 					break;
+				case "DamageModifierWrathModel":
+				{
+					// The bloons' strength on the field for each step, what a step adds, and the most it adds.
+					var wrath = Row( section, id, "i|iii" );
+					if ( (int)wrath[1] > 0 ) projectile.Wrath = ((int)wrath[1], (int)wrath[2], (int)wrath[3]);
+					break;
+				}
 				case "CreateTowerModel":
 					if ( Builds( I32( Fields( section, id, Pass, BuildSize ) ) ) is { } one ) projectile.Builds = [one];
 					break;
