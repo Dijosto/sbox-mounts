@@ -46,6 +46,7 @@ public struct UnrealSurface : ISurface
 	float2 UvScroll = 0;
 	float3 BlendTint = 1;
 	float BlendRoughness = 1;
+	float2 BlendScale = 1;
 
 	// A colour the whole surface is washed toward, and how far.
 	float3 Wash = 1;
@@ -82,7 +83,7 @@ public struct UnrealSurface : ISurface
 		if ( BlendUse.x > 0 )
 		{
 			// The mask is laid out over the whole surface, not repeated with its textures.
-			float coat = saturate( i.Sample( BlendTexture, i.Uv + i.Time * UvScroll )[int( BlendUse.y )] );
+			float coat = saturate( i.Sample( BlendTexture, i.Uv * BlendScale + i.Time * UvScroll )[int( BlendUse.y )] );
 			o.Albedo = lerp( o.Albedo, BlendTint * i.VertexTint.rgb, coat );
 			o.Roughness = lerp( o.Roughness, BlendRoughness, coat );
 		}

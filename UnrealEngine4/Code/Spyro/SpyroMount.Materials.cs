@@ -48,8 +48,48 @@ public sealed partial class SpyroMount
 			inputs.Scroll = new Vector2( 0, -WaterFall );
 		}
 
+		// A field of lava: a picture of grey cloud, drifting, its dark the lava's own colour and its light the colour
+		// of where it is hottest, giving off its own light.
+		if ( material.Vectors.TryGetValue( "LavaColor", out var lava ) && material.Vectors.TryGetValue( "LavaFlowColor", out var flowing ) )
+		{
+			string cloud = null;
+			foreach ( var (texture, sampler) in material.Samples )
+				if ( sampler == "SAMPLERTYPE_Color" && (cloud is null || texture.Contains( "Lava_C", StringComparison.OrdinalIgnoreCase )) ) cloud = texture;
+			inputs.Color = null;
+			inputs.Tint = lava;
+			if ( cloud is not null )
+			{
+				inputs.Blend = (cloud, 0);
+				inputs.BlendTint = material.Vector( "ContactColor", flowing );
+				float tiles = MathF.Max( material.Scalar( "None", 1 ), 1 );
+				inputs.BlendRepeat = new Vector2( tiles, tiles );
+			}
+			inputs.Unlit = true;
+			inputs.Scroll = new Vector2( 0, LavaDrift );
+		}
+
+		// Lava that flows: its two colours between them, moving as it is set to, giving off its own light.
+		else if ( material.Vectors.TryGetValue( "LavaColor", out var molten ) && material.Vectors.TryGetValue( "LavaColor2", out var cooler ) )
+		{
+			inputs.Color = null;
+			inputs.Tint = new Color( (molten.r + cooler.r) * 0.5f, (molten.g + cooler.g) * 0.5f, (molten.b + cooler.b) * 0.5f );
+			inputs.Unlit = true;
+			inputs.Scroll = new Vector2( material.Scalar( "Lava_Speed_X", 0 ), material.Scalar( "Lava_Speed_Y", 0 ) );
+		}
+
+		// A surface given two colours and no picture of its own is the first of them: what its master samples
+		// besides is the shape it is cut to.
+		else if ( material.Textures.Count == 0 && inputs.Tint is null && material.Vectors.TryGetValue( "Color01", out var first ) && material.Vectors.ContainsKey( "Color02" ) )
+		{
+			inputs.Color = null;
+			inputs.Tint = first.WithAlpha( 1 );
+		}
+
 		return inputs;
 	}
+
+	// How fast a field of lava's cloud drifts, in lengths of its texture a second.
+	const float LavaDrift = 0.01f;
 
 	/// <summary>
 	/// The colour of a level's grassy ground, as a material that lies on it or grows from it is given it: its

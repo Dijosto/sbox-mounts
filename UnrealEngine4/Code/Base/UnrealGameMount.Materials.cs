@@ -49,6 +49,12 @@ public abstract partial class UnrealGameMount
 		/// <summary>How many times the surface's textures repeat across its uv.</summary>
 		public Vector2 Repeat = Vector2.One;
 
+		/// <summary>How many times the coat's mask repeats across the surface: once, laid over the whole of it, unless said.</summary>
+		public Vector2 BlendRepeat = Vector2.One;
+
+		/// <summary>Whether the surface gives off its own colour, unlit, where the material's own word on it is to be overruled.</summary>
+		public bool? Unlit;
+
 		/// <summary>The colour the surface is, where its game's own material says so in a way of its own.</summary>
 		public Color? Tint;
 
@@ -278,7 +284,7 @@ public abstract partial class UnrealGameMount
 		material.SetFeature( "F_ADDITIVE_BLEND", additive ? 1 : 0 );
 		material.SetFeature( "F_RENDER_BACKFACES", source.TwoSided ? 1 : 0 );
 		material.Set( "g_flAlphaReference", source.OpacityClip );
-		material.Set( "g_flUnlit", source.IsUnlit ? 1f : 0f );
+		material.Set( "g_flUnlit", (inputs.Unlit ?? source.IsUnlit) ? 1f : 0f );
 		material.Set( "g_flAdditive", additive ? 1f : 0f );
 
 		// A surface with no colour texture is the colour its material names; one that only adds light starts from black.
@@ -328,6 +334,7 @@ public abstract partial class UnrealGameMount
 		material.Set( "g_flBlendRoughness", Scalar( source, "Roughness" ) ?? 1 );
 		material.Set( "g_vUvScale", inputs.Repeat );
 		material.Set( "g_vUvScroll", inputs.Scroll );
+		material.Set( "g_vBlendScale", inputs.BlendRepeat );
 		material.Set( "g_vWash", new Vector3( inputs.Wash.r, inputs.Wash.g, inputs.Wash.b ) );
 		material.Set( "g_flWashAmount", inputs.WashAmount );
 		return material;
