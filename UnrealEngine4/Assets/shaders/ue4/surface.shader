@@ -1,9 +1,17 @@
 // An Unreal material's surface: each input reads one channel of whichever texture the material's master packs it in.
 import sbox.surface.v1;
 
-[Features( FeatureSet.Sbox ), VertexLayout( VertexLayout.Standard )]
+// What a mesh's vertices are painted with: masks for a material to read, not a colour of its own.
+public struct UnrealPaint
+{
+	public float4 Color : COLOR0;
+}
+
+[Features( FeatureSet.Sbox ), VertexLayout( VertexLayout.Standard ), Stream( Stream.Color )]
 public struct UnrealSurface : ISurface
 {
+	typealias Varyings = UnrealPaint;
+
 	[Feature, AlphaTest] bool AlphaTest;
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
 	[Feature, Blend( BlendMode.Additive )] bool AdditiveBlend;
@@ -49,6 +57,7 @@ public struct UnrealSurface : ISurface
 	float Additive;
 	float3 Tint = 1;
 	float OpacityValue = 1;
+	float FacingFade;
 	float RoughnessValue = 0.5;
 	float MetalnessValue = 0;
 	float3 EmissionScale = 1;
@@ -69,6 +78,9 @@ public struct UnrealSurface : ISurface
 	float2 UvScale2 = 1;
 	float3 LayerShape = float3( 0, 1, 0 );
 
+	// Whether the second layer lies where the paint is least, and whether the vertices' colour shades the surface.
+	float2 LayerPaint;
+
 	// How much more or less than its picture each layer's colour is saturated.
 	float Saturation;
 	float Saturation2;
@@ -77,19 +89,19 @@ public struct UnrealSurface : ISurface
 	float3 Wash = 1;
 	float WashAmount = 0;
 
-	float4 Read( SurfaceInput i, MaterialTexture2D texture, float2 use )
+	float4 Read( SurfaceInput<Varyings> i, MaterialTexture2D texture, float2 use )
 	{
 		float4 texel = i.Sample( texture, i.Uv * UvScale + i.Time * UvScroll );
 		if ( use.x > 1.5 ) texel.rgb = SrgbGammaToLinear( texel.rgb );
 		return texel;
 	}
 
-	float Channel( SurfaceInput i, MaterialTexture2D texture, float2 use )
+	float Channel( SurfaceInput<Varyings> i, MaterialTexture2D texture, float2 use )
 	{
 		return Read( i, texture, use )[int( use.y )];
 	}
 
-	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
+	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		float4 color = ColorUse.x > 0 ? Read( i, ColorTexture, ColorUse ) : float4( 1, 1, 1, 1 );
 		color.rgb = lerp( dot( color.rgb, float3( 0.3, 0.59, 0.11 ) ), color.rgb, 1 + Saturation );
@@ -100,7 +112,8 @@ public struct UnrealSurface : ISurface
 		float2 uv2 = i.Uv * UvScale2;
 		if ( Layered > 0 )
 		{
-			layer = saturate( ( i.VertexTint.r + LayerShape.x - 0.5 ) / max( LayerShape.y, 0.01 ) + 0.5 );
+			float paint = LayerPaint.x > 0 ? 1 - i.Varyings.Color.a : i.Varyings.Color.a;
+			layer = saturate( ( paint + LayerShape.x - 0.5 ) / max( LayerShape.y, 0.01 ) + 0.5 );
 			if ( LayerMapUse.x > 0 )
 			{
 				float height = i.Sample( LayerMapTexture, i.Uv * UvScale )[int( LayerMapUse.y )];
@@ -114,7 +127,8 @@ public struct UnrealSurface : ISurface
 				if ( Color2Use.x > 1.5 ) second = SrgbGammaToLinear( second );
 			}
 			second = lerp( dot( second, float3( 0.3, 0.59, 0.11 ) ), second, 1 + Saturation2 ) * Tint2;
-			o.Albedo = lerp( color.rgb * Tint, second, layer );
+			o.Albedo = lerp( color.rgb * Tint, second, layer ) * i.VertexTint.rgb;
+			if ( LayerPaint.y > 0 ) o.Albedo *= i.Varyings.Color.rgb;
 		}
 		else
 		{
@@ -122,6 +136,8 @@ public struct UnrealSurface : ISurface
 		}
 		o.AlphaTestReference = AlphaReference;
 		o.Opacity = OpacityUse.x > 0 ? Channel( i, OpacityTexture, OpacityUse ) : OpacityValue;
+		// A glow fades where its surface turns away from the eye: a shaft of light has no edge.
+		if ( FacingFade > 0 ) o.Opacity *= pow( saturate( abs( dot( normalize( i.Normal ), normalize( i.View ) ) ) ), FacingFade );
 		o.Additive = Additive > 0;
 
 		// Unreal's normal maps keep X and Y, with green pointing down the texture.

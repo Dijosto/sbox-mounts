@@ -68,6 +68,33 @@ public sealed partial class SpyroMount
 			inputs.LayerRange = material.Scalar( "Vert Alpha Range", 1 );
 		}
 
+		// A glow: a lamp's halo or a shaft of light, of one colour, as faint as its opacity, fading toward its
+		// edges where it is set to.
+		if ( material.Master == "Glow" && material.Vectors.ContainsKey( "Color" ) )
+		{
+			inputs.Tint = material.Vector( "Color", Color.White ).WithAlpha( 1 );
+			inputs.Opacity = default;
+			if ( material.Switches.TryGetValue( "Fresnel", out bool rimmed ) && rimmed ) inputs.Facing = MathF.Max( material.Scalar( "Exponent", 1 ), 0.01f );
+		}
+
+		// The surfaces of the later levels: two layers, each with its colour multiplied, the second where the
+		// vertices' paint runs out, its edge as sharp as the blend's contrast; the vertices' colour shades both.
+		if ( material.Textures.ContainsKey( "Color01" ) && material.Vectors.ContainsKey( "Color01_Multiply" ) )
+		{
+			inputs.Tint = material.Vector( "Color01_Multiply", Color.White );
+			if ( material.Textures.ContainsKey( "Color02" ) )
+			{
+				inputs.Color2 = "Color02";
+				if ( material.Textures.ContainsKey( "Normal02" ) ) inputs.Normal2 = "Normal02";
+				if ( material.Textures.ContainsKey( "ORM02" ) ) inputs.Roughness2 = ("ORM02", 1);
+				inputs.Tint2 = material.Vector( "Color02_Multiply", Color.White );
+				inputs.Repeat2 = new Vector2( material.Scalar( "UV RepeatX L2", 1 ), material.Scalar( "UV RepeatY L2", 1 ) );
+				inputs.LayerRange = 1 / (1 + 2 * MathF.Max( material.Scalar( "Blend_Contrast", 0 ), 0 ));
+				inputs.LayerFlipped = true;
+				inputs.LayerShaded = true;
+			}
+		}
+
 		// Ground's pictures repeat as it is set to, and are as saturated as it is set to.
 		if ( material.Scalars.ContainsKey( "UV RepeatX" ) && material.Scalars.ContainsKey( "Diffuse Map Saturation" ) )
 		{

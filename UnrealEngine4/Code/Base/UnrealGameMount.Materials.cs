@@ -14,29 +14,29 @@ public abstract partial class UnrealGameMount
 	readonly Dictionary<string, UnrealMaterial> masters = new( StringComparer.OrdinalIgnoreCase );
 
 	/// <summary>
-	/// Whether a material has a second layer its mesh's vertices are painted for: such a mesh hands its paint on
-	/// as its vertices' colour, where another hands on plain white.
+	/// The paint that keeps a material of two layers to its first, for a mesh that is not painted for it; none for
+	/// a material of one layer.
 	/// </summary>
-	internal bool Painted( string path )
+	internal byte? FirstLayerPaint( string path )
 	{
-		if ( path is null ) return false;
+		if ( path is null ) return null;
 		lock ( painted )
 		{
-			if ( painted.TryGetValue( path, out bool known ) ) return known;
+			if ( painted.TryGetValue( path, out var known ) ) return known;
 		}
-		bool layered = false;
+		byte? first = null;
 		try
 		{
-			if ( Content.Find( path ) is { } export ) layered = FindInputs( UnrealMaterial.Read( export, masters ) ).Color2 is not null;
+			if ( Content.Find( path ) is { } export && FindInputs( UnrealMaterial.Read( export, masters ) ) is { Color2: not null } inputs ) first = inputs.LayerFlipped ? (byte)255 : (byte)0;
 		}
 		catch ( Exception )
 		{
 		}
-		lock ( painted ) painted[path] = layered;
-		return layered;
+		lock ( painted ) painted[path] = first;
+		return first;
 	}
 
-	readonly Dictionary<string, bool> painted = new( StringComparer.OrdinalIgnoreCase );
+	readonly Dictionary<string, byte?> painted = new( StringComparer.OrdinalIgnoreCase );
 
 	/// <summary>
 	/// The material at an object path. Made once, however many meshes use it, and named by its place
@@ -82,6 +82,15 @@ public abstract partial class UnrealGameMount
 		/// <summary>A map of heights the second layer reaches last where it is lowest, or first where it is turned over.</summary>
 		public (string Texture, int Channel) LayerMap;
 		public bool LayerMapInverted;
+
+		/// <summary>
+		/// Whether the second layer lies where the vertices' paint is least, not most, and whether the vertices'
+		/// colour shades the surface besides.
+		/// </summary>
+		public bool LayerFlipped, LayerShaded;
+
+		/// <summary>How sharply a glow fades where its surface turns away from the eye; not at all at nought.</summary>
+		public float Facing;
 
 		/// <summary>What is added to the vertices' paint, and the range it is spread over.</summary>
 		public float LayerBias;
@@ -383,6 +392,8 @@ public abstract partial class UnrealGameMount
 		material.Set( "g_vTint2", new Vector3( inputs.Tint2.r, inputs.Tint2.g, inputs.Tint2.b ) );
 		material.Set( "g_vUvScale2", inputs.Repeat2 );
 		material.Set( "g_vLayerShape", new Vector3( inputs.LayerBias, inputs.LayerRange, inputs.LayerMapInverted ? 1 : 0 ) );
+		material.Set( "g_vLayerPaint", new Vector2( inputs.LayerFlipped ? 1 : 0, inputs.LayerShaded ? 1 : 0 ) );
+		material.Set( "g_flFacingFade", inputs.Facing );
 		material.Set( "g_flSaturation", inputs.Saturation );
 		material.Set( "g_flSaturation2", inputs.Saturation2 );
 		Bind( material, source, "Color2", inputs.Color2, 0 );

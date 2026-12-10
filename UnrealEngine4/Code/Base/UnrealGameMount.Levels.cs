@@ -24,6 +24,7 @@ public abstract partial class UnrealGameMount
 			var root = new GameObject( true, System.IO.Path.GetFileName( world ) ) { IsStatic = true };
 			Add( world, root, new HashSet<string>( StringComparer.OrdinalIgnoreCase ) );
 			Host.PlaceSkyReflection( root );
+			root.AddComponent<Reflections>();
 			Host.FinishLevel( root );
 		}
 

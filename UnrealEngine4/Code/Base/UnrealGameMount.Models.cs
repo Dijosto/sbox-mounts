@@ -24,21 +24,6 @@ public abstract partial class UnrealGameMount
 	Material DefaultMaterial => Material.Load( "materials/default.vmat" );
 
 	/// <summary>
-	/// A mesh's vertices with the paint a material of two layers reads: how far its second layer lies over each,
-	/// kept by Unreal as the vertex's alpha. A mesh never painted is the second layer throughout.
-	/// </summary>
-	static List<Vertex> Paint( List<Vertex> vertices, Color32[] colors )
-	{
-		var painted = new List<Vertex>( vertices.Count );
-		for ( int i = 0; i < vertices.Count; i++ )
-		{
-			byte paint = colors is not null && i < colors.Length ? colors[i].a : (byte)255;
-			painted.Add( vertices[i] with { Color = new Color32( paint, paint, paint, 255 ) } );
-		}
-		return painted;
-	}
-
-	/// <summary>
 	/// A mesh bent along a curve, as one component of a level bends it: a length of wall trim or of ivy. The mesh
 	/// lies along its X; each slice across that is carried to its place on the curve, turned to the curve's
 	/// heading, and rolled, sized and shifted as the curve's ends say.
@@ -117,7 +102,7 @@ public abstract partial class UnrealGameMount
 					Tangent = new Vector4( Turned( new Vector3( tangent.x, tangent.y, tangent.z ) ), -tangent.w ),
 					Uv = lod.TexCoords[0][i],
 					Uv2 = lod.TexCoords[Math.Min( 1, lod.TexCoords.Length - 1 )][i],
-					Color = Color32.White
+					Color = lod.Colors is not null && i < lod.Colors.Length ? lod.Colors[i] : Color32.White
 				} );
 			}
 
@@ -127,8 +112,7 @@ public abstract partial class UnrealGameMount
 				var slot = section.Material < slots.Length ? slots[section.Material] as UnrealProperties : null;
 				string path = slot?.Object( "MaterialInterface" ).Path;
 				var part = new Mesh( Host.LoadMaterial( path ) ?? Host.DefaultMaterial ) { Bounds = bounds };
-				var drawn = Host.Painted( path ) ? Paint( vertices, lod.Colors ) : vertices;
-				part.CreateVertexBuffer( drawn.Count, drawn );
+				part.CreateVertexBuffer( vertices.Count, vertices );
 				part.CreateIndexBuffer( section.Triangles * 3, lod.Indices.AsSpan( section.FirstIndex, section.Triangles * 3 ) );
 				builder.AddMesh( part );
 			}
@@ -223,26 +207,19 @@ public abstract partial class UnrealGameMount
 						Tangent = new Vector4( ToEngineDirection( new Vector3( tangent.x, tangent.y, tangent.z ) ), -tangent.w ),
 						Uv = lod.TexCoords[0][i],
 						Uv2 = lod.TexCoords[Math.Min( 1, lod.TexCoords.Length - 1 )][i],
-						// Unreal paints its vertices with masks for a material's graph to read; here a vertex's colour tints it.
-						Color = Color32.White
+						// Unreal paints its vertices with masks for a material's graph to read: a material of two layers
+						// reads where its second lies. One never painted is white all through.
+						Color = lod.Colors is not null && i < lod.Colors.Length ? lod.Colors[i] : Color32.White
 					} );
 				}
 
-				// A material of two layers is given the paint that says where its second lies: the vertices' alpha.
-				List<Vertex> layered = null;
 				foreach ( var section in lod.Sections )
 				{
 					if ( section.Triangles == 0 ) continue;
 					var slot = section.Material < slots.Length ? slots[section.Material] as UnrealProperties : null;
-					string path = slot?.Object( "MaterialInterface" ).Path;
-					var material = Host.LoadMaterial( path ) ?? Host.DefaultMaterial;
+					var material = Host.LoadMaterial( slot?.Object( "MaterialInterface" ).Path ) ?? Host.DefaultMaterial;
 					var part = new Mesh( material ) { Bounds = bounds };
-					if ( Host.Painted( path ) )
-					{
-						layered ??= Paint( vertices, lod.Colors );
-						part.CreateVertexBuffer( layered.Count, layered );
-					}
-					else part.CreateVertexBuffer( vertices.Count, vertices );
+					part.CreateVertexBuffer( vertices.Count, vertices );
 					part.CreateIndexBuffer( section.Triangles * 3, lod.Indices.AsSpan( section.FirstIndex, section.Triangles * 3 ) );
 					builder.AddMesh( part, l );
 				}

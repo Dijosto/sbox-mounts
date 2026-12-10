@@ -99,11 +99,11 @@ public abstract partial class UnrealGameMount
 				foreach ( var section in lod.Sections )
 				{
 					// A second layer over a rigged mesh is a state its actor blends in as it plays: it starts as the first.
-					bool layered = section.Material < mesh.Materials.Length && Host.Painted( mesh.Materials[section.Material].Material.Path );
+					byte? first = section.Material < mesh.Materials.Length ? Host.FirstLayerPaint( mesh.Materials[section.Material].Material.Path ) : null;
 					for ( int i = section.FirstVertex; i < section.FirstVertex + section.Vertices; i++ )
 					{
 						(vertices[i].Bones, vertices[i].Weights) = Skin( lod, i, section.BoneMap, place );
-						if ( layered ) vertices[i].Color = new Color32( 0, 0, 0, 255 );
+						if ( first is { } paint ) vertices[i].Color = new Color32( 255, 255, 255, paint );
 					}
 				}
 
