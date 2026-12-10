@@ -326,6 +326,7 @@ public sealed partial class SpyroMount
 			if ( read.Struct( "ExitStateEmitter" )?.Object( "EmitterTemplate" ).Path is { } leaving ) state.ExitEffect = ResourceUri( leaving, "prefab" );
 
 			var windows = new Dictionary<int, (float From, float Until)>();
+			var fired = new List<(string Name, float Time)>();
 			UnrealMontage montage = null;
 			try
 			{
@@ -351,6 +352,10 @@ public sealed partial class SpyroMount
 						case "AnimNotify_PlayParticleEffect":
 							if ( notify.Properties.Object( "PSTemplate" ).Path is { } effect ) state.Cues.Add( new EnemyCue { Time = notify.Time, Effect = ResourceUri( effect, "prefab" ), Offset = Beside( notify.Properties.Vector( "LocationOffset" ) ) } );
 							break;
+						case "FalconNotify_SpawnProjectileFromStateMachine":
+							// Named for the one of the state's projectiles it lets off: "Projectile: StompArc".
+							fired.Add( (notify.Name[(notify.Name.IndexOf( ':' ) + 1)..].Trim(), notify.Time) );
+							break;
 						case "FalconNotifyState_SpawnCollisionRegionFromStateMachine":
 							if ( int.TryParse( notify.Name[(notify.Name.LastIndexOf( ' ' ) + 1)..], out int region ) ) windows[region] = (notify.Time, notify.Time + notify.Duration);
 							break;
@@ -361,6 +366,51 @@ public sealed partial class SpyroMount
 			// What the state lets off as it is entered.
 			if ( read.Struct( "EnterStateEmitter" ) is { } entry && entry.Object( "EmitterTemplate" ).Path is { } burst )
 				state.Cues.Insert( 0, new EnemyCue { Effect = ResourceUri( burst, "prefab" ), Offset = Local( entry.Vector( "Location" ) ) } );
+
+			foreach ( var (called, time) in fired )
+			{
+				UnrealProperties settings = null;
+				foreach ( var item in read.Array( "ProjectileSettings" ) )
+					if ( settings is null && item is UnrealProperties one && string.Equals( one.String( "Name" ) ?? "None", called, StringComparison.OrdinalIgnoreCase ) ) settings = one;
+				if ( settings is null ) continue;
+
+				// It starts beside the body and heads the way the body's own terms turn it.
+				var start = settings.Struct( "RelativeSpawnTransform" );
+				var turn = start?.Get( "Rotation" ) is Vector4 q ? new System.Numerics.Quaternion( q.x, q.y, q.z, q.w ) : System.Numerics.Quaternion.Identity;
+				var heading = System.Numerics.Vector3.Transform( System.Numerics.Vector3.Transform( System.Numerics.Vector3.UnitX, turn ), bodyTurn );
+				var hurts = settings.Struct( "CollisionData" );
+				string Effect( string name ) => settings.Struct( name )?.Object( "EmitterTemplate" ).Path is { } path ? ResourceUri( path, "prefab" ) : null;
+				state.Shots.Add( new EnemyShot
+				{
+					Time = time,
+					Offset = Beside( start?.Vector( "Translation" ) ?? default ),
+					Heading = ToEngineDirection( heading ).Normal,
+					Aimed = (settings.String( "Orientation" ) ?? "").Contains( "OrientTo" ),
+					Lobbed = settings.String( "LobType" ) is { } lob && !lob.EndsWith( "::None" ),
+					Homing = settings.Bool( "bHomeToPlayer" ),
+					TurnAcross = CurveKeys( settings.Object( "HorizontalHomingDegreeCurve" ).Path ),
+					TurnUpDown = CurveKeys( settings.Object( "VerticalHomingDegreeCurve" ).Path ),
+					Speed = settings.Float( "InitialSpeed" ) * size * Scale,
+					TopSpeed = settings.Float( "MaxSpeed" ) * size * Scale,
+					Life = settings.Float( "InitialLifeSpan", 5 ) is > 0 and var life ? life : 5,
+					Fall = settings.Float( "GravityScale" ),
+					Radius = MathF.Max( (hurts?.Vector( "Dimensions" ).x ?? 20) * size * Scale, 2 ),
+					Damage = MathF.Max( hurts?.Float( "CollisionMagnitude", 1 ) ?? 1, 1 ) * HitDamage,
+					EndsOnHit = settings.Bool( "bDestroyOnCollision", true ),
+					Bounces = settings.Bool( "bShouldBounce" ),
+					Bounciness = settings.Float( "Bounciness" ),
+					Turns = settings.Bool( "bRotationFollowsVelocity" ),
+					Model = settings.Object( "StaticMesh" ).Path is { } mesh ? ResourceUri( mesh, "vmdl" ) : null,
+					ModelScale = (start?.Vector( "Scale3D", new Vector3( 1, 1, 1 ) ) ?? new Vector3( 1, 1, 1 )) * size,
+					Trail = Effect( "PersistentParticleEmitter" ),
+					Sound = SoundEventUri( settings.Object( "OnSpawnAudioEvent" ).Path ),
+					HitEffect = Effect( "OnHitParticleEmitter" ),
+					HitSound = SoundEventUri( settings.Object( "OnHitAudioEvent" ).Path ),
+					ExpireEffect = Effect( "OnExpireParticleEmitter" ),
+					ExpireSound = SoundEventUri( settings.Object( "OnExpireAudioEvent" ).Path )
+				} );
+			}
+			state.Shots.Sort( ( a, b ) => a.Time.CompareTo( b.Time ) );
 
 			var regions = read.Array( "CollisionRegionSettings" );
 			for ( int i = 0; i < regions.Length; i++ )
@@ -388,6 +438,26 @@ public sealed partial class SpyroMount
 	static string Plainest( IEnumerable<string> names, string word ) =>
 		names.Where( n => n.Contains( word, StringComparison.OrdinalIgnoreCase ) ).OrderBy( n => n.Length ).ThenBy( n => n, StringComparer.Ordinal ).FirstOrDefault();
 
+	/// <summary>
+	/// The keys of a curve asset, each a time and the value there.
+	/// </summary>
+	List<Vector2> CurveKeys( string path )
+	{
+		var keys = new List<Vector2>();
+		if ( path is null ) return keys;
+		try
+		{
+			// A key is how it is joined to the next, in three bytes, then its time and its value.
+			foreach ( var item in Content.Find( path, "CurveFloat" )?.Properties().Struct( "FloatCurve" )?.Array( "Keys" ) ?? [] )
+				if ( item is byte[] { Length: >= 11 } key ) keys.Add( new Vector2( BitConverter.ToSingle( key, 3 ), BitConverter.ToSingle( key, 7 ) ) );
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"{path}: {e.Message}" );
+		}
+		return keys;
+	}
+
 	List<EnemyTrigger> Triggers( object[] read )
 	{
 		var triggers = new List<EnemyTrigger>();
@@ -400,7 +470,10 @@ public sealed partial class SpyroMount
 				All = trigger.Bool( "bLogicalAndTrigger" ),
 				Next = trigger.String( "NextStateName" ),
 				Time = trigger.Float( "Time" ),
-				Distance = trigger.Float( "Distance" ) * Scale
+				Distance = trigger.Float( "Distance" ) * Scale,
+				FromOrigin = (trigger.String( "DistanceTarget" ) ?? "").EndsWith( "::Origin" ),
+				HitPoints = trigger.Float( "HitPoints" ),
+				Point = trigger.Int( "SplinePointIndex" )
 			};
 			if ( trigger.Bool( "bChooseRandomNextState" ) && trigger.Get( "RandomNextState" ) is Dictionary<object, object> among )
 				foreach ( var name in among.Keys ) made.Among.Add( name.ToString() );

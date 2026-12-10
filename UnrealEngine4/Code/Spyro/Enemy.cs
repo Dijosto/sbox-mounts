@@ -42,7 +42,29 @@ public sealed class EnemyTrigger
 	public const int Struck = 32;
 	/// <summary>The enemy has been hurt.</summary>
 	public const int Hurt = 64;
-	public const int Known = Timed | Near | Far | Played | Arrived | Struck | Hurt;
+	/// <summary>Nothing stands between the enemy and the player; or something does.</summary>
+	public const int Seen = 8192;
+	public const int Unseen = 16384;
+	/// <summary>The enemy has <see cref="HitPoints"/> left.</summary>
+	public const int Health = 32768;
+	/// <summary>The enemy is in the player's view; or out of it.</summary>
+	public const int Watched = 65536;
+	public const int Unwatched = 131072;
+	/// <summary>The enemy has passed the point of its path numbered <see cref="Point"/>.</summary>
+	public const int Passed = 524288;
+	/// <summary>The player is within <see cref="Distance"/> over the ground, whatever the height between; or beyond it.</summary>
+	public const int NearFlat = 2097152;
+	public const int FarFlat = 4194304;
+	/// <summary>The player has just been hurt.</summary>
+	public const int PlayerHurt = 8388608;
+	/// <summary>The enemy stands on the ground.</summary>
+	public const int Grounded = 16777216;
+	/// <summary>The player is not riding a skateboard, which no player here is.</summary>
+	public const int OnFoot = 67108864;
+
+	// The rest wait on things of the game's own that are not here: lists of other actors watched, volumes laid in a
+	// level, signals, a charge that sends the enemy into the sky, and functions of its blueprint.
+	public const int Known = Timed | Near | Far | Played | Arrived | Struck | Hurt | Seen | Unseen | Health | Watched | Unwatched | Passed | NearFlat | FarFlat | PlayerHurt | Grounded | OnFoot;
 
 	public int Kinds { get; set; }
 
@@ -58,6 +80,11 @@ public sealed class EnemyTrigger
 	public List<string> Among { get; set; } = [];
 	public float Time { get; set; }
 	public float Distance { get; set; }
+
+	/// <summary>Whether the distance is the enemy's from where it began, rather than from the player.</summary>
+	public bool FromOrigin { get; set; }
+	public float HitPoints { get; set; }
+	public int Point { get; set; }
 }
 
 /// <summary>
@@ -69,6 +96,43 @@ public sealed class EnemyCue
 	public string Sound { get; set; }
 	public string Effect { get; set; }
 	public Vector3 Offset { get; set; }
+}
+
+/// <summary>
+/// Something an enemy lets fly at a moment of a state, as the state sets it up.
+/// </summary>
+public sealed class EnemyShot
+{
+	public float Time { get; set; }
+
+	/// <summary>Where it starts, beside the enemy, and the way it goes when it is not aimed.</summary>
+	public Vector3 Offset { get; set; }
+	public Vector3 Heading { get; set; } = Vector3.Forward;
+
+	/// <summary>Aimed at the player as it is let off; lobbed, it is thrown up to come down on them.</summary>
+	public bool Aimed { get; set; }
+	public bool Lobbed { get; set; }
+	public bool Homing { get; set; }
+	public List<Vector2> TurnAcross { get; set; } = [];
+	public List<Vector2> TurnUpDown { get; set; } = [];
+	public float Speed { get; set; }
+	public float TopSpeed { get; set; }
+	public float Life { get; set; } = 5;
+	public float Fall { get; set; }
+	public float Radius { get; set; } = 8;
+	public float Damage { get; set; }
+	public bool EndsOnHit { get; set; } = true;
+	public bool Bounces { get; set; }
+	public float Bounciness { get; set; }
+	public bool Turns { get; set; }
+	public string Model { get; set; }
+	public Vector3 ModelScale { get; set; } = Vector3.One;
+	public string Trail { get; set; }
+	public string Sound { get; set; }
+	public string HitEffect { get; set; }
+	public string HitSound { get; set; }
+	public string ExpireEffect { get; set; }
+	public string ExpireSound { get; set; }
 }
 
 /// <summary>
@@ -116,6 +180,7 @@ public sealed class EnemyState
 	public List<EnemyTrigger> Triggers { get; set; } = [];
 	public List<EnemyCue> Cues { get; set; } = [];
 	public List<EnemyRegion> Regions { get; set; } = [];
+	public List<EnemyShot> Shots { get; set; } = [];
 }
 
 /// <summary>
@@ -153,7 +218,9 @@ public sealed class Enemy : BaseNpc
 	TimeSince entered;
 	Vector3 origin;
 	Rotation facing;
-	int waypoint, cue, starts;
+	int waypoint, cue, shot, starts, passed;
+	float playerHealth;
+	TimeSince playerHurt = 10;
 	bool arrived, struck, hurt, dying;
 	Vector3 goal;
 	TimeSince sent = 10;
@@ -224,6 +291,8 @@ public sealed class Enemy : BaseNpc
 		state = next;
 		entered = 0;
 		cue = 0;
+		shot = 0;
+		passed = -1;
 		starts++;
 		arrived = struck = false;
 		sent = 10;
@@ -280,13 +349,7 @@ public sealed class Enemy : BaseNpc
 	bool Grounded()
 	{
 		if ( grounded ) return true;
-		var ground = Scene.NavMesh;
-		if ( ground.IsEnabled && begun < 60 )
-		{
-			if ( ground.IsGenerating ) return false;
-			if ( ground.GetClosestPoint( origin ) is not { } near || near.Distance( origin ) > 64 ) return false;
-			if ( agent.IsValid() && agent.UpdatePosition ) agent.SetAgentPosition( near );
-		}
+		if ( Scene.NavMesh.IsEnabled && Scene.NavMesh.IsGenerating && begun < 60 ) return false;
 
 		// Its game sets an enemy down on the floor under where it was put, which is a little way up as often as not.
 		var floor = Scene.Trace.Ray( origin + Vector3.Up * 16, origin - Vector3.Up * 64 ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "player", "npc", "trigger" ).Run();
@@ -304,10 +367,19 @@ public sealed class Enemy : BaseNpc
 		{
 			looked = 0;
 			player = null;
-			foreach ( var candidate in Scene.FindAllWithTag( "player" ) )
+			// The tag is on every part of a player; it is the whole of one that is meant.
+			foreach ( var part in Scene.FindAllWithTag( "player" ) )
+			{
+				var candidate = part.Root;
 				if ( !player.IsValid() || candidate.WorldPosition.DistanceSquared( WorldPosition ) < player.WorldPosition.DistanceSquared( WorldPosition ) ) player = candidate;
+			}
 		}
 		float distance = player.IsValid() ? player.WorldPosition.Distance( WorldPosition ) : float.MaxValue;
+
+		// A player whose health has dropped has just been hurt, by whatever it was.
+		float health = player.IsValid() && player.GetComponentInChildren<IDamageable>() is { } living ? living.Health : 0;
+		if ( health < playerHealth - 0.01f ) playerHurt = 0;
+		playerHealth = health;
 
 		// Fallen out of the world, it is put back where it began.
 		if ( WorldPosition.z < origin.z - 2000 )
@@ -336,6 +408,8 @@ public sealed class Enemy : BaseNpc
 			cue++;
 		}
 
+		for ( ; shot < state.Shots.Count && state.Shots[shot].Time <= entered; shot++ ) Fire( state.Shots[shot] );
+
 		if ( !struck && player.IsValid() )
 		{
 			foreach ( var region in state.Regions )
@@ -360,14 +434,45 @@ public sealed class Enemy : BaseNpc
 		Enter( fired.Among.Count > 0 ? fired.Among[Game.Random.Int( 0, fired.Among.Count - 1 )] : fired.Next );
 	}
 
+	/// <summary>
+	/// Whether nothing of the world stands between the enemy and the player.
+	/// </summary>
+	bool Sees()
+	{
+		var eye = WorldPosition + Vector3.Up * 24;
+		var hit = Scene.Trace.Ray( eye, player.WorldPosition + Vector3.Up * 24 ).IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( player ).WithoutTags( "player", "npc", "trigger" ).Run();
+		return !hit.Hit;
+	}
+
+	/// <summary>
+	/// Whether the enemy is where the player is looking.
+	/// </summary>
+	bool InView()
+	{
+		var looking = (player.GetComponentInParent<PlayerController>() ?? player.GetComponentInChildren<PlayerController>()) is { } controller ? controller.EyeAngles.ToRotation() : player.WorldRotation;
+		var toward = (WorldPosition + Vector3.Up * 24 - (player.WorldPosition + Vector3.Up * 48)).Normal;
+		return Vector3.Dot( looking.Forward, toward ) > 0.55f;
+	}
+
 	EnemyTrigger Fired( List<EnemyTrigger> triggers, float distance )
 	{
 		foreach ( var trigger in triggers )
 		{
 			int held = 0;
+			float away = trigger.FromOrigin ? WorldPosition.Distance( origin ) : distance;
+			float flat = trigger.FromOrigin ? WorldPosition.WithZ( 0 ).Distance( origin.WithZ( 0 ) ) : player.IsValid() ? player.WorldPosition.WithZ( 0 ).Distance( WorldPosition.WithZ( 0 ) ) : float.MaxValue;
 			if ( entered >= trigger.Time ) held |= EnemyTrigger.Timed;
-			if ( distance <= trigger.Distance ) held |= EnemyTrigger.Near;
-			if ( distance >= trigger.Distance && distance < float.MaxValue ) held |= EnemyTrigger.Far;
+			if ( away <= trigger.Distance ) held |= EnemyTrigger.Near;
+			if ( away >= trigger.Distance && away < float.MaxValue ) held |= EnemyTrigger.Far;
+			if ( flat <= trigger.Distance ) held |= EnemyTrigger.NearFlat;
+			if ( flat >= trigger.Distance && flat < float.MaxValue ) held |= EnemyTrigger.FarFlat;
+			if ( (trigger.Kinds & (EnemyTrigger.Seen | EnemyTrigger.Unseen)) != 0 && player.IsValid() ) held |= Sees() ? EnemyTrigger.Seen : EnemyTrigger.Unseen;
+			if ( (trigger.Kinds & (EnemyTrigger.Watched | EnemyTrigger.Unwatched)) != 0 && player.IsValid() ) held |= InView() ? EnemyTrigger.Watched : EnemyTrigger.Unwatched;
+			if ( MathF.Abs( Health - trigger.HitPoints ) < 0.5f ) held |= EnemyTrigger.Health;
+			if ( passed >= trigger.Point ) held |= EnemyTrigger.Passed;
+			if ( playerHurt < 0.5f ) held |= EnemyTrigger.PlayerHurt;
+			if ( IsOnGround ) held |= EnemyTrigger.Grounded;
+			held |= EnemyTrigger.OnFoot;
 			if ( !state.Loops && entered >= state.Length ) held |= EnemyTrigger.Played;
 			if ( arrived ) held |= EnemyTrigger.Arrived;
 			if ( struck ) held |= EnemyTrigger.Struck;
@@ -443,6 +548,7 @@ public sealed class Enemy : BaseNpc
 						}
 						next = back ? Waypoints.Count - 1 : 0;
 					}
+					passed = waypoint;
 					waypoint = next;
 					sent = 10;
 					break;
@@ -497,6 +603,59 @@ public sealed class Enemy : BaseNpc
 		if ( PrefabFile.Load( effect ) is not { } prefab ) return;
 		var spawned = GameObject.Clone( prefab, new Transform( at, WorldRotation ) );
 		spawned.NetworkMode = NetworkMode.Never;
+	}
+
+	/// <summary>
+	/// Lets a shot off: from beside the body, at the player or the way the state points it.
+	/// </summary>
+	void Fire( EnemyShot made )
+	{
+		var from = WorldTransform.PointToWorld( made.Offset );
+		var aim = player.IsValid() ? player.WorldPosition + Vector3.Up * 24 : from + WorldRotation.Forward * 200;
+		var velocity = (made.Aimed || made.Lobbed ? (aim - from).Normal : WorldRotation * made.Heading) * made.Speed;
+		float fall = made.Fall;
+		if ( made.Lobbed && made.Speed > 1 )
+		{
+			// Thrown to come down where the player stands: as long in the air as it would take to get there flat.
+			fall = MathF.Max( fall, 1 );
+			float time = MathF.Max( (aim - from).WithZ( 0 ).Length / made.Speed, 0.3f );
+			velocity = (aim - from).WithZ( 0 ) / time + Vector3.Up * ((aim.z - from.z) / time + 0.5f * Gravity * fall * time);
+		}
+
+		var go = new GameObject( true, "Projectile" ) { WorldPosition = from, WorldRotation = velocity.LengthSquared > 1 ? Rotation.LookAt( velocity ) : WorldRotation };
+		if ( made.Model is not null )
+		{
+			var drawn = new GameObject( go, true, "Model" ) { LocalScale = made.ModelScale };
+			drawn.AddComponent<ModelRenderer>().Model = Model.Load( made.Model );
+		}
+		var thrown = go.AddComponent<Projectile>();
+		thrown.Velocity = velocity;
+		thrown.TopSpeed = made.TopSpeed;
+		thrown.Life = made.Life;
+		thrown.Fall = fall;
+		thrown.Radius = made.Radius;
+		thrown.Damage = made.Damage;
+		thrown.Homing = made.Homing;
+		thrown.TurnAcross = made.TurnAcross;
+		thrown.TurnUpDown = made.TurnUpDown;
+		thrown.EndsOnHit = made.EndsOnHit;
+		thrown.Bounces = made.Bounces;
+		thrown.Bounciness = made.Bounciness;
+		thrown.Turns = made.Turns;
+		thrown.Trail = made.Trail;
+		thrown.HitEffect = made.HitEffect;
+		thrown.HitSound = made.HitSound;
+		thrown.ExpireEffect = made.ExpireEffect;
+		thrown.ExpireSound = made.ExpireSound;
+		thrown.Thrower = GameObject;
+		go.NetworkSpawn();
+		if ( made.Sound is not null ) Heard( made.Sound, from );
+	}
+
+	[Rpc.Broadcast]
+	void Heard( string sound, Vector3 at )
+	{
+		if ( GameResource.Load<SoundEvent>( sound ) is { } heard ) Sound.Play( heard, at );
 	}
 
 	[Rpc.Broadcast]
