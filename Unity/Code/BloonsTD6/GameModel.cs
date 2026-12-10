@@ -598,6 +598,11 @@ internal sealed partial class GameModel
 		public (float Wide, float Round, bool OfMap)? Sector { get; init; }
 
 		/// <summary>
+		/// Whether it is what a submarine attacks with while it is down, and with nothing else then.
+		/// </summary>
+		public bool Submerged { get; init; }
+
+		/// <summary>
 		/// How far to either side of the track's middle what it throws onto the track can land.
 		/// </summary>
 		public float OffTrack { get; init; }
@@ -862,6 +867,11 @@ internal sealed partial class GameModel
 
 	public sealed record Tower( string Id, string Display, string Body, string[] Parts, string Aircraft, Flight Flies, Attack[] Attacks )
 	{
+		/// <summary>
+		/// Whether it can go under the water, as the player chooses, and attack with something else there.
+		/// </summary>
+		public bool Submerges => Attacks.Any( a => a.Submerged );
+
 		/// <summary>
 		/// The brambles it grows along the track, if any.
 		/// </summary>
@@ -1555,6 +1565,7 @@ internal sealed partial class GameModel
 			("CloseTargetTrackModel", "FigureEightPatternModel", -8),
 			("CheckAirUnitOverTrackModel", "CreateSoundOnProjectileCreatedModel", -7),
 			("FilterTargetAngleModel", "FilterGlueLevelModel", 15),
+			("SubmergeModel", "SpiritTowerMovementModel", 7),
 			("DamageModifierWrathModel", "DamageModel", 13),
 			("ProjectileCreateEffectOnEmitModel", "ProjectileFilterModel", -2),
 			("ChangeDamageTypeModel", "CreateEffectOnAbilityEndModel", -4),
@@ -2026,6 +2037,12 @@ internal sealed partial class GameModel
 			string[] placedSounds = [], upgradedSounds = [];
 			(float, float, string, int)? freezes = null;
 			var ranged = new List<(string, float)>();
+			// What a submarine attacks with while it is down: names, a flag and a number, then the attack, how much
+			// faster abilities come round, here and everywhere, how deep, how fast it goes down, more experience, a
+			// picture, sounds going down and coming up, and more.
+			int submerged = -1;
+			foreach ( int behaviour in Objects( fields[i].Behaviours ) )
+				if ( Holding( behaviour ) is { Known: "SubmergeModel" } submerge ) submerged = (int)Row( submerge, behaviour, "zzib|offfffsooiofiioo" )[4];
 			foreach ( int behaviour in Objects( fields[i].Behaviours ) )
 			{
 				if ( ReadAttack( behaviour ) is { } attack ) attacks.Add( attack );
@@ -2160,6 +2177,13 @@ internal sealed partial class GameModel
 			}
 			// What keeps within its tower's reach goes no further from it than the tower reaches.
 			if ( flies is { Reach: < 0 } inRange ) flies = inRange with { Reach = ranges[i] };
+			// The tower keeps its own copy of what it attacks with down there, the same in all but where it is kept.
+			if ( submerged >= 0 && ReadAttack( submerged ) is { } under )
+			{
+				static string Shape( Attack a ) => $"{a.Range}/{string.Join( ",", a.Weapons.Select( w => w.Projectile.Id + ":" + w.Interval ) )}";
+				int copy = attacks.FindIndex( a => Shape( a ) == Shape( under ) );
+				if ( copy >= 0 ) attacks[copy] = attacks[copy] with { Submerged = true };
+			}
 			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], Brambles = brambles, Scrapper = scrapper, RoundCash = roundCash, Range = ranges[i], Set = sets[i], Theme = themes[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Circles = circles, Orbited = orbited, Placed = putDown, PlacedSounds = placedSounds, Freezes = freezes, Ranged = [.. ranged], Upgraded = upgraded, UpgradedSounds = upgradedSounds, PartsAt = [.. offsets] };
 		}
 

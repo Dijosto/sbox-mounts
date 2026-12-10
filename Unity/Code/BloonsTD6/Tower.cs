@@ -98,7 +98,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// Which bloon in reach a tower attacks, as the game lets the player choose: the furthest along the
 	/// track, the least far along, the nearest to the tower, or the strongest.
 	/// </summary>
-	public enum Priority { First, Last, Close, Strong }
+	public enum Priority { First, Last, Close, Strong, Submerge }
 
 	[Property, ClientEditable, Group( "Tower" ), Sync( SyncFlags.FromHost )] public Priority Targeting { get; set; }
 
@@ -280,7 +280,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	{
 		// Choosing whom to attack gives up the spot it was set to fire at.
 		AimsAtPoint = false;
-		int kinds = Enum.GetValues<Priority>().Length;
+		// Only a submarine that can go down has going down among its choices.
+		int kinds = Enum.GetValues<Priority>().Length - (Stats is { Submerges: true } ? 0 : 1);
 		Targeting = (Priority)((((int)Targeting + step) % kinds + kinds) % kinds);
 	}
 
@@ -1574,7 +1575,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	{
 		Bloon target = null;
 		foreach ( var attack in ability.Attacks ) target ??= Target( from, attack, tower.Flies );
-		var reach = new GameModel.Attack( tower.Attacks.Length > 0 ? tower.Attacks.Max( a => a.Range ) : Anywhere, [], true );
+		var reach = new GameModel.Attack( tower.Attacks.Any( a => !a.Submerged ) ? tower.Attacks.Where( a => !a.Submerged ).Max( a => a.Range ) : Anywhere, [], true );
 		if ( ability.Attacks.Length == 0 ) target = Target( from, reach, tower.Flies );
 		if ( ability.Jumps is { } jump )
 		{
@@ -1742,8 +1743,15 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	void Wield( GameModel.Attack[] attacks, GameModel.Flight flies, List<TimeUntil> ready, Vector3 from, int helper )
 	{
 		int index = 0;
+		// A submarine that is down attacks only with what it has for that, and one that is up only with the rest.
+		bool down = helper < 0 && Stats is { Submerges: true } && Targeting == Priority.Submerge;
 		foreach ( var attack in attacks )
 		{
+			if ( helper < 0 && attack.Submerged != down && Stats is { Submerges: true } )
+			{
+				for ( int skipped = 0; skipped < attack.Weapons.Length; skipped++ ) if ( ready.Count <= index++ ) ready.Add( 0 );
+				continue;
+			}
 			Bloon target = null;
 			bool sought = false;
 			// What shows for as long as it attacks goes on while it has something in reach to attack, between throws too.
