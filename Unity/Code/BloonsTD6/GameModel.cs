@@ -188,6 +188,11 @@ internal sealed partial class GameModel
 		public bool Instant, Lobbed, Homing, Returns;
 
 		/// <summary>
+		/// How fast what follows its target turns to it, in degrees a second; nothing for at once.
+		/// </summary>
+		public float TurnRate;
+
+		/// <summary>
 		/// Whether it bounces off what stands in its way, and whether it can then hit again the bloons it has hit.
 		/// </summary>
 		public bool Rebounds, HitsAgain;
@@ -639,9 +644,11 @@ internal sealed partial class GameModel
 		}
 	}
 
-	public readonly record struct Bonus( string[] Tags, bool All, float Times, float Add )
+	public readonly record struct Bonus( string[] Tags, bool All, float Times, float Add, bool Kinds = false )
 	{
-		public bool Meets( Bloon bloon ) => All ? Tags.All( bloon.Has ) : Tags.Any( bloon.Has );
+		// Of kinds, it is any bloon of one of them, camo, regrowing or fortified as it may be.
+		public bool Meets( Bloon bloon ) => Kinds ? Tags.Any( k => string.Equals( k, bloon.BaseId, StringComparison.OrdinalIgnoreCase ) || string.Equals( k, bloon.Id, StringComparison.OrdinalIgnoreCase ) )
+			: All ? Tags.All( bloon.Has ) : Tags.Any( bloon.Has );
 	}
 
 	/// <summary>
@@ -1485,6 +1492,7 @@ internal sealed partial class GameModel
 			("RandomRangeTravelStraitModel", "ProjectileFilterModel", 8),
 			("MorphBloonModel", "ProjectileFilterModel", -9),
 			("TargetSelectedPointModel", "BeastHandlerPetModel", -29),
+			("DamageModifierForBloonTypeModel", "DamageModel", 3),
 			("DamageModifierWrathModel", "DamageModel", 13),
 			("ProjectileCreateEffectOnEmitModel", "ProjectileFilterModel", -2),
 			("ChangeDamageTypeModel", "CreateEffectOnAbilityEndModel", -4),
@@ -3542,6 +3550,14 @@ internal sealed partial class GameModel
 				case "DamageModifierForTagModel":
 					if ( ReadBonus( section, id ) is { } bonus ) projectile.Bonuses = [.. projectile.Bonuses, bonus];
 					break;
+				// More damage to bloons of some kinds: the kind, the kinds, how many times as much, how much more, and a flag.
+				case "DamageModifierForBloonTypeModel":
+				{
+					var row = Row( section, id, "i|zoffb" );
+					var kinds = Strings( (int)row[2] ) is { Length: > 0 } listed ? listed : row[1] is string { Length: > 0 } single ? [single] : [];
+					if ( kinds.Length > 0 ) projectile.Bonuses = [.. projectile.Bonuses, new Bonus( kinds, false, (float)row[3], (float)row[4], Kinds: true )];
+					break;
+				}
 				case "DamageModifierWrathModel":
 				{
 					// The bloons' strength on the field for each step, what a step adds, and the most it adds.
@@ -3862,10 +3878,14 @@ internal sealed partial class GameModel
 				case "CreateSoundOnProjectileExpireModel":
 					Sounds( projectile, When.Spent, SoundsAt( Fields( section, id, Pass, 24 ), 5 ) );
 					break;
+				// How far it looks, flags, how far round it looks, flags, and how fast it turns, in degrees a second.
 				case "TrackTargetModel":
-					Fields( section, id, Pass, 18 );
+				{
+					int track = Fields( section, id, Pass, 18 );
 					projectile.Homing = true;
+					projectile.TurnRate = F32( track + 14 );
 					break;
+				}
 				case "FollowPathModel":
 					projectile.Returns = true;
 					break;

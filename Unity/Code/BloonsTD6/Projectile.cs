@@ -223,7 +223,7 @@ public sealed class Projectile : Component
 		{
 			foreach ( var bloon in scene.GetAll<Bloon>() )
 			{
-				if ( bloon == aimedAt || bloon.WorldPosition.Distance( at ) > radius + bloon.Radius ) continue;
+				if ( bloon == aimedAt || bloon.WorldPosition.WithZ( 0 ).Distance( at.WithZ( 0 ) ) > radius + bloon.Radius ) continue;
 				// One that reaches only so far to either side of the way it is struck: a bloonscrapper's suction.
 				var off = (bloon.WorldPosition - at).WithZ( 0 );
 				if ( model.Cone > 0 && !heading.WithZ( 0 ).IsNearZeroLength && !off.IsNearZeroLength && Vector3.GetAngle( heading.WithZ( 0 ), off ) > model.Cone ) continue;
@@ -702,7 +702,13 @@ public sealed class Projectile : Component
 				if ( model.Homing || bounced > 0 )
 				{
 					if ( !target.IsValid() ) target = Nearest( before );
-					if ( target.IsValid() && !(target.WorldPosition - before).WithZ( 0 ).IsNearZeroLength ) heading = (target.WorldPosition - before).Normal;
+					if ( target.IsValid() && !(target.WorldPosition - before).WithZ( 0 ).IsNearZeroLength )
+					{
+						// It turns to it no faster than it can.
+						var wanted = (target.WorldPosition - before).Normal;
+						float most = model.TurnRate * Time.Delta, off = Vector3.GetAngle( heading, wanted );
+						heading = model.TurnRate > 0 && off > most && !heading.IsNearZeroLength ? Rotation.Slerp( Rotation.LookAt( heading ), Rotation.LookAt( wanted ), most / off ).Forward : wanted;
+					}
 				}
 				if ( flown - step >= levels && heading.z != 0 && !heading.WithZ( 0 ).IsNearZeroLength ) heading = heading.WithZ( 0 ).Normal;
 				after = before + heading * step;
