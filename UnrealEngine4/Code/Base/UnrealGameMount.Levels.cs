@@ -92,6 +92,9 @@ public abstract partial class UnrealGameMount
 			case "SkyLightComponent":
 				PlaceSkyLight( parent, placed );
 				break;
+			case "BrushComponent" when placed.OwnerClass == "BlockingVolume":
+				PlaceBlocker( parent, placed );
+				break;
 			case "SplineMeshComponent":
 				PlaceSplineMesh( parent, placed );
 				break;
@@ -309,6 +312,32 @@ public abstract partial class UnrealGameMount
 			// A second layer over a rigged mesh is a state its actor blends in as it plays, a flower's scorching for one: it starts as the mesh's own.
 			if ( rigged && UnrealMaterial.Read( found, masters ).Textures.ContainsKey( "Diffuse Map L2" ) ) continue;
 			if ( Material.Load( ResourceUri( material.Path, "vmat" ) ) is { } replacement ) renderer.Materials.SetOverride( i, replacement );
+		}
+	}
+
+	/// <summary>
+	/// A wall nobody sees: a volume set down to keep the player out, solid in the shapes its brush was cut to.
+	/// </summary>
+	void PlaceBlocker( GameObject parent, UnrealLevel.Placed placed )
+	{
+		if ( Content.Find( placed.Properties.Object( "BrushBodySetup" ).Path ?? "" )?.Properties().Struct( "AggGeom" ) is not { } shapes ) return;
+		string profile = placed.Properties.Struct( "BodyInstance" )?.String( "CollisionProfileName" ) ?? "";
+		if ( profile == "NoCollision" || profile.StartsWith( "Overlap" ) ) return;
+
+		// The shapes are sized here and the object left unsized: a hull keeps its own measure.
+		var obj = Stand( parent, placed );
+		obj.WorldScale = Vector3.One;
+		foreach ( var item in shapes.Array( "ConvexElems" ) )
+		{
+			if ( item is not UnrealProperties shape ) continue;
+			var points = new List<Vector3>();
+			foreach ( var corner in shape.Array( "VertexData" ) )
+				if ( corner is Vector3 point ) points.Add( ToEngine( point * placed.Scale ) );
+			if ( points.Count < 4 ) continue;
+			var hull = obj.AddComponent<HullCollider>();
+			hull.Type = HullCollider.PrimitiveType.Points;
+			hull.Points = points;
+			hull.Static = true;
 		}
 	}
 
