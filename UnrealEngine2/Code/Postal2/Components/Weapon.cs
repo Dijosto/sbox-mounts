@@ -3,14 +3,36 @@ using System.Linq;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-public abstract class Weapon : BaseCombatWeapon
+public abstract partial class Weapon : BaseCombatWeapon, Component.ICollisionListener
 {
+	[Property] public Texture CrosshairTexture { get; set; }
+	[Property] public Color CrosshairTint { get; set; }
+	[Property] public float CrosshairScale { get; set; }
+	[Property] public bool HideCrosshairOnReload { get; set; }
+	protected virtual Color CurrentCrosshairTint => CrosshairTint;
+
+	public override void DrawCrosshair( Painter painter, Vector2 center )
+	{
+		if ( CrosshairTexture is not { IsError: false } texture || (HideCrosshairOnReload && IsReloading) ) return;
+		var size = new Vector2( texture.Width, texture.Height ) * CrosshairScale;
+		painter.Texture( texture, new Rect( center - size * 0.5f, size ), CurrentCrosshairTint );
+	}
+
 	public readonly record struct SpeechLine( string Path, float Duration )
 	{
 		public SoundFile LoadSound() => Path is null || Application.IsHeadless ? null : SoundFile.Load( Path );
 	}
 	internal const float FireTweenDuration = 0.05f;
+	public record struct SightThreat( byte Rank, float RecognitionDistance, bool Gross = false, bool Melee = false, float? TraceDistance = null );
+	[Property] public SightThreat Threat { get; set; }
+	[Property] public bool CanBlockMelee { get; set; }
+	[Property] public bool BumpStartsFight { get; set; }
+	public bool Violent => Threat.Rank > 0;
+	internal virtual bool IsFiring => false;
 	[Property] public bool CanDrop { get; set; } = true;
+	public sealed record ZombieGrabSettings( float Chance, float SearchRadius, float GrabRadius );
+	[Property] public ZombieGrabSettings ZombieGrab { get; set; }
+	[Property] public string FetchAnimalClass { get; set; }
 	[Property] public bool CanDropMultiplayer { get; set; } = true;
 	[Property] public Vector3 ViewOffset { get; set; }
 	[Property] public string SelectSoundPath { get; set; }
@@ -20,9 +42,25 @@ public abstract class Weapon : BaseCombatWeapon
 	// A proxy's third-person camera belongs to the local viewer. Use the remote holder's eyes.
 	public override Ray AimRay => Holder is PlayerController { IsProxy: true } player ? player.EyeTransform.ForwardRay : base.AimRay;
 
+	protected Ray ThrowRay( Vector3 offset, Vector3 direction ) => Holder is Npcs.MountedPawn pawn
+		? pawn.WeaponAim( offset )
+		: new Ray( AimRay.Position + Rotation.LookAt( direction ) * offset, direction );
+
+	protected override void CreateWorldModel()
+	{
+		base.CreateWorldModel();
+		if ( Holder is Npcs.MountedPawn npc && WorldModel.IsValid() && npc.Renderer.GetBoneObject( npc.WeaponBone ) is { } hand )
+		{
+			WorldModel.Parent = hand;
+			WorldModel.LocalTransform = global::Transform.Zero;
+		}
+	}
+
 	[Property] public int? MultiplayerPickupAmmo { get; set; }
 	[Property] public bool MagazineOnlyPickup { get; set; }
-	[Sync( SyncFlags.FromHost )] int? droppedReserve { get; set; }
+	[Sync( SyncFlags.FromHost )] protected int? droppedReserve { get; set; }
+
+	GameObject thrower;
 
 	int PickupRounds => droppedReserve ?? (Networking.IsActive ? MultiplayerPickupAmmo ?? StartingAmmo : StartingAmmo);
 
@@ -47,6 +85,7 @@ public abstract class Weapon : BaseCombatWeapon
 
 	protected override void OnAdded( BaseInventoryComponent inventory )
 	{
+		thrower = null;
 		if ( UsesAmmo && PrimaryAmmoType is not null && inventory.GetAmmo( PrimaryAmmoType ) != int.MaxValue )
 		{
 			if ( !MagazineOnlyPickup || droppedReserve.HasValue )
@@ -120,7 +159,10 @@ public abstract class Weapon : BaseCombatWeapon
 		float stretch = tangent / System.MathF.Tan( (fov * 0.5f).DegreeToRadian() );
 		var scale = new Vector3( 1, stretch, stretch );
 		ViewModel.WorldScale = scale;
-		ViewModel.WorldPosition += view.Rotation * (ViewOffset * (90f / fov) * scale);
+		ViewModel.WorldRotation = view.Rotation * cameraKick.Inverse;
+		ViewModel.WorldPosition += ViewModel.WorldRotation * (ViewOffset * (90f / fov) * scale);
+		// The camera already carries the full walking bob.
+		if ( Motion is not null ) ViewModel.WorldPosition += walkBob.WithZ( walkBob.z * 0.55f ) * (Motion.Damping - 1);
 	}
 
 	protected BaseWeaponModel LeftView { get; private set; }
@@ -148,9 +190,14 @@ public abstract class Weapon : BaseCombatWeapon
 		var inventory = Inventory;
 		var player = Holder as PlayerController;
 		if ( !CanDrop || (Networking.IsActive && !CanDropMultiplayer) || !base.OnDrop() ) return false;
-		if ( !player.IsValid() ) return true;
+		if ( !player.IsValid() )
+		{
+			if ( ZombieGrab is not null ) thrower = inventory?.GameObject;
+			return true;
+		}
 
 		// Release from the pawn's upper body and throw along the view direction, including pitch.
+		thrower = player.GameObject;
 		var eyes = player.EyeTransform.Rotation;
 		WorldRotation = Rotation.FromYaw( eyes.Angles().yaw );
 		WorldPosition = player.WorldPosition + Vector3.Up * (player.CurrentHeight * 0.5f + player.BodyRadius)
@@ -169,6 +216,8 @@ public abstract class Weapon : BaseCombatWeapon
 		return true;
 	}
 
+	void ICollisionListener.OnCollisionStart( Collision collision ) => Npcs.MountedPawn.OnPickupCollision( this, collision, ref thrower );
+
 	protected override void OnEquipped()
 	{
 		PlayHolderSound( SelectSoundPath );
@@ -177,6 +226,7 @@ public abstract class Weapon : BaseCombatWeapon
 
 	protected override void OnHolstered()
 	{
+		ResetViewMotion();
 		PlayHolderSound( HolsterSoundPath );
 		base.OnHolstered();
 	}
@@ -186,16 +236,23 @@ public abstract class Weapon : BaseCombatWeapon
 		if ( !Application.IsHeadless && path is not null ) PlayHolderSound( SoundFile.Load( path ) );
 	}
 
-	protected void PlayHolderSound( SoundFile sample )
+	protected SoundHandle PlayHolderSound( SoundFile sample )
 	{
-		if ( Application.IsDedicatedServer || sample is null ) return;
+		if ( Application.IsDedicatedServer || sample is null ) return null;
 		var handle = Sound.PlayFile( sample );
 		if ( handle.IsValid() ) handle.Position = Holder?.GameObject.WorldPosition ?? WorldPosition;
+		return handle;
 	}
+
+	TimeUntil nextSightReport;
 
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		if ( PickupRenderer.IsValid() ) PickupRenderer.Enabled = !IsHeld;
+		if ( PickupRenderer.IsValid() ) PickupRenderer.Enabled = !IsHeld || Holder is Npcs.MountedPawn { Mouth: { } mouth } && GameObject.Parent == mouth;
+		if ( !Networking.IsHost || !IsActive || Holder is not PlayerController player || (Threat.Rank == 0 && !Threat.Gross && this is not (GasCan or CowHeadWeapon or Urethra)) || Threat.RecognitionDistance <= 0 || nextSightReport > 0 ) return;
+		nextSightReport = 0.5f;
+		foreach ( var obj in Scene.FindInPhysics( new Sphere( player.WorldPosition, 2 * Threat.RecognitionDistance ) ) )
+			obj.GetComponent<Npcs.MountedPawn>()?.NoticeDrawnWeapon( this );
 	}
 }

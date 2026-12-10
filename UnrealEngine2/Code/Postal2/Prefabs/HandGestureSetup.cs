@@ -21,12 +21,12 @@ internal sealed record HandGestureSetup( string Model, float PrimarySpeed, float
 			enhanced.Reach = settings.Reach * Units.InchesPerUnit;
 			enhanced.HoldDistance = settings.Distance * Units.InchesPerUnit;
 			// Karma applies one hundredth of the scripted impulse in actor-space velocity units.
-			enhanced.ThrowStrength = settings.ThrowVelocity * (Units.InchesPerUnit / 100);
+			enhanced.ThrowStrength = settings.ThrowVelocity * (Units.InchesPerUnit / Units.GameplayMassPerKarmaMass);
 			enhanced.ThrowForce = enhanced.ThrowStrength * settings.ActorMass;
 			enhanced.ThrowDuration = settings.Duration;
 			enhanced.RagdollDistance = settings.RagdollDistance * Units.InchesPerUnit;
-			enhanced.RagdollSpring = settings.RagdollSpring / 100;
-			enhanced.RagdollThrowForce = settings.RagdollForce * (Units.InchesPerUnit / 100);
+			enhanced.RagdollSpring = settings.RagdollSpring;
+			enhanced.RagdollThrowForce = settings.RagdollForce * Units.InchesPerUnit;
 			enhanced.RagdollThrowDuration = settings.RagdollDuration;
 			enhanced.ChargeColor = settings.Color;
 			enhanced.ThrowSound = GameResource.Load<SoundEvent>( $"mount://{mount}/{settings.Sound}" );
@@ -36,6 +36,7 @@ internal sealed record HandGestureSetup( string Model, float PrimarySpeed, float
 		var donor = $"mount://{mount}/models/Characters/Avg_Dude.vmdl";
 		hands.FollowSignalPath = $"{donor}/s_followme.anim";
 		hands.StaySignalPath = $"{donor}/MP_Characters/anim_MP/s_stayhere.anim";
+		hands.Insult = LoadSpeech( mount, "DudeDialog/dude_fuckyou" );
 		hands.UsesAmmo = false;
 		hands.PrimaryAutomatic = hands.SecondaryAutomatic = false;
 		hands.DeployTime = Load( "Load" ).Duration / DrawSpeed;

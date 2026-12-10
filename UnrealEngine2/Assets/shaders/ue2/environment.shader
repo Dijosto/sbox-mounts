@@ -20,6 +20,9 @@ StaticCombo( S_UE2_DIFFUSE_INPUT, F_UE2_DIFFUSE_INPUT, Sys( ALL ) );
 #define MATERIAL_CONTROLLED_BACKFACES 1
 #define S_ALPHA_TEST 0
 #define S_UV2_DEFAULT_FOR_AO 0
+#if !S_MODE_DEPTH
+#define S_UV2 1
+#endif
 #include "sbox/system.slangh"
 #include "sbox/shading.slangh"
 
@@ -133,6 +136,7 @@ StaticCombo( S_UE2_CUBE, F_UE2_CUBE, Sys( ALL ) );
 	#include "layer_mask.slangh"
 #endif
 #include "combine_stage.slangh"
+#include "lightmap.slangh"
 #if S_UE2_ENV_MODE >= 1 && S_UE2_ENV_MODE <= 3
 	#include "illumination.slangh"
 	float3 g_vEnvironmentTint < Default3( 1, 1, 1 ); >;
@@ -237,6 +241,9 @@ float g_flAlphaRef < Default( -1.0 ); >;
 		if ( surface.flOpacity <= g_flAlphaRef ) discard;
 	#else
 		surface = CalculateDiffuseAndSpecularFromAlbedoAndMetalness( surface, env.rgb * i.vVertexColor.rgb, 0 );
+	#endif
+	#if !S_MODE_DEPTH
+		ApplyBspLightmap( surface, i.vTextureCoords.zw );
 	#endif
 	return PS_FinalCombiner( surface );
 }

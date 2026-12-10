@@ -41,6 +41,12 @@ public abstract partial class GameMount
 
 	sealed class BitmapTexture( string file, UnrealPackage package, UnrealPackage.Export export, bool cube = false ) : ResourceLoader<GameMount>
 	{
+		protected override ResourceLoader ResolveChild( string name, out ResourceType type )
+		{
+			type = ResourceType.Material;
+			return !cube && name.Equals( "vertexlit.vmat", System.StringComparison.OrdinalIgnoreCase ) ? new PlacedMaterial() : null;
+		}
+
 		public UnrealTexture Read( bool topLevelOnly = false )
 		{
 			using var stream = Host.files.OpenRead( file );

@@ -134,7 +134,7 @@ public abstract partial class SourceGameMount : BaseGameMount
 				context.Add( ResourceType.Texture, $"{resource.Path}_grading.vtex", new MapColorLookupLoader( resource.Path ) );
 			}
 			else if ( resource.Factory.Type == ResourceType.Scene )
-				context.Add( ResourceType.Scene, $"{resource.Path}_skybox", new RespawnMapLoader( resource.Path, skybox: true ) );
+				context.Add( ResourceType.Scene, $"{resource.Path}_skybox", new RespawnMapLoader( resource.Path, skybox: true ) { Flags = ResourceFlags.DeveloperOnly } );
 		}
 
 		PlayerStarts = CommonPlayerStarts.Concat( PlayerStartClasses ).ToHashSet( StringComparer.OrdinalIgnoreCase );

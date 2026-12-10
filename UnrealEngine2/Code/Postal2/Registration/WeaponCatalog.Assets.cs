@@ -8,6 +8,12 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed partial class WeaponCatalog
 {
+	bool IsExplosiveDamage( string effect )
+	{
+		var type = Inherited( effect, e => e.DamageType );
+		return type == "BaseFX/ExplodedDamage" || (type is not null && DerivesFrom( type, "BaseFX/ExplodedDamage" ));
+	}
+
 	sealed class WeaponAssets( WeaponCatalog catalog, BaseFileSystem files )
 	{
 		readonly HashSet<string> weaponSounds = new( StringComparer.OrdinalIgnoreCase );
@@ -16,6 +22,24 @@ internal sealed partial class WeaponCatalog
 		readonly HashSet<string> spriteEffects = new( StringComparer.OrdinalIgnoreCase );
 		readonly HashSet<string> sprites = new( StringComparer.OrdinalIgnoreCase );
 		readonly Dictionary<string, UnrealParticleEmitter[]> emitters = new( StringComparer.OrdinalIgnoreCase );
+
+		readonly Dictionary<string, SplatSetup> splats = new( StringComparer.OrdinalIgnoreCase );
+
+		public SplatSetup RegisterSplat( MountContext context, string key )
+		{
+			if ( string.IsNullOrEmpty( key ) ) return null;
+			if ( splats.TryGetValue( key, out var existing ) ) return existing;
+			var mark = catalog.classes[key];
+			var sprites = catalog.Inherited( key, e => e.BloodSprites );
+			var marks = new string[sprites.Length];
+			for ( int i = 0; i < marks.Length; i++ )
+			{
+				marks[i] = $"decals/{key}/{i}.decal";
+				context.Add( ResourceType.GameResource, marks[i], new BulletHole( sprites[i], Units.InchesPerUnit ) );
+			}
+			return splats[key] = new( marks, new( mark.SplatSizeStart, mark.SplatSizeStart + mark.SplatSizeRange ),
+				catalog.Inherited( key, e => e.Scale ).Value, catalog.Inherited( key, e => e.Lifetime ).Value, catalog.Inherited( key, e => e.ProjectorDepth ).Value * Units.InchesPerUnit );
+		}
 
 		public Ammo.Hits RegisterBulletHits( MountContext context, string pack, string ammo )
 		{
@@ -41,7 +65,7 @@ internal sealed partial class WeaponCatalog
 
 		readonly HashSet<string> explosions = new();
 
-		public string RegisterExplosion( MountContext context, string effect, int? common, int ground, Entry hud = null, int? pawnLayers = null )
+		public string RegisterExplosion( MountContext context, string effect, int? common, int ground, Entry hud = null, int? pawnLayers = null, bool delayedAlert = false, bool spit = false )
 		{
 			string path = $"effects/{effect}.prefab";
 			if ( !explosions.Add( path ) ) return path;
@@ -56,7 +80,11 @@ internal sealed partial class WeaponCatalog
 				catalog.Inherited( effect, e => e.BlastRadius ).Value * Units.InchesPerUnit, catalog.Inherited( effect, e => e.BlastForce ).Value * Units.InchesPerUnit,
 				[.. paths[..groundStart], .. paths[pawnEnd..]], paths[groundStart..groundEnd], paths[groundEnd..pawnEnd],
 				catalog.Inherited( effect, e => e.BlastAirSound ), catalog.Inherited( effect, e => e.BlastGroundSound ) )
-			{ FlashFill = hud?.FlashFill, FlashOverlay = hud?.FlashOverlay, FlashRing = hud?.FlashRing } );
+			{
+				ExplosiveDamage = catalog.IsExplosiveDamage( effect ), Spit = spit, HearingRange = catalog.ExplosionHearingRange( effect ),
+				NotifyDelay = delayedAlert ? catalog.Inherited( effect, e => e.BlastNotifyDelay ) ?? 0 : 0,
+				FlashFill = hud?.FlashFill, FlashOverlay = hud?.FlashOverlay, FlashRing = hud?.FlashRing
+			} );
 			return path;
 		}
 
@@ -107,8 +135,10 @@ internal sealed partial class WeaponCatalog
 			}
 		}
 
-		public string RegisterImpactEffect( MountContext context, string effect )
+		public string RegisterParticleEffect( MountContext context, string effect )
 		{
+			string path = $"effects/{effect}.prefab";
+			if ( !spriteEffects.Add( effect ) ) return path;
 			var emitters = catalog.ReadEmitters( effect, files, "ParticleEmitter" );
 			var layers = new Base.ParticleEmitterPrefab.Layer[emitters.Length];
 			for ( int i = 0; i < layers.Length; i++ )
@@ -116,7 +146,6 @@ internal sealed partial class WeaponCatalog
 				var layer = emitters[i];
 				layers[i] = layer.Mesh is null ? SpriteLayer( context, layer ) : new( layer, null );
 			}
-			string path = $"effects/{effect}.prefab";
 			context.Add( ResourceType.PrefabFile, path, new Base.ParticleEmitterPrefab( layers, Units.InchesPerUnit, false ) );
 			return path;
 		}

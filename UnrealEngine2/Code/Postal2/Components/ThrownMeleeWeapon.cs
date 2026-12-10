@@ -5,7 +5,7 @@ namespace UnrealEngine2.Postal2.Weapons;
 public abstract class ThrownMeleeWeapon : Component
 {
 	protected GameObject shooter;
-	GameObject pickup, wake;
+	GameObject pickup, wake, alert;
 	int bloodStage;
 	[Property] public GameObject WakePrefab { get; set; }
 	[Property] public GameObject SparkPrefab { get; set; }
@@ -45,6 +45,7 @@ public abstract class ThrownMeleeWeapon : Component
 		damage = Networking.IsActive ? weapon.ThrowMultiplayerDamage : weapon.ThrowDamage;
 		momentum = weapon.ThrowMomentum;
 		Orient();
+		alert = ProjectileAlert.Attach( GameObject, shooter, weapon.AlertSize );
 	}
 
 	protected override void OnStart()
@@ -69,13 +70,23 @@ public abstract class ThrownMeleeWeapon : Component
 		WorldPosition = hit.EndPosition;
 		roll += spin * dt;
 		Orient();
+		if ( alert.IsValid() ) alert.WorldRotation = Rotation.Identity;
 		if ( !hit.Hit ) return;
-		OnImpact( hit );
+
+		var defender = hit.GameObject.GetComponentInParent<Npcs.MountedPawn>();
+		if ( defender.IsValid() && defender.TryCatchProjectile( GetComponent<ModelRenderer>(), pickup ) )
+		{
+			GameObject.Destroy();
+			return;
+		}
+		bool blocked = defender.IsValid() && defender.BlocksMeleeFrom( WorldPosition );
+		if ( blocked ) velocity = -velocity;
+		OnImpact( hit, blocked, blocked ? (defender.CollisionCenter - WorldPosition).Normal : hit.Normal );
 	}
 
 	protected virtual SceneTrace FilterTrace( SceneTrace trace ) => trace;
 
-	protected abstract void OnImpact( SceneTraceResult hit );
+	protected abstract void OnImpact( SceneTraceResult hit, bool blocked, Vector3 normal );
 
 	protected void AddBlood( SceneTraceResult hit )
 	{

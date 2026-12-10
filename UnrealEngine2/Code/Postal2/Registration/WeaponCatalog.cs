@@ -9,6 +9,32 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed partial class WeaponCatalog
 {
+	internal DervishEffects CatEffects { get; private set; }
+	internal Npcs.PawnFluidStream.Settings UrineStream { get; private set; }
+	internal (PuddleSetup Pool, float Delay, float Duration) BodyUrine { get; private set; }
+	internal Npcs.MountedPawn.PunctureEffects Puncture { get; private set; }
+	internal string ThroatSpout { get; private set; }
+	internal Npcs.PawnFluidStream.Settings VomitStream { get; private set; }
+
+	// Both and Double are the two firing styles that can catch a melee swing.
+	bool CanBlockMelee( string key ) => Inherited( key, e => e.FiringStyle ) is 4 or 5;
+
+	Weapon.SightThreat WeaponThreat( string key ) => new( Inherited( key, e => e.ViolenceRank ) ?? 0,
+		(Inherited( key, e => e.RecognitionDist ) ?? 0) * Units.InchesPerUnit, Inherited( key, e => e.Gross ) ?? false, Inherited( key, e => e.MeleeWeapon ) ?? false,
+		Inherited( key, e => e.TraceDistance ) * Units.InchesPerUnit );
+
+	float ExplosionHearingRange( string effect )
+	{
+		var marker = Inherited( effect, e => e.ExplosionMarker );
+		return string.IsNullOrEmpty( marker ) ? 0 : (Inherited( marker, e => e.ProjectileRadius ) ?? 0) * Units.InchesPerUnit;
+	}
+
+	Vector2 ProjectileAlertSize( Entry projectile )
+	{
+		if ( projectile.ProjectileAlert is not { } key ) return default;
+		return new Vector2( Inherited( key, e => e.ProjectileRadius ) ?? 0, Inherited( key, e => e.ProjectileHeight ) ?? 0 ) * Units.InchesPerUnit;
+	}
+
 	sealed record Source( string Name, string Path, UnrealPackage Package );
 
 	sealed class Entry( string parent, Source source, int index )
@@ -17,7 +43,18 @@ internal sealed partial class WeaponCatalog
 		public readonly Source Source = source;
 		public UnrealPackage.Export Export => Source.Package.Exports[index];
 		public bool DefaultsLoaded;
-		public float? AskRadius;
+		public bool? NoHudReticle, NoHudReticleReload;
+		public bool? Edible, RunToDesire, AllowMovement, BumpStartsFight;
+		public int? NotifyTime;
+		public float? AmountToAdd;
+		public string DesireMarker, FetchAnimalClass, NipLid, NipDish;
+		public float YawSpinRate;
+		public string NoHitMarker, ExplosionMarker, ProjectileAlert;
+		public float? BlastNotifyDelay;
+		public float? AskRadius, AiRating, ZombieSearchChance, ZombieSearchRadius;
+		public byte? ViolenceRank, FiringStyle;
+		public bool? Gross, MeleeWeapon;
+		public float? RecognitionDist;
 		public Vector2? PhotoEndDelay;
 		public string WritingSound;
 		public string SingleCoin, MultipleCoins;
@@ -30,14 +67,17 @@ internal sealed partial class WeaponCatalog
 		public int? BloodSlot, WorldBloodSlot, HandBloodSlot;
 		public string[] CatSkins;
 		public string CatSilencerClass, CatRocketClass, CatGrenadeClass, ThrownSound;
-		public float? GroundSpeed, AccelRate;
+		public float? GroundSpeed, AccelRate, Bob, BobDamping, ShakeRotTime, ShakeOffsetTime;
+		public Vector3? ShakeRotMag, ShakeRotRate, ShakeOffsetMag, ShakeOffsetRate;
 		public int? MaxBounces;
 		public string[] BloodSprites;
 		public float SplatSizeStart, SplatSizeRange;
+		public float? HackLegChance, SeverDamage;
+		public string DervishSeverClass;
 		public string DervishMesh, DustClass, BloodMistClass, DervishMoveSound, DervishAttackSound, DervishEndSound;
 		public float? DervishTimeMax, DervishAccel, DervishGroundSpeed, DervishEndRadius, DervishDamage, DervishAttachTime, DervishSoundRadius;
-		public string Mesh, Ammo, Icon, Texture, BoxColor, ContactSkin, ModeSwitchSound;
-		public string[] FireLines, HitLines;
+		public string Mesh, Ammo, Icon, Texture, BoxColor, ContactSkin, ModeSwitchSound, MilkMaterial;
+		public string[] FireLines, HitLines, MilkingSounds;
 		public byte? Group;
 		public byte? FireMode;
 		public string[] IdleAnims, SelectAnims;
@@ -56,18 +96,18 @@ internal sealed partial class WeaponCatalog
 		public int? FlightIntervals;
 		public int? BounceLimit;
 		public float? BounceInterval, RecoveryDamping, JumpSpeed;
-		public string DamageType;
+		public string DamageType, PrimaryDamageType, AlternateDamageType, BodyDamageType;
 		public int? ProjectileHealth;
 		public string FluidTrail, TrailStarter, TrailFire;
 		public float? FireRadius, FireHeight, ParticleSpacing;
 		public float? VelocityMagnitude;
 		public float? ImpactSpeed;
 		public float? PuffTimeMax, PuffTimeDivisor, PuffMinLifeRatio;
-		public string SparkClass, SmokeClass, DirtClass, SplatClass, ProjectedMaterial;
+		public string SparkClass, SmokeClass, DirtClass, SplatMaker, SplatClass, ProjectedMaterial;
 		public string[] Ricochets, WallSounds;
 		public float? SparkChance, DirtChance, WallSoundChance, RicochetChance, Lifetime;
 		public int? ProjectorDepth;
-		public float? FluidRadius, PuddleRate, PuddleDelay, MaxPuddleRadius;
+		public float? FlowDelay, FluidRadius, PuddleRate, PuddleDelay, MaxPuddleRadius;
 		public string PuddleClass, RippleClass;
 		public bool? AllowPuddleRipples, FlammableFluid;
 		public int? ArcSamples;
@@ -100,6 +140,8 @@ internal sealed partial class WeaponCatalog
 		public string Projectile, AlternateProjectile, ExplosionClass;
 		public Vector3? SeekAdjust;
 		public float? SeekStart, SeekRandomChance, SeekRandomMagnitude;
+		public string SplashingSound;
+		public float? ImpactRatio, SpewTime;
 		public float? TraceAccuracy, TraceDistance, ProjectileSpeed, LifeSpan, ProjectileDamage, MultiplayerDamage, ProjectileRadius, MomentumTransfer, TossZ;
 		public Vector3? Acceleration, Velocity, FireOffset;
 		public string WallHit, BodyHit, HitEffect;
@@ -123,23 +165,25 @@ internal sealed partial class WeaponCatalog
 		public byte? DrawType;
 		public float? IdleSpeed, DrawSpeed, AltIdleSpeed;
 		public float? PrimarySpeedMP, AlternateSpeedMP;
-		public float? PrimarySpeed, SpeedVariation, AlternateSpeed, PlayerReach, NpcReach;
+		public float? PrimarySpeed, SpeedVariation, AlternateSpeed, PlayerReach, NpcReach, AlertRadius, AlertRadiusAlt;
 		public string ImpactSound, BodySound, StabSound, BackstabSound, SignHitBody;
 		public Dictionary<string, Base.WeaponViewPrefab.NotifyCue> NotifySounds;
 		public float? FirePitchStart, FirePitchRand;
 		public int? MaxAmmo;
 		public int? MaxAmmoMP;
+		public Vector2? DeadNpcAmmo;
+		public int? AmmoAmount, MultiplayerAmmoAmount;
 		public int? AmmoGiveCount, MultiplayerAmmoGiveCount, PickupAmmoCount;
 		public bool? ReloadablePickup;
 		public float? Damage, AltDamage, StabDamage, Momentum, DisplayFov;
 		public float? ExecutionDamageMultiplier;
 		public float? RightSpeedVariation, PlayerPunchScale;
 		public float? ChargeIntroSpeed, ChargeSpeed, ReleaseFrame, ChargedDamage;
-		public float? ChargeModifier, ChargeDistanceRatio, MinAimCharge, MaxAimCharge;
+		public float? ChargeModifier, ChargeDistanceRatio, MinAimCharge, MaxAimCharge, AimError;
 		public Vector3? AltFireOffset;
 		public int? Jab, Uppercut, Downward;
 		public string[] PunchSounds;
-		public string Title, Inventory, Model, Attachment, Pickup;
+		public string Title, Inventory, Model, Attachment, Pickup, FiringMode;
 		public string DrinkSound;
 		public bool? DisableDualWielding, ThreeStageFire;
 		public string LeftWeaponClass;
@@ -149,8 +193,25 @@ internal sealed partial class WeaponCatalog
 	readonly Dictionary<string, Entry> classes = new( StringComparer.OrdinalIgnoreCase );
 	readonly Dictionary<string, UnrealParticleEmitter> emitterDefaults = new( StringComparer.OrdinalIgnoreCase );
 	static readonly HashSet<string> DefaultsRoots = new( StringComparer.OrdinalIgnoreCase )
-		{ "Postal2Game/P2Weapon", "Engine/WeaponPickup", "Engine/WeaponAttachment", "Engine/Ammunition", "Postal2Game/MuzzleFlashAttachment", "FX/SparkHit", "FX/SmokeHitPuff" };
+		{ "Engine/KActor", "Postal2Game/TimedMarker", "Postal2Game/P2Weapon", "Engine/WeaponPickup", "Postal2Game/P2AmmoPickup", "Postal2Game/OwnedPickup", "Postal2Game/OwnedInv", "Engine/WeaponAttachment", "Engine/Ammunition", "Postal2Game/MuzzleFlashAttachment", "FX/SparkHit", "FX/SmokeHitPuff" };
 	readonly Dictionary<string, (string Id, FirearmData Data)> firearms = new( StringComparer.OrdinalIgnoreCase );
+
+	readonly Dictionary<string, string> npcWeapons = new( StringComparer.OrdinalIgnoreCase );
+
+	internal string FirearmFromPickup( string pickup ) => pickup is not null && Inherited( pickup, e => e.Inventory ) is { } weapon
+		&& npcWeapons.TryGetValue( weapon, out var path ) ? path : null;
+
+	internal IEnumerable<string> StartingWeapons( string[] equipment ) =>
+		(equipment ?? []).Where( w => w is not null && npcWeapons.ContainsKey( w ) ).Select( w => npcWeapons[w] ).Distinct();
+
+	internal string PreferredWeapon( string[] equipment, int preferred )
+	{
+		if ( equipment is null ) return null;
+		if ( preferred >= 0 && preferred < equipment.Length && equipment[preferred] is { } choice && npcWeapons.TryGetValue( choice, out var path ) )
+			return path;
+		var best = equipment.Where( w => w is not null && npcWeapons.ContainsKey( w ) ).MaxBy( w => Inherited( w, e => e.AiRating ) ?? 0 );
+		return best is null ? null : npcWeapons[best];
+	}
 
 	public void AddFirearm( string weapon, string id, FirearmData data ) => firearms.Add( weapon, (id, data) );
 
@@ -172,6 +233,19 @@ internal sealed partial class WeaponCatalog
 			reader.SeekClassDefaults();
 			emitterDefaults.Add( key, UnrealParticleEmitter.Read( reader, package, name, parent ) );
 		}
+	}
+
+	internal Npcs.CatchableCat.SeverHit DervishSeverHit( string pawn, string controller ) => new(
+		Inherited( pawn, e => e.HackLegChance ) ?? 0, Inherited( controller, e => e.SeverDamage ) ?? 0, MeleeDamageTag( Inherited( controller, e => e.DervishSeverClass ) ) );
+
+	string MeleeDamageTag( string type )
+	{
+		if ( type is null ) return null;
+		if ( type == "BaseFX/BaliDamage" || DerivesFrom( type, "BaseFX/BaliDamage" ) ) return "bali";
+		if ( type == "BaseFX/SledgeDamage" || DerivesFrom( type, "BaseFX/SledgeDamage" ) ) return "sledge";
+		if ( type == "BaseFX/MacheteDamage" || DerivesFrom( type, "BaseFX/MacheteDamage" ) ) return "machete";
+		if ( type == "BaseFX/ScytheDamage" || DerivesFrom( type, "BaseFX/ScytheDamage" ) ) return "scythe";
+		return null;
 	}
 
 	bool DerivesFrom( string key, string ancestor )
@@ -236,14 +310,37 @@ internal sealed partial class WeaponCatalog
 		}
 	}
 
+	WeaponAssets assets;
+
+	internal void RegisterBreakEffects( MountContext context, params string[] effects )
+	{
+		foreach ( var effect in effects )
+			if ( effect is not null && classes.ContainsKey( effect ) ) assets.RegisterParticleEffect( context, effect );
+	}
+
+	internal float StumpDuration( string effect ) => effect is null ? 0 : Inherited( effect, e => e.SpewTime ) ?? 0;
+
+	internal string RegisterParticleEffect( MountContext context, string effect ) => effect is not null && classes.ContainsKey( effect ) ? assets.RegisterParticleEffect( context, effect ) : null;
+
+	internal string RegisterSpriteEffect( MountContext context, string effect ) => assets.RegisterSpriteEffect( context, effect );
+
+	void RegisterItem( MountContext context, string key, string name, ResourceLoader<GameMount> prefab )
+	{
+		string path = $"entities/items/{name}.prefab";
+		prefab.Tags.Add( "item" );
+		context.Add( ResourceType.PrefabFile, path, prefab );
+		itemPaths[key] = path;
+	}
+
 	public void Register( MountContext context, BaseFileSystem files )
 	{
 		ReadDefaults( files );
+		if ( classes.ContainsKey( "Inventory/CellPhoneWeapon" ) )
+			RegisterWorldModel( context, "Inventory/CellPhoneWeapon", "Inventory/CellPhoneWeapon", false );
 		if ( classes.TryGetValue( "PLInventory/DualWieldPickup", out var can ) && can.Inventory is { } inventory && classes.TryGetValue( inventory, out var drink ) )
 		{
 			var pickup = new CaffeinergyPrefab( drink.Title, can.Model, drink.Icon, drink.DrinkSound );
-			pickup.Tags.Add( "item" );
-			context.Add( ResourceType.PrefabFile, "entities/items/caffeinergy.prefab", pickup );
+			RegisterItem( context, "PLInventory/DualWieldPickup", "caffeinergy", pickup );
 		}
 		if ( classes.TryGetValue( "Inventory/CatPickup", out var catPickup ) && catPickup.Inventory is not null && classes.TryGetValue( catPickup.Inventory, out var item ) )
 		{
@@ -251,8 +348,23 @@ internal sealed partial class WeaponCatalog
 			const string graph = "animations/items/cat.ag";
 			context.Add( ResourceType.AnimationGraph, graph, new Base.LoopingClipGraph( model, "sit_on" ) );
 			var pickup = new CatPickupPrefab( item.Title, model, item.Icon, graph );
-			pickup.Tags.Add( "item" );
-			context.Add( ResourceType.PrefabFile, "entities/items/cat.prefab", pickup );
+			RegisterItem( context, "Inventory/CatPickup", "cat", pickup );
+		}
+
+		assets = new( this, files );
+		foreach ( var (key, entry) in classes )
+		{
+			if ( !entry.DefaultsLoaded || !DerivesFrom( key, "Postal2Game/P2PowerupPickup" ) ) continue;
+			var marker = Inherited( key, e => e.DesireMarker );
+			bool money = marker == "Postal2Game/MoneyMarker";
+			if ( !money && Inherited( key, e => e.Edible ) != true ) continue;
+			var itemClass = Inherited( key, e => e.Inventory );
+			if ( itemClass is null || Inherited( key, e => e.Model ) is not { } mesh ) continue;
+			var radius = string.IsNullOrEmpty( marker ) ? 0 : Inherited( marker, e => e.ProjectileRadius ) ?? 0;
+			var interval = string.IsNullOrEmpty( marker ) ? 0 : Inherited( marker, e => e.NotifyTime ) ?? 0;
+			bool donut = string.Equals( marker, "Postal2Game/DonutMarker", StringComparison.OrdinalIgnoreCase );
+			var pickup = new PowerupPrefab( Inherited( itemClass, e => e.Title ) ?? key.Split( '/' )[^1], mesh, Inherited( itemClass, e => e.Icon ), radius * Units.InchesPerUnit, interval, money || donut, (money || donut) && Inherited( marker, e => e.RunToDesire ) == true, money ? Inherited( key, e => e.AmountToAdd ) : null, money ? Inherited( key, e => e.FetchAnimalClass ) : null, Inherited( key, e => e.Mass ).Value, Inherited( key, e => e.AllowMovement ) == true );
+			RegisterItem( context, key, key, pickup );
 		}
 
 		// Pickups identify distinct inventory weapons, including variants that inherit their display name.
@@ -264,7 +376,61 @@ internal sealed partial class WeaponCatalog
 		if ( classes.ContainsKey( "AWInventory/AWGrenadeWeapon" ) ) weapons.Add( "AWInventory/AWGrenadeWeapon" );
 		var registeredAmmo = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 		if ( classes.ContainsKey( "PLInventory/PLHandsWeapon" ) ) weapons.Add( "PLInventory/PLHandsWeapon" );
-		var assets = new WeaponAssets( this, files );
+		foreach ( var key in new[] { "BasePeople/VomitProjectile", "PLFX/PLVomitProjectile", "Postal2Holidays/SkeletonProjectileZombie" } )
+		{
+			if ( !classes.ContainsKey( key ) ) continue;
+			var trail = assets.RegisterSpriteEffect( context, Inherited( key, e => e.FluidTrail ), true );
+			var blast = assets.RegisterExplosion( context, Inherited( key, e => e.ExplosionClass ), null, 0, spit: true );
+			context.Add( ResourceType.PrefabFile, $"entities/projectiles/{key}.prefab", new VomitProjectilePrefab(
+				Inherited( key, e => e.Model ), Inherited( key, e => e.Scale ).Value, Inherited( key, e => e.ProjectileRadius ).Value,
+				Inherited( key, e => e.ProjectileMaxSpeed ).Value, Inherited( key, e => e.Acceleration ).Value, Inherited( key, e => e.Spin ).Value, classes["Engine/Projectile"].LifeSpan.Value, trail, blast,
+				assets.RegisterSplat( context, Inherited( Inherited( key, e => e.SplatMaker ), e => e.SplatClass ) ) ) );
+		}
+		DervishEffects SpinEffects( MountContext mountContext, string pawn ) => new(
+			assets.RegisterSpriteEffect( mountContext, Inherited( pawn, e => e.DustClass ), true ), assets.RegisterSpriteEffect( mountContext, Inherited( pawn, e => e.BloodMistClass ), true ),
+			assets.RegisterWeaponSound( mountContext, Inherited( pawn, e => e.DervishMoveSound ), true ), assets.RegisterWeaponSound( mountContext, Inherited( pawn, e => e.DervishAttackSound ), true ),
+			Inherited( pawn, e => e.DervishSoundRadius ).Value * Units.InchesPerUnit );
+		const string spinGraph = "animations/projectiles/dervish.ag";
+		if ( classes.ContainsKey( "People/CatPawn" ) && Inherited( "People/CatPawn", e => e.DervishMesh ) is { } spinMesh )
+		{
+			context.Add( ResourceType.AnimationGraph, spinGraph, new Base.LoopingClipGraph( $"models/{spinMesh}.vmdl", "spin" ) );
+			CatEffects = SpinEffects( context, "People/CatPawn" );
+		}
+		if ( classes.TryGetValue( "Inventory/CatnipPickup", out var tin ) && tin.NipDish is not null && tin.NipLid is not null )
+		{
+			const string lid = "Inventory/BouncyProjectile";
+			var pickup = new CatnipPrefab( Inherited( tin.Inventory, e => e.Title ), tin.Model, tin.NipDish, tin.NipLid,
+				Inherited( tin.DesireMarker, e => e.ProjectileRadius ).Value * Units.InchesPerUnit, Inherited( tin.DesireMarker, e => e.NotifyTime ).Value,
+				(Inherited( lid, e => e.ProjectileSpeed ) ?? 0) * Units.InchesPerUnit, (Inherited( lid, e => e.TossZ ) ?? 0) * Units.InchesPerUnit,
+				classes[lid].YawSpinRate, assets.RegisterSpriteEffect( context, "FX/CatnipPuff", true ) );
+			RegisterItem( context, "Inventory/CatnipPickup", "catnip", pickup );
+		}
+		const string torso = "Postal2Game/FireTorsoEmitter";
+		context.Add( ResourceType.PrefabFile, Npcs.BodyFirePrefab.AssetPath, new Npcs.BodyFirePrefab(
+			assets.RegisterSpriteEffect( context, torso, true ), Inherited( torso, e => e.LifeSpan ).Value,
+			Inherited( torso, e => e.ProjectileDamage ).Value, Inherited( torso, e => e.FireHealth ).Value ) );
+		const string blood = "FX/BloodBodyFeeder";
+		const string spout = "BasePeople/BloodSpoutFeeder";
+		var pool = RegisterPuddle( context, assets, files, blood );
+		context.Add( ResourceType.PrefabFile, Npcs.PawnBlood.AssetPath, new Npcs.PawnBloodPrefab(
+			assets.RegisterParticleEffect( context, "Postal2Game/BloodImpactMachineGun" ), assets.RegisterParticleEffect( context, "Postal2Game/BloodImpactHeadShot" ),
+			assets.RegisterSplat( context, "Postal2Game/BloodMachineGunSplat" ), assets.RegisterSplat( context, "Postal2Game/BloodDripSplat" ), assets.RegisterSplat( context, "Postal2Game/BloodExplosionSplat" ),
+			assets.RegisterParticleEffect( context, "FX/PoppedHeadEffects" ), Inherited( "FX/PoppedHeadEffects", e => e.ImpactRatio ).Value, assets.RegisterSpriteEffect( context, "FX/BloodChunksDripping", true ),
+			assets.RegisterParticleEffect( context, "AWEffects/LimbBlood" ), assets.RegisterParticleEffect( context, "BasePeople/LimbExplode" ), Stream( context, spout ), assets.RegisterWeaponSound( context, Inherited( spout, e => e.SplashingSound ), true ),
+			new( pool.Path, Inherited( spout, e => e.PuddleRate ).Value, Inherited( spout, e => e.PuddleDelay ).Value, Inherited( spout, e => e.FluidRadius ).Value ), pool, Inherited( blood, e => e.FlowDelay ).Value, Inherited( blood, e => e.FluidQuantity ).Value / pool.Rate ) );
+		const string mist = "FX/PuncturedHeadEffects";
+		Puncture = new( assets.RegisterParticleEffect( context, mist ), assets.RegisterLineEffect( context, "BasePeople/BloodSpoutFeeder", "StripEmitter", true ),
+			Inherited( mist, e => e.ImpactRatio ).Value );
+		ThroatSpout = assets.RegisterLineEffect( context, "BasePeople/ThroatBloodSpoutFeeder", "StripEmitter", true );
+		VomitStream = Stream( context, "FX/PukePourFeeder" );
+		const string bodyFeeder = "FX/UrineBodyFeeder";
+		var bodyPool = RegisterPuddle( context, assets, files, bodyFeeder );
+		BodyUrine = (bodyPool, Inherited( bodyFeeder, e => e.FlowDelay ).Value, Inherited( bodyFeeder, e => e.FluidQuantity ).Value / bodyPool.Rate);
+		UrineStream = Stream( context, "FX/UrinePourFeeder" ) with { Puddle = RegisterPuddle( context, assets, files, "FX/UrinePourFeeder" ) };
+		Npcs.PawnFluidStream.Settings Stream( MountContext context, string feeder ) => new( assets.RegisterLineEffect( context, feeder, "StripEmitter", true ),
+			assets.RegisterSpriteEffect( context, Inherited( feeder, e => e.SplashClass ), true ), Inherited( feeder, e => e.PourSpeed ).Value,
+			Inherited( feeder, e => e.PourLift ) ?? 0, Inherited( feeder, e => e.PourVariance ) ?? 0,
+			Inherited( feeder, e => e.ArcSamples ).Value, Inherited( feeder, e => e.DripInterval ).Value );
 		if ( weapons.Contains( "Inventory/PlagueWeapon" ) ) RegisterPlagueExplosion( context, assets );
 		var tracer = ReadEmitters( "Postal2Game/BulletTracer", files ).Single();
 		const string tracerMaterial = "materials/particles/Postal2Game/BulletTracer.vmat";
@@ -281,15 +447,13 @@ internal sealed partial class WeaponCatalog
 		var catFlight = assets.RegisterWeaponSound( context, Inherited( cat, e => e.FlightSound ), true );
 		var catBounce = assets.RegisterWeaponSound( context, Inherited( cat, e => e.BounceSound ) );
 		var catTrail = assets.RegisterSpriteEffect( context, "FX/BloodChunksDripping", true );
-		var catExplosion = assets.RegisterImpactEffect( context, "FX/CatExplosion" );
+		assets.RegisterParticleEffect( context, "FX/FoodCrumbs" );
+		const string shockSteam = "Postal2Game/ShockerSteamEmitter";
+		context.Add( ResourceType.PrefabFile, SteamPrefab.ShockPath, new SteamPrefab( assets.RegisterSpriteEffect( context, shockSteam, true ),
+			null, classes[shockSteam].PlayTime.Value, classes[shockSteam].FinishTime.Value ) );
+		var catExplosion = assets.RegisterParticleEffect( context, "FX/CatExplosion" );
 		const string splat = "Postal2Game/BloodMachineGunSplat";
-		var mark = classes[splat];
-		var marks = new string[mark.BloodSprites.Length];
-		for ( int i = 0; i < marks.Length; i++ )
-		{
-			marks[i] = $"decals/{splat}/{i}.decal";
-			context.Add( ResourceType.GameResource, marks[i], new BulletHole( mark.BloodSprites[i], Units.InchesPerUnit ) );
-		}
+		var catSplat = assets.RegisterSplat( context, splat );
 		context.Add( ResourceType.PrefabFile, CatProjectilePrefab.SilencerPath, Projectile( cat ) );
 		if ( classes.ContainsKey( variant ) )
 			context.Add( ResourceType.PrefabFile, catPath, Projectile( variant ) );
@@ -322,14 +486,26 @@ internal sealed partial class WeaponCatalog
 			skins ?? Inherited( type, e => e.CatSkins ), Inherited( cat, e => e.ProjectileRadius ).Value, Inherited( cat, e => e.ProjectileHeight ).Value,
 			Inherited( cat, e => e.ProjectileSpeed ).Value, Inherited( cat, e => e.Mass ).Value, Inherited( cat, e => e.Acceleration ).Value,
 			Inherited( type, e => e.LifeSpan ).Value, Inherited( type, e => e.Lifetime ).GetValueOrDefault(), catStart,
-			catIntro, catFlight, catBounce, catTrail, catExplosion, marks, new Vector2( mark.SplatSizeStart, mark.SplatSizeStart + mark.SplatSizeRange ),
-			mark.Scale.Value, mark.Lifetime.Value, Inherited( splat, e => e.ProjectorDepth ).Value );
+			catIntro, catFlight, catBounce, catTrail, catExplosion, catSplat );
 
+		var reticle = ReadReticle( files );
+		float bob = (Inherited( "Postal2Game/P2Pawn", e => e.Bob ) ?? 0).Clamp( -0.01f, 0.01f );
+		float groundSpeed = (Inherited( "Postal2Game/P2Pawn", e => e.GroundSpeed ) ?? 0) * Units.InchesPerUnit;
 		foreach ( string key in weapons )
 		{
+			var motion = new Weapon.ViewMotion( bob, groundSpeed, Inherited( key, e => e.BobDamping ) ?? 0,
+				new( Inherited( key, e => e.ShakeRotMag ) ?? default, Inherited( key, e => e.ShakeRotRate ) ?? default, Inherited( key, e => e.ShakeRotTime ) ?? 0 ),
+				new( Inherited( key, e => e.ShakeOffsetMag ) ?? default, Inherited( key, e => e.ShakeOffsetRate ) ?? default, Inherited( key, e => e.ShakeOffsetTime ) ?? 0 ) );
+			var crosshair = Inherited( key, e => e.NoHudReticle ) == true ? default : reticle with { HideOnReload = Inherited( key, e => e.NoHudReticleReload ) == true };
 			if ( firearms.TryGetValue( key, out var firearm ) )
 			{
+				npcWeapons[key] = firearm.Id;
 				var data = firearm.Data;
+				data.CanBlockMelee = CanBlockMelee( key );
+				data.Threat = WeaponThreat( key );
+				data.Motion = motion;
+				data.Crosshair = crosshair;
+				data.BumpStartsFight = Inherited( key, e => e.BumpStartsFight ) ?? false;
 				data.UsesDualFireClip = key == "Inventory/ShotGunWeapon";
 				data.DualWield = DerivesFrom( key, "Postal2Game/P2DualWieldWeapon" )
 					&& Inherited( key, e => e.DisableDualWielding ) != true
@@ -366,12 +542,17 @@ internal sealed partial class WeaponCatalog
 					assets.RegisterSprite( context, flash.Texture, flash.SpritePath );
 				string pickup = Inherited( key, e => e.Pickup );
 				data.PickupModel = $"models/{Inherited( pickup, e => e.Model )}.vmdl";
+				data.FetchAnimalClass = Inherited( pickup, e => e.FetchAnimalClass );
 				data.PickupSkins = Inherited( pickup, e => e.Skins );
 				// A fresh reloadable pickup supplies its shells in the magazine.
 				data.MagazineOnlyPickup = Inherited( pickup, e => e.ReloadablePickup ) == true;
+				data.DeadNpcAmmo = Inherited( pickup, e => e.DeadNpcAmmo ) ?? default;
 				data.PickupAmmo = Inherited( pickup, e => e.AmmoGiveCount ) ?? 0;
 				data.MultiplayerPickupAmmo = Inherited( pickup, e => e.MultiplayerAmmoGiveCount );
 				string ammo = Inherited( key, e => e.Ammo );
+				var damageType = Inherited( ammo, e => e.PrimaryDamageType );
+				data.ShotgunDamage = string.Equals( damageType, "BaseFX/ShotGunDamage", StringComparison.OrdinalIgnoreCase );
+				data.PistolHeadMultiplier = damageType switch { "BaseFX/BulletDamage" => 1, "BaseFX/SuperBulletDamage" => 2, _ => 0 };
 				if ( data.ScopeCorner is not null )
 				{
 					string projectile = Inherited( ammo, e => e.Projectile );
@@ -389,7 +570,8 @@ internal sealed partial class WeaponCatalog
 						Inherited( bag, e => e.BodyHit ), Inherited( bag, e => e.WallHit ), impactPath );
 				}
 				data.Ammo = RegisterAmmo( context, ammo, $"{data.Title} rounds" );
-				data.Damage = Inherited( ammo, e => key == "AWPStuff/SawnOffWeapon" ? e.AltDamage : e.Damage ).Value;
+				data.StandardPelletDamage = Inherited( ammo, e => e.Damage ).Value;
+				data.Damage = key == "AWPStuff/SawnOffWeapon" ? Inherited( ammo, e => e.AltDamage ).Value : data.StandardPelletDamage;
 				if ( data.MaximumExecutionLevel > 0 ) data.ExecutionDamageMultiplier = Inherited( ammo, e => e.ExecutionDamageMultiplier ).Value;
 				data.Momentum = Inherited( ammo, e => e.Momentum ).Value;
 				data.Icon = WeaponIcon( key, ammo );
@@ -427,6 +609,7 @@ internal sealed partial class WeaponCatalog
 			bool bali = key == "EDStuff/BaliWeapon";
 			bool scythe = key == "AWInventory/ScytheWeapon";
 			bool sledge = key == "AWInventory/SledgeWeapon";
+			bool baseballBat = key == "AWPStuff/BaseballBatWeapon";
 			bool shears = key == "EDStuff/ShearsWeapon";
 			bool hammer = key == "PLInventory/HammerWeapon";
 			bool axe = key == "EDStuff/AxeWeapon";
@@ -443,10 +626,11 @@ internal sealed partial class WeaponCatalog
 						projectile.Spin.Value * (360f / 65536), projectile.ProjectileRadius.Value * Units.InchesPerUnit,
 						projectile.FlightInterval.Value, projectile.FlightIntervals.Value, projectile.SeekInterval.Value, projectile.ReturnAcceleration.Value * Units.InchesPerUnit,
 						projectile.ReturnRatio.Value, projectile.MaxReturnRatio.Value, projectile.ProjectileHeight.Value * Units.InchesPerUnit, projectile.BounceLimit.Value ),
+					ProjectileAlertSize( projectile ),
 					new( projectile.ProjectileDamage.Value, projectile.MultiplayerDamage.Value, projectile.MomentumTransfer.Value * Units.InchesPerUnit ) ) );
 			}
 			bool baton = hammer || key is "Inventory/BatonWeapon" or "PLInventory/PL_DildoWeapon";
-			if ( scythe || machete || shears || sledge || axe || bali || kick || fists || shovel || sign || baton || key == "AWPStuff/BaseballBatWeapon" )
+			if ( scythe || machete || shears || sledge || axe || bali || kick || fists || shovel || sign || baton || baseballBat )
 			{
 				var attacks = new AttackAnimations( Inherited( key, e => e.PrimarySpeed ).Value, Inherited( key, e => e.SpeedVariation ) ?? 0, Inherited( key, e => e.AlternateSpeed ).Value );
 				var ammo = Inherited( key, e => e.Ammo );
@@ -467,13 +651,23 @@ internal sealed partial class WeaponCatalog
 					punches = new( new( Inherited( key, e => e.BloodSkins ), Inherited( key, e => e.BloodSlot ).Value, Inherited( key, e => e.WorldBloodSlot ).Value ),
 						handSlot, stages, Inherited( ammo, e => e.Jab ).Value, Inherited( ammo, e => e.Uppercut ).Value,
 						Inherited( ammo, e => e.Downward ).Value, Inherited( ammo, e => e.PlayerPunchScale ).Value, Inherited( ammo, e => e.PunchSounds ) );
+					if ( key == "AWPStuff/DustersWeapon" )
+						punches.LeftWorld = RegisterWorldModel( context, null, $"{key}_left", false, attachment: "AWPStuff/DustersSecondAttachment" );
 				}
+				float alert = (Inherited( key, e => e.AlertRadius ) ?? 0) * Units.InchesPerUnit;
+				float throwAlert = (Inherited( key, e => e.AlertRadiusAlt ) ?? 0) * Units.InchesPerUnit;
+				bool alertsOnSwing = scythe || machete || axe || shears || baseballBat;
 				melee = new( viewMesh, attacks, Inherited( key, e => e.DrawSpeed ).Value, Inherited( key, e => e.PlayerReach ).Value, Inherited( key, e => e.NpcReach ).Value,
 					fists ? 0 : Inherited( ammo, e => e.Damage ).Value, shovel, !bali && !baton,
 					Inherited( ammo, e => e.ImpactSound ), sign ? Inherited( ammo, e => e.SignHitBody ) : Inherited( ammo, e => e.BodySound ),
-					key == "AWPStuff/BaseballBatWeapon" ? Inherited( ammo, e => e.ImpactSound ) : Inherited( ammo, e => e.StabSound ) )
+					baseballBat ? Inherited( ammo, e => e.ImpactSound ) : Inherited( ammo, e => e.StabSound ) )
 					{
 						Fists = punches,
+						PrimaryDamageTag = MeleeDamageTag( Inherited( ammo, e => e.PrimaryDamageType ) ),
+						AlternateDamageTag = MeleeDamageTag( Inherited( ammo, e => e.AlternateDamageType ) ),
+						PrimaryAlert = new( sledge || scythe ? alert : 0, alertsOnSwing ? alert : 0 ),
+						SecondaryAlert = new( sledge || scythe ? throwAlert : axe ? alert : 0, shears || baseballBat ? alert : 0 ),
+						IsBaton = baton, PawnFiringMode = Inherited( Inherited( key, e => e.Attachment ), e => e.FiringMode ),
 						ThrowOffset = Inherited( key, e => e.FireOffset ) ?? Vector3.Zero,
 						TraceAccuracy = sledge ? 0 : Inherited( key, e => e.TraceAccuracy ) ?? 0,
 						MultiplayerDamage = scythe || machete || shears || baton || sledge ? Inherited( ammo, e => e.MultiplayerDamage ) : null
@@ -492,14 +686,14 @@ internal sealed partial class WeaponCatalog
 						PrepVariation = Inherited( key, e => e.PrepVariation ).Value,
 						Attacks = attacks with { AlternateSpeed = 0 },
 						Throw = new( scythe, Inherited( key, e => e.ThrowPrepSpeed ).Value, attacks.AlternateSpeed, projectile.Model, projectile.ProjectileSpeed.Value,
-							projectile.ProjectileRadius.Value, projectile.Spin.Value, projectile.FlightInterval.Value, projectile.FlightIntervals.Value,
+							projectile.ProjectileRadius.Value, ProjectileAlertSize( projectile ), projectile.Spin.Value, projectile.FlightInterval.Value, projectile.FlightIntervals.Value,
 							projectile.FallAcceleration.Value, projectile.ProjectileDamage.Value, projectile.MultiplayerDamage.Value, projectile.MomentumTransfer.Value, projectile.FlightSound, projectile.FlightSoundInterval.Value,
 							projectile.ImpactSound, projectile.BodySound, classes["FX/SparkHitScissors"].ImpactSound, assets.RegisterSpriteEffect( context, projectile.WakeClass, true ),
 							assets.RegisterSpriteEffect( context, "FX/SparkHitProjectile" ), assets.RegisterSpriteEffect( context, "FX/SmokeHitPuffMelee" ) ),
 						AlternateSwingSound = assets.RegisterWeaponSound( context, Inherited( key, e => e.AltFireSound ) )
 					};
 				}
-				if ( scythe || machete || shears || sledge || axe || hammer || bali || key is "Inventory/ShovelWeapon" or "Inventory/BatonWeapon" or "AWPStuff/BaseballBatWeapon" )
+				if ( scythe || machete || shears || sledge || axe || hammer || bali || baseballBat || key is "Inventory/ShovelWeapon" or "Inventory/BatonWeapon" )
 					melee = melee with { Blood = new( Inherited( key, e => e.BloodSkins ), Inherited( key, e => e.BloodSlot ).Value, Inherited( key, e => e.WorldBloodSlot ).Value ) };
 				if ( machete ) melee = melee with
 				{
@@ -532,6 +726,7 @@ internal sealed partial class WeaponCatalog
 				{
 					KickMomentum = Inherited( ammo, e => e.Momentum ).Value * (key == "AWPStuff/MightyFootWeapon" ? 4 : 1),
 					KickFov = Inherited( key, e => e.DisplayFov ).Value,
+					MissedKickRange = (Inherited( Inherited( key, e => e.NoHitMarker ), e => e.ProjectileRadius ) ?? 0) * Units.InchesPerUnit,
 					Attacks = attacks with { AlternateSpeed = 0 }
 				};
 				if ( !fists ) melee = melee with { SwingSound = assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ) };
@@ -576,6 +771,9 @@ internal sealed partial class WeaponCatalog
 						molotov ? "Notify_ThrowMolotov" : dynamite ? "Notify_ThrowDynamite" : "Notify_ThrowGrenade", dynamite, key is "Inventory/GrenadeWeapon" or "AWInventory/AWGrenadeWeapon" || flashbang, assets.RegisterWeaponSound( context, Inherited( key, e => e.FuseSound ) ) )
 					{
 						CatRound = key == "Inventory/GrenadeWeapon" && hasGrenadeCat ? pawnClass : null,
+						NpcCharge = key is "Inventory/GrenadeWeapon" or "AWInventory/AWGrenadeWeapon"
+							? new( Inherited( key, e => e.ChargeDistanceRatio ).Value * Units.InchesPerUnit, (Inherited( key, e => e.AimError ) ?? 0) * Units.InchesPerUnit,
+								new( Inherited( key, e => e.MinAimCharge ) ?? 0, Inherited( key, e => e.MaxAimCharge ).Value ) ) : null,
 						PinSound = key == "Inventory/GrenadeWeapon" && hasGrenadeCat ? assets.RegisterWeaponSound( context, "WeaponSounds/grenade_pullpin" ) : null
 					};
 				}
@@ -634,7 +832,7 @@ internal sealed partial class WeaponCatalog
 				else if ( key == "PLPawns/BucketWeapon" )
 				{
 					float prep = Inherited( key, e => e.StreamPrep ).Value, end = Inherited( key, e => e.StreamEnd ).Value;
-					setup = new BucketSetup( mesh, drawSpeed, prep, end );
+					setup = new BucketSetup( mesh, drawSpeed, prep, end, RegisterAmmo( context, Inherited( key, e => e.Ammo ), title ), classes[key].MilkingSounds, classes[key].MilkMaterial );
 					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, Inherited( key, e => e.PrimarySpeed ).Value,
 						end, 0, new( "Holster", "Milk_Loop", "Load", [] ) ) );
 				}
@@ -663,7 +861,8 @@ internal sealed partial class WeaponCatalog
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.EndSound ) ), assets.RegisterWeaponSound( context, Inherited( key, e => e.AltFireSound ) ),
 						new( Inherited( key, e => e.BloodSkins ), 0, 0 ), classes[key].ChainSkins, Inherited( key, e => e.ImpactSound ), Inherited( key, e => e.BodySounds ),
 						assets.RegisterSpriteEffect( context, "FX/SmokeHitPuffMelee" ), assets.RegisterSpriteEffect( context, "FX/DirtClodsMachineGun" ), assets.RegisterSpriteEffect( context, "FX/SparkHitMachineGun" ) )
-					{ SpinUp = Inherited( key, e => e.SpinUp ) ?? 0, SpinDown = Inherited( key, e => e.SpinDown ) ?? 0, CutSpeedVariation = Inherited( key, e => e.SpeedVariation ) ?? 0 };
+					{ SeverTag = MeleeDamageTag( Inherited( key, e => e.PrimaryDamageType ) ), BodyTag = MeleeDamageTag( Inherited( key, e => e.BodyDamageType ) ),
+						SpinUp = Inherited( key, e => e.SpinUp ) ?? 0, SpinDown = Inherited( key, e => e.SpinDown ) ?? 0, CutSpeedVariation = Inherited( key, e => e.SpeedVariation ) ?? 0 };
 					if ( classes[key].WeedEmitter is { } shred )
 					{
 						string path = $"effects/{shred}.prefab";
@@ -700,11 +899,9 @@ internal sealed partial class WeaponCatalog
 					float fire = Inherited( key, e => e.PrimarySpeed ).Value;
 					setup = new UrethraSetup( mesh, RegisterAmmo( context, Inherited( key, e => e.Ammo ), title ), Inherited( key, e => e.PickupAmmoCount ) ?? 0,
 						drawSpeed, prep, fire, end, Inherited( key, e => e.FuelRate ).Value, Inherited( key, e => e.RechargeRate ).Value,
-						Inherited( key, e => e.FireOffset ).Value.z, Inherited( feeder, e => e.PourSpeed ).Value, Inherited( feeder, e => e.PourLift ).Value,
-						Inherited( feeder, e => e.PourVariance ) ?? 0, assets.RegisterLineEffect( context, feeder, "StripEmitter", true ),
-						assets.RegisterSpriteEffect( context, Inherited( feeder, e => e.SplashClass ), true ), steamPath, RegisterPuddle( context, assets, files, feeder ),
-						Inherited( feeder, e => e.FluidQuantity ).Value, Inherited( feeder, e => e.ArcSamples ).Value, Inherited( feeder, e => e.DripInterval ).Value,
-						assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ), assets.RegisterWeaponSound( context, Inherited( key, e => e.LoopSound ), true ),
+						Inherited( key, e => e.FireOffset ).Value.z, UrineStream.Speed, UrineStream.Lift, UrineStream.Variance,
+						UrineStream.Effect, UrineStream.Splash, steamPath, UrineStream.Puddle, Inherited( feeder, e => e.FluidQuantity ).Value,
+						UrineStream.Samples, UrineStream.Interval, assets.RegisterWeaponSound( context, Inherited( key, e => e.StartSound ) ), assets.RegisterWeaponSound( context, Inherited( key, e => e.LoopSound ), true ),
 						assets.RegisterWeaponSound( context, Inherited( key, e => e.EndSound ) ) );
 					context.Add( ResourceType.AnimationGraph, graph, new StreamingWeaponGraph( mesh, idleSpeed, drawSpeed, prep, fire, end, 0, new( "Shoot1Prep", "Shoot1", "Shoot1End", [] ) ) );
 				}
@@ -752,16 +949,12 @@ internal sealed partial class WeaponCatalog
 					const string pawn = "AWPStuff/CatRocketPawn";
 					const string nado = "entities/projectiles/AWPStuff/CatRocketPawn.prefab";
 					string spinModel = $"models/{Inherited( pawn, e => e.DervishMesh )}.vmdl";
-					const string spinGraph = "animations/projectiles/dervish.ag";
-					context.Add( ResourceType.AnimationGraph, spinGraph, new Base.LoopingClipGraph( spinModel, "spin" ) );
 					context.Add( ResourceType.PrefabFile, nado, new CatNadoPrefab( catMesh, flightGraph, spinModel, spinGraph,
 						Inherited( pawn, e => e.CatSkins ), Inherited( pawn, e => e.ProjectileRadius ).Value, Inherited( pawn, e => e.ProjectileHeight ).Value,
 						Inherited( key, e => e.ProjectileSpeed ).Value, Inherited( pawn, e => e.DervishTimeMax ).Value,
 						Inherited( pawn, e => e.DervishAccel ).Value, Inherited( pawn, e => e.DervishGroundSpeed ).Value, Inherited( "AWPStuff/CatRocketController", e => e.DervishEndRadius ).Value,
 						Inherited( "AWPStuff/CatRocketController", e => e.DervishDamage ).Value, Inherited( "AWPStuff/CatRocketController", e => e.DervishAttachTime ).Value,
-						assets.RegisterSpriteEffect( context, Inherited( pawn, e => e.DustClass ), true ), assets.RegisterSpriteEffect( context, Inherited( pawn, e => e.BloodMistClass ), true ),
-						assets.RegisterWeaponSound( context, Inherited( pawn, e => e.DervishMoveSound ), true ), assets.RegisterWeaponSound( context, Inherited( pawn, e => e.DervishAttackSound ), true ),
-						Inherited( pawn, e => e.DervishSoundRadius ).Value, catExplosion, assets.RegisterWeaponSound( context, Inherited( pawn, e => e.BlastAirSound ) ),
+						DervishSeverHit( pawn, "AWPStuff/CatRocketController" ), SpinEffects( context, pawn ), catExplosion, assets.RegisterWeaponSound( context, Inherited( pawn, e => e.BlastAirSound ) ),
 						assets.RegisterWeaponSound( context, Inherited( pawn, e => e.DervishEndSound ) ) ) );
 					float variation = Inherited( key, e => e.SpeedVariation ).GetValueOrDefault();
 					setup = new CatLauncherSetup( mesh, drawSpeed, fire, variation, Inherited( key, e => e.ModeSwitchSound ), catPath, nado,
@@ -778,7 +971,7 @@ internal sealed partial class WeaponCatalog
 						float variation = Inherited( key, e => e.SpeedVariation ).GetValueOrDefault();
 						setup = new MiniNukeSetup( mesh, ammoPath, Inherited( visuals, e => e.AmmoGiveCount ) ?? 0, drawSpeed, fire, variation,
 							Inherited( key, e => e.FireOffset ).Value, Inherited( key, e => e.TraceDistance ).Value, Inherited( key, e => e.SeekerFuelMultiplier ).Value,
-							Inherited( key, e => e.SeekerSound ), assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ), ReadReticle( files ) );
+							Inherited( key, e => e.SeekerSound ), assets.RegisterWeaponSound( context, Inherited( key, e => e.FireSound ) ) );
 						context.Add( ResourceType.AnimationGraph, graph, new WeaponViewGraph( mesh, idleSpeed, drawSpeed, new( fire, variation, 0 ) ) { FireTween = Weapon.FireTweenDuration, DeployBlend = 0 } );
 					}
 					else if ( key == "Inventory/PlagueWeapon" )
@@ -906,20 +1099,39 @@ internal sealed partial class WeaponCatalog
 				context.Add( ResourceType.PrefabFile, view, viewPrefab );
 			}
 			string world = kick || setup is UrethraSetup ? null : RegisterWorldModel( context, key, key, setup is SelectFireSetup, silencer );
+			var pickupClass = Inherited( key, e => e.Pickup );
 			var prefab = new InventoryPrefab( title, model, Inherited( visuals, e => e.Skins ), view, ViewOffset( key ), world )
 			{
+				Motion = motion,
+				Crosshair = crosshair,
 				Icon = WeaponIcon( key, Inherited( key, e => e.Ammo ) ),
 				EquipSounds = kick ? default : EquipSounds( key ),
 				CanDrop = Inherited( key, e => e.CanDrop ) ?? true,
 				CanDropMultiplayer = Inherited( key, e => e.CanDropMultiplayer ) ?? true,
+				FetchAnimalClass = Inherited( pickupClass, e => e.FetchAnimalClass ),
+				ZombieGrab = Inherited( pickupClass, e => e.ZombieSearchChance ) is > 0 and { } chance
+					? new( chance, (Inherited( pickupClass, e => e.ZombieSearchRadius ) ?? 0) * Units.InchesPerUnit, (Inherited( pickupClass, e => e.ProjectileRadius ) ?? 0) * Units.InchesPerUnit ) : null,
 				Setup = setup,
+				Threat = WeaponThreat( key ),
+				CanBlockMelee = CanBlockMelee( key ),
+				BumpStartsFight = Inherited( key, e => e.BumpStartsFight ) ?? false,
 				MultiplayerPickupAmmo = Inherited( visuals, e => e.MultiplayerAmmoGiveCount ),
 				MagazineOnlyPickup = Inherited( visuals, e => e.ReloadablePickup ) == true,
 				Silencer = silencer,
 				Slot = WeaponSlot( key, Inherited( key, e => e.Group ) ?? 1 )
 			};
+			if ( setup is SelectFireSetup or ThrowableSetup { CowHead: null } or GrenadeSetup { NpcCharge: not null } || setup is MeleeSetup swing && prefab.Threat.Rank > 0 && MeleeWeapon.HasNpcSwing( swing.PawnFiringMode ) )
+				npcWeapons[key] = key;
 			prefab.Tags.Add( "weapon" );
 			context.Add( ResourceType.PrefabFile, $"entities/weapons/{key}.prefab", prefab );
+		}
+
+		foreach ( var (key, entry) in classes )
+		{
+			if ( !entry.DefaultsLoaded || !DerivesFrom( key, "Postal2Game/P2AmmoPickup" ) ) continue;
+			if ( Inherited( key, e => e.Inventory ) is not { } ammo || !registeredAmmo.Contains( ammo ) ) continue;
+			if ( Inherited( key, e => e.Model ) is not { } mesh || Inherited( key, e => e.AmmoAmount ) is not { } rounds ) continue;
+			RegisterItem( context, key, key, new AmmoPickupPrefab( mesh, ammo, rounds, Inherited( key, e => e.MultiplayerAmmoAmount ) ?? 0 ) );
 		}
 
 		void RegisterSilencer( MountContext context, FirearmData data, string key, string id )
@@ -1018,9 +1230,9 @@ internal sealed partial class WeaponCatalog
 		_ => group switch { 1 => 0, 2 => 1, 4 => 2, 3 or 8 => 3, 6 or 7 or 9 or 10 => 4, _ => 5 }
 	};
 
-	string RegisterWorldModel( MountContext context, string weapon, string id, bool useBulletTracer, CatSilencer silencer = null )
+	string RegisterWorldModel( MountContext context, string weapon, string id, bool useBulletTracer, CatSilencer silencer = null, string attachment = null )
 	{
-		string attachment = Inherited( weapon, e => e.Attachment );
+		attachment ??= Inherited( weapon, e => e.Attachment );
 		// InventoryAttachment defaults to DT_Mesh. Static attachments explicitly select DT_StaticMesh.
 		int drawType = Inherited( attachment, e => e.DrawType ) ?? 2;
 		string path = $"entities/parts/{id}_world.prefab";

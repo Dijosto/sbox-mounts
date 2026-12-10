@@ -3,7 +3,7 @@ using Sandbox.Animation;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
-internal sealed record MeleeThrowSetup( bool Scythe, float PrepSpeed, float ReleaseSpeed, string ModelPath, float Speed, float Radius, float Spin,
+internal sealed record MeleeThrowSetup( bool Scythe, float PrepSpeed, float ReleaseSpeed, string ModelPath, float Speed, float Radius, Vector2 AlertSize, float Spin,
 	float FlightInterval, int FlightIntervals, float FallAcceleration, float Damage, float MultiplayerDamage, float Momentum, string FlightSound, float SoundInterval, string WallSound, string BodySound, string BounceSound, string WakePath, string SparkPath, string SmokePath )
 {
 	public void Apply( WindupMeleeWeapon weapon, string mount, string mesh, float variation )
@@ -24,6 +24,7 @@ internal sealed record MeleeThrowSetup( bool Scythe, float PrepSpeed, float Rele
 		weapon.ThrowBodySoundPath = $"mount://{mount}/sounds/{BodySound}.vsnd";
 		weapon.FlightSoundInterval = SoundInterval;
 		weapon.ThrowSpeed = Speed * Units.InchesPerUnit;
+		weapon.AlertSize = AlertSize;
 		weapon.ThrowRadius = Radius * Units.InchesPerUnit;
 		weapon.Spin = Spin * (360f / 65536);
 		weapon.FlightTime = FlightInterval * FlightIntervals;

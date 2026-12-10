@@ -9,6 +9,13 @@ public class MeleeWeapon : Weapon
 	public record struct SwingAnimation( string Trigger, float Duration, float Contact, float Variation );
 	[Property] public SwingAnimation[] PrimarySwings { get; set; }
 	[Property] public SwingAnimation[] SecondarySwings { get; set; }
+	public record struct SwingAlert( float Windup, float Release );
+	[Property] public SwingAlert PrimaryAlert { get; set; }
+	[Property] public SwingAlert SecondaryAlert { get; set; }
+	internal bool CanBeBlocked => PrimaryAlert != default || SecondaryAlert != default;
+	[Property] public bool IsBaton { get; set; }
+	[Property] public string PawnFiringMode { get; set; }
+	internal static bool HasNpcSwing( string mode ) => mode is "FISTS" or "SHOVEL1" or "BATON1" or "BASEBALLBAT1";
 	[Property] public float TraceDeviation { get; set; }
 	[Property] public float PlayerRange { get; set; }
 	[Property] public float NpcRange { get; set; }
@@ -26,6 +33,8 @@ public class MeleeWeapon : Weapon
 	[Property] public float SpeedVariation { get; set; }
 	public record struct WallEffects( GameObject Smoke, GameObject Dirt, GameObject Sparks, bool SoundAtContact, float SparkChance = 0.15f, bool StaticOnly = false, bool StaticDirt = false );
 	[Property] public WallEffects WallImpact { get; set; }
+	[Property] public string PrimaryDamageTag { get; set; }
+	[Property] public string AlternateDamageTag { get; set; }
 	[Property] public bool CuttingAlternate { get; set; }
 	[Property] public string ImpactSoundPath { get; set; }
 	[Property] public string BodySoundPath { get; set; }
@@ -33,6 +42,9 @@ public class MeleeWeapon : Weapon
 	[Property] public SoundEvent AlternateSwingSound { get; set; }
 
 	TimeUntil? contact;
+	TimeUntil swingEnd;
+	internal override bool IsFiring => swingEnd > 0;
+	internal string SwingTrigger { get; private set; }
 	protected bool Alternate { get; private set; }
 
 	public override void PrimaryAttack() => Swing( false );
@@ -55,14 +67,18 @@ public class MeleeWeapon : Weapon
 
 	protected void StartSwing( string trigger, float duration, float hitTime, float extra, float tween = 0 )
 	{
-		SetNextFire( tween + duration / (1 + extra) );
+		float swingTime = tween + duration / (1 + extra);
+		SetNextFire( swingTime );
 		contact = tween + hitTime / (1 + extra);
-		PlaySwing( trigger, extra, Alternate );
+		PlaySwing( trigger, extra, Alternate, swingTime );
 	}
 
 	[Rpc.Broadcast( NetFlags.OwnerOnly )]
-	protected void PlaySwing( string trigger, float extra, bool secondary )
+	protected void PlaySwing( string trigger, float extra, bool secondary, float duration )
 	{
+		SwingTrigger = trigger;
+		swingEnd = duration;
+		if ( Networking.IsHost ) AlertNearbyPawns( (secondary ? SecondaryAlert : PrimaryAlert).Release );
 		PostWeaponEvent( WeaponEvents.Attack );
 		if ( Application.IsDedicatedServer ) return;
 		if ( WeaponModel?.Renderer is { } renderer )
@@ -73,6 +89,31 @@ public class MeleeWeapon : Weapon
 		var sound = secondary ? AlternateSwingSound ?? AttackSound : AttackSound;
 		if ( sound is not null && GameObject.PlaySound( sound ) is { } handle && handle.IsValid() && Network.IsOwner )
 			handle.SpacialBlend = 0;
+	}
+
+	[Rpc.Host( NetFlags.OwnerOnly )]
+	protected void AlertWindup( bool secondary ) => AlertNearbyPawns( (secondary ? SecondaryAlert : PrimaryAlert).Windup );
+
+	void AlertNearbyPawns( float radius )
+	{
+		if ( radius <= 0 || !IsHeld || !IsActive ) return;
+		var center = HolderCenter;
+		var forward = Attacker.WorldRotation.Forward;
+		var reach = NpcRange;
+		if ( Holder is PlayerController player )
+		{
+			forward = Rotation.FromYaw( player.EyeAngles.yaw ).Forward;
+			reach = PlayerRange;
+		}
+		else if ( Attacker.GetComponent<NavMeshAgent>() is { } agent )
+		{
+			center += Vector3.Up * (agent.Height * 0.5f);
+		}
+		center += forward * (reach * 0.5f);
+		var seen = new HashSet<Npcs.MountedPawn>();
+		foreach ( var obj in Scene.FindInPhysics( new Sphere( center, radius ) ) )
+			if ( obj.GetComponentInParent<Npcs.MountedPawn>() is { } npc && seen.Add( npc ) )
+				npc.NoticeSwing( Attacker, center );
 	}
 
 	protected override void OnUpdate()
@@ -86,7 +127,7 @@ public class MeleeWeapon : Weapon
 
 	protected virtual void Strike()
 	{
-		var ray = AimRay;
+		var ray = Holder is Npcs.MountedPawn pawn ? pawn.WeaponAim( ThrowOffset ) : AimRay;
 		float reach = Owner.IsValid() ? PlayerRange : NpcRange;
 		var direct = TraceWithDeviation( ray, reach, TraceDeviation );
 		var struck = new HashSet<Component>();
@@ -103,7 +144,7 @@ public class MeleeWeapon : Weapon
 			if ( !obj.IsValid() || ImpactTarget( obj ) is not { } target || struck.Contains( target ) || target.GameObject == Attacker ) continue;
 			if ( target is Prop { IsStatic: true } || target is BaseNpc npc && npc.GetDisposition( Attacker ) == Disposition.Friendly ) continue;
 			// Unreal tests the actor's center, even when its collision extends into the swing.
-			var point = target.GameObject.GetComponent<Collider>()?.GetWorldBounds().Center ?? target.WorldPosition;
+			var point = target is ModelPhysics model ? model.MassCenter : target.GameObject.GetComponent<Collider>()?.GetWorldBounds().Center ?? target.WorldPosition;
 			if ( point.DistanceSquared( sweep.Center ) >= sweep.Radius * sweep.Radius ) continue;
 			var offset = point - ray.Position;
 			var side = BulletTrace( new Ray( ray.Position, offset.Normal ), offset.Length + 1, 0 ).Run();
@@ -111,9 +152,13 @@ public class MeleeWeapon : Weapon
 			struck.Add( target );
 			Hit( side );
 		}
+		if ( !direct.Hit && struck.Count == 0 ) OnMiss();
 	}
 
-	static Component ImpactTarget( GameObject obj ) => obj?.GetComponentInParent<IDamageable>() as Component ?? obj?.GetComponentInParent<Rigidbody>();
+	protected virtual void OnMiss() { }
+
+	static Component ImpactTarget( GameObject obj ) => obj?.GetComponentInParent<IDamageable>() as Component
+		?? obj?.GetComponentInParent<ModelPhysics>() as Component ?? obj?.GetComponentInParent<Rigidbody>();
 
 	protected virtual void Hit( SceneTraceResult hit )
 	{
@@ -125,7 +170,22 @@ public class MeleeWeapon : Weapon
 		else if ( !CuttingAlternate || npc is not null && (!npc.IsValid() || npc.Health <= 0) ) PlayImpact( Impact.Body, BodyImpactPosition( hit ) );
 	}
 
-	protected virtual void ApplyHit( SceneTraceResult hit ) => ShootBullet( hit, Networking.IsActive ? MultiplayerDamage ?? Damage : Damage, 0, Alternate && CuttingAlternate ? ["melee", "slash"] : ["melee", "blunt"], hitboxTags: false );
+	protected virtual void ApplyHit( SceneTraceResult hit ) =>
+		ApplyMeleeHit( hit, Alternate && CuttingAlternate ? "slash" : "blunt" );
+
+	protected virtual string GetDamageTag( SceneTraceResult hit ) => Alternate ? AlternateDamageTag : PrimaryDamageTag;
+
+	protected void ApplyMeleeHit( SceneTraceResult hit, string type, float? damage = null )
+	{
+		TagSet tags = ["melee", type];
+		if ( GetDamageTag( hit ) is { } tag )
+		{
+			tags.Add( tag );
+			if ( tag == "sledge" ) tags.Add( "crush" );
+			if ( tag is "machete" or "scythe" ) tags.Add( "sever" );
+		}
+		ShootBullet( hit, damage ?? (Networking.IsActive ? MultiplayerDamage ?? Damage : Damage), 0, tags, hitboxTags: false );
+	}
 
 	enum Impact : byte { Solid, Body, AlternateBody }
 
@@ -166,6 +226,7 @@ public class MeleeWeapon : Weapon
 	protected override void OnHolstered()
 	{
 		contact = null;
+		swingEnd = 0;
 		base.OnHolstered();
 	}
 }

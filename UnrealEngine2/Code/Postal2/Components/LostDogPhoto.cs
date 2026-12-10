@@ -11,11 +11,12 @@ public sealed class LostDogPhoto : BystanderRequest
 	[Property] public Vector2 EndDelay { get; set; }
 	[Property] public string[] ReactionPaths { get; set; }
 
-	readonly Dictionary<Guid, bool> answered = new();
+	readonly HashSet<Guid> asked = new();
 	int responses;
 	bool repeat;
 	BaseNpc listener;
-	TimeUntil check, listenUntil;
+	PetitionListener respondent;
+	TimeUntil check;
 	bool waiting, lowering;
 	protected override bool InConversation => waiting;
 
@@ -32,12 +33,16 @@ public sealed class LostDogPhoto : BystanderRequest
 	{
 		if ( !IsActive || !IsHeld || next > 0 || waiting || !(forward.LengthSquared is > 0.99f and < 1.01f) ) return;
 		listener = FindListener( forward );
+		if ( listener.IsValid() )
+		{
+			respondent = listener.GameObject.Components.GetOrCreate<PetitionListener>();
+			if ( !respondent.TryBegin( this ) ) return;
+		}
 		waiting = listener.IsValid();
-		repeat = waiting && !answered.TryAdd( listener.Id, false );
+		repeat = waiting && !asked.Add( listener.Id );
 		int line = Math.Min( responses, Lines.Length / 2 - 1 ) * 2 + Game.Random.Int( 0, 1 );
 		next = PrimaryDelay;
-		check = AskTime + 0.1f;
-		listenUntil = Lines[line].Duration + 0.3f;
+		check = MathF.Max( AskTime + 0.1f, Lines[line].Duration + 0.3f );
 		Show( line, waiting );
 	}
 
@@ -63,26 +68,25 @@ public sealed class LostDogPhoto : BystanderRequest
 			waiting = lowering = false;
 			return;
 		}
-		bool listening = PaysAttention( listener, AimRay );
-		if ( listenUntil > 0 && listening )
-		{
-			check = 0.1f;
-			return;
-		}
-
 		check = Game.Random.Float( EndDelay.x, EndDelay.y );
-		if ( listening )
+		if ( PaysAttention( listener, AimRay ) )
 		{
-			int reply = Game.Random.Int( 0, Replies.Length - 1 );
-			PlayReply( reply, listener );
-			check += Replies[reply].Duration;
-			if ( !answered[listener.Id] )
+			bool recognized = true;
+			if ( listener is Npcs.MountedPawn pawn )
+				check += pawn.ShownChampPhoto( Attacker, out recognized );
+			else
 			{
-				answered[listener.Id] = true;
+				int reply = Game.Random.Int( 0, Replies.Length - 1 );
+				PlayReply( reply, listener );
+				check += Replies[reply].Duration;
+			}
+			if ( recognized && !respondent.HasSeenChampPhoto )
+			{
+				respondent.HasSeenChampPhoto = true;
 				responses++;
 			}
 		}
-		listener = null;
+		ReleaseListener();
 		lowering = true;
 	}
 
@@ -96,10 +100,17 @@ public sealed class LostDogPhoto : BystanderRequest
 		PlayAt( SoundFile.Load( ReactionPaths[reaction] ), AimRay.Position );
 	}
 
+	void ReleaseListener()
+	{
+		if ( respondent.IsValid() && respondent.Speaker == this ) respondent.Speaker = null;
+		respondent = null;
+		listener = null;
+	}
+
 	protected override void OnHolstered()
 	{
 		waiting = lowering = false;
-		listener = null;
+		ReleaseListener();
 		base.OnHolstered();
 	}
 }

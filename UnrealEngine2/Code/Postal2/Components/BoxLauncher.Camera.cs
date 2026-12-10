@@ -10,8 +10,11 @@ public sealed partial class BoxLauncher : PlayerController.IEvents
 	[Sync( SyncFlags.FromHost )] LaunchedBox controlled { get; set; }
 	[Sync] internal Vector2 Steering { get; private set; }
 
-	public override bool CanSecondaryAttack() => !controlled.IsValid() && base.CanSecondaryAttack();
-	public override void SecondaryAttack() => SwitchMode();
+	public override void SecondaryAttack()
+	{
+		if ( controlled.IsValid() ) ExitCamera();
+		else SwitchMode();
+	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void SwitchMode()
@@ -46,7 +49,9 @@ public sealed partial class BoxLauncher : PlayerController.IEvents
 	[Rpc.Host( NetFlags.OwnerOnly )]
 	void ActivateBox()
 	{
-		if ( IsActive && controlled.IsValid() ) controlled.BlowUp();
+		if ( !IsActive || !controlled.IsValid() ) return;
+		controlled.BlowUp();
+		StopControl();
 	}
 
 	[Rpc.Host( NetFlags.OwnerOnly )]
@@ -60,7 +65,11 @@ public sealed partial class BoxLauncher : PlayerController.IEvents
 
 	protected override void ModifyCamera( CameraComponent camera, ref CameraView view )
 	{
-		if ( !controlled.IsValid() ) return;
+		if ( !controlled.IsValid() )
+		{
+			base.ModifyCamera( camera, ref view );
+			return;
+		}
 		var focus = controlled.WorldPosition + Vector3.Up * controlled.Radius;
 		view.Position = Scene.Trace.Ray( focus, focus - view.Rotation.Forward * (15 * controlled.Radius) )
 			.IgnoreGameObjectHierarchy( controlled.GameObject ).WithoutTags( "trigger" ).Run().EndPosition;

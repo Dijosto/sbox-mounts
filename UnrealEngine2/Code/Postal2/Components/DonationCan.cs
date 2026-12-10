@@ -13,7 +13,7 @@ public sealed class DonationCan : BystanderRequest
 	[Property] public SpeechLine[] Thanks { get; set; }
 	[Sync( SyncFlags.FromHost )] public int Collected { get; private set; }
 
-	enum Stage { Idle, Asked, Refused, Receiving, Received }
+	enum Stage { Idle, Asked, Replying, Refused, Receiving, Depositing, Received }
 	Stage stage;
 	BaseNpc listener;
 	PetitionListener respondent;
@@ -33,16 +33,17 @@ public sealed class DonationCan : BystanderRequest
 		if ( listener.IsValid() )
 		{
 			respondent = listener.GameObject.Components.GetOrCreate<PetitionListener>();
-			if ( respondent.Speaker.IsValid() && respondent.Speaker.IsActive ) return;
-			respondent.Speaker = this;
+			if ( !respondent.TryBegin( this ) ) return;
 			attempts = respondent.Requests;
 			stage = Stage.Asked;
 		}
 		int line = Math.Clamp( attempts, 0, 2 ) * 4 + Game.Random.Int( 0, 3 );
 		float speed = 1 + Game.Random.Float( SpeedVariation );
 		float lowerSpeed = 1 + Game.Random.Float( SpeedVariation );
-		next = MathF.Max( Lines[line].Duration + 1, 2 * FireTweenDuration + (GestureDuration - LowerDuration) / speed + LowerDuration / lowerSpeed );
-		Show( line, speed, lowerSpeed, next, stage == Stage.Asked );
+		QuestionDuration = Lines[line].Duration;
+		var gestureTime = MathF.Max( QuestionDuration + 1, 2 * FireTweenDuration + (GestureDuration - LowerDuration) / speed + LowerDuration / lowerSpeed );
+		next = stage == Stage.Asked ? QuestionDuration + 0.3f : gestureTime;
+		Show( line, speed, lowerSpeed, gestureTime, stage == Stage.Asked );
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
@@ -59,27 +60,39 @@ public sealed class DonationCan : BystanderRequest
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		if ( !Networking.IsHost || stage == Stage.Idle ) return;
-		if ( stage != Stage.Received && !PaysAttention( listener, AimRay ) ) { Finish(); return; }
-		if ( next > 0 ) return;
+		if ( !Networking.IsHost || stage == Stage.Idle || next > 0 ) return;
+		if ( stage is not (Stage.Received or Stage.Refused) && !PaysAttention( listener, AimRay ) ) { Finish(); return; }
 		if ( stage == Stage.Asked )
 		{
-			int reply = respondent.Answer( listener, Attacker );
-			PlayReply( reply, listener );
-			stage = reply == 0 ? Stage.Receiving : Stage.Refused;
-			next = reply == 0 ? Replies[reply].Duration * 0.5f + 1 : Replies[reply].Duration;
+			if ( !PrepareReply( respondent, listener ) ) { Finish(); return; }
+			stage = Stage.Replying;
+		}
+		else if ( stage == Stage.Replying )
+		{
+			float duration = PlayReply( listener );
+			stage = Reply == PetitionAnswer.Agree ? Stage.Receiving : Stage.Refused;
+			next = Reply == PetitionAnswer.Agree ? duration * 0.5f : duration;
 		}
 		else if ( stage == Stage.Receiving )
+		{
+			respondent.CompleteExchange();
+			stage = Stage.Depositing;
+			next = 1;
+		}
+		else if ( stage == Stage.Depositing )
 		{
 			int amount = (int)Game.Random.Float( Amount.x, Amount.y );
 			Collected += amount;
 			donations++;
-			respondent.Requests = -1;
 			Deposit( amount );
 			stage = Stage.Received;
 			next = 1;
 		}
-		else Finish();
+		else
+		{
+			if ( stage == Stage.Refused ) next = ReactToRefusal( listener, respondent );
+			Finish();
+		}
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]

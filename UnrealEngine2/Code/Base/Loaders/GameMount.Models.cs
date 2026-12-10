@@ -2,6 +2,7 @@ using Sandbox;
 using Sandbox.Mounting;
 using System;
 using System.IO;
+using System.Collections.Generic;
 using UnrealEngine2.Formats;
 
 namespace UnrealEngine2.Base;
@@ -13,9 +14,23 @@ public abstract partial class GameMount
 
 	sealed class StaticModel( string file, UnrealPackage package, UnrealPackage.Export export, UnrealPackage.Export physics ) : ResourceLoader<GameMount>
 	{
-		protected override object Load() => Build( Model.Builder.WithName( Path ) ).Create();
+		int[] sectionSlots;
 
-		public ModelBuilder Build( ModelBuilder builder, int bone = -1, Transform bind = default, string[] skins = null )
+		public void ApplySkins( ModelRenderer renderer, UnrealPackage level, string owner, int[] skins )
+		{
+			for ( int i = 0; i < skins.Length; i++ )
+			{
+				if ( skins[i] == 0 ) continue;
+				int slot = sectionSlots is null ? i : i < sectionSlots.Length ? sectionSlots[i] : -1;
+				if ( (uint)slot < renderer.Model.Materials.Length )
+					renderer.Materials.SetOverride( slot, Host.LoadMaterial( level, skins[i], owner ) );
+			}
+		}
+
+		// Karma mass belongs to the placed actor. Leave the shared collision model without a mass override.
+		protected override object Load() => Build( Model.Builder.WithName( Path ).WithMass( 0 ) ).Create();
+
+		public ModelBuilder Build( ModelBuilder builder, int bone = -1, Transform bind = default, string[] skins = null, Func<Material, Material> surface = null )
 		{
 			using var stream = Host.files.OpenRead( file );
 			var source = UnrealStaticMesh.Read( stream, package, export );
@@ -32,16 +47,23 @@ public abstract partial class GameMount
 				var src = source.Vertices[i];
 				ref var vertex = ref vertices[i];
 				vertex = new Vertex( ToEngine( src.Position ) * scale ) { Normal = ToEngine( src.Normal ) };
-				if ( primary is not null ) vertex.TexCoord0 = new( primary[i].x, primary[i].y, 0, 0 );
+				var uv = primary is null ? Vector2.Zero : primary[i];
+				vertex.TexCoord0 = new( uv.x, uv.y, i, 0 );
 				if ( secondary is not null ) vertex.TexCoord1 = new( secondary[i].x, secondary[i].y, 0, 0 );
 				if ( source.Colors.Length == vertices.Length )
-				{
-					uint color = source.Colors[i];
-					vertex.Color = new Color32( (byte)(color >> 16), (byte)(color >> 8), (byte)color, (byte)(color >> 24) );
-				}
+					vertex.Color = source.Colors[i];
 			}
 
 			string owner = System.IO.Path.GetFileNameWithoutExtension( file );
+			// Unreal skins address sections, including empty ones. s&box indexes distinct drawn materials.
+			var usedMaterials = bone < 0 && source.Sections.Length > 1 ? new HashSet<Material>() : null;
+			if ( bone < 0 && Array.Exists( source.Sections, s => s.PrimitiveCount == 0 ) )
+			{
+				sectionSlots = new int[source.Sections.Length];
+				int slot = 0;
+				for ( int i = 0; i < sectionSlots.Length; i++ )
+					sectionSlots[i] = source.Sections[i].PrimitiveCount == 0 ? -1 : slot++;
+			}
 			for ( int i = 0; i < source.Sections.Length; i++ )
 			{
 				var section = source.Sections[i];
@@ -62,7 +84,8 @@ public abstract partial class GameMount
 				}
 				if ( skins is not null && i < skins.Length && skins[i] is { } skin )
 					material = Material.Load( $"mount://{Host.Ident}/{skin}" );
-				var mesh = new Mesh( material );
+				if ( usedMaterials?.Add( material ) == false ) material = material.CreateCopy();
+				var mesh = new Mesh( surface?.Invoke( material ) ?? material );
 				if ( bone < 0 ) mesh.CreateVertexBuffer<Vertex>( range.Length, range );
 				else
 				{
@@ -76,7 +99,7 @@ public abstract partial class GameMount
 				mesh.Bounds = bone < 0 ? bounds : bounds.Transform( bind );
 				builder.AddMesh( mesh );
 			}
-			if ( bone >= 0 ) return builder;
+			if ( bone >= 0 || surface is not null ) return builder;
 			bool hasShapes = physics.Size > 0 && AddPhysics( builder, UnrealMeshPhysics.Read( stream, package, physics ), scale );
 			if ( source.CollisionIndices.Length > 0 )
 			{

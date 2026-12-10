@@ -21,6 +21,7 @@ public sealed class Axe : BloodMeleeWeapon
 
 	public override void SecondaryAttack()
 	{
+		AlertWindup( true );
 		float extra = Game.Random.Float( 0, 0.01f ) / WindupSpeed;
 		windup = WaitTime / (WindupSpeed * (1 + extra));
 		charged = false;
@@ -45,9 +46,13 @@ public sealed class Axe : BloodMeleeWeapon
 		base.OnHolstered();
 	}
 
+	protected override string GetDamageTag( SceneTraceResult hit ) => charged
+		&& (hit.GameObject.GetComponentInParent<Sandbox.Npcs.BaseNpc>() is not null || hit.GameObject.GetComponentInParent<PlayerController>() is not null)
+		? AlternateDamageTag : PrimaryDamageTag;
+
 	protected override void ApplyHit( SceneTraceResult hit )
 	{
-		ShootBullet( hit, charged ? ChargedDamage : Damage, 0, ["melee", "slash"], hitboxTags: false );
+		ApplyMeleeHit( hit, "slash", charged ? ChargedDamage : Damage );
 		charged = false;
 	}
 }

@@ -1,12 +1,27 @@
 using Sandbox;
+using Sandbox.Npcs;
 
 namespace UnrealEngine2.Postal2.Weapons;
 
 public partial class Firearm : CatWeapon
 {
+	internal static float SpreadAngle( float accuracy, float range ) => 2 * System.MathF.Atan( 500 * accuracy / range ).RadianToDegree();
 
+	[Property] public Vector2 DeadNpcAmmo { get; set; }
 
-		internal static float SpreadAngle( float accuracy, float range ) => 2 * System.MathF.Atan( 500 * accuracy / range ).RadianToDegree();
+	internal void RollDeathPickupAmmo() => droppedReserve = (int)Game.Random.Float( DeadNpcAmmo.x, DeadNpcAmmo.y );
+
+	[Property] public int PistolHeadMultiplier { get; set; }
+	[Property] public bool ShotgunDamage { get; set; }
+	[Property] public float GunshotRange { get; set; }
+
+	protected override void OnShootEffects( ShotEffect shot )
+	{
+		base.OnShootEffects( shot );
+		// The NPC firing task already announces its own bursts.
+		if ( Networking.IsHost && !shot.NoEvents && !CatAttached && Holder is PlayerController player )
+			Scene.GetSystem<NpcSystem>().EmitStimulus( StimulusKinds.Gunshot, player.WorldPosition, player.GameObject, GunshotRange );
+	}
 
 	[Property] public Vector3 FireOffset { get; set; }
 
@@ -87,10 +102,10 @@ public partial class Firearm : CatWeapon
 		var delta = ray.Forward * distance + axes.Right * Offset( spread.x ) + axes.Up * Offset( spread.y );
 		return base.BulletTrace( new Ray( ray.Position, delta.Normal ), delta.Length, radius );
 	}
-	protected void FireVolley( int pellets, bool suppressEvents = false )
+	protected void FireVolley( int pellets, bool suppressEvents = false, TagSet tags = null )
 	{
 		var shot = Ballistics;
-		var hits = ShootBullets( pellets, Vector2.Zero, shot.Range, shot.Radius, shot.Damage, shot.Force );
+		var hits = ShootBullets( pellets, Vector2.Zero, shot.Range, shot.Radius, shot.Damage, shot.Force, tags );
 		var volley = new ShotEffect[hits.Length];
 		for ( int i = 0; i < hits.Length; i++ )
 		{

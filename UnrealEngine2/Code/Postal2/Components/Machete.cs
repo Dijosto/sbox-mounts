@@ -17,7 +17,7 @@ public sealed class Machete : BloodMeleeWeapon
 		if ( !Projectile.IsValid() ) { base.SecondaryAttack(); return; }
 		SetNextFire( SecondaryDelay );
 		release = SecondaryContact;
-		PlaySwing( "b_attack2", 0, true );
+		PlaySwing( "b_attack2", 0, true, SecondaryDelay );
 	}
 
 	protected override void OnUpdate()
@@ -87,6 +87,5 @@ public sealed class Machete : BloodMeleeWeapon
 		return base.PickSwing( swings );
 	}
 
-	protected override void ApplyHit( SceneTraceResult hit ) =>
-		ShootBullet( hit, Networking.IsActive ? MultiplayerDamage ?? Damage : Damage, 0, ["melee", "slash"], hitboxTags: false );
+	protected override void ApplyHit( SceneTraceResult hit ) => ApplyMeleeHit( hit, "slash" );
 }

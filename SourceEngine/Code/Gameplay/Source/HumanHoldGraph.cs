@@ -13,7 +13,7 @@ internal static class HumanHoldGraph
 	internal readonly record struct MovingHold( string Walk, float WalkSpeed, string Run, float RunSpeed, string CrouchWalk, float CrouchSpeed );
 
 	internal static Graph Build( Model donor, string idleName, string crouch, string shot, string load, bool aimed,
-		string weaponBone = null, string crouchShot = null, string crouchLoad = null, SourceAnimations source = null, string lowerIdle = null, string lowerCrouch = null, bool invertAim = false, bool parentPitch = false, TimedAction[] actions = null, (string Standing, string Crouching)? alternateHold = null, (string Idle, string Moving)? alternateAttack = null, bool leftHandWeapon = false, System.Action<ClipBuilder, string> gestureEvents = null, string heldGesture = null, string deploy = null, (string Idle, string Moving)[] swings = null, (string Idle, string Moving)? readyGesture = null, string movingShot = null, MovingHold? alternateMovement = null )
+		string weaponBone = null, string crouchShot = null, string crouchLoad = null, SourceAnimations source = null, string lowerIdle = null, string lowerCrouch = null, bool invertAim = false, bool parentPitch = false, TimedAction[] actions = null, (string Standing, string Crouching)? alternateHold = null, (string Idle, string Moving)? alternateAttack = null, bool leftHandWeapon = false, System.Action<ClipBuilder, string> gestureEvents = null, string heldGesture = null, string deploy = null, (string Idle, string Moving)[] swings = null, (string Idle, string Moving)? readyGesture = null, string movingShot = null, MovingHold? alternateMovement = null, Model holdModel = null )
 	{
 		var human = Skeleton.Load( "models/citizen_human/animgraphs/human.skel" );
 		var sequences = ModelSequences.Of( donor );
@@ -50,12 +50,16 @@ internal static class HumanHoldGraph
 		}
 		idle = Compose( idleName );
 		var neutral = retarget.BakePose( idle );
+		var holdClips = holdModel?.AnimationClips();
+		var holdRetarget = holdClips is null ? null : new HumanHoldRetarget( holdClips.Skeleton, human, weaponBone, leftHandWeapon );
 
 		GraphBuilder.Node Hold( string name )
 		{
 			var raw = source is not null ? (name == idleName ? idle : Compose( name )) :
 				clips.TryGetValue( SourceAnimations.UnlayeredClip( name ), out var unlayered ) ? unlayered : clips[name];
 			var held = raw == idle ? neutral : retarget.BakePose( raw );
+			if ( holdClips is not null && holdClips.TryGetValue( name, out var replacement ) )
+				held = holdRetarget.BakePose( replacement );
 			var layers = builder.Layers( builder.Clip( held, new() { Looping = true, SampleRootMotion = false } ) );
 			foreach ( var companion in sequences.Get( name ).AdditiveLayers )
 			{

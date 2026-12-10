@@ -24,6 +24,7 @@ public abstract class WindupMeleeWeapon : BloodMeleeWeapon
 	[Property] public float FlightInterval { get; set; }
 	[Property] public float FlightTime { get; set; }
 	[Property] public float FallAcceleration { get; set; }
+	[Property] public Vector2 AlertSize { get; set; }
 	[Property] public float ThrowRadius { get; set; }
 	[Property] public float ThrowDamage { get; set; }
 	[Property] public float ThrowMultiplayerDamage { get; set; }
@@ -44,6 +45,7 @@ public abstract class WindupMeleeWeapon : BloodMeleeWeapon
 	{
 		float extra = Game.Random.Float( 0, alternate ? ThrowVariation : PrepVariation );
 		throwing = alternate;
+		AlertWindup( alternate );
 		windup = (alternate ? ThrowPrep : PrepTime) / (1 + extra);
 		if ( WeaponModel?.Renderer is not { } renderer ) return;
 		renderer.Animation.Parameters.TrySet( "prep_speed_extra", extra );
@@ -59,7 +61,7 @@ public abstract class WindupMeleeWeapon : BloodMeleeWeapon
 		}
 		SetNextFire( SecondaryDelay );
 		release = ThrowContact;
-		PlaySwing( "b_attack2", 0, true );
+		PlaySwing( "b_attack2", 0, true, SecondaryDelay );
 	}
 
 	protected override void OnUpdate()

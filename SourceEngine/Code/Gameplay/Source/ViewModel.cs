@@ -160,6 +160,7 @@ public class ViewModel : BaseWeaponModel
 		_configuredModel = model;
 		if ( WeaponBodyGroup is { } group ) Renderer.SetBodyGroup( "weapons", group );
 		_weapon = GetComponentInParent<BaseCombatWeapon>();
+		if ( _weapon is BulletWeapon gun ) gun.ApplySilencerBodyGroup( Renderer, gun.Silenced );
 		_attachmentsResolved = false;
 		// Flashes, tracers and shells are rebuilt from HL2's code; see WeaponEffects.
 		MuzzleEffect = null;
@@ -680,7 +681,7 @@ public class ViewModel : BaseWeaponModel
 		var data = WeaponSetup.Of( _weapon )?.Data;
 		if ( data is null ) return;
 		_mirroredModel = Renderer.Model;
-		var mirror = data.BuiltRightHanded == false && data.ViewModel is { } path && Renderer.Model.Name.Contains( path, StringComparison.OrdinalIgnoreCase );
+		var mirror = Renderer.Model.Name.EndsWith( "/" + ModelLoader.MirroredView, StringComparison.OrdinalIgnoreCase );
 		Renderer.GameObject.LocalScale = mirror ? new Vector3( 1, -1, 1 ) : Vector3.One;
 		_eventAttachments = data.BuiltRightHanded == false && !mirror ? MirrorTwins( Renderer.Model ) : [];
 	}

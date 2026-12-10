@@ -30,6 +30,6 @@ public sealed class Steam : Component
 		if ( !emitter.IsValid() && !Finishing )
 			emitter = Mist.Clone( global::Transform.Zero, GameObject ).GetComponentInChildren<ParticleEmitter>();
 		if ( emitter.IsValid() ) emitter.Enabled = !Finishing;
-		Sound.Enabled = !Finishing;
+		if ( Sound.IsValid() ) Sound.Enabled = !Finishing;
 	}
 }

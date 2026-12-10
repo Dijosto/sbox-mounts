@@ -6,6 +6,10 @@ namespace UnrealEngine2.Postal2.Weapons;
 
 internal class ExplosionPrefab( float delay, float amount, float radius, float force, string[] layers, string[] groundLayers, string[] pawnLayers, string airSound, string groundSound ) : ResourceLoader<GameMount>
 {
+	public float HearingRange { get; init; }
+	public float NotifyDelay { get; init; }
+	public bool Spit { get; init; }
+	public bool ExplosiveDamage { get; init; }
 	public bool Burns { get; init; }
 	public string FlashFill { get; init; }
 	public string FlashOverlay { get; init; }
@@ -23,7 +27,8 @@ internal class ExplosionPrefab( float delay, float amount, float radius, float f
 			damage.DamageAmount = amount;
 			damage.Radius = radius;
 			damage.PhysicsForceScale = force;
-			damage.DamageTags.Add( "blast" );
+			damage.DamageTags.Add( Spit ? "vomit" : "blast" );
+			if ( ExplosiveDamage ) damage.DamageTags.Add( "explosion" );
 			if ( Burns ) damage.DamageTags.Add( "burn" );
 			Explosion explosion;
 			if ( FlashOverlay is not null )
@@ -34,9 +39,11 @@ internal class ExplosionPrefab( float delay, float amount, float radius, float f
 				flash.RingPath = $"mount://{Host.Ident}/sounds/{FlashRing}.vsnd";
 				explosion = flash;
 			}
-			else explosion = root.AddComponent<Explosion>();
+			else explosion = Spit ? root.AddComponent<SpitExplosion>() : root.AddComponent<Explosion>();
 			Configure( root );
 			explosion.Delay = delay;
+			explosion.HearingRange = HearingRange;
+			explosion.NotifyDelay = NotifyDelay;
 			explosion.Layers = LoadLayers( layers );
 			explosion.GroundLayers = LoadLayers( groundLayers );
 			explosion.PawnLayers = LoadLayers( pawnLayers );

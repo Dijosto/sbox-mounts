@@ -16,7 +16,8 @@ public sealed class ThrownMachete : Component
 	[Property] public GameObject SmokeEffect { get; set; }
 	[Property] public SoundFile WallSound { get; set; }
 
-	GameObject thrower, pickup, lastPawn;
+	[Property] public Vector2 AlertSize { get; set; }
+	GameObject thrower, pickup, lastPierced, alert;
 	internal Machete Weapon { get; set; }
 	PlayerController player;
 	Vector3 velocity, acceleration;
@@ -32,6 +33,7 @@ public sealed class ThrownMachete : Component
 		float forwardSpeed = player.IsValid() ? System.MathF.Max( 0, Vector3.Dot( player.Velocity, direction ) ) : 0;
 		velocity = direction * (Flight.Speed + 0.4f * forwardSpeed);
 		WorldRotation = Rotation.LookAt( -velocity );
+		alert = ProjectileAlert.Attach( GameObject, thrower, AlertSize );
 	}
 
 	protected override void OnFixedUpdate()
@@ -39,7 +41,7 @@ public sealed class ThrownMachete : Component
 		if ( !Networking.IsHost || thrower is null ) return;
 		if ( !thrower.IsValid() ) { GameObject.Destroy(); return; }
 		float dt = Time.Delta;
-		if ( elapsed <= returnTime && elapsed + dt > returnTime ) lastPawn = null;
+		if ( elapsed <= returnTime && elapsed + dt > returnTime ) lastPierced = null;
 		elapsed += dt;
 		float returning = elapsed - returnTime;
 		if ( returning > 0 )
@@ -69,18 +71,27 @@ public sealed class ThrownMachete : Component
 		var bounds = new Vector3( Flight.Radius, Flight.Radius, Flight.Height );
 		var trace = Scene.Trace.Box( new BBox( -bounds, bounds ), WorldPosition, WorldPosition + velocity * dt )
 			.IgnoreGameObjectHierarchy( thrower ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger" ).UseHitboxes();
-		if ( lastPawn.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( lastPawn );
+		if ( lastPierced.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( lastPierced );
 		var hit = trace.Run();
 		WorldPosition = hit.EndPosition;
 		if ( hit.Hit )
 		{
 			var pawn = (Component)hit.GameObject.GetComponentInParent<BaseNpc>() ?? hit.GameObject.GetComponentInParent<PlayerController>();
-			bool damageable = hit.GameObject.GetComponentInParent<IDamageable>() is not null;
-			if ( pawn.IsValid() ) lastPawn = pawn.GameObject;
+			if ( pawn is Npcs.MountedPawn dog && dog.TryCatchProjectile( GetComponent<ModelRenderer>(), pickup ) )
+			{
+				if ( Weapon.IsValid() ) Weapon.Inventory?.Remove( Weapon );
+				GameObject.Destroy();
+				return;
+			}
+			bool blocked = pawn is Npcs.MountedPawn defender && defender.BlocksMeleeFrom( WorldPosition );
+			var target = hit.GameObject.GetComponentInParent<IDamageable>();
+			bool damageable = !blocked && target is not null;
+			var pierced = pawn ?? target as Npcs.ZombieHead;
+			lastPierced = pierced?.GameObject;
 			if ( damageable )
-				BaseCombatWeapon.ShootBullet( hit, Networking.IsActive ? Impact.MultiplayerDamage : Impact.Damage, Impact.Momentum, thrower, GameObject, ["melee", "slash"], hitboxTags: false );
-			if ( pawn is not null ) return;
-			lastPawn = null;
+				// The original projectile applies damage at its center when its collision volume touches a target.
+				BaseCombatWeapon.ShootBullet( hit with { HitPosition = WorldPosition }, Networking.IsActive ? Impact.MultiplayerDamage : Impact.Damage, Impact.Momentum, thrower, GameObject, ["melee", "slash", "sever", "machete", "flying_machete"], hitboxTags: false );
+			if ( pierced is not null && !blocked ) return;
 			if ( !damageable && ++bounces >= Flight.BounceLimit )
 			{
 				PlayWallImpact( hit.HitPosition, hit.Normal, true, true );
@@ -106,6 +117,7 @@ public sealed class ThrownMachete : Component
 			WorldRotation = Rotation.LookAt( -velocity );
 		}
 		WorldRotation = Rotation.FromYaw( Flight.Spin * dt ) * WorldRotation;
+		if ( alert.IsValid() ) alert.WorldRotation = Rotation.Identity;
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]

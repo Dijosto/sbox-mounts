@@ -18,6 +18,7 @@ public sealed class GasCan : MatchWeapon
 
 	public enum Phase : byte { Idle, Raising, Pouring }
 	[Sync] Phase phase { get; set; }
+	internal bool IsPouring => phase == Phase.Pouring;
 	TimeUntil raised;
 	float fuel;
 	Phase presented;
@@ -30,6 +31,7 @@ public sealed class GasCan : MatchWeapon
 	[Property] public GameObject TrailPrefab { get; set; }
 	[Property] public PuddleFeeder Pools { get; set; }
 	FuelTrail trail;
+	Npcs.MountedPawn doused;
 	GameObject stream;
 	ParticleEffect[] layers;
 
@@ -88,6 +90,10 @@ public sealed class GasCan : MatchWeapon
 		var hit = arc.Trace( trace, position, velocity, Acceleration, DripInterval, Time.Delta );
 		if ( Networking.IsHost )
 		{
+			if ( hit.GameObject?.GetComponentInParent<PowerupPickup>() is { } pickup ) pickup.Tainted = true;
+			var pawn = hit.GameObject?.GetComponentInParent<Npcs.MountedPawn>();
+			if ( pawn.IsValid() && pawn != doused ) pawn.DousedInGas( Attacker );
+			doused = pawn;
 			Pools.Pour( hit, motion, trail: trail );
 			if ( !hit.Hit || hit.Body?.BodyType != PhysicsBodyType.Static ) trail = null;
 			else if ( !trail.IsValid() || !trail.Extend( hit.HitPosition, hit.Normal ) )
@@ -112,6 +118,7 @@ public sealed class GasCan : MatchWeapon
 
 	void StopStream()
 	{
+		doused = null;
 		if ( Pools.IsValid() ) Pools.ReleasePuddle();
 		arc = null;
 		trail = null;

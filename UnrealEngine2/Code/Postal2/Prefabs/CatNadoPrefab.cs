@@ -5,7 +5,7 @@ using System.Linq;
 namespace UnrealEngine2.Postal2.Weapons;
 
 internal sealed class CatNadoPrefab( string model, string fallGraph, string spinModel, string spinGraph, string[] skins, float radius, float height, float speed, float duration,
-	float acceleration, float groundSpeed, float endRadius, float damage, float attachTime, string dust, string mist, string moveSound, string attackSound, float soundRadius,
+	float acceleration, float groundSpeed, float endRadius, float damage, float attachTime, Npcs.CatchableCat.SeverHit sever, DervishEffects effects,
 	string deathEffect, string deathSound, string endSound )
 	: Base.WorldModelPrefab( model, null, skinned: true )
 {
@@ -25,8 +25,7 @@ internal sealed class CatNadoPrefab( string model, string fallGraph, string spin
 		body.Locking = new() { Pitch = true, Roll = true };
 		var cat = root.AddComponent<DervishCat>();
 		cat.Visual = visual;
-		cat.MoveEffects = Effects( dust, moveSound );
-		cat.AttackEffects = Effects( mist, attackSound );
+		(cat.MoveEffects, cat.AttackEffects) = effects.Build( root, Host.Ident );
 		cat.DeathEffect = GameObject.GetPrefab( $"{path}/{deathEffect}" );
 		cat.DeathSound = GameResource.Load<SoundEvent>( $"{path}/{deathSound}" );
 		cat.EndSound = GameResource.Load<SoundEvent>( $"{path}/{endSound}" );
@@ -35,22 +34,12 @@ internal sealed class CatNadoPrefab( string model, string fallGraph, string spin
 		cat.Acceleration = acceleration * Units.InchesPerUnit;
 		cat.GroundSpeed = groundSpeed * Units.InchesPerUnit;
 		cat.Damage = damage;
+		cat.Sever = sever;
 		cat.AttachTimeout = attachTime;
 		cat.EndRadius = endRadius * Units.InchesPerUnit;
 		cat.SpinModel = Model.Load( $"{path}/{spinModel}" );
 		cat.SpinGraph = Graph.Load( $"{path}/{spinGraph}" );
 		cat.Skins = skins.Select( skin => Material.Load( $"{path}/{skin}" ) ).ToArray();
 
-		GameObject Effects( string effect, string sound )
-		{
-			var layer = GameObject.GetPrefab( $"{path}/{effect}" ).Clone( new CloneConfig { Parent = root, StartEnabled = false, Transform = Transform.Zero } );
-			layer.NetworkMode = NetworkMode.Snapshot;
-			var loop = layer.AddComponent<SoundPointComponent>();
-			loop.SoundEvent = GameResource.Load<SoundEvent>( $"{path}/{sound}" );
-			loop.DistanceAttenuationOverride = true;
-			loop.DistanceAttenuation = true;
-			loop.Distance = soundRadius * Units.InchesPerUnit;
-			return layer;
-		}
 	}
 }

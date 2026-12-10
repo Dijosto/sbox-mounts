@@ -7,11 +7,25 @@ internal sealed class UnrealPackage
 {
 	internal readonly record struct ObjectRef( int Name, int Outer );
 	readonly record struct Import( ObjectRef Object, int ClassName );
-	internal readonly record struct Export( ObjectRef Object, int Class, int Super, int Offset, int Size );
+	internal readonly record struct Export( ObjectRef Object, int Class, int Super, int Offset, int Size, uint Flags );
 
 	public string[] Names { get; }
 	readonly Import[] imports;
 	public Export[] Exports { get; }
+
+	// Retail UE2 packages can retain the source text associated with a class.
+	public string ClassText( Stream stream, Export export )
+	{
+		using var header = new ExportReader( stream, this, export );
+		header.ReadIndex(); // Super field
+		header.ReadIndex(); // Next field
+		int id = header.ReadIndex();
+		if ( id <= 0 || id > Exports.Length || ClassName( Exports[id - 1] ) != "TextBuffer" ) return null;
+		using var text = new ExportReader( stream, this, Exports[id - 1] );
+		while ( text.ReadTag( out var tag ) ) stream.Position = tag.End;
+		text.Skip( 8 ); // Editor cursor and scroll position
+		return text.ReadText( text.End - stream.Position );
+	}
 
 	// Only the object directory is read at mount time. Export data can be opened independently.
 	public UnrealPackage( Stream stream )
@@ -53,12 +67,12 @@ internal sealed class UnrealPackage
 			int super = reader.ReadIndex();
 			int outer = reader.ReadInt32();
 			int name = NameIndex();
-			reader.ReadUInt32(); // Object flags.
+			uint flags = reader.ReadUInt32();
 			int size = reader.ReadIndex();
 			int offset = size == 0 ? 0 : reader.ReadIndex();
 			if ( size < 0 || offset < 0 || (long)offset + size > packageLength )
 				throw new InvalidDataException( "Export extends outside its package." );
-			Exports[i] = new( new( name, outer ), type, super, offset, size );
+			Exports[i] = new( new( name, outer ), type, super, offset, size, flags );
 		}
 
 		(int Count, int Offset) Table( int minimumStride )

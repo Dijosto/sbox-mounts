@@ -196,9 +196,10 @@ public sealed class AlienSwarm : ValveGameMount
 	protected override string[] SharedDirectories => ["swarm_base", "platform"];
 }
 
-public sealed class GlobalOffensive : ValveGameMount
+public sealed partial class GlobalOffensive : ValveGameMount
 {
 	internal override BspFormat CreateMapFormat() => new CsgoMapFormat();
+	internal override string ResolveShader( string shader ) => shader == "character" ? "vertexlitgeneric" : base.ResolveShader( shader );
 	internal override bool HasVtxTopology => true;
 	public override string Ident => "csgo";
 	public override string Title => "Counter-Strike: Global Offensive";

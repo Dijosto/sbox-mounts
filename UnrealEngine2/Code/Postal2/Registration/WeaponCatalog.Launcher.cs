@@ -15,7 +15,7 @@ internal sealed partial class WeaponCatalog
 			rocket.BlastOffSpeed.Value * unit, rocket.Thrust.Value * unit, rocket.ProjectileMaxSpeed.Value * unit,
 			rocket.Acceleration.Value * unit, rocket.DefaultFuel.Value, rocket.FallTime.Value );
 		const string effect = "FX/RocketExplosion";
-		var blast = assets.RegisterExplosion( context, effect, 2, 0 );
+		var blast = assets.RegisterExplosion( context, effect, 2, 0, delayedAlert: true );
 		const string projectile = "entities/projectiles/Inventory/LauncherProjectile.prefab";
 		var puff = ReadEmitters( "FX/RocketSmokePuff", files ).Single();
 		string RocketPuff( MountContext context, string name, float scale ) => assets.RegisterLayer( context, $"FX/RocketSmokePuff/{name}", puff with
@@ -61,7 +61,7 @@ internal sealed partial class WeaponCatalog
 
 		if ( classes.TryGetValue( "AWPStuff/NukeProjectile", out var nuke ) )
 		{
-			var nukeBlast = assets.RegisterExplosion( context, "AWPStuff/MiniNukeExplosion", 2, 0, pawnLayers: 1 );
+			var nukeBlast = assets.RegisterExplosion( context, "AWPStuff/MiniNukeExplosion", 2, 0, pawnLayers: 1, delayedAlert: true );
 			var trail = assets.RegisterSpriteEffect( context, "AWPStuff/NukeTrail", true );
 			var launchSound = assets.RegisterWeaponSound( context, nuke.StartSound );
 			context.Add( ResourceType.PrefabFile, "entities/projectiles/AWPStuff/NukeProjectile.prefab", new RocketPrefab(
@@ -85,7 +85,7 @@ internal sealed partial class WeaponCatalog
 			drawSpeed, Inherited( key, e => e.ChargeSpeed ).Value, Inherited( key, e => e.PrimarySpeed ).Value, Inherited( key, e => e.FireOffset ).Value,
 			assets.RegisterWeaponSound( context, classes[key].StartSound ), seekerPath, traditionalPath,
 			assets.RegisterWeaponSound( context, classes[key].TraditionalSound ), assets.RegisterWeaponSound( context, classes[key].ModernSound ),
-			classes[key].SeekerSound, classes[key].SeekerFuelMultiplier.Value, Inherited( key, e => e.TraceDistance ).Value, ReadReticle( files ), rider );
+			classes[key].SeekerSound, classes[key].SeekerFuelMultiplier.Value, Inherited( key, e => e.TraceDistance ).Value, rider );
 		context.Add( ResourceType.AnimationGraph, graph, new LauncherGraph( mesh, idleSpeed, drawSpeed,
 			Inherited( key, e => e.ChargeSpeed ).Value, Inherited( key, e => e.PrimarySpeed ).Value ) );
 		return setup;

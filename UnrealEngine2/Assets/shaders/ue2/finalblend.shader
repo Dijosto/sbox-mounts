@@ -21,6 +21,9 @@ StaticCombo( S_UE2_OPACITY, F_UE2_OPACITY, Sys( ALL ) );
 StaticCombo( S_TRANSLUCENT, F_TRANSLUCENT, Sys( ALL ) );
 #define S_ALPHA_TEST 0
 #define S_UV2_DEFAULT_FOR_AO 0
+#if !S_MODE_DEPTH
+#define S_UV2 1
+#endif
 #include "sbox/system.slangh"
 #include "sbox/shading.slangh"
 
@@ -119,6 +122,7 @@ StaticCombo( S_UE2_ADDRESS, F_UE2_ADDRESS, Sys( ALL ) );
 #include "sbox/standard_pixel_processing.slangh"
 
 #include "illumination.slangh"
+#include "lightmap.slangh"
 #if S_UE2_COMBINER == 2 || S_UE2_COMBINER == 7
 	#include "layer_mask.slangh"
 #endif
@@ -168,6 +172,9 @@ float g_flAlphaRef < Default( -1.0 ); >;
 		surface.flOpacity *= g_bVertexOpacity ? i.vCombinerColor.a : combined.a;
 	#endif
 	ApplyIllumination( surface, combined, i.vIlluminationUV, i.vTextureCoords.xy );
+	#if !S_MODE_DEPTH
+		ApplyBspLightmap( surface, i.vTextureCoords.zw );
+	#endif
 	if ( surface.flOpacity <= g_flAlphaRef ) discard;
 	return PS_FinalCombiner( surface );
 }

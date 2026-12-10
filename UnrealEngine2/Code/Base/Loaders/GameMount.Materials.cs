@@ -12,7 +12,7 @@ public abstract partial class GameMount
 	static string MaterialFolder( string type ) => type == "Texture" ? "materials" : $"materials/{type}";
 	internal static string MaterialPath( string type, string path ) => $"{MaterialFolder( type )}/{path}";
 
-	string AssetUri( UnrealPackage package, string folder, string name, string extension )
+	internal string AssetUri( UnrealPackage package, string folder, string name, string extension )
 	{
 		if ( packageRoots.TryGetValue( package, out var root ) )
 		{
@@ -49,14 +49,20 @@ public abstract partial class GameMount
 	static Material WithVertexLighting( Material source )
 	{
 		if ( source.ShaderName != SurfaceShader && source.ShaderName != WhiteSurface.ShaderName ) return source;
+		var material = CopySurfaceMaterial( source );
+		material.Set( "g_bVertexLighting", true );
+		return material;
+	}
+
+	static Material CopySurfaceMaterial( Material source )
+	{
 		var material = source.CreateCopy();
-		if ( source.ShaderName != SurfaceShader )
+		if ( source.ShaderName == WhiteSurface.ShaderName )
 		{
 			material.Shader = Shader.Load( SurfaceShader );
 			var blend = source.GetFeature( "F_TRANSLUCENT" ) == 0 ? FrameBufferBlending.Overwrite : FrameBufferBlending.AlphaBlend;
 			SetSurfaceFlags( material, blend, false, source.GetFeature( "F_RENDER_BACKFACES" ) != 0 );
 		}
-		material.Set( "g_bVertexLighting", true );
 		return material;
 	}
 

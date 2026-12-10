@@ -2,7 +2,7 @@ using Sandbox.Npcs.Layers;
 
 namespace GoldSrc.HalfLife;
 
-internal sealed class NpcPrefabLoader( TypeDescription component, NpcDefinitionAttribute definition, string model, string projectile, string edition = null, string title = null, int bodyGroup = 0, int skin = 0, bool alignModelToFloor = false ) : ResourceLoader<GameMount>
+internal sealed class NpcPrefabLoader( TypeDescription component, NpcDefinitionAttribute definition, string model, string projectile, string edition = null, string title = null, int? bodyGroup = null, int? skin = null, bool alignModelToFloor = false ) : ResourceLoader<GameMount>
 {
 	PrefabFile _prefab;
 
@@ -90,8 +90,8 @@ internal sealed class NpcPrefabLoader( TypeDescription component, NpcDefinitionA
 		}
 
 		npc.ClassName = definition.ClassName;
-		npc.Body = bodyGroup;
-		npc.Skin = skin;
+		if ( bodyGroup.HasValue ) npc.Body = bodyGroup.Value;
+		if ( skin.HasValue ) npc.Skin = skin.Value;
 		var senses = root.AddComponent<SensesLayer>();
 		senses.SightRange = npc.SightRange;
 		senses.HearingRange = 700;
@@ -105,7 +105,7 @@ internal sealed class NpcPrefabLoader( TypeDescription component, NpcDefinitionA
 		npc.DisplayName = title ?? component.Title;
 		npc.Renderer = renderer;
 		npc.Animation = animation;
-		npc.Health = definition.Health;
+		npc.Health = definition.UsesSkillHealth ? 0 : definition.Health;
 		npc.EyeHeight = definition.Height * 0.8f;
 	}
 

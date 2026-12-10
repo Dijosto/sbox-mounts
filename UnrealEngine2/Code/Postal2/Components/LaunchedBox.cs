@@ -55,7 +55,7 @@ public sealed class LaunchedBox : Component
 	protected override void OnFixedUpdate()
 	{
 		if ( !Networking.IsHost ) return;
-		if ( !Controller.IsValid() && expiry <= 0 ) { GameObject.Destroy(); return; }
+		if ( expiry <= 0 ) { GameObject.Destroy(); return; }
 		if ( attached ) return;
 		var dt = Time.Delta;
 		if ( Controller.IsValid() )
