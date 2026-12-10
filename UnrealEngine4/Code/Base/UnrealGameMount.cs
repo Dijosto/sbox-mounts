@@ -41,6 +41,7 @@ public abstract partial class UnrealGameMount : BaseGameMount
 		Content = new UnrealContent();
 		var worlds = new List<string>();
 		var systems = new List<string>();
+		var audio = new List<(string Name, string Path)>();
 		string folder = $"{ProjectName}/Content/Paks";
 		foreach ( var name in files.FindFile( folder, "*.pak" ) )
 		{
@@ -72,6 +73,9 @@ public abstract partial class UnrealGameMount : BaseGameMount
 				case "SkeletalMesh":
 					context.Add( ResourceType.Model, path, new SkeletalMeshLoader( source ) );
 					break;
+				case "AkAudioEvent":
+					audio.Add( (asset.Name, path) );
+					break;
 				case "ParticleSystem":
 					systems.Add( source );
 					break;
@@ -86,6 +90,7 @@ public abstract partial class UnrealGameMount : BaseGameMount
 		}
 
 		AddParticles( context, systems );
+		AddSounds( context, audio );
 
 		// A world streamed in by another is a part of that one's level, not a level to visit.
 		var parts = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
@@ -119,6 +124,7 @@ public abstract partial class UnrealGameMount : BaseGameMount
 		lock ( materials ) materials.Clear();
 		animations.Clear();
 		lock ( masters ) masters.Clear();
+		banks = null;
 		Content = null;
 	}
 

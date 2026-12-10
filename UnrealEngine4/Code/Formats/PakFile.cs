@@ -68,6 +68,39 @@ internal sealed class PakFile
 		}
 	}
 
+	/// <summary>
+	/// Reads a part of a file without reading the rest: a sound bank's index sits ahead of megabytes of sound.
+	/// </summary>
+	public byte[] Read( Entry entry, long from, int count )
+	{
+		count = (int)Math.Max( Math.Min( count, entry.UncompressedSize - from ), 0 );
+		var data = new byte[count];
+		if ( count == 0 ) return data;
+		using var stream = open();
+		if ( entry.Compression == 0 )
+		{
+			stream.Position = entry.Offset + from;
+			stream.ReadExactly( data );
+			return data;
+		}
+
+		if ( entry.Compression != 1 ) throw new InvalidDataException( $"Unsupported pak compression {entry.Compression}." );
+		for ( int i = (int)(from / entry.BlockSize) * 2; i < entry.Blocks.Length; i += 2 )
+		{
+			long start = (long)(i / 2) * entry.BlockSize;
+			if ( start >= from + count ) break;
+			var block = new byte[entry.Blocks[i + 1] - entry.Blocks[i]];
+			stream.Position = entry.Blocks[i];
+			stream.ReadExactly( block );
+			var whole = new byte[(int)Math.Min( entry.BlockSize, entry.UncompressedSize - start )];
+			using var zlib = new DeflateStream( new MemoryStream( block, 2, block.Length - 2 ), CompressionMode.Decompress );
+			zlib.ReadExactly( whole );
+			long first = Math.Max( from, start ), last = Math.Min( from + count, start + whole.Length );
+			Array.Copy( whole, first - start, data, first - from, last - first );
+		}
+		return data;
+	}
+
 	public byte[] Read( Entry entry )
 	{
 		var data = new byte[entry.UncompressedSize];

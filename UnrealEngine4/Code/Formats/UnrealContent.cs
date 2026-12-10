@@ -49,6 +49,16 @@ internal sealed class UnrealContent
 
 	public bool Exists( string path ) => files.ContainsKey( path );
 
+	/// <summary>
+	/// A file's size, or -1 if there is no such file.
+	/// </summary>
+	public long FileSize( string path ) => files.TryGetValue( path, out var entry ) ? entry.UncompressedSize : -1;
+
+	/// <summary>
+	/// A part of a file.
+	/// </summary>
+	public byte[] ReadFile( string path, long from, int count ) => files.TryGetValue( path, out var entry ) ? entry.Pak.Read( entry, from, count ) : null;
+
 	public byte[] ReadFile( string path ) => files.TryGetValue( path, out var entry ) ? entry.Pak.Read( entry ) : null;
 
 	public bool HasPackage( string name ) => name is not null && packages.ContainsKey( name );
