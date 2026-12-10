@@ -56,6 +56,9 @@ public abstract partial class UnrealGameMount : BaseGameMount
 				case "StaticMesh":
 					context.Add( ResourceType.Model, path, new StaticMeshLoader( source ) );
 					break;
+				case "SkeletalMesh":
+					context.Add( ResourceType.Model, path, new SkeletalMeshLoader( source ) );
+					break;
 				case "Texture2D":
 					context.Add( ResourceType.Texture, path, new TextureLoader( source ) );
 					break;

@@ -76,7 +76,7 @@ internal sealed class UnrealStaticMesh
 		for ( int i = 0; i < ScreenSizes.Length; i++ ) ScreenSizes[i] = reader.ReadSingle();
 	}
 
-	static Vector3 ReadVector( UnrealReader reader ) => new( reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle() );
+	internal static Vector3 ReadVector( UnrealReader reader ) => new( reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle() );
 
 	static Lod ReadLod( UnrealReader reader )
 	{
@@ -99,47 +99,9 @@ internal sealed class UnrealStaticMesh
 		reader.Skip( 8 ); // Stride, count
 		lod.Positions = reader.ReadBulkArray<Vector3>();
 
-		reader.Skip( 2 );
-		int channels = reader.ReadInt32();
-		int count = reader.ReadInt32();
-		bool fullUvs = reader.ReadBool32();
-		bool fullTangents = reader.ReadBool32();
-		lod.Normals = new Vector3[count];
-		lod.Tangents = new Vector4[count];
-		reader.Skip( 8 );
-		for ( int i = 0; i < count; i++ )
-		{
-			Vector4 tangent, normal;
-			if ( fullTangents )
-			{
-				tangent = new Vector4( reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16() ) / 32767f;
-				normal = new Vector4( reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16() ) / 32767f;
-			}
-			else
-			{
-				tangent = Unpack( reader.ReadUInt32() );
-				normal = Unpack( reader.ReadUInt32() );
-			}
-			lod.Normals[i] = new Vector3( normal.x, normal.y, normal.z );
-			// The normal's W holds the sign of the bitangent.
-			lod.Tangents[i] = new Vector4( tangent.x, tangent.y, tangent.z, normal.w < 0 ? -1 : 1 );
-		}
+		(lod.Normals, lod.Tangents, lod.TexCoords) = ReadVertices( reader );
 
-		lod.TexCoords = new Vector2[channels][];
-		for ( int c = 0; c < channels; c++ ) lod.TexCoords[c] = new Vector2[count];
-		reader.Skip( 8 );
-		for ( int i = 0; i < count; i++ )
-			for ( int c = 0; c < channels; c++ )
-				lod.TexCoords[c][i] = fullUvs ? new Vector2( reader.ReadSingle(), reader.ReadSingle() ) : new Vector2( Half( reader.ReadUInt16() ), Half( reader.ReadUInt16() ) );
-
-		reader.Skip( 2 + 4 );
-		if ( reader.ReadInt32() > 0 )
-		{
-			var colors = reader.ReadBulkArray<uint>();
-			lod.Colors = new Color32[colors.Length];
-			// Stored blue first.
-			for ( int i = 0; i < colors.Length; i++ ) lod.Colors[i] = new Color32( (byte)(colors[i] >> 16), (byte)(colors[i] >> 8), (byte)colors[i], (byte)(colors[i] >> 24) );
-		}
+		lod.Colors = ReadColors( reader );
 
 		lod.Indices = ReadIndices( reader );
 		ReadIndices( reader ); // Reversed
@@ -155,6 +117,60 @@ internal sealed class UnrealStaticMesh
 			reader.Skip( 4 );
 		}
 		return lod;
+	}
+
+	/// <summary>
+	/// A vertex buffer's normals, tangents and texture coordinates, one array of those per channel.
+	/// </summary>
+	internal static (Vector3[] Normals, Vector4[] Tangents, Vector2[][] TexCoords) ReadVertices( UnrealReader reader )
+	{
+		reader.Skip( 2 );
+		int channels = reader.ReadInt32();
+		int count = reader.ReadInt32();
+		bool fullUvs = reader.ReadBool32();
+		bool fullTangents = reader.ReadBool32();
+		var normals = new Vector3[count];
+		var tangents = new Vector4[count];
+		reader.Skip( 8 );
+		for ( int i = 0; i < count; i++ )
+		{
+			Vector4 tangent, normal;
+			if ( fullTangents )
+			{
+				tangent = new Vector4( reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16() ) / 32767f;
+				normal = new Vector4( reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16(), reader.ReadInt16() ) / 32767f;
+			}
+			else
+			{
+				tangent = Unpack( reader.ReadUInt32() );
+				normal = Unpack( reader.ReadUInt32() );
+			}
+			normals[i] = new Vector3( normal.x, normal.y, normal.z );
+			// The normal's W holds the sign of the bitangent.
+			tangents[i] = new Vector4( tangent.x, tangent.y, tangent.z, normal.w < 0 ? -1 : 1 );
+		}
+
+		var texCoords = new Vector2[channels][];
+		for ( int c = 0; c < channels; c++ ) texCoords[c] = new Vector2[count];
+		reader.Skip( 8 );
+		for ( int i = 0; i < count; i++ )
+			for ( int c = 0; c < channels; c++ )
+				texCoords[c][i] = fullUvs ? new Vector2( reader.ReadSingle(), reader.ReadSingle() ) : new Vector2( Half( reader.ReadUInt16() ), Half( reader.ReadUInt16() ) );
+		return (normals, tangents, texCoords);
+	}
+
+	/// <summary>
+	/// A colour buffer's colours, or null if it holds none.
+	/// </summary>
+	internal static Color32[] ReadColors( UnrealReader reader )
+	{
+		reader.Skip( 2 + 4 );
+		if ( reader.ReadInt32() == 0 ) return null;
+		var packed = reader.ReadBulkArray<uint>();
+		var colors = new Color32[packed.Length];
+		// Stored blue first.
+		for ( int i = 0; i < packed.Length; i++ ) colors[i] = new Color32( (byte)(packed[i] >> 16), (byte)(packed[i] >> 8), (byte)packed[i], (byte)(packed[i] >> 24) );
+		return colors;
 	}
 
 	static int[] ReadIndices( UnrealReader reader )
