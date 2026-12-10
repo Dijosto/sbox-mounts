@@ -39,6 +39,7 @@ public abstract partial class UnrealGameMount : BaseGameMount
 	protected override Task Mount( MountContext context )
 	{
 		Content = new UnrealContent();
+		var worlds = new List<string>();
 		string folder = $"{ProjectName}/Content/Paks";
 		foreach ( var name in files.FindFile( folder, "*.pak" ) )
 		{
@@ -54,6 +55,9 @@ public abstract partial class UnrealGameMount : BaseGameMount
 			string source = $"{asset.Package}.{asset.Name}";
 			switch ( asset.Class )
 			{
+				case "World":
+					worlds.Add( asset.Package );
+					break;
 				case "AnimSequence":
 					if ( ReferencePath( asset.Tags.GetValueOrDefault( "Skeleton" ) ) is { } skeleton )
 					{
@@ -77,6 +81,28 @@ public abstract partial class UnrealGameMount : BaseGameMount
 			}
 		}
 
+		// A world streamed in by another is a part of that one's level, not a level to visit.
+		var parts = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+		foreach ( var world in worlds )
+		{
+			if ( Content.Package( world ) is not { } package ) continue;
+			foreach ( var export in package.Exports )
+			{
+				// A world holds the materials made for single meshes placed in it.
+				if ( package.ClassName( export ) is "MaterialInstanceDynamic" or "MaterialInstanceConstant" )
+				{
+					string made = new UnrealExport( package, export ).Path;
+					context.Add( ResourceType.Material, ResourcePath( made ), new MaterialLoader( made ) );
+					continue;
+				}
+				if ( package.ClassName( export )?.StartsWith( "LevelStreaming" ) != true ) continue;
+				var streaming = new UnrealExport( package, export ).Properties();
+				if ( (streaming.String( "WorldAsset" ) ?? streaming.Object( "WorldAsset" ).Path) is { } streamed ) parts.Add( streamed.Split( '.' )[0] );
+			}
+		}
+		foreach ( var world in worlds )
+			context.Add( ResourceType.Scene, world.TrimStart( '/' ), new LevelScene( world ) { Flags = parts.Contains( world ) ? ResourceFlags.DeveloperOnly : default } );
+
 		IsMounted = true;
 		return Task.CompletedTask;
 	}
@@ -99,11 +125,17 @@ public abstract partial class UnrealGameMount : BaseGameMount
 	internal static Vector3 ToEngineDirection( Vector3 direction ) => new( direction.x, -direction.y, direction.z );
 
 	/// <summary>
-	/// Where the mount lists an object: its package's name without the leading slash.
+	/// Where the mount lists an object: its package's name without the leading slash. An object inside
+	/// another, such as a material made for one mesh placed in a level, is listed under its package by its own path.
 	/// </summary>
 	internal static string ResourcePath( string objectPath )
 	{
 		int dot = objectPath.IndexOf( '.' );
-		return (dot < 0 ? objectPath : objectPath[..dot]).TrimStart( '/' );
+		string package = (dot < 0 ? objectPath : objectPath[..dot]).TrimStart( '/' );
+		int inner = objectPath.IndexOf( ':' );
+		if ( inner < 0 ) return package;
+		string within = objectPath[(inner + 1)..];
+		if ( within.StartsWith( "PersistentLevel." ) ) within = within["PersistentLevel.".Length..];
+		return $"{package}/{within.Replace( '.', '/' )}";
 	}
 }

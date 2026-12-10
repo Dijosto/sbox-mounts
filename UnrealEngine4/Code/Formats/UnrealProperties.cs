@@ -15,6 +15,14 @@ internal sealed class UnrealProperties
 	public IEnumerable<string> Names => values.Keys;
 
 	public bool Has( string name ) => values.ContainsKey( name );
+
+	/// <summary>
+	/// Takes every property this object leaves unset from another.
+	/// </summary>
+	public void Fill( UnrealProperties defaults )
+	{
+		foreach ( var (name, value) in defaults.values ) values.TryAdd( name, value );
+	}
 	public object Get( string name ) => values.GetValueOrDefault( name );
 
 	public T Get<T>( string name, T fallback = default ) => values.TryGetValue( name, out var value ) && value is T typed ? typed : fallback;
@@ -254,6 +262,14 @@ internal sealed class UnrealProperties
 			case "Vector2MaterialInput":
 			case "ExpressionInput":
 			case "MaterialAttributesInput":
+				{
+					// What a material expression's input is wired to. A material's own inputs end with the constant used when unwired.
+					int start = reader.Position;
+					var input = new UnrealExpressionInput( reader.ReadInt32(), reader.ReadName(), reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32(), reader.ReadName() );
+					int length = size > 0 ? size : type switch { "ColorMaterialInput" or "ScalarMaterialInput" => 48, "VectorMaterialInput" => 56, "Vector2MaterialInput" => 52, _ => 40 };
+					reader.Position = start + length;
+					return input;
+				}
 			case "RichCurveKey":
 			case "DateTime":
 			case "Timespan":
@@ -291,3 +307,12 @@ internal sealed class UnrealProperties
 /// Unreal's rotator, in degrees.
 /// </summary>
 internal readonly record struct UnrealRotator( float Pitch, float Yaw, float Roll );
+
+/// <summary>
+/// The wire into one input of a material expression: the expression it comes from, by name, which of that
+/// one's outputs, and the channels kept of it.
+/// </summary>
+internal readonly record struct UnrealExpressionInput( int OutputIndex, string InputName, int Mask, int MaskR, int MaskG, int MaskB, int MaskA, string Expression )
+{
+	public bool IsConnected => Expression is not null && Expression != "None";
+}

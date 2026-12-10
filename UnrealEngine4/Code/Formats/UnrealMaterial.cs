@@ -34,6 +34,14 @@ internal sealed class UnrealMaterial
 	/// The texture parameters no instance set: they are as the master has them.
 	/// </summary>
 	public HashSet<string> Inherited { get; } = new( StringComparer.OrdinalIgnoreCase );
+	/// <summary>
+	/// The texture the master's graph wires into each of its inputs, by the input's name.
+	/// </summary>
+	public Dictionary<string, UnrealMaterialGraph.Source> Graph { get; private set; } = [];
+	/// <summary>
+	/// The textures the master samples without naming them as parameters, each with the kind of sampler it is read through.
+	/// </summary>
+	public List<(string Texture, string Sampler)> Samples { get; private set; } = [];
 	public Dictionary<string, float> Scalars { get; } = new( StringComparer.OrdinalIgnoreCase );
 	public Dictionary<string, Color> Vectors { get; } = new( StringComparer.OrdinalIgnoreCase );
 
@@ -81,11 +89,14 @@ internal sealed class UnrealMaterial
 					{
 						defaults = new UnrealMaterial();
 						ReadParameters( defaults, export.Package, [] );
+						defaults.Graph = UnrealMaterialGraph.Trace( export );
 						masters[export.Path] = defaults;
 					}
 				}
 				foreach ( var (name, value) in defaults.Textures )
 					if ( material.Textures.TryAdd( name, value ) ) material.Inherited.Add( name );
+				material.Graph = defaults.Graph;
+				material.Samples = defaults.Samples;
 				foreach ( var (name, value) in defaults.Scalars ) material.Scalars.TryAdd( name, value );
 				foreach ( var (name, value) in defaults.Vectors ) material.Vectors.TryAdd( name, value );
 				break;
@@ -123,7 +134,20 @@ internal sealed class UnrealMaterial
 		foreach ( var export in package.Exports )
 		{
 			string type = package.ClassName( export );
-			if ( type is null || !type.StartsWith( "MaterialExpression" ) || !type.Contains( "Parameter" ) ) continue;
+			if ( type is null || !type.StartsWith( "MaterialExpression" ) ) continue;
+			if ( type == "MaterialExpressionTextureSample" && seen.Count == 1 )
+			{
+				try
+				{
+					var sample = new UnrealExport( package, export ).Properties();
+					if ( sample.Object( "Texture" ) is { IsNull: false } sampled ) material.Samples.Add( (sampled.Path, sample.String( "SamplerType", "SAMPLERTYPE_Color" )) );
+				}
+				catch ( Exception )
+				{
+				}
+				continue;
+			}
+			if ( !type.Contains( "Parameter" ) ) continue;
 			UnrealProperties properties;
 			try
 			{

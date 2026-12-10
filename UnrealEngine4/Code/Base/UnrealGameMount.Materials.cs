@@ -14,7 +14,8 @@ public abstract partial class UnrealGameMount
 	readonly Dictionary<string, UnrealMaterial> masters = new( StringComparer.OrdinalIgnoreCase );
 
 	/// <summary>
-	/// The material at an object path. Made once, however many meshes use it.
+	/// The material at an object path. Made once, however many meshes use it, and named by its place
+	/// in the mount: a scene saved with it finds it again by that.
 	/// </summary>
 	internal Material LoadMaterial( string path )
 	{
@@ -25,7 +26,7 @@ public abstract partial class UnrealGameMount
 		}
 
 		Material material = null;
-		if ( Content.Find( path ) is { } export ) material = CreateMaterial( UnrealMaterial.Read( export, masters ), $"{ResourcePath( path )}.vmat" );
+		if ( Content.Find( path ) is { } export ) material = CreateMaterial( UnrealMaterial.Read( export, masters ), ResourceUri( path, "vmat" ) );
 		lock ( materials )
 		{
 			if ( materials.TryGetValue( path, out var loaded ) ) return loaded;
@@ -80,10 +81,62 @@ public abstract partial class UnrealGameMount
 			if ( inputs.Roughness.Texture is null && (First( material, own, roughnessNames ) ?? Like( material, own, ["rough"], ["detail", "mask"] )) is { } roughness ) inputs.Roughness = (roughness, 0);
 			if ( inputs.Metalness.Texture is null && (First( material, own, metalnessNames ) ?? Like( material, own, ["metal"], ["detail", "mask", "cube"] )) is { } metalness ) inputs.Metalness = (metalness, 0);
 			if ( inputs.Opacity.Texture is null && First( material, own, "OpacityMask", "Opacity Mask", "Opacity Map", "Alpha" ) is { } opacity ) inputs.Opacity = (opacity, 0);
+
+			// Between the two, what the master's own graph wires into each input.
+			if ( own ) FromGraph( material, inputs );
+		}
+
+		// A master with no parameters for them samples its textures directly.
+		if ( inputs.Color is null )
+		{
+			inputs.Color = Sampled( material, "SAMPLERTYPE_Color", ["_C", "_D", "_BC", "_Albedo", "_Diffuse", "_Color", "_BaseColor"] );
+			if ( inputs.Color is not null )
+			{
+				inputs.Normal ??= Sampled( material, "SAMPLERTYPE_Normal", ["_N", "_Normal"] );
+				if ( inputs.Roughness.Texture is null && Sampled( material, "SAMPLERTYPE_LinearGrayscale", ["_R", "_Roughness"] ) is { } rough ) inputs.Roughness = (rough, 0);
+			}
 		}
 
 		if ( inputs.Opacity.Texture is null && inputs.Color is not null && (material.IsMasked || material.IsTranslucent) ) inputs.Opacity = (inputs.Color, 3);
 		return inputs;
+	}
+
+	/// <summary>
+	/// Fills the inputs still open from the wires of the master's graph: the parameter at the end of a wire,
+	/// as the material has it set, or the texture the master samples there itself.
+	/// </summary>
+	static void FromGraph( UnrealMaterial material, SurfaceInputs inputs )
+	{
+		string At( string input, out int channel )
+		{
+			channel = 0;
+			if ( !material.Graph.TryGetValue( input, out var source ) ) return null;
+			channel = Math.Max( source.Channel, 0 );
+			return source.Parameter is not null && material.Textures.ContainsKey( source.Parameter ) ? source.Parameter : source.Texture;
+		}
+
+		inputs.Color ??= At( "BaseColor", out _ );
+		inputs.Normal ??= At( "Normal", out _ );
+		inputs.Emission ??= At( "EmissiveColor", out _ );
+		if ( inputs.Roughness.Texture is null && At( "Roughness", out int rough ) is { } roughness ) inputs.Roughness = (roughness, rough);
+		if ( inputs.Metalness.Texture is null && At( "Metallic", out int metal ) is { } metalness ) inputs.Metalness = (metalness, metal);
+		if ( inputs.Occlusion.Texture is null && At( "AmbientOcclusion", out int shade ) is { } occlusion ) inputs.Occlusion = (occlusion, shade);
+		string through = material.IsTranslucent ? "Opacity" : material.IsMasked ? "OpacityMask" : null;
+		if ( through is not null && inputs.Opacity.Texture is null && At( through, out int alpha ) is { } opacity ) inputs.Opacity = (opacity, alpha);
+	}
+
+	/// <summary>
+	/// The first texture the master samples through one kind of sampler whose name ends as textures of a kind do.
+	/// </summary>
+	static string Sampled( UnrealMaterial material, string sampler, string[] endings )
+	{
+		foreach ( var (texture, kind) in material.Samples )
+		{
+			if ( kind != sampler ) continue;
+			string name = texture[(texture.LastIndexOf( '.' ) + 1)..];
+			if ( Array.Exists( endings, e => name.EndsWith( e, StringComparison.OrdinalIgnoreCase ) ) ) return texture;
+		}
+		return null;
 	}
 
 	/// <summary>
@@ -165,7 +218,10 @@ public abstract partial class UnrealGameMount
 	/// </summary>
 	void Bind( Material material, UnrealMaterial source, string input, string parameter, int channel )
 	{
-		if ( parameter is null || !source.Textures.TryGetValue( parameter, out var path ) || LoadTexture( path ) is not { } texture ) return;
+		// An input is named by a parameter of the material, or by the path of a texture its master samples.
+		if ( parameter is null ) return;
+		if ( !source.Textures.TryGetValue( parameter, out var path ) ) path = parameter.StartsWith( '/' ) ? parameter : null;
+		if ( path is null || LoadTexture( path ) is not { } texture ) return;
 		material.Set( $"g_t{input}Texture", texture );
 		// The use: 1 marks a texture bound, 2 one holding sRGB.
 		material.Set( $"g_v{input}Use", new Vector2( IsSrgb( path ) ? 2 : 1, channel ) );

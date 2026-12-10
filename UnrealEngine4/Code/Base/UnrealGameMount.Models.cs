@@ -83,6 +83,7 @@ public abstract partial class UnrealGameMount
 	{
 		var setup = body?.Properties();
 		if ( setup is null || mesh.Lods.Length == 0 ) return;
+		if ( setup.Struct( "DefaultInstance" )?.String( "CollisionProfileName" ) == "NoCollision" ) return;
 		if ( setup.String( "CollisionTraceFlag", "" ).EndsWith( "UseComplexAsSimple" ) )
 		{
 			var lod = mesh.Lods[0];

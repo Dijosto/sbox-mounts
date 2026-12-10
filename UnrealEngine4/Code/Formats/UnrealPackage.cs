@@ -10,7 +10,10 @@ namespace UnrealEngine4.Formats;
 internal sealed class UnrealPackage
 {
 	internal sealed record Import( string ClassName, int Outer, string Name );
-	internal sealed record Export( int Class, int Outer, string Name, long Size, long Offset );
+	/// <summary>
+	/// An object saved in the package. Its template is the object its unsaved properties are copied from.
+	/// </summary>
+	internal sealed record Export( int Class, int Outer, string Name, long Size, long Offset, int Template = 0 );
 
 	/// <summary>
 	/// The package's own name, such as /Game/Meshes/Rock.
@@ -105,7 +108,8 @@ internal sealed class UnrealPackage
 		for ( int i = 0; i < exportCount; i++ )
 		{
 			int type = reader.ReadInt32();
-			reader.Skip( 8 ); // Super, template
+			reader.Skip( 4 ); // Super
+			int template = reader.ReadInt32();
 			int outer = reader.ReadInt32();
 			var exportName = reader.ReadName();
 			reader.Skip( 4 ); // Object flags
@@ -113,7 +117,7 @@ internal sealed class UnrealPackage
 			long offset = reader.ReadInt64();
 			// Forced export, client and server filters, GUID, package flags, editor loading, asset flag, dependencies.
 			reader.Skip( 12 + 16 + 4 + 8 + 20 );
-			Exports[i] = new Export( type, outer, exportName, size, offset );
+			Exports[i] = new Export( type, outer, exportName, size, offset, template );
 		}
 	}
 

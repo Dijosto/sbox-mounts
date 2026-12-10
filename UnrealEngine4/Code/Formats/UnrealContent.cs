@@ -87,6 +87,22 @@ internal sealed class UnrealContent
 	}
 
 	/// <summary>
+	/// An object's properties, with those it doesn't save taken from its template, and from that one's in turn:
+	/// an object placed from a blueprint saves only what was changed on it.
+	/// </summary>
+	public UnrealProperties Inherited( UnrealExport export )
+	{
+		var properties = export.Properties();
+		for ( int depth = 0; depth < 8; depth++ )
+		{
+			export = Resolve( new UnrealObject( export.Package, export.Export.Template ) );
+			if ( export is null ) break;
+			properties.Fill( export.Properties() );
+		}
+		return properties;
+	}
+
+	/// <summary>
 	/// Finds an object by its full path, such as /Game/Meshes/Rock.Rock.
 	/// </summary>
 	public UnrealExport Find( string path, string type = null )
