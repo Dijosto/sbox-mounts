@@ -9,6 +9,38 @@ namespace UnrealEngine4.Base;
 public abstract partial class UnrealGameMount
 {
 	WwiseBanks banks;
+	readonly Dictionary<string, (string Path, int Count, (float Least, float Most)? Repeat)> soundEvents = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>
+	/// Puts a sound in a world where one of its components plays a Wwise event: the birds and waterfalls of a level,
+	/// and its music, which is heard the same wherever the listener stands.
+	/// </summary>
+	void PlaceSound( GameObject parent, UnrealLevel.Placed placed )
+	{
+		string name = placed.Properties.Object( "AkAudioEvent" ).Path is { } path ? path[(path.LastIndexOf( '.' ) + 1)..] : null;
+		bool music = false;
+		if ( name is null && placed.Owner?.String( "LevelMusicString" ) is { Length: > 0 } level )
+		{
+			name = $"{level}_music";
+			music = true;
+		}
+		if ( name is null || !soundEvents.TryGetValue( name, out var found ) ) return;
+		if ( GameResource.Load<SoundEvent>( $"mount://{Ident}/{found.Path}.sound" ) is not { } sound ) return;
+
+		var point = Stand( parent, placed ).AddComponent<SoundPointComponent>();
+		point.SoundEvent = sound;
+		if ( music )
+		{
+			point.SoundOverride = true;
+			point.Force2d = true;
+		}
+		if ( found.Repeat is { } repeat )
+		{
+			point.Repeat = true;
+			point.MinRepeatTime = repeat.Least;
+			point.MaxRepeatTime = repeat.Most;
+		}
+	}
 
 	/// <summary>
 	/// The folder of the voice banks to mount, of those the game ships one of to a language.
@@ -42,16 +74,31 @@ public abstract partial class UnrealGameMount
 
 		foreach ( var (name, path) in events )
 		{
-			var sounds = banks.Sounds( name );
+			var sounds = banks.Sounds( name, out var repeat );
 			if ( sounds.Count == 0 ) continue;
-			var files = new string[sounds.Count];
-			for ( int i = 0; i < sounds.Count; i++ )
-			{
-				files[i] = i == 0 ? path : $"{path}_{i + 1}";
-				context.Add( ResourceType.Sound, files[i], new SoundLoader( sounds[i] ) );
-			}
-			context.Add( ResourceType.GameResource, $"{path}.sound", new SoundEventLoader( files ) );
+			soundEvents[name] = (path, sounds.Count, repeat);
+			for ( int i = 0; i < sounds.Count; i++ ) context.Add( ResourceType.Sound, SoundPath( path, i ), new SoundLoader( sounds[i] ) );
+			context.Add( ResourceType.GameResource, $"{path}.sound", new SoundEventLoader( path, sounds.Count ) );
 		}
+	}
+
+	/// <summary>
+	/// Where each sound of an event is listed: the first at the event's own path, the rest numbered after it.
+	/// </summary>
+	static string SoundPath( string path, int index ) => index == 0 ? path : $"{path}_{index + 1}";
+
+	/// <summary>
+	/// A sound event that picks among the sounds of a Wwise event.
+	/// </summary>
+	SoundEvent SoundEventOf( string path, int count )
+	{
+		var made = new SoundEvent { Pitch = 1, Volume = 1 };
+		if ( Application.IsHeadless ) return made;
+		var sounds = new List<SoundFile>();
+		for ( int i = 0; i < count; i++ )
+			if ( SoundFile.Load( $"mount://{Ident}/{SoundPath( path, i )}.vsnd" ) is { } sound ) sounds.Add( sound );
+		made.Sounds = sounds;
+		return made;
 	}
 
 	sealed class SoundLoader( WwiseBanks.Sound sound ) : ResourceLoader<UnrealGameMount>
@@ -64,17 +111,8 @@ public abstract partial class UnrealGameMount
 		}
 	}
 
-	sealed class SoundEventLoader( string[] files ) : ResourceLoader<UnrealGameMount>
+	sealed class SoundEventLoader( string path, int count ) : ResourceLoader<UnrealGameMount>
 	{
-		protected override object Load()
-		{
-			var made = new SoundEvent { Pitch = 1, Volume = 1 };
-			if ( Application.IsHeadless ) return made;
-			var sounds = new List<SoundFile>();
-			foreach ( string file in files )
-				if ( SoundFile.Load( $"mount://{Host.Ident}/{file}.vsnd" ) is { } sound ) sounds.Add( sound );
-			made.Sounds = sounds;
-			return made;
-		}
+		protected override object Load() => Host.SoundEventOf( path, count );
 	}
 }

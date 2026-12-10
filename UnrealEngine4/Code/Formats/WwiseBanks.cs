@@ -27,6 +27,7 @@ sealed class WwiseBanks
 	readonly Dictionary<uint, Sound> sounds = [];
 	readonly Dictionary<uint, int> types = [];
 	readonly List<string> folders = [];
+	readonly Dictionary<uint, (float Least, float Most)> repeats = [];
 	readonly Dictionary<uint, int> home = [];
 	readonly List<List<uint>> housed = [];
 	Dictionary<uint, List<uint>> children;
@@ -100,6 +101,7 @@ sealed class WwiseBanks
 						// Containers that pick among their children, and folders of them.
 						int node = Node( data, body + 4, at );
 						if ( node >= 0 ) parents.TryAdd( id, BitConverter.ToUInt32( data, node ) );
+						if ( type == 5 && Repeat( data, body, at ) is { } repeat ) repeats.TryAdd( id, repeat );
 						break;
 					}
 				case 10 or 12 or 13:
@@ -148,6 +150,26 @@ sealed class WwiseBanks
 		if ( effects > 0 ) at += 1 + effects * 7;
 		at += 1 + 4;
 		return at + 4 <= end ? at : -1;
+	}
+
+	/// <summary>
+	/// How long a container that picks at random waits between one pick and the next, in seconds, if it goes on
+	/// picking for ever: a bird that sings every so often. A container ends with the list of what it picks among
+	/// and, before that, its children; its own settings come just before those.
+	/// </summary>
+	static (float, float)? Repeat( byte[] data, int from, int end )
+	{
+		for ( int picks = 0; picks < 256; picks++ )
+		{
+			int list = end - 2 - picks * 8, children = list - 4 - picks * 4, settings = children - 24;
+			if ( settings < from ) break;
+			if ( BitConverter.ToUInt16( data, list ) != picks || BitConverter.ToInt32( data, children ) != picks ) continue;
+			bool forever = BitConverter.ToUInt16( data, settings ) == 0, continuous = (data[settings + 23] & 0x08) != 0;
+			if ( !forever || !continuous ) return null;
+			float wait = BitConverter.ToSingle( data, settings + 6 ) / 1000f;
+			return (MathF.Max( wait + BitConverter.ToSingle( data, settings + 10 ) / 1000f, 0.1f ), MathF.Max( wait + BitConverter.ToSingle( data, settings + 14 ) / 1000f, 0.1f ));
+		}
+		return null;
 	}
 
 	/// <summary>
@@ -215,8 +237,14 @@ sealed class WwiseBanks
 	/// <summary>
 	/// The sounds an event plays: what its play actions start, and everything under that.
 	/// </summary>
-	public List<Sound> Sounds( string name )
+	public List<Sound> Sounds( string name ) => Sounds( name, out _ );
+
+	/// <summary>
+	/// The sounds an event plays, and how long it waits between them if it goes on playing one after another.
+	/// </summary>
+	public List<Sound> Sounds( string name, out (float Least, float Most)? repeat )
 	{
+		repeat = null;
 		var found = new List<Sound>();
 		uint id = Hash( name );
 		if ( !events.TryGetValue( id, out var list ) ) return found;
@@ -240,6 +268,7 @@ sealed class WwiseBanks
 			{
 				uint node = open.Pop();
 				if ( !seen.Add( node ) ) continue;
+				if ( repeat is null && repeats.TryGetValue( node, out var wait ) ) repeat = wait;
 				if ( sounds.TryGetValue( node, out var sound ) && Find( sound.Source ) is not null && !found.Exists( f => f.Source == sound.Source && f.Layer == sound.Layer ) ) found.Add( sound );
 				if ( children.TryGetValue( node, out var under ) )
 					foreach ( uint child in under ) open.Push( child );

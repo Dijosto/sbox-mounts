@@ -125,6 +125,7 @@ public abstract partial class UnrealGameMount : BaseGameMount
 		animations.Clear();
 		lock ( masters ) masters.Clear();
 		banks = null;
+		soundEvents.Clear();
 		Content = null;
 	}
 

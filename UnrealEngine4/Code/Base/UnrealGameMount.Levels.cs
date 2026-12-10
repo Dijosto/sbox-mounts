@@ -73,6 +73,9 @@ public abstract partial class UnrealGameMount
 				if ( placed.Properties.Bool( "bAutoActivate", true ) && Content.Find( placed.Properties.Object( "Template" ).Path ?? "" ) is { Class: "ParticleSystem" } system )
 					BuildParticles( Stand( parent, placed ), UnrealParticleSystem.Read( system ) );
 				break;
+			case "AkComponent" or "TfbAkComponent":
+				PlaceSound( parent, placed );
+				break;
 			case "SkyLightComponent":
 				PlaceSkyLight( parent, placed );
 				break;
