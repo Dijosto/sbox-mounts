@@ -11,6 +11,7 @@ public abstract partial class UnrealGameMount
 	const string SurfaceShader = "shaders/ue4/surface.shader";
 
 	readonly Dictionary<string, Material> materials = new( StringComparer.OrdinalIgnoreCase );
+	readonly Dictionary<string, UnrealMaterial> masters = new( StringComparer.OrdinalIgnoreCase );
 
 	/// <summary>
 	/// The material at an object path. Made once, however many meshes use it.
@@ -24,7 +25,7 @@ public abstract partial class UnrealGameMount
 		}
 
 		Material material = null;
-		if ( Content.Find( path ) is { } export ) material = CreateMaterial( UnrealMaterial.Read( export ), $"{ResourcePath( path )}.vmat" );
+		if ( Content.Find( path ) is { } export ) material = CreateMaterial( UnrealMaterial.Read( export, masters ), $"{ResourcePath( path )}.vmat" );
 		lock ( materials )
 		{
 			if ( materials.TryGetValue( path, out var loaded ) ) return loaded;
@@ -47,41 +48,82 @@ public abstract partial class UnrealGameMount
 	/// </summary>
 	private protected virtual SurfaceInputs FindInputs( UnrealMaterial material )
 	{
-		var inputs = new SurfaceInputs
-		{
-			Color = First( material, "Diffuse Map", "Albedo", "Color map", "Color01", "Albedo - Map", "Color Map", "Diffuse", "Color", "BaseColor", "Base Color", "Texture", "Tips - Albedo Texture" ),
-			Normal = First( material, "Normal Map", "Normal", "Normal01", "Normal_Map", "Normals - Map", "Normal Map - Texture", "NormalMap", "Normal_01" ),
-			Emission = First( material, "Emissive Map", "Emissive" )
-		};
+		string[] colorNames = ["Diffuse Map", "Albedo", "Albedo Map", "Color map", "Color01", "Albedo - Map", "Diffuse", "Color", "BaseColor", "Base Color", "Base_Color", "ColorMap", "Texture"];
+		string[] normalNames = ["Normal Map", "Normal", "Normal01", "Normal_Map", "Normals - Map", "NormalMap", "Normal_01"];
+		string[] roughnessNames = ["Roughness Map", "Roughness", "Roughness - Map"];
+		string[] metalnessNames = ["Metal Map", "Metallic", "Metalness Map", "Metallic - Map"];
+		var inputs = new SurfaceInputs();
 
-		// Packed maps are named for their channels in order: ORM is occlusion, roughness, metalness.
-		foreach ( var packed in new[] { "ORM", "ORM01", "ARME Map", "RMSE_Map" } )
+		// What an instance set itself comes before what the master leaves in place: a master names more
+		// textures than any one of its instances uses.
+		foreach ( bool own in new[] { true, false } )
 		{
-			if ( !material.Textures.ContainsKey( packed ) ) continue;
-			string letters = packed.Split( ' ', '_' )[0].TrimEnd( '0', '1' );
-			for ( int channel = 0; channel < letters.Length; channel++ )
+			inputs.Color ??= First( material, own, colorNames ) ?? Like( material, own, ["albedo", "diffuse", "basecolor", "base_color", "color"], ["mask", "emissive", "tint", "detail", "ramp", "gradient", "noise"] );
+			inputs.Normal ??= First( material, own, normalNames ) ?? Like( material, own, ["normal", "_nm", "noraml"], ["detail", "wave", "distortion", "gradient", "mask"] );
+			inputs.Emission ??= First( material, own, "Emissive Map", "Emissive", "Emissive_Map", "EmissiveMap" );
+
+			// Packed maps are named for their channels in order: ORM is occlusion, roughness, metalness.
+			if ( own && First( material, own, "ORM", "ORM01", "ARME Map", "RMSE_Map" ) is { } packed )
 			{
-				switch ( letters[channel] )
+				string letters = packed.Split( ' ', '_' )[0].TrimEnd( '0', '1' );
+				for ( int channel = 0; channel < letters.Length; channel++ )
 				{
-					case 'O' or 'A': inputs.Occlusion = (packed, channel); break;
-					case 'R': inputs.Roughness = (packed, channel); break;
-					case 'M': inputs.Metalness = (packed, channel); break;
+					switch ( letters[channel] )
+					{
+						case 'O' or 'A': inputs.Occlusion = (packed, channel); break;
+						case 'R': inputs.Roughness = (packed, channel); break;
+						case 'M': inputs.Metalness = (packed, channel); break;
+					}
 				}
 			}
-			break;
+
+			if ( inputs.Roughness.Texture is null && (First( material, own, roughnessNames ) ?? Like( material, own, ["rough"], ["detail", "mask"] )) is { } roughness ) inputs.Roughness = (roughness, 0);
+			if ( inputs.Metalness.Texture is null && (First( material, own, metalnessNames ) ?? Like( material, own, ["metal"], ["detail", "mask", "cube"] )) is { } metalness ) inputs.Metalness = (metalness, 0);
+			if ( inputs.Opacity.Texture is null && First( material, own, "OpacityMask", "Opacity Mask", "Opacity Map", "Alpha" ) is { } opacity ) inputs.Opacity = (opacity, 0);
 		}
 
-		if ( inputs.Roughness.Texture is null && First( material, "Roughness Map", "Roughness", "Roughness - Map" ) is { } roughness ) inputs.Roughness = (roughness, 0);
-		if ( inputs.Metalness.Texture is null && First( material, "Metal Map", "Metallic", "Metallic - Map" ) is { } metalness ) inputs.Metalness = (metalness, 0);
-		if ( First( material, "OpacityMask", "Opacity Mask", "Alpha" ) is { } opacity ) inputs.Opacity = (opacity, 0);
-		else if ( inputs.Color is not null && (material.IsMasked || material.IsTranslucent) ) inputs.Opacity = (inputs.Color, 3);
+		if ( inputs.Opacity.Texture is null && inputs.Color is not null && (material.IsMasked || material.IsTranslucent) ) inputs.Opacity = (inputs.Color, 3);
 		return inputs;
 	}
 
-	static string First( UnrealMaterial material, params string[] names )
+	/// <summary>
+	/// The first of some names that is a texture parameter of the material: one an instance set, or one the master left in place.
+	/// </summary>
+	static string First( UnrealMaterial material, bool own, params string[] names )
 	{
 		foreach ( var name in names )
-			if ( material.Textures.ContainsKey( name ) ) return name;
+			if ( material.Textures.ContainsKey( name ) && material.Inherited.Contains( name ) != own ) return name;
+		return null;
+	}
+
+	/// <summary>
+	/// The texture parameter whose name holds one of some words and none of some others: the first by name,
+	/// so the same material always gets the same one.
+	/// </summary>
+	static string Like( UnrealMaterial material, bool own, string[] words, string[] unless )
+	{
+		string found = null;
+		foreach ( var name in material.Textures.Keys )
+		{
+			if ( material.Inherited.Contains( name ) == own ) continue;
+			if ( !Array.Exists( words, w => name.Contains( w, StringComparison.OrdinalIgnoreCase ) ) ) continue;
+			if ( Array.Exists( unless, w => name.Contains( w, StringComparison.OrdinalIgnoreCase ) ) ) continue;
+			if ( found is null || string.CompareOrdinal( name, found ) < 0 ) found = name;
+		}
+		return found;
+	}
+
+	static float? Scalar( UnrealMaterial material, params string[] names )
+	{
+		foreach ( var name in names )
+			if ( material.Scalars.TryGetValue( name, out var value ) ) return value;
+		return null;
+	}
+
+	static Color? Vector( UnrealMaterial material, params string[] names )
+	{
+		foreach ( var name in names )
+			if ( material.Vectors.TryGetValue( name, out var value ) ) return value;
 		return null;
 	}
 
@@ -94,6 +136,18 @@ public abstract partial class UnrealGameMount
 		material.SetFeature( "F_RENDER_BACKFACES", source.TwoSided ? 1 : 0 );
 		material.Set( "g_flAlphaReference", source.OpacityClip );
 		material.Set( "g_flUnlit", source.IsUnlit ? 1f : 0f );
+		material.Set( "g_flAdditive", source.BlendMode == "BLEND_Additive" ? 1f : 0f );
+
+		// A surface with no colour texture is the colour its material names; one that only adds light starts from black.
+		var tint = Vector( source, "Tint Color", "Color Tint", "Tint", "Albedo Tint" );
+		if ( inputs.Color is null ) tint ??= Vector( source, "Color", "BaseColor", "Base Color", "Diffuse Color", "Albedo Color" ) ?? (source.BlendMode == "BLEND_Additive" ? Color.Black : new Color( 0.5f, 0.5f, 0.5f ));
+		var color = tint ?? Color.White;
+		material.Set( "g_vTint", new Vector3( color.r, color.g, color.b ) );
+		material.Set( "g_flOpacityValue", source.IsTranslucent ? Scalar( source, "Opacity" ) ?? 1 : 1 );
+		material.Set( "g_flRoughnessValue", Scalar( source, "Roughness" ) ?? 0.5f );
+		material.Set( "g_flMetalnessValue", Scalar( source, "Metallic", "Metalness", "Metal" ) ?? 0 );
+		var glow = Vector( source, "Emissive Color", "Emissive Tint", "EmissiveColor" ) ?? Color.White;
+		material.Set( "g_vEmissionScale", new Vector3( glow.r, glow.g, glow.b ) * (Scalar( source, "Emissive Strength", "Emissive Intensity", "Emissive Power", "EmissiveStrength" ) ?? 1) );
 
 		Bind( material, source, "Color", inputs.Color, 0 );
 		Bind( material, source, "Normal", inputs.Normal, 0 );

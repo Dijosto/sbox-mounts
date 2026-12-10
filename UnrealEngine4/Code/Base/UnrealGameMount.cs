@@ -86,6 +86,7 @@ public abstract partial class UnrealGameMount : BaseGameMount
 		lock ( textures ) textures.Clear();
 		lock ( materials ) materials.Clear();
 		animations.Clear();
+		lock ( masters ) masters.Clear();
 		Content = null;
 	}
 

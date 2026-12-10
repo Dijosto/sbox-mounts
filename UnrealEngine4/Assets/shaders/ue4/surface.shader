@@ -27,6 +27,12 @@ public struct UnrealSurface : ISurface
 
 	float AlphaReference = 0.3333;
 	float Unlit;
+	float Additive;
+	float3 Tint = 1;
+	float OpacityValue = 1;
+	float RoughnessValue = 0.5;
+	float MetalnessValue = 0;
+	float3 EmissionScale = 1;
 
 	float4 Read( SurfaceInput i, MaterialTexture2D texture, float2 use )
 	{
@@ -42,10 +48,11 @@ public struct UnrealSurface : ISurface
 
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
-		float4 color = ColorUse.x > 0 ? Read( i, ColorTexture, ColorUse ) : float4( 0.5, 0.5, 0.5, 1 );
-		o.Albedo = color.rgb * i.VertexTint.rgb;
+		float4 color = ColorUse.x > 0 ? Read( i, ColorTexture, ColorUse ) : float4( 1, 1, 1, 1 );
+		o.Albedo = color.rgb * Tint * i.VertexTint.rgb;
 		o.AlphaTestReference = AlphaReference;
-		if ( OpacityUse.x > 0 ) o.Opacity = Channel( i, OpacityTexture, OpacityUse );
+		o.Opacity = OpacityUse.x > 0 ? Channel( i, OpacityTexture, OpacityUse ) : OpacityValue;
+		o.Additive = Additive > 0;
 
 		// Unreal's normal maps keep X and Y, with green pointing down the texture.
 		if ( NormalUse.x > 0 )
@@ -54,10 +61,10 @@ public struct UnrealSurface : ISurface
 			o.Normal = TransformNormal( normal, i.Normal, i.TangentU, i.TangentV );
 		}
 
-		o.Roughness = RoughnessUse.x > 0 ? Channel( i, RoughnessTexture, RoughnessUse ) : 0.5;
-		o.Metalness = MetalnessUse.x > 0 ? Channel( i, MetalnessTexture, MetalnessUse ) : 0;
+		o.Roughness = RoughnessUse.x > 0 ? Channel( i, RoughnessTexture, RoughnessUse ) : RoughnessValue;
+		o.Metalness = MetalnessUse.x > 0 ? Channel( i, MetalnessTexture, MetalnessUse ) : MetalnessValue;
 		if ( OcclusionUse.x > 0 ) o.AmbientOcclusion = Channel( i, OcclusionTexture, OcclusionUse );
-		if ( EmissionUse.x > 0 ) o.Emission = Read( i, EmissionTexture, EmissionUse ).rgb;
+		if ( EmissionUse.x > 0 ) o.Emission = Read( i, EmissionTexture, EmissionUse ).rgb * EmissionScale;
 
 		if ( Unlit > 0 )
 		{

@@ -30,17 +30,33 @@ internal sealed class UnrealMaterial
 	/// Texture parameters, as the paths of the textures they name.
 	/// </summary>
 	public Dictionary<string, string> Textures { get; } = new( StringComparer.OrdinalIgnoreCase );
+	/// <summary>
+	/// The texture parameters no instance set: they are as the master has them.
+	/// </summary>
+	public HashSet<string> Inherited { get; } = new( StringComparer.OrdinalIgnoreCase );
 	public Dictionary<string, float> Scalars { get; } = new( StringComparer.OrdinalIgnoreCase );
 	public Dictionary<string, Color> Vectors { get; } = new( StringComparer.OrdinalIgnoreCase );
 
-	public bool IsMasked => BlendMode == "BLEND_Masked";
+	/// <summary>
+	/// Whether the master's opacity mask is a dithered fade, not a shape cut out of the surface.
+	/// </summary>
+	public bool DitheredMask { get; private set; }
+
+	/// <summary>
+	/// Whether parts of the surface are cut away where its opacity mask is low.
+	/// </summary>
+	public bool IsMasked => BlendMode == "BLEND_Masked" && !DitheredMask;
 	public bool IsTranslucent => BlendMode is "BLEND_Translucent" or "BLEND_Additive" or "BLEND_Modulate" or "BLEND_AlphaComposite";
 	public bool IsUnlit => ShadingModel == "MSM_Unlit";
 
 	public float Scalar( string name, float fallback ) => Scalars.TryGetValue( name, out var value ) ? value : fallback;
 	public Color Vector( string name, Color fallback ) => Vectors.TryGetValue( name, out var value ) ? value : fallback;
 
-	public static UnrealMaterial Read( UnrealExport export )
+	/// <summary>
+	/// Reads a material. The masters read along the way are kept in the dictionary given, by path:
+	/// finding a master's own values means reading every function it is built from.
+	/// </summary>
+	public static UnrealMaterial Read( UnrealExport export, Dictionary<string, UnrealMaterial> masters = null )
 	{
 		var material = new UnrealMaterial();
 		bool? twoSided = null;
@@ -55,6 +71,23 @@ internal sealed class UnrealMaterial
 				material.ShadingModel ??= properties.String( "ShadingModel", "MSM_DefaultLit" );
 				twoSided ??= properties.Bool( "TwoSided" );
 				clip ??= properties.Float( "OpacityMaskClipValue", 0.3333f );
+				material.DitheredMask = properties.Bool( "DitherOpacityMask" );
+
+				// What the instances leave unset is as the master's own parameters have it.
+				UnrealMaterial defaults;
+				lock ( masters ?? (masters = []) )
+				{
+					if ( !masters.TryGetValue( export.Path, out defaults ) )
+					{
+						defaults = new UnrealMaterial();
+						ReadParameters( defaults, export.Package, [] );
+						masters[export.Path] = defaults;
+					}
+				}
+				foreach ( var (name, value) in defaults.Textures )
+					if ( material.Textures.TryAdd( name, value ) ) material.Inherited.Add( name );
+				foreach ( var (name, value) in defaults.Scalars ) material.Scalars.TryAdd( name, value );
+				foreach ( var (name, value) in defaults.Vectors ) material.Vectors.TryAdd( name, value );
 				break;
 			}
 
@@ -78,6 +111,42 @@ internal sealed class UnrealMaterial
 		material.TwoSided = twoSided ?? false;
 		material.OpacityClip = clip ?? 0.3333f;
 		return material;
+	}
+
+	/// <summary>
+	/// Gathers the parameters a package's material expressions declare, with the values they start at,
+	/// from the package and from every material function it uses.
+	/// </summary>
+	static void ReadParameters( UnrealMaterial material, UnrealPackage package, HashSet<string> seen )
+	{
+		if ( package is null || !seen.Add( package.Name ) ) return;
+		foreach ( var export in package.Exports )
+		{
+			string type = package.ClassName( export );
+			if ( type is null || !type.StartsWith( "MaterialExpression" ) || !type.Contains( "Parameter" ) ) continue;
+			UnrealProperties properties;
+			try
+			{
+				properties = new UnrealExport( package, export ).Properties();
+			}
+			catch ( Exception )
+			{
+				continue;
+			}
+			if ( properties.String( "ParameterName" ) is not { } name ) continue;
+			if ( type.Contains( "Texture" ) )
+			{
+				if ( properties.Object( "Texture" ) is { IsNull: false } texture ) material.Textures.TryAdd( name, texture.Path );
+			}
+			else if ( type == "MaterialExpressionScalarParameter" ) material.Scalars.TryAdd( name, properties.Float( "DefaultValue" ) );
+			else if ( type == "MaterialExpressionVectorParameter" ) material.Vectors.TryAdd( name, properties.Get<Color>( "DefaultValue" ) );
+		}
+
+		for ( int i = 0; i < package.Imports.Length; i++ )
+		{
+			if ( package.Imports[i].ClassName != "MaterialFunction" ) continue;
+			ReadParameters( material, package.Content.Package( package.ObjectPackage( -i - 1 ) ), seen );
+		}
 	}
 
 	static string ParameterName( UnrealProperties value ) => value.Struct( "ParameterInfo" )?.String( "Name" ) ?? value.String( "ParameterName" ) ?? "";
