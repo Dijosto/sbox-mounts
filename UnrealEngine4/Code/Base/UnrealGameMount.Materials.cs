@@ -346,7 +346,7 @@ public abstract partial class UnrealGameMount
 		material.Set( "g_flAdditive", additive ? 1f : 0f );
 
 		// A surface with no colour texture is the colour its material names; one that only adds light starts from black.
-		var tint = inputs.Tint ?? Vector( source, "Tint Color", "Color Tint", "Tint", "Albedo Tint" );
+		var tint = inputs.Tint ?? Vector( source, "Tint Color", "Color Tint", "Tint", "Albedo Tint", "AlbedoMultiplier", "Albedo - Tint", "Diffuse_Tint" );
 
 		// A colour named as its texture is, less the word for a texture, is what that texture is multiplied by.
 		if ( tint is null && inputs.Color is { } pictured )
@@ -370,6 +370,26 @@ public abstract partial class UnrealGameMount
 		material.Set( "g_flMetalnessValue", Scalar( source, "Metallic", "Metalness", "Metal" ) ?? 0 );
 		var glow = Vector( source, "Emissive Color", "Emissive Tint", "EmissiveColor" ) ?? Color.White;
 		material.Set( "g_vEmissionScale", new Vector3( glow.r, glow.g, glow.b ) * (Scalar( source, "Emissive Strength", "Emissive Intensity", "Emissive Power", "EmissiveStrength" ) ?? 1) );
+
+		// A map a master reads in a branch of its graph is left unread where that branch was left out: the
+		// surface is then as metallic or as rough as its numbers say, and as flat as its mesh.
+		foreach ( var (flag, on) in source.Switches )
+		{
+			if ( on ) continue;
+			switch ( flag.Replace( " ", "" ).Replace( "_", "" ).Replace( "/", "" ).ToLowerInvariant() )
+			{
+				case "metallic" or "ismetallic" or "metalnessonoff": inputs.Metalness = default; break;
+				case "roughness" or "roughnessonoff": inputs.Roughness = default; break;
+				case "normals" or "normalonoff": inputs.Normal = null; break;
+			}
+		}
+
+		// How many times a master repeats its textures, where it has one number for it or one each way.
+		if ( inputs.Repeat == Vector2.One )
+		{
+			if ( Scalar( source, "Tiling", "Base Tiling" ) is { } tiles && tiles > 0 ) inputs.Repeat = new Vector2( tiles, tiles );
+			else if ( Scalar( source, "Tile U" ) is { } across && Scalar( source, "Tile V" ) is { } down && across > 0 && down > 0 ) inputs.Repeat = new Vector2( across, down );
+		}
 
 		Bind( material, source, "Color", inputs.Color, 0 );
 		Bind( material, source, "Normal", inputs.Normal, 0 );

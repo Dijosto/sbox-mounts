@@ -149,8 +149,8 @@ public abstract partial class UnrealGameMount
 	}
 
 	/// <summary>
-	/// A level's fog: the haze that takes what is far off toward its colour. Unreal's thickens toward the ground
-	/// as well; a level is played near the height its fog is set at, where it is as thick as it is given.
+	/// A level's fog: the haze that takes what is far off toward its colour. Unreal's is thickest at the height
+	/// it is set at and thins upward, so it is kept as thick as it is at the height it is seen from.
 	/// </summary>
 	void PlaceFog( GameObject parent, UnrealLevel.Placed placed )
 	{
@@ -165,8 +165,13 @@ public abstract partial class UnrealGameMount
 		fog.Mode = Sandbox.Rendering.FogMode.Exponential;
 		fog.StartDistance = placed.Properties.Float( "StartDistance" ) * Scale;
 
-		// Unreal's density is the share of light lost over ten metres; this is the distance all but a third is lost over.
-		fog.AttenuationDistance = 1000 / density * Scale;
+		// Unreal counts both its density and its falloff by the thousand units; the fog is set each frame for
+		// the height it is seen from.
+		var height = go.AddComponent<HeightFog>();
+		height.Fog = fog;
+		height.Density = density / 1000 / Scale;
+		height.Falloff = placed.Properties.Float( "FogHeightFalloff", 0.2f ) / 1000 / Scale;
+		fog.AttenuationDistance = 1 / (height.Density * MathF.Log( 2 ));
 		fog.MaximumOpacity = placed.Properties.Float( "FogMaxOpacity", 1 );
 		fog.ColorSource = FogColorSource.Constant;
 		fog.Color = placed.Properties.Get( "FogInscatteringColor" ) is Color tint ? tint.WithAlpha( 1 ) : new Color( 0.447f, 0.638f, 1 );
