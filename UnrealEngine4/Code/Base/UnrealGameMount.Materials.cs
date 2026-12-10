@@ -86,6 +86,26 @@ public abstract partial class UnrealGameMount
 			if ( own ) FromGraph( material, inputs );
 		}
 
+		// A see-through material with one texture to its name is shaped by that texture: by its alpha if it has one, or else its red.
+		if ( inputs.Color is null && inputs.Opacity.Texture is null && (material.IsTranslucent || material.BlendMode == "BLEND_Additive") )
+		{
+			string only = null;
+			int shown = 0;
+			foreach ( var (name, path) in material.Textures )
+			{
+				if ( path.Contains( "Noise", StringComparison.OrdinalIgnoreCase ) ) continue;
+				only = name;
+				shown++;
+			}
+			if ( shown == 1 )
+			{
+				// One without an alpha is a mask in each channel, and no picture.
+				bool picture = HasAlpha( material.Textures[only] );
+				if ( picture ) inputs.Color = only;
+				inputs.Opacity = (only, picture ? 3 : 0);
+			}
+		}
+
 		// A master with no parameters for them samples its textures directly.
 		if ( inputs.Color is null )
 		{

@@ -58,6 +58,21 @@ public abstract partial class UnrealGameMount
 			.WithFormat( format ).WithMips( source.Mips.Length - first ).WithData( data ).WithStaticUsage().Finish();
 	}
 
+	/// <summary>
+	/// Whether a texture's format keeps an alpha channel.
+	/// </summary>
+	bool HasAlpha( string path )
+	{
+		try
+		{
+			return Content.Find( path ) is { } export && new UnrealTexture( export ).Format is "PF_DXT5" or "PF_B8G8R8A8" or "PF_FloatRGBA";
+		}
+		catch ( Exception )
+		{
+			return false;
+		}
+	}
+
 	static ImageFormat? FormatOf( string format ) => format switch
 	{
 		"PF_DXT1" => ImageFormat.DXT1,
