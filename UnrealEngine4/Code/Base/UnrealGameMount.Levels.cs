@@ -92,6 +92,9 @@ public abstract partial class UnrealGameMount
 			case "SkyLightComponent":
 				PlaceSkyLight( parent, placed );
 				break;
+			case "SplineMeshComponent":
+				PlaceSplineMesh( parent, placed );
+				break;
 			case "DecalComponent":
 				PlaceDecal( parent, placed );
 				break;
@@ -280,6 +283,26 @@ public abstract partial class UnrealGameMount
 			if ( rigged && UnrealMaterial.Read( found, masters ).Textures.ContainsKey( "Diffuse Map L2" ) ) continue;
 			if ( Material.Load( ResourceUri( material.Path, "vmat" ) ) is { } replacement ) renderer.Materials.SetOverride( i, replacement );
 		}
+	}
+
+	/// <summary>
+	/// A mesh bent along a curve: the model made of this one component's bending of it.
+	/// </summary>
+	void PlaceSplineMesh( GameObject parent, UnrealLevel.Placed placed )
+	{
+		if ( placed.Properties.Object( "StaticMesh" ).Path is null || !placed.Properties.Bool( "bVisible", true ) ) return;
+		var model = Model.Load( ResourceUri( placed.Export.Path, "vmdl" ) );
+		if ( model is null || model.IsError ) return;
+		var obj = Stand( parent, placed );
+		var renderer = obj.AddComponent<ModelRenderer>();
+		renderer.Model = model;
+		Reskin( renderer, placed.Properties.Array( "OverrideMaterials" ) );
+
+		string profile = placed.Properties.Struct( "BodyInstance" )?.String( "CollisionProfileName" ) ?? "";
+		if ( profile == "NoCollision" || profile.StartsWith( "Overlap" ) || model.Physics is not { Parts.Count: > 0 } ) return;
+		var collider = obj.AddComponent<ModelCollider>();
+		collider.Model = model;
+		collider.Static = true;
 	}
 
 	void PlaceMesh( GameObject parent, UnrealLevel.Placed placed, bool drawn = true )

@@ -24,6 +24,110 @@ public abstract partial class UnrealGameMount
 	Material DefaultMaterial => Material.Load( "materials/default.vmat" );
 
 	/// <summary>
+	/// A mesh bent along a curve, as one component of a level bends it: a length of wall trim or of ivy. The mesh
+	/// lies along its X; each slice across that is carried to its place on the curve, turned to the curve's
+	/// heading, and rolled, sized and shifted as the curve's ends say.
+	/// </summary>
+	sealed class SplineMeshLoader( string component ) : ResourceLoader<UnrealGameMount>
+	{
+		protected override object Load()
+		{
+			var placed = Host.Content.Find( component ).Properties();
+			var export = Host.Content.Find( placed.Object( "StaticMesh" ).Path );
+			var mesh = new UnrealStaticMesh( export );
+			var slots = mesh.Properties.Array( "StaticMaterials" );
+			var builder = Model.Builder.WithName( Path );
+			if ( mesh.Lods.Length == 0 ) return builder.Create();
+			var lod = mesh.Lods[0];
+
+			var curve = placed.Struct( "SplineParams" ) ?? new UnrealProperties();
+			Vector3 startPos = curve.Vector( "StartPos" ), startTangent = curve.Vector( "StartTangent", new Vector3( 100, 0, 0 ) );
+			Vector3 endPos = curve.Vector( "EndPos", new Vector3( 100, 0, 0 ) ), endTangent = curve.Vector( "EndTangent", new Vector3( 100, 0, 0 ) );
+			var startScale = Pair( curve, "StartScale", 1 );
+			var endScale = Pair( curve, "EndScale", 1 );
+			var startOffset = Pair( curve, "StartOffset", 0 );
+			var endOffset = Pair( curve, "EndOffset", 0 );
+			float startRoll = curve.Float( "StartRoll" ), endRoll = curve.Float( "EndRoll" );
+			var up = placed.Vector( "SplineUpDir", new Vector3( 0, 0, 1 ) );
+			bool smooth = placed.Bool( "bSmoothInterpRollScale" );
+			int forward = (placed.String( "ForwardAxis" ) ?? "X")[^1] switch { 'Y' => 1, 'Z' => 2, _ => 0 };
+
+			// The mesh's length is what is laid along the curve.
+			float least = float.MaxValue, most = float.MinValue;
+			foreach ( var position in lod.Positions )
+			{
+				least = MathF.Min( least, position[forward] );
+				most = MathF.Max( most, position[forward] );
+			}
+			float length = MathF.Max( most - least, 0.0001f );
+
+			var vertices = new List<Vertex>( lod.Positions.Length );
+			var bent = new Vector3[lod.Positions.Length];
+			var bounds = new BBox();
+			for ( int i = 0; i < lod.Positions.Length; i++ )
+			{
+				var position = lod.Positions[i];
+				float along = (position[forward] - least) / length;
+				float eased = smooth ? along * along * (3 - 2 * along) : along;
+
+				// The curve between its ends, and the way it heads there.
+				float a2 = along * along, a3 = a2 * along;
+				var at = startPos * (2 * a3 - 3 * a2 + 1) + startTangent * (a3 - 2 * a2 + along) + endTangent * (a3 - a2) + endPos * (-2 * a3 + 3 * a2);
+				var heading = (startPos * (6 * a2 - 6 * along) + startTangent * (3 * a2 - 4 * along + 1) + endTangent * (3 * a2 - 2 * along) + endPos * (-6 * a2 + 6 * along)).Normal;
+				var side = Vector3.Cross( up, heading ).Normal;
+				var over = Vector3.Cross( heading, side ).Normal;
+
+				var offset = Vector2.Lerp( startOffset, endOffset, eased );
+				at += side * offset.x + over * offset.y;
+				float roll = MathX.Lerp( startRoll, endRoll, eased );
+				var across = side * MathF.Cos( roll ) - over * MathF.Sin( roll );
+				var above = over * MathF.Cos( roll ) + side * MathF.Sin( roll );
+				var scale = Vector2.Lerp( startScale, endScale, eased );
+
+				// What lay along the mesh's length is the curve; what lay across it stays across.
+				var (y, z) = forward switch { 1 => (position.z, position.x), 2 => (position.x, position.y), _ => (position.y, position.z) };
+				bent[i] = Host.ToEngine( at + across * (y * scale.x) + above * (z * scale.y) );
+				bounds = i == 0 ? new BBox( bent[i], bent[i] ) : bounds.AddPoint( bent[i] );
+
+				Vector3 Turned( Vector3 v )
+				{
+					var (l, vy, vz) = forward switch { 1 => (v.y, v.z, v.x), 2 => (v.z, v.x, v.y), _ => (v.x, v.y, v.z) };
+					return ToEngineDirection( heading * l + across * vy + above * vz ).Normal;
+				}
+				var tangent = lod.Tangents[i];
+				vertices.Add( new Vertex
+				{
+					Position = bent[i],
+					Normal = Turned( lod.Normals[i] ),
+					Tangent = new Vector4( Turned( new Vector3( tangent.x, tangent.y, tangent.z ) ), -tangent.w ),
+					Uv = lod.TexCoords[0][i],
+					Uv2 = lod.TexCoords[Math.Min( 1, lod.TexCoords.Length - 1 )][i],
+					Color = Color32.White
+				} );
+			}
+
+			foreach ( var section in lod.Sections )
+			{
+				if ( section.Triangles == 0 ) continue;
+				var slot = section.Material < slots.Length ? slots[section.Material] as UnrealProperties : null;
+				var part = new Mesh( Host.LoadMaterial( slot?.Object( "MaterialInterface" ).Path ) ?? Host.DefaultMaterial ) { Bounds = bounds };
+				part.CreateVertexBuffer( vertices.Count, vertices );
+				part.CreateIndexBuffer( section.Triangles * 3, lod.Indices.AsSpan( section.FirstIndex, section.Triangles * 3 ) );
+				builder.AddMesh( part );
+			}
+
+			// It is as solid as it is drawn.
+			var indices = new int[lod.Indices.Length];
+			for ( int i = 0; i < indices.Length; i++ ) indices[i] = (int)lod.Indices[i];
+			builder.AddCollisionMesh( bent, indices );
+			return builder.Create();
+		}
+
+		static Vector2 Pair( UnrealProperties curve, string name, float fallback ) =>
+			curve.Get( name ) switch { Vector2 pair => pair, Vector3 triple => new Vector2( triple.x, triple.y ), _ => new Vector2( fallback, fallback ) };
+	}
+
+	/// <summary>
 	/// One piece of a mesh made to break apart. Such a mesh is saved skinned, a bone to each piece; a piece is the
 	/// triangles of its bone, a solid thing to be thrown. It is drawn with the materials of the whole mesh it is
 	/// the pieces of, as the mesh's own are set only as it breaks.

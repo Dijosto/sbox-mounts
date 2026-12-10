@@ -111,6 +111,14 @@ public abstract partial class UnrealGameMount : BaseGameMount
 					context.Add( ResourceType.Material, ResourcePath( made ), new MaterialLoader( made ) );
 					continue;
 				}
+
+				// And the meshes its components bend along curves, each bent its own way.
+				if ( package.ClassName( export ) == "SplineMeshComponent" )
+				{
+					string bent = new UnrealExport( package, export ).Path;
+					context.Add( ResourceType.Model, $"{ResourcePath( bent )}.vmdl", new SplineMeshLoader( bent ) );
+					continue;
+				}
 				if ( package.ClassName( export )?.StartsWith( "LevelStreaming" ) != true ) continue;
 				var streaming = new UnrealExport( package, export ).Properties();
 				if ( (streaming.String( "WorldAsset" ) ?? streaming.Object( "WorldAsset" ).Path) is { } streamed ) parts.Add( streamed.Split( '.' )[0] );
