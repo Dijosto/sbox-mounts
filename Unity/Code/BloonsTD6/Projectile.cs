@@ -151,7 +151,11 @@ public sealed class Projectile : Component
 			Bolt( model, from, lands );
 			Strike( thrower, model, lands, heading, target, depth, more );
 			Jump( thrower, model, target, lands, heading, depth );
-			return;
+			// What lasts where it lands and lets go of more while it lasts stays there for that: a Mermonkey's tentacles.
+			if ( model.Pulses is null || model.Age <= GameModel.Projectile.Brief ) return;
+			from = goal = lands;
+			model = model with { Instant = false, Unchecked = true };
+			moves = false;
 		}
 		// What falls to the ground lies falling until it lands, and goes off then if nothing says it lasts longer.
 		if ( !moves && model.FallsFor > 0 && model.Age <= 0 ) model = model with { Age = model.FallsFor };

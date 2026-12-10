@@ -592,6 +592,12 @@ internal sealed partial class GameModel
 		public bool ClosestTrack { get; init; }
 
 		/// <summary>
+		/// How wide a slice round the tower it looks in, in degrees, how far round that slice is, and whether that is
+		/// round the map rather than round the way the tower faces: each of a Mermonkey's tentacles reaches its own side.
+		/// </summary>
+		public (float Wide, float Round, bool OfMap)? Sector { get; init; }
+
+		/// <summary>
 		/// How far to either side of the track's middle what it throws onto the track can land.
 		/// </summary>
 		public float OffTrack { get; init; }
@@ -1548,6 +1554,7 @@ internal sealed partial class GameModel
 			("EatBloonModel", "FreezeModel", -13),
 			("CloseTargetTrackModel", "FigureEightPatternModel", -8),
 			("CheckAirUnitOverTrackModel", "CreateSoundOnProjectileCreatedModel", -7),
+			("FilterTargetAngleModel", "FilterGlueLevelModel", 15),
 			("DamageModifierWrathModel", "DamageModel", 13),
 			("ProjectileCreateEffectOnEmitModel", "ProjectileFilterModel", -2),
 			("ChangeDamageTypeModel", "CreateEffectOnAbilityEndModel", -4),
@@ -3301,6 +3308,7 @@ internal sealed partial class GameModel
 			PointAim aimPoint = null;
 			(float, float, float, float)? spotted = null;
 			bool closest = false;
+			(float, float, bool)? sector = null;
 			float offTrack = 0;
 			Effect? onParent = null;
 			foreach ( int behaviour in Objects( I32( at + 4 ) ) )
@@ -3323,6 +3331,10 @@ internal sealed partial class GameModel
 				{
 					if ( HidesCamo( I32( Fields( filter, behaviour, 0, 4 ) ) ) ) seesCamo = false;
 					aims.AddRange( FiltersOf( Objects( I32( Fields( filter, behaviour, 0, 4 ) ) ) ) );
+					// How wide, how far round, and whether round the map.
+					foreach ( int each in Objects( I32( Fields( filter, behaviour, 0, 4 ) ) ) )
+						if ( Holding( each ) is { Known: "FilterTargetAngleModel" } angle && Row( angle, each, "ffb" ) is var slice && (float)slice[0] is > 0 and < 360 )
+							sector = ((float)slice[0], (float)slice[1], (bool)slice[2]);
 				}
 				// Whether the tower turns to what it attacks, and how far round past it: a ship turns its side to it.
 				if ( Holding( behaviour ) is { Known: "RotateToTargetModel" } rotates && Row( rotates, behaviour, "bbbibbb" ) is var rotation && (bool)rotation[4] ) turned = (int)rotation[3];
@@ -3446,7 +3458,7 @@ internal sealed partial class GameModel
 				int other = weapons[i].AlsoFires >= 0 ? places.IndexOf( weapons[i].AlsoFires ) : -1;
 				if ( other >= 0 && other != i && weapons[other].Follows ) weapons[i] = weapons[i] with { Then = weapons[other] };
 			}
-			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned, Places = spotted, ClosestTrack = closest, OffTrack = offTrack, OnParent = onParent, Point = aimPoint };
+			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned, Places = spotted, ClosestTrack = closest, Sector = sector, OffTrack = offTrack, OnParent = onParent, Point = aimPoint };
 		}
 
 		// AlternateProjectileModel: projectile, emission, interval, animation, priority. AlternatingEjectEffectModel:

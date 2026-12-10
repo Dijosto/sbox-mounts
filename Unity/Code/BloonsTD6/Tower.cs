@@ -1812,6 +1812,18 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		}
 	}
 
+	/// <summary>
+	/// Whether a place lies in the slice round the tower an attack looks in.
+	/// </summary>
+	bool InSector( (float Wide, float Round, bool OfMap) sector, Vector3 from, Vector3 at )
+	{
+		var to = (at - from).WithZ( 0 );
+		if ( to.IsNearZeroLength ) return true;
+		float angle = MathF.Atan2( to.y, to.x ) * 180 / MathF.PI - sector.Round - (sector.OfMap ? 0 : WorldRotation.Yaw());
+		angle = ((angle % 360) + 540) % 360 - 180;
+		return MathF.Abs( angle ) <= sector.Wide / 2;
+	}
+
 	Bloon Target( Vector3 from, GameModel.Attack attack, GameModel.Flight flies )
 	{
 		float range = Reach( attack ) * BloonsTD6Mount.Scale;
@@ -1826,6 +1838,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				if ( anywhere && (far is null || bloon.Travelled > far.Travelled) ) far = bloon;
 				continue;
 			}
+			if ( attack.Sector is { } sector && !InSector( sector, from, bloon.WorldPosition ) ) continue;
 			if ( target is null || Before( bloon, target, from ) ) target = bloon;
 		}
 		return target ?? far;
