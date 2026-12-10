@@ -352,6 +352,11 @@ internal sealed partial class GameModel
 		/// </summary>
 		public (float Least, float Most)? Flies;
 
+		/// <summary>
+		/// Whether, flying, it touches no bloons on its way: a cluster bomb's bomblets go their whole length.
+		/// </summary>
+		public bool Unchecked;
+
 		public bool Useful => Damages || Trance is not null || SucksBut is not null || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null || Knocks is not null || Blows is not null || Shoves is not null || Pulses is not null || OnPop.Length > 0;
 
 		/// <summary>
@@ -869,7 +874,7 @@ internal sealed partial class GameModel
 	/// How what a tower flies moves, in the game's units: round its pad at a speed, or, if it hovers, to within
 	/// a distance of what it attacks. One that keeps to its tower goes no further from it than <see cref="Reach"/>.
 	/// </summary>
-	public sealed record Flight( bool Hovers, float Speed, float Stand, float Reach = 0 );
+	public sealed record Flight( bool Hovers, float Speed, float Stand, float Reach = 0, float Strafe = 0 );
 
 	/// <summary>
 	/// A tower that can be upgraded: a monkey, or a hero, which has levels instead of paths.
@@ -1486,6 +1491,7 @@ internal sealed partial class GameModel
 			("ActivateRangeSupportZoneModel", "ActivateSlowZoneOnAbilityModel", -3),
 			("ActivateDamageModifierSupportZoneModel", "ActivateLightningRodZapModel", -2),
 			("FilterInvisibleModel", "FilterGlueLevelModel", 2),
+			("FilterWithTagModel", "FilterGlueLevelModel", 17),
 			("FilterInvisibleSubIntelModel", "FilterGlueLevelModel", 3),
 			("EmissionWithOffsetsModel", "EmissionOverTimeModel", 1),
 			("RandomArcEmissionModel", "SingleEmissionModel", -8),
@@ -1899,7 +1905,7 @@ internal sealed partial class GameModel
 		const int PathSize = 49;
 
 		// A helicopter's movement, and where in it is how near it comes to what it attacks.
-		const int HeliSize = 76, HeliStand = 8;
+		const int HeliSize = 76, HeliStrafe = 8;
 
 		// A tower that is to stand this long, in seconds, stands for good.
 		const float Forever = 100000;
@@ -2052,7 +2058,7 @@ internal sealed partial class GameModel
 				float reach = drone.Attacks.Max( a => a.Range );
 				if ( drone.Flies is null ) helpers[h] = drone with { Flies = reach < Everywhere ? new( true, DroneSpeed, 0, reach ) : new( false, DroneSpeed, 0 ) };
 				// One that would stand off further than it reaches keeps to its tower's bloons, and goes right up to them.
-				else if ( drone.Flies is { Hovers: true, Reach: 0 } hovers && hovers.Stand >= reach ) helpers[h] = drone with { Flies = hovers with { Stand = 0, Reach = reach } };
+				else if ( drone.Flies is { Hovers: true, Reach: 0 } hovers && MathF.Max( hovers.Stand, hovers.Strafe ) >= reach ) helpers[h] = drone with { Flies = hovers with { Stand = 0, Reach = reach } };
 			}
 			// What an attack shows while it goes on and as it stops, drawn as wide as the tower reaches, is the attack's to show.
 			for ( int k = 0; k < attacks.Count; k++ )
@@ -3111,7 +3117,8 @@ internal sealed partial class GameModel
 				{
 					if ( section.End - section.Body != (long)HeliSize * section.Count ) throw new InvalidDataException( "HeliMovementModel isn't laid out as expected." );
 					int at = section.Body + HeliSize * (behaviour - section.First);
-					return new( true, F32( at ), F32( at + HeliStand ) );
+					// A helicopter goes right to where it is going: within this far it only strafes, side to side.
+					return new( true, F32( at ), 0, Strafe: F32( at + HeliStrafe ) );
 				}
 				// Slowest and fastest, the turn it slows for, its slowest and fastest turns, how fast it speeds up and slows,
 				// how far it tips, whether it keeps within its tower's reach, then how it charges and speeds up on pops.
@@ -3386,6 +3393,14 @@ internal sealed partial class GameModel
 						if ( Strings( (int)row[0] ) is { Length: > 0 } tags ) rules.Add( new( BloonFilter.WithTags, tags, (bool)row[1] ) );
 						break;
 					}
+					// A single tag: whether it is a blimp's, a camo's, a regrow's or a fortified's, the tag, and, as above,
+					// whether those with it are the ones left out. An anti-blimp missile goes only for blimps.
+					case "FilterWithTagModel":
+					{
+						var row = Row( section, filter, "bbbbzbb" );
+						if ( row[4] is string { Length: > 0 } only ) rules.Add( new( BloonFilter.WithTags, [only], (bool)row[5] ) );
+						break;
+					}
 					case "FilterMoabModel":
 						rules.Add( new( BloonFilter.Blimps, [], (bool)Row( section, filter, "b" )[0] ) );
 						break;
@@ -3438,7 +3453,7 @@ internal sealed partial class GameModel
 		static (int From, int To, bool Random)? Taking( (int States, int From)? turns, int animation ) =>
 			turns is { States: > 1 } taken && animation > 0 ? (animation + taken.From, animation + taken.From + taken.States - 1, false) : null;
 
-		Dictionary<int, (string Display, string Id, float Pierce, float Radius, int Behaviours, int Filters)> projectileFields;
+		Dictionary<int, (string Display, string Id, float Pierce, float Radius, int Behaviours, int Filters, bool Unchecked)> projectileFields;
 		readonly Dictionary<int, Projectile> projectiles = [];
 
 		// A projectile can make another, which can make another: never this many deep.
@@ -3451,13 +3466,14 @@ internal sealed partial class GameModel
 			if ( projectileFields is null )
 			{
 				var section = Class( "ProjectileModel" );
-				var all = new Dictionary<int, (string, string, float, float, int, int)>();
+				var all = new Dictionary<int, (string, string, float, float, int, int, bool)>();
 				int at = section.Body;
 				for ( int i = 0; i < section.Count; i++ )
 				{
 					string display = Text( ref at, false );
 					var name = Text( ref at, true );
-					all[section.First + i] = (display, name, F32( at + 4 ), F32( at + 28 ), I32( at + 19 ), I32( at + 15 ));
+					// ... and whether it touches no bloons on its way, doing what it does only through what it makes.
+					all[section.First + i] = (display, name, F32( at + 4 ), F32( at + 28 ), I32( at + 19 ), I32( at + 15 ), data[at + 37] != 0);
 					at += 44;
 					Text( ref at, true );
 					at += 5;
@@ -3467,7 +3483,7 @@ internal sealed partial class GameModel
 			}
 			if ( !projectileFields.TryGetValue( id, out var fields ) ) return null;
 
-			var projectile = new Projectile { Id = fields.Id, Display = fields.Display, Pierce = fields.Pierce, Radius = fields.Radius, SeesCamo = !HidesCamo( fields.Filters ), Filters = FiltersOf( Objects( fields.Filters ) ) };
+			var projectile = new Projectile { Id = fields.Id, Display = fields.Display, Pierce = fields.Pierce, Radius = fields.Radius, Unchecked = fields.Unchecked, SeesCamo = !HidesCamo( fields.Filters ), Filters = FiltersOf( Objects( fields.Filters ) ) };
 			projectiles[id] = projectile;
 			// How far to either side it touches, and whether that far is in.
 			foreach ( int filter in Objects( fields.Filters ) )

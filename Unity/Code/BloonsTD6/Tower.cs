@@ -1966,7 +1966,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				float apart = (emission.Spread > 0 ? emission.Spread / Math.Max( emission.Count - 1, 1 ) : Abreast) * BloonsTD6Mount.Scale;
 				start += side * (apart * (i - (emission.Count - 1) / 2f));
 			}
-			Projectile.Launch( GameObject, harder > 0 || leads || bonuses.Count > 0 ? thrown.Stronger( harder, 0, leads, bonuses ) : thrown, start, Projectile.Heading( emission, i, aim ), target, goal, range, 0, helper >= 0 && helpers[helper].Stats.Flies is not null, through );
+			Projectile.Launch( GameObject, harder > 0 || leads || bonuses.Count > 0 ? thrown.Stronger( harder, 0, leads, bonuses ) : thrown, start, Projectile.Heading( emission, i, aim ), target, goal, range, 0, helper >= 0 && helpers[helper].Stats.Flies is not null, through,
+				(helper >= 0 ? helpers[helper].Stats.Flies : aircraft.IsValid() ? Stats.Flies : null) is { Hovers: true } );
 		}
 		if ( markers.Length > 0 ) marked += emission.Count;
 		if ( emission.Also is { } also ) Projectile.Launch( GameObject, also, from, aim, target, goal, range, 0 );

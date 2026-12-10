@@ -118,7 +118,7 @@ public sealed class Projectile : Component
 	/// Lets a projectile go. One that lands at once, or goes off where it is made, never takes shape: nor does
 	/// one that would lie where it is let go, when what lets it go carries it about instead.
 	/// </summary>
-	internal static void Launch( GameObject thrower, GameModel.Projectile model, Vector3 from, Vector3 heading, Bloon target, Vector3 goal, float range, int depth, bool carried = false, float more = 0 )
+	internal static void Launch( GameObject thrower, GameModel.Projectile model, Vector3 from, Vector3 heading, Bloon target, Vector3 goal, float range, int depth, bool carried = false, float more = 0, bool flat = false )
 	{
 		if ( depth > Deepest ) return;
 		if ( model.Linked is { } linked && range > 0 && linked.Drawn > 0 )
@@ -165,6 +165,7 @@ public sealed class Projectile : Component
 		projectile.heading = heading.WithZ( 0 ).IsNearZeroLength ? Vector3.Forward : heading;
 		projectile.pierce = projectile.full = model.Pierce + more;
 		projectile.range = range;
+		projectile.flat = flat;
 		projectile.depth = depth;
 		projectile.made = 0;
 
@@ -749,10 +750,11 @@ public sealed class Projectile : Component
 		}
 
 		float width = model.Radius * BloonsTD6Mount.Scale;
-		foreach ( var bloon in Scene.GetAll<Bloon>() )
+		// One the game checks no bloons for goes its whole way untouched: a cluster bomb's bomblets burst where they land.
+		foreach ( var bloon in model.Unchecked ? Enumerable.Empty<Bloon>() : Scene.GetAll<Bloon>() )
 		{
 			if ( pierce <= 0 ) break;
-			if ( met.Contains( bloon ) || !Passes( before, after, bloon.WorldPosition, bloon.Radius + width ) ) continue;
+			if ( met.Contains( bloon ) || !Passes( before, after, bloon.WorldPosition, bloon.Radius + width, flat ) ) continue;
 			// One that touches only what is ahead of it.
 			if ( model.Cone > 0 && !direction.WithZ( 0 ).IsNearZeroLength && Vector3.GetAngle( direction.WithZ( 0 ), (bloon.WorldPosition - after).WithZ( 0 ) ) > model.Cone ) continue;
 			if ( bloon.Stats is null || bloon.Spent || Hidden( bloon, model, thrower ) ) continue;
@@ -878,8 +880,14 @@ public sealed class Projectile : Component
 			|| Scene.Trace.Ray( top, below ).HitTriggersOnly().WithTag( "water" ).Run().Hit;
 	}
 
-	static bool Passes( Vector3 from, Vector3 to, Vector3 centre, float radius )
+	// Whether it meets bloons over the ground alone: what a hovering aircraft fires down at them.
+	bool flat;
+
+	static bool Passes( Vector3 from, Vector3 to, Vector3 centre, float radius, bool flat = false )
 	{
+		// Over the ground, as in the game, where nothing is higher than anything else: what a helicopter fires
+		// down at a bloon goes through those it passes over on the way.
+		if ( flat ) (from, to, centre) = (from.WithZ( 0 ), to.WithZ( 0 ), centre.WithZ( 0 ));
 		var step = to - from;
 		float length = step.LengthSquared;
 		float along = length > 0 ? Math.Clamp( Vector3.Dot( centre - from, step ) / length, 0, 1 ) : 0;
