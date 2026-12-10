@@ -223,8 +223,18 @@ public sealed class Projectile : Component
 		{
 			foreach ( var bloon in scene.GetAll<Bloon>() )
 			{
-				if ( bloon != aimedAt && bloon.WorldPosition.Distance( at ) <= radius + bloon.Radius ) caught.Add( bloon );
+				if ( bloon == aimedAt || bloon.WorldPosition.Distance( at ) > radius + bloon.Radius ) continue;
+				// One that reaches only so far to either side of the way it is struck: a bloonscrapper's suction.
+				var off = (bloon.WorldPosition - at).WithZ( 0 );
+				if ( model.Cone > 0 && !heading.WithZ( 0 ).IsNearZeroLength && !off.IsNearZeroLength && Vector3.GetAngle( heading.WithZ( 0 ), off ) > model.Cone ) continue;
+				caught.Add( bloon );
 			}
+		}
+		// An acid splash that lands on no bloons lies there as a pool instead, if it does, or is gone.
+		if ( model.Pool is not null && !caught.Any( b => b.IsValid() && b.Stats is not null && !b.Spent && !Hidden( b, model, thrower ) ) )
+		{
+			if ( model.Missed is { } pool ) Launch( thrower, pool, at, heading, null, at, 0, depth );
+			return;
 		}
 		foreach ( var bloon in caught )
 		{
@@ -441,6 +451,8 @@ public sealed class Projectile : Component
 		bool hurt = !model.Damages || bloon.Hurt( model.DamageTo( bloon.Stats ) + Wrath( model ), model.CantPop, thrower, freed );
 		// A bloonscrapper's draws it in, unless it is of what it leaves.
 		if ( model.SucksBut is { } leaves && bloon.IsValid() && bloon.Health > 0 && !Array.Exists( leaves, bloon.Stats.Has ) && thrower.IsValid() && thrower.GetComponent<Tower>() is { } scrapper ) scrapper.Suck( bloon );
+		// A shrink potion turns it into another bloon.
+		if ( model.MorphsTo is { } into && bloon.IsValid() && bloon.Health > 0 ) bloon.Morph( into );
 		// A trance takes it off its track to go round where the projectile is.
 		if ( model.Trance is { } trance && bloon.IsValid() && bloon.Health > 0 ) bloon.Entrance( at, trance );
 		// What it lets go from what it hurts, if it may yet.

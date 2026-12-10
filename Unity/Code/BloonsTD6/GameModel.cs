@@ -357,7 +357,19 @@ internal sealed partial class GameModel
 		/// </summary>
 		public bool Unchecked;
 
-		public bool Useful => Damages || Trance is not null || SucksBut is not null || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null || Knocks is not null || Blows is not null || Shoves is not null || Pulses is not null || OnPop.Length > 0;
+		/// <summary>
+		/// An acid splash's lasting: how long where it lands on bloons, and how long, how wide and with what pierce it
+		/// lies as a pool where it lands on none. What it is then, if it lies at all.
+		/// </summary>
+		public (float HitLife, float MissLife, float MissRadius, float MissPierce)? Pool;
+		public Projectile Missed;
+
+		/// <summary>
+		/// The bloon it turns what it touches into, if any.
+		/// </summary>
+		public string MorphsTo;
+
+		public bool Useful => Damages || Trance is not null || SucksBut is not null || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null || Knocks is not null || Blows is not null || Shoves is not null || Pulses is not null || OnPop.Length > 0 || MorphsTo is not null;
 
 		/// <summary>
 		/// What it does for a tower it is thrown at, and for how long: for good if no time. Such a one is
@@ -1471,6 +1483,7 @@ internal sealed partial class GameModel
 			("CreateEffectWhileAttackingModel", "FigureEightPatternModel", -6),
 			("CreateEffectOnParentOnAttackModel", "FigureEightPatternModel", -7),
 			("RandomRangeTravelStraitModel", "ProjectileFilterModel", 8),
+			("MorphBloonModel", "ProjectileFilterModel", -9),
 			("TargetSelectedPointModel", "BeastHandlerPetModel", -29),
 			("DamageModifierWrathModel", "DamageModel", 13),
 			("ProjectileCreateEffectOnEmitModel", "ProjectileFilterModel", -2),
@@ -3500,6 +3513,12 @@ internal sealed partial class GameModel
 					complaints.Add( e.Message );
 				}
 			}
+			// An acid splash is over at once where it lands on bloons; one that misses them lies there as a pool, if any.
+			if ( projectile.Pool is { } acid )
+			{
+				projectile.Missed = acid.MissLife > 0 ? projectile with { Age = acid.MissLife, Radius = acid.MissRadius, Pierce = acid.MissPierce, Pool = null, Missed = null } : null;
+				projectile.Age = acid.HitLife;
+			}
 			return projectile;
 		}
 
@@ -3600,6 +3619,17 @@ internal sealed partial class GameModel
 				case "AgeModel":
 					projectile.Age = F32( Fields( section, id, Pass, 13 ) + 5 );
 					break;
+				// The bloon it turns what it touches into: the Bloon Master Alchemist's shrink potion makes them red.
+				case "MorphBloonModel":
+					projectile.MorphsTo = Row( section, id, "i|z" )[1] as string;
+					break;
+				// How long an acid splash lasts if it lands on bloons, and if it misses: how long, how wide and with what pierce.
+				case "AcidPoolModel":
+				{
+					var pool = Row( section, id, "i|ffff" );
+					projectile.Pool = ((float)pool[1], (float)pool[2], (float)pool[3], (float)pool[4]);
+					break;
+				}
 				// The least and the most it is worth, which are the same, among how it is shared out.
 				case "CashModel":
 					projectile.Cash = F32( Fields( section, id, Pass, 26 ) );

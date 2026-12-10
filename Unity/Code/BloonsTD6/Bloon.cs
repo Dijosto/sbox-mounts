@@ -564,6 +564,17 @@ public sealed partial class Bloon : BaseNpc
 	Vector3 OnTrack( out Vector3 heading ) => Track.PointAt( Distance, out heading ) + Vector3.Up * (Radius + BloonsTD6Mount.Scale * 2);
 
 	/// <summary>
+	/// Turns into another bloon, whole: a shrink potion's. Blimps and bosses don't.
+	/// </summary>
+	internal void Morph( string id )
+	{
+		if ( !Networking.IsHost || Spent || IsBlimp || Stats is null || BloonKind.Stats( id ) is not { } into || string.Equals( Stats.Id, into.Id, StringComparison.OrdinalIgnoreCase ) ) return;
+		Variant = into.Id;
+		MaxHealth = into.Health * DamagePerLayer;
+		Health = MaxHealth;
+	}
+
+	/// <summary>
 	/// Grows back into the bloon this one was let out of, on the way down from the one it started as.
 	/// </summary>
 	void Regrow()
