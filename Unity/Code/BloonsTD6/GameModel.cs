@@ -739,7 +739,11 @@ internal sealed partial class GameModel
 	/// What a bloonscrapper holds and shreds: how many bloons at once, how fast it draws them in (the game's units a
 	/// second), how many hits each takes a shred, how often it shreds, and what each hit does.
 	/// </summary>
-	public sealed record Scrapper( int Holds, float Pulls, int Hits, float Every, Projectile Shreds );
+	/// <summary>
+	/// A bloonscrapper: how many it holds, how fast it draws them in, how many times it shreds one before letting it
+	/// go, how often, what a shred does, and, if anything, how long it goes on shredding one instead.
+	/// </summary>
+	public sealed record Scrapper( int Holds, float Pulls, int Hits, float Every, Projectile Shreds, float HoldsFor = 0 );
 
 	public sealed record Trance( float Pace, float BlimpPace, float Seconds, float Radius, float Again );
 
@@ -2137,7 +2141,7 @@ internal sealed partial class GameModel
 				{
 					var row = Row( held, behaviour, "ififfbbfsffffooobibfffff" );
 					if ( ReadProjectile( (int)row[15], 0 ) is { } shred )
-						scrapper = new( (int)row[0], (float)row[1], Math.Max( (int)row[2], 1 ), (float)row[20], shred );
+						scrapper = new( (int)row[0], (float)row[1], Math.Max( (int)row[2], 1 ), (float)row[20], shred, (float)row[19] );
 				}
 				// How far round it water freezes, how high its ice lies, what the ice looks like, and which ice shows where two meet.
 				if ( held?.Known == "FreezeNearbyWaterModel" && Row( held, behaviour, "ffsi" ) is var ice && ice[2] is string { Length: > 0 } iced )

@@ -1266,10 +1266,13 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	/// Takes what the towers in reach of this one do for towers like it. Of several that do the same thing
 	/// it has one.
 	/// </summary>
-	// The bloons a bloonscrapper is drawing in, those it holds to shred, how big each was, and when it last shredded.
+	// The bloons a bloonscrapper is drawing in, those it holds to shred, and how big each was.
 	readonly List<Bloon> drawing = [], shredding = [];
 	readonly Dictionary<Bloon, Vector3> scrappedSizes = [];
-	TimeSince shredded;
+	// How long since each bloon it holds was last shredded, how many times it has been, and those it has let go.
+	readonly Dictionary<Bloon, (TimeSince Since, int Hits)> shreds = [];
+	readonly Dictionary<Bloon, TimeSince> heldSince = [];
+	readonly HashSet<Bloon> spat = [];
 	// How fast it draws a bloon in for each of its game's suction, in the game's units a second; and how near itself,
 	// of how far it reaches, a bloon is when it is in.
 	const float PullPace = 8, TakenIn = 0.5f;
@@ -1280,7 +1283,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	internal void Suck( Bloon bloon )
 	{
 		if ( !Networking.IsHost || Stats?.Scrapper is not { } scrapper || bloon.IsScrapped || bloon.IsCarried || bloon.IsTranced || bloon.Dying || bloon.IsBlimp ) return;
-		if ( (bloon.Stats.Immune & scrapper.Shreds.CantPop) != 0 || drawing.Count + shredding.Count >= scrapper.Holds ) return;
+		if ( (bloon.Stats.Immune & scrapper.Shreds.CantPop) != 0 || drawing.Count + shredding.Count >= scrapper.Holds || spat.Contains( bloon ) ) return;
 		bloon.Scrapper = this;
 		drawing.Add( bloon );
 	}
@@ -1311,20 +1314,25 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			Stow( bloon, intake );
 		}
 		shredding.RemoveAll( b => !b.IsValid() || b.Scrapper != this );
-		if ( shredding.Count == 0 || shredded < scrapper.Every ) return;
-		shredded = 0;
+		spat.RemoveWhere( b => !b.IsValid() );
+		// Each bloon it holds is shredded so often from when it was taken in, so many times, and then let go.
 		foreach ( var bloon in shredding.ToArray() )
 		{
-			for ( int hit = 0; hit < scrapper.Hits && bloon.IsValid() && bloon.Health > 0; hit++ )
-			{
-				var born = new List<Bloon>();
-				bloon.Hurt( scrapper.Shreds.DamageTo( bloon.Stats ), scrapper.Shreds.CantPop, GameObject, born );
-				// What it lets out is in the scrapper too while it has room; the rest is let out onto the track.
-				foreach ( var child in born )
-					if ( child.IsValid() && child != bloon && !child.IsScrapped && drawing.Count + shredding.Count( b => b.IsValid() && b.Health > 0 ) < scrapper.Holds ) Stow( child, intake );
-			}
+			var (since, hits) = shreds.TryGetValue( bloon, out var kept ) ? kept : ((TimeSince)0, 0);
+			if ( since < scrapper.Every || !bloon.IsValid() || bloon.Health <= 0 ) { shreds[bloon] = (since, hits); continue; }
+			var born = new List<Bloon>();
+			bloon.Hurt( scrapper.Shreds.DamageTo( bloon.Stats ), scrapper.Shreds.CantPop, GameObject, born );
+			shreds[bloon] = (0, ++hits);
+			// What it lets out is in the scrapper too while it has room; the rest is let out onto the track.
+			foreach ( var child in born )
+				if ( child.IsValid() && child != bloon && !child.IsScrapped && drawing.Count + shredding.Count( b => b.IsValid() && b.Health > 0 ) < scrapper.Holds ) Stow( child, intake );
+			// One that shreds for so long goes on shredding it until then; otherwise it lets it go after so many.
+			bool done = scrapper.HoldsFor > 0 ? heldSince.TryGetValue( bloon, out var held ) && held >= scrapper.HoldsFor : hits >= Math.Max( scrapper.Hits, 1 );
+			if ( done && bloon.IsValid() && bloon.Health > 0 ) Spit( bloon );
 		}
-		shredding.RemoveAll( b => !b.IsValid() || b.Health <= 0 );
+		shredding.RemoveAll( b => !b.IsValid() || b.Health <= 0 || b.Scrapper != this );
+		foreach ( var gone in shreds.Keys.Where( b => !shredding.Contains( b ) ).ToArray() ) shreds.Remove( gone );
+		foreach ( var gone in heldSince.Keys.Where( b => !shredding.Contains( b ) ).ToArray() ) heldSince.Remove( gone );
 		foreach ( var gone in scrappedSizes.Keys.Where( b => !shredding.Contains( b ) ).ToArray() ) scrappedSizes.Remove( gone );
 	}
 
@@ -1336,11 +1344,23 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		bloon.WorldPosition = intake;
 		bloon.WorldScale = 0.01f;
 		shredding.Add( bloon );
+		heldSince[bloon] = 0;
 	}
 
 	/// <summary>
 	/// Lets go of every bloon it has: they go back on their tracks as they were.
 	/// </summary>
+	// Lets one bloon it has shredded enough go back onto the track, not to be taken in again.
+	void Spit( Bloon bloon )
+	{
+		bloon.Scrapper = null;
+		if ( scrappedSizes.Remove( bloon, out var size ) ) bloon.WorldScale = size;
+		shredding.Remove( bloon );
+		shreds.Remove( bloon );
+		heldSince.Remove( bloon );
+		spat.Add( bloon );
+	}
+
 	void LetGoScrap()
 	{
 		foreach ( var bloon in drawing.Concat( shredding ) )
@@ -1352,6 +1372,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		drawing.Clear();
 		shredding.Clear();
 		scrappedSizes.Clear();
+		shreds.Clear();
+		heldSince.Clear();
 	}
 
 	// The brambles it has grown along the track: each, where it grows, how near the tower it is (0 far, 1 nearer,
