@@ -1280,8 +1280,9 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			{
 				var born = new List<Bloon>();
 				bloon.Hurt( scrapper.Shreds.DamageTo( bloon.Stats ), scrapper.Shreds.CantPop, GameObject, born );
-				// What it lets out is in the scrapper too.
-				foreach ( var child in born ) if ( child.IsValid() && child != bloon && !child.IsScrapped ) Stow( child, intake );
+				// What it lets out is in the scrapper too while it has room; the rest is let out onto the track.
+				foreach ( var child in born )
+					if ( child.IsValid() && child != bloon && !child.IsScrapped && drawing.Count + shredding.Count( b => b.IsValid() && b.Health > 0 ) < scrapper.Holds ) Stow( child, intake );
 			}
 		}
 		shredding.RemoveAll( b => !b.IsValid() || b.Health <= 0 );
