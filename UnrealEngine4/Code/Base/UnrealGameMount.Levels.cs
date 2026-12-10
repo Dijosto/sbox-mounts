@@ -61,6 +61,9 @@ public abstract partial class UnrealGameMount
 			case "StaticMeshComponent":
 				PlaceMesh( parent, placed );
 				break;
+			case "SkeletalMeshComponent":
+				PlaceSkeletalMesh( parent, placed );
+				break;
 			case "PointLightComponent":
 				{
 					var light = Stand( parent, placed ).AddComponent<PointLight>();
@@ -123,6 +126,36 @@ public abstract partial class UnrealGameMount
 			IsStatic = true,
 			WorldTransform = new Transform( ToEngine( placed.Position ), ToEngine( new Vector4( rotation.X, rotation.Y, rotation.Z, rotation.W ) ), placed.Scale )
 		};
+	}
+
+	/// <summary>
+	/// A rigged mesh, playing the animation it was placed with. One driven by an animation blueprint
+	/// stands in its idle, which is where the blueprint would start it.
+	/// </summary>
+	void PlaceSkeletalMesh( GameObject parent, UnrealLevel.Placed placed )
+	{
+		string mesh = placed.Properties.Object( "SkeletalMesh" ).Path;
+		if ( mesh is null ) return;
+		var model = Model.Load( ResourceUri( mesh, "vmdl" ) );
+		if ( model is null || model.IsError ) return;
+
+		var renderer = Stand( parent, placed ).AddComponent<SkinnedModelRenderer>();
+		renderer.Model = model;
+		string wanted = placed.Properties.String( "AnimationMode" ) == "EAnimationMode::AnimationSingleNode" ? placed.Properties.Struct( "AnimationData" )?.Object( "AnimToPlay" ).Name : null;
+		string animation = null, idle = null;
+		for ( int i = 0; i < model.AnimationCount; i++ )
+		{
+			string name = model.GetAnimationName( i );
+			if ( wanted is not null && string.Equals( name, wanted, StringComparison.OrdinalIgnoreCase ) ) animation = name;
+			if ( !name.Contains( "idle", StringComparison.OrdinalIgnoreCase ) ) continue;
+
+			// The plainest idle: the shortest name, and the first of those.
+			if ( idle is null || name.Length < idle.Length || (name.Length == idle.Length && string.CompareOrdinal( name, idle ) < 0) ) idle = name;
+		}
+		animation ??= idle;
+		if ( animation is null ) return;
+		renderer.UseAnimGraph = false;
+		renderer.Sequence.Name = animation;
 	}
 
 	void PlaceMesh( GameObject parent, UnrealLevel.Placed placed )

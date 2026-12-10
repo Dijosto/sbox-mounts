@@ -63,6 +63,11 @@ internal sealed class UnrealLevel
 		}
 	}
 
+	/// <summary>
+	/// The class of the actor a component belongs to.
+	/// </summary>
+	public string OuterClass( Placed placed ) => placed.Export.Export.Outer > 0 ? package.ClassName( package.Exports[placed.Export.Export.Outer - 1] ) : null;
+
 	UnrealProperties Properties( int index )
 	{
 		if ( properties.TryGetValue( index, out var read ) ) return read;

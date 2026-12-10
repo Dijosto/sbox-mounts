@@ -47,7 +47,8 @@ public abstract partial class UnrealGameMount
 		for ( int i = first; i < source.Mips.Length; i++ ) size += source.Mips[i].Size;
 		var data = new byte[size];
 		int offset = 0;
-		for ( int i = first; i < source.Mips.Length; i++ )
+		// The engine takes a texture's mips from the smallest up; Unreal keeps them from the largest down.
+		for ( int i = source.Mips.Length - 1; i >= first; i-- )
 		{
 			source.Read( source.Mips[i] ).CopyTo( data.AsSpan( offset ) );
 			offset += source.Mips[i].Size;
