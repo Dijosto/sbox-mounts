@@ -102,6 +102,27 @@ public abstract class Tower : BaseNpc, Component.IPressable
 
 	[Property, ClientEditable, Group( "Tower" ), Sync( SyncFlags.FromHost )] public Priority Targeting { get; set; }
 
+	/// <summary>
+	/// The spot it fires at, once the player has set one, for a tower that can be aimed so: a mortar.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public Vector3 AimPoint { get; set; }
+
+	/// <summary>
+	/// Whether the player has set the spot it fires at. Until then it aims at bloons as any tower does.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public bool AimsAtPoint { get; set; }
+
+	/// <summary>
+	/// Whether the game lets the player pick a spot for it to fire at.
+	/// </summary>
+	public bool PicksPoint => Stats?.Attacks.Any( a => a.AtPoint ) ?? false;
+
+	// The spot an attack fires at, if it fires at one now.
+	Vector3? PointFor( GameModel.Attack attack ) => attack.AtPoint && AimsAtPoint ? AimPoint : null;
+
+	// Whether there are bloons about for what fires at a spot to fire at: it fires only while there are.
+	bool BloonsAbout() => Scene.GetAll<Bloon>().Any( b => b.Stats is not null && !b.Dying && b.Track.IsValid() );
+
 	// Whether one bloon is to be attacked before another.
 	bool Before( Bloon bloon, Bloon other, Vector3 from )
 	{
@@ -218,8 +239,27 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	[Rpc.Host]
 	internal void AskTargeting( int step )
 	{
+		// Choosing whom to attack gives up the spot it was set to fire at.
+		AimsAtPoint = false;
 		int kinds = Enum.GetValues<Priority>().Length;
 		Targeting = (Priority)((((int)Targeting + step) % kinds + kinds) % kinds);
+	}
+
+	/// <summary>
+	/// Sets the spot it fires at, as the game's "Set Target" does: kept within its reach if the game keeps it so.
+	/// </summary>
+	[Rpc.Host]
+	internal void AskPoint( Vector3 at )
+	{
+		if ( Stats?.Attacks.FirstOrDefault( a => a.AtPoint ) is not { } attack ) return;
+		if ( attack.Point.InReach )
+		{
+			float reach = Reach( attack ) * BloonsTD6Mount.Scale;
+			var away = (at - WorldPosition).WithZ( 0 );
+			if ( away.Length > reach ) at = (WorldPosition + away.Normal * reach).WithZ( at.z );
+		}
+		AimPoint = at;
+		AimsAtPoint = true;
 	}
 
 	[Rpc.Host]
@@ -1646,13 +1686,14 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		{
 			var (next, weapon, attack, left) = bursting[i];
 			if ( !next ) continue;
-			var target = Target( from, attack, flies );
-			if ( target is null || lifted )
+			var point = PointFor( attack );
+			var target = point is null ? Target( from, attack, flies ) : null;
+			if ( (target is null && point is null) || lifted )
 			{
 				bursting.RemoveAt( i );
 				continue;
 			}
-			Use( weapon, attack, from, target, -1 );
+			Use( weapon, attack, from, target, -1, 0, null, point );
 			if ( left > 1 ) bursting[i] = (weapon.Burst?.Every ?? 0, weapon, attack, left - 1);
 			else bursting.RemoveAt( i );
 		}
@@ -1696,17 +1737,20 @@ public abstract class Tower : BaseNpc, Component.IPressable
 					continue;
 				}
 				if ( !ready[mine] || weapon.Follows ) continue;
+				// What is set to fire at a spot fires there, while there are bloons about.
+				var point = PointFor( attack );
+				if ( point is not null && !BloonsAbout() ) break;
 				if ( !sought )
 				{
-					target = Target( from, attack, flies );
+					target = point is null ? Target( from, attack, flies ) : null;
 					sought = true;
 				}
 				// What lies in wait on the track is laid while there are bloons on their way anywhere, as the game lays it all
 				// through a round, not only once one is near.
 				if ( target is null && weapon.Projectile.Waits ) target = Scene.GetAll<Bloon>().FirstOrDefault( b => b.Stats is not null && !b.Dying && b.Track.IsValid() );
 				// With no bloon to attack, it attacks an NPC that is hostile.
-				var foe = target is null ? Foe( from, attack ) : null;
-				if ( target is null && foe is null ) break;
+				var foe = target is null && point is null ? Foe( from, attack ) : null;
+				if ( target is null && foe is null && point is null ) break;
 				float every = weapon.Interval * slower;
 				// It keeps the game's beat: the part of this frame it stood ready comes off its next wait, and
 				// one that throws more often than the game is drawn throws all it should have in that time. A
@@ -1715,8 +1759,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 				int throws = every > 0 ? Math.Clamp( 1 + (int)(late / every), 1, MostThrows ) : 1;
 				ready[mine] = every > 0 ? every - late % every : every;
 				// Where another weapon stands in for it on the side the target is, that one fires.
-				var firing = Side( weapon, target?.WorldPosition ?? (foe.IsValid() ? foe.WorldPosition : WorldPosition) );
-				for ( int thrown = throws - 1; thrown >= 0 && (target.IsValid() || foe.IsValid()); thrown-- ) Use( firing, attack, from, target, helper, thrown * every, foe );
+				var firing = Side( weapon, point ?? target?.WorldPosition ?? (foe.IsValid() ? foe.WorldPosition : WorldPosition) );
+				for ( int thrown = throws - 1; thrown >= 0 && (target.IsValid() || foe.IsValid() || point is not null); thrown-- ) Use( firing, attack, from, target, helper, thrown * every, foe, point );
 				// One that fires in bursts has the rest of the burst to come.
 				if ( helper < 0 && weapon.Burst is { Count: > 1 } burst ) bursting.Add( (burst.Every, weapon, attack, burst.Count - 1) );
 
@@ -1773,12 +1817,12 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	// How many times each weapon has been used, for what it throws now and then in place of its own.
 	readonly Dictionary<GameModel.Weapon, int> uses = [];
 
-	void Use( GameModel.Weapon weapon, GameModel.Attack attack, Vector3 from, Bloon target, int helper, float ago = 0, BaseNpc foe = null )
+	void Use( GameModel.Weapon weapon, GameModel.Attack attack, Vector3 from, Bloon target, int helper, float ago = 0, BaseNpc foe = null, Vector3? point = null )
 	{
 		int used = uses[weapon] = uses.GetValueOrDefault( weapon ) + 1;
 		var instead = Array.Find( weapon.Alternates, a => used % a.Every == 0 );
 		var thrown = instead?.Projectile ?? weapon.Projectile;
-		var aimed = target.IsValid() ? target.WorldPosition : Middle( foe, foe.WorldPosition + Vector3.Up * (FoeHeight / 2) );
+		var aimed = point ?? (target.IsValid() ? target.WorldPosition : Middle( foe, foe.WorldPosition + Vector3.Up * (FoeHeight / 2) ));
 		var aim = (aimed - from).Normal;
 		var goal = aimed;
 		float range = Reach( attack ) * BloonsTD6Mount.Scale;

@@ -24,6 +24,10 @@ public sealed class GameMenu : Component
 
 	// Where the game's menu keeps its parts.
 	const string Menu = "TowerSelectionMenu.prefab", Theme = "TowerSelectionMenuPrefabs/TSMThemeDefault.prefab";
+	// The game's menus for towers the player aims at a spot, by the names the towers give them: each the same
+	// as the plain one, with a "Set Target" button. The first is for one whose own isn't among them.
+	static readonly string[] pointThemes = ["SelectPointInput", "MortarMonkey", "ActionButton"];
+	static string ThemeOf( string id ) => $"TowerSelectionMenuPrefabs/TSMTheme{(id == "ActionButton" ? "WithActionButton" : id)}.prefab";
 	const string Within = "Ratio/Scaler", Themes = "Ratio/Scaler/TowerElements/SelectedTowerInformation/TowerSelectionMenuThemes";
 	const string Paths = "Ratio/Scaler/TowerElements/SelectedTowerOptions/TowerDetails", Worth = "Ratio/Scaler/TowerElements/SelectedTowerWorth";
 	const string Abilities = "Ratio/Scaler/Abilities/AbilityButtons";
@@ -97,6 +101,7 @@ public sealed class GameMenu : Component
 	{
 		if ( Panel is null && GetComponent<ScreenPanel>()?.GetPanel() is { } screen ) Panel = new Panel( screen );
 		if ( BloonsTD6Mount.Mounted is null || Panel is null ) return;
+		Pick();
 		var looked = Looked();
 		bool holds = looked.IsValid() && Input.Down( "use" );
 		if ( !holds || (!tower.IsValid() && !spawner.IsValid()) )
@@ -130,6 +135,79 @@ public sealed class GameMenu : Component
 		UnityCanvas.Show( hudHint, !holds );
 	}
 
+	// The tower being aimed by "Set Target", until the player clicks where it is to fire.
+	Tower picking;
+	TimeSince pickingFor;
+	GameObject mark;
+	string marked;
+
+	// How soon after "Set Target" is pressed a click counts as where to fire: not the press of the button itself.
+	const float PickAfter = 0.25f;
+
+	void StartPicking( Tower aimed )
+	{
+		if ( !aimed.PicksPoint ) return;
+		(picking, pickingFor) = (aimed, 0);
+	}
+
+	// Where the player points: under the cursor while it is free, else straight ahead.
+	Vector3? Pointed()
+	{
+		if ( !Scene.Camera.IsValid() ) return null;
+		var ray = freed ? Scene.Camera.ScreenPixelToRay( Mouse.Position ) : new Ray( Scene.Camera.WorldPosition, Scene.Camera.WorldRotation.Forward );
+		var trace = Scene.Trace.Ray( ray, PickReach ).WithoutTags( "player", "trigger" ).Run();
+		return trace.Hit ? trace.HitPosition : null;
+	}
+
+	const float PickReach = 100000;
+
+	/// <summary>
+	/// While a tower is being aimed, follows where the player points with the game's mark, and sets the spot
+	/// at the next click; the other mouse button lets it be. While a tower that fires at a spot is shown, its
+	/// mark stands there.
+	/// </summary>
+	void Pick()
+	{
+		if ( picking.IsValid() )
+		{
+			if ( Input.Pressed( "attack2" ) ) picking = null;
+			else if ( Pointed() is { } at )
+			{
+				Mark( picking, at );
+				if ( pickingFor > PickAfter && Input.Pressed( "attack1" ) )
+				{
+					picking.AskPoint( at );
+					picking = null;
+				}
+				return;
+			}
+		}
+		else picking = null;
+		if ( tower.IsValid() && tower.AimsAtPoint && Panel?.Style.Display != DisplayMode.None ) Mark( tower, tower.AimPoint );
+		else Mark( null, default );
+	}
+
+	// Puts the game's mark for a tower's spot there, or takes it away.
+	void Mark( Tower aimed, Vector3 at )
+	{
+		var aim = aimed?.Stats?.Attacks.FirstOrDefault( a => a.AtPoint )?.Point;
+		if ( aim?.Mark != marked || !mark.IsValid() )
+		{
+			if ( mark.IsValid() ) mark.Destroy();
+			(mark, marked) = (aim is null ? null : GameEffect.Make( aim.Mark, null ), aim?.Mark);
+			if ( mark.IsValid() )
+			{
+				mark.Flags |= GameObjectFlags.NotSaved;
+				mark.NetworkMode = NetworkMode.Never;
+				if ( aim.MarkScale > 0 ) mark.WorldScale *= aim.MarkScale;
+			}
+		}
+		if ( mark.IsValid() ) mark.WorldPosition = at + Vector3.Up * MarkAbove;
+	}
+
+	// How far over the ground the mark is drawn, so the ground doesn't hide it.
+	const float MarkAbove = 1;
+
 	// The tower or spawner in front of whoever is looking, if near enough.
 	GameObject Looked()
 	{
@@ -149,13 +227,18 @@ public sealed class GameMenu : Component
 			float height = Screen.Height;
 			var menu = BloonsTD6Mount.InterfaceOf( Menu );
 			var theme = BloonsTD6Mount.InterfaceOf( Theme );
+			var pointed = pointThemes.Select( id => (id, BloonsTD6Mount.InterfaceOf( ThemeOf( id ) )) ).Where( t => t.Item2.IsValid ).ToArray();
 			if ( !menu.IsValid || !theme.IsValid ) return;
 			var made = new UnityCanvas( height * Tall / UnityInterface.Read( menu ).Root.SizeDelta.y );
 			var (laid, bar) = await GameTask.RunInThreadAsync( () =>
 			{
 				bool Shown( UnityInterface.Node node ) => (!left.Contains( node.Name ) || Kept( node )) && (node.Active || kept.Contains( node.Name ));
 				var whole = made.Lay( UnityInterface.Read( menu ).Root, Shown, null, Placed );
-				if ( whole[Themes] is { } themes ) made.Lay( UnityInterface.Read( theme ).Root, Shown, themes, Placed );
+				if ( whole[Themes] is { } themes )
+				{
+					made.Lay( UnityInterface.Read( theme ).Root, Shown, themes, Placed );
+					foreach ( var (_, laid) in pointed ) made.Lay( UnityInterface.Read( laid ).Root, Shown, themes, Placed );
+				}
 				return (whole, LayRounds( made ));
 			} );
 			if ( !this.IsValid() || Panel is null ) return;
@@ -163,6 +246,7 @@ public sealed class GameMenu : Component
 			Panel.DeleteChildren( true );
 			canvas?.Dispose();
 			(canvas, root, hud, builtFor) = (made, laid, bar, height);
+			lookNames = ["Default", .. pointed.Select( t => t.id )];
 			var style = Panel.Style;
 			style.Position = PositionMode.Absolute;
 			style.Left = 0;
@@ -304,18 +388,24 @@ public sealed class GameMenu : Component
 	}
 
 	UnityCanvas.Element name, popped, frame, portrait, priority, worth, paths, levels, crowned;
+
+	// Each of the game's menus laid for a tower, with its parts: the plain one, and the one with "Set Target".
+	sealed record Look( UnityCanvas.Element Root, UnityCanvas.Element Name, UnityCanvas.Element Popped, UnityCanvas.Element Frame, UnityCanvas.Element Portrait, UnityCanvas.Element Priority );
+	readonly List<Look> looks = [];
+	string[] lookNames = [];
 	readonly List<UnityCanvas.Element> rows = [], abilities = [];
 
 	void Wire()
 	{
-		var theme = root[Themes]?.Children.FirstOrDefault();
-		name = theme?["TowerNameText"];
-		popped = theme?["TSMPopInfoAll/Damage/DamageText"];
-		frame = theme?["BackgroundImage"];
-		portrait = theme?["MonkeyImage"];
-		priority = theme?["TargetType/Text"];
-		canvas.Pressed( theme?["TargetType/BackwardsButton"], () => Click( t => t.AskTargeting( -1 ) ) );
-		canvas.Pressed( theme?["TargetType/ForwardsButton"], () => Click( t => t.AskTargeting( 1 ) ) );
+		looks.Clear();
+		foreach ( var theme in root[Themes]?.Children ?? [] )
+		{
+			looks.Add( new( theme, theme["TowerNameText"], theme["TSMPopInfoAll/Damage/DamageText"], theme["BackgroundImage"], theme["MonkeyImage"], theme["TargetType/Text"] ) );
+			canvas.Pressed( theme["TargetType/BackwardsButton"], () => Click( t => t.AskTargeting( -1 ) ) );
+			canvas.Pressed( theme["TargetType/ForwardsButton"], () => Click( t => t.AskTargeting( 1 ) ) );
+			canvas.Pressed( theme["TSMActionButton"], () => Click( StartPicking ) );
+		}
+		Choose( null );
 
 		rows.Clear();
 		for ( int i = 0; i < 3; i++ )
@@ -370,9 +460,20 @@ public sealed class GameMenu : Component
 
 	static readonly Color cantPay = new( 1, 0.25f, 0.2f ), dimmed = new( 1, 1, 1, 0.528f );
 
+	// Shows the game's menu with "Set Target" for a tower aimed at a spot, its own if laid, and the plain one for any other.
+	void Choose( string theme )
+	{
+		int at = theme is null ? 0 : Array.IndexOf( lookNames, theme );
+		if ( theme is not null && at <= 0 ) at = Math.Min( 1, looks.Count - 1 );
+		var chosen = at >= 0 && at < looks.Count ? looks[at] : looks.FirstOrDefault();
+		foreach ( var look in looks ) UnityCanvas.Show( look.Root, look == chosen );
+		(name, popped, frame, portrait, priority) = (chosen?.Name, chosen?.Popped, chosen?.Frame, chosen?.Portrait, chosen?.Priority);
+	}
+
 	void Fill()
 	{
 		if ( tower.Definition is not { } kind ) return;
+		Choose( tower.PicksPoint ? tower.Stats?.Theme ?? "" : null );
 		var monkey = tower as Monkey;
 		var hero = tower as Hero;
 		var charging = BloonSpawner.Charging( Scene );
@@ -507,6 +608,7 @@ public sealed class GameMenu : Component
 	protected override void OnDestroy()
 	{
 		Free( false );
+		if ( mark.IsValid() ) mark.Destroy();
 		canvas?.Dispose();
 		Panel?.Delete( true );
 		Panel = null;

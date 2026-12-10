@@ -469,8 +469,20 @@ internal sealed partial class GameModel
 		public int Animation { get; init; }
 	}
 
+	/// <summary>
+	/// A spot the player picks for a tower to fire at: the mark the game shows on it and how big, whether it
+	/// must be within the tower's reach, and whether the tower starts on the nearest point of the track.
+	/// </summary>
+	public sealed record PointAim( string Mark, float MarkScale, bool InReach, bool StartsOnTrack );
+
 	public sealed record Attack( float Range, Weapon[] Weapons, bool SeesCamo )
 	{
+		/// <summary>
+		/// How it fires at a spot the player picks, the way the game's mortar does, if it can.
+		/// </summary>
+		public PointAim Point { get; init; }
+		public bool AtPoint => Point is not null;
+
 		/// <summary>
 		/// Which bloons it may aim at, beyond whether it sees camo.
 		/// </summary>
@@ -826,6 +838,11 @@ internal sealed partial class GameModel
 		/// Which of the game's sets of towers it is in: primary, military and so on, as the game numbers them.
 		/// </summary>
 		public int Set { get; init; }
+
+		/// <summary>
+		/// Which of the game's menus it has: "Default", or one of its own, such as the mortar's with "Set Target".
+		/// </summary>
+		public string Theme { get; init; }
 
 		/// <summary>
 		/// How long the tower stands, in seconds, if it is one that is made to stand for a while: a sentry.
@@ -1438,6 +1455,7 @@ internal sealed partial class GameModel
 			("ScaleProjectileModel", "ScaleDamageWithTimeModel", 1),
 			("CreateEffectWhileAttackingModel", "FigureEightPatternModel", -6),
 			("CreateEffectOnParentOnAttackModel", "FigureEightPatternModel", -7),
+			("TargetSelectedPointModel", "BeastHandlerPetModel", -29),
 			("DamageModifierWrathModel", "DamageModel", 13),
 			("ProjectileCreateEffectOnEmitModel", "ProjectileFilterModel", -2),
 			("ChangeDamageTypeModel", "CreateEffectOnAbilityEndModel", -4),
@@ -1740,6 +1758,7 @@ internal sealed partial class GameModel
 			// Then the rest of each: its cost and range, among numbers and the names of its pictures.
 			ranges = new float[towers.Count];
 			sets = new int[towers.Count];
+			themes = new string[towers.Count];
 			try
 			{
 				for ( int i = 0; i < towers.Count; i++ )
@@ -1754,7 +1773,8 @@ internal sealed partial class GameModel
 					at += 24;
 					Text( ref at, true );
 					at += 5;
-					Text( ref at, true );
+					// The game's menu for it: "Default", or one of its own, such as the mortar's with "Set Target".
+					themes[i] = Text( ref at, true );
 					Text( ref at, false );
 					at += 9;
 					Text( ref at, true );
@@ -1877,6 +1897,7 @@ internal sealed partial class GameModel
 		(string Display, int Behaviours)[] fields;
 		float[] ranges;
 		int[] sets;
+		string[] themes;
 		readonly Dictionary<int, Tower> built = [];
 		readonly List<Tower> builds = [];
 
@@ -2039,7 +2060,7 @@ internal sealed partial class GameModel
 			}
 			// What keeps within its tower's reach goes no further from it than the tower reaches.
 			if ( flies is { Reach: < 0 } inRange ) flies = inRange with { Reach = ranges[i] };
-			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], Brambles = brambles, Scrapper = scrapper, RoundCash = roundCash, Range = ranges[i], Set = sets[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Circles = circles, Orbited = orbited, Placed = putDown, PlacedSounds = placedSounds, Freezes = freezes, Ranged = [.. ranged], Upgraded = upgraded, UpgradedSounds = upgradedSounds, PartsAt = [.. offsets] };
+			return new( name, fields[i].Display, body, [.. parts], aircraft, swoops ?? flies, [.. attacks] ) { Helpers = [.. helpers], Abilities = [.. abilities], Buffs = [.. buffs], Discounts = [.. discounts], Slows = [.. slows], Brambles = brambles, Scrapper = scrapper, RoundCash = roundCash, Range = ranges[i], Set = sets[i], Theme = themes[i], Lasts = lasts < Forever ? lasts : 0, Built = number, Circles = circles, Orbited = orbited, Placed = putDown, PlacedSounds = placedSounds, Freezes = freezes, Ranged = [.. ranged], Upgraded = upgraded, UpgradedSounds = upgradedSounds, PartsAt = [.. offsets] };
 		}
 
 		delegate Buff ReadBuffOf( ref int at, string id, float radius, bool own, string[] only );
@@ -3170,6 +3191,7 @@ internal sealed partial class GameModel
 			Effect? meanwhile = null, ending = null;
 			float lingers = 0;
 			float? turned = null;
+			PointAim aimPoint = null;
 			(float, float, float, float)? spotted = null;
 			float offTrack = 0;
 			Effect? onParent = null;
@@ -3195,6 +3217,9 @@ internal sealed partial class GameModel
 				// Whether the tower turns to what it attacks, and how far round past it: a ship turns its side to it.
 				if ( Holding( behaviour ) is { Known: "RotateToTargetModel" } rotates && Row( rotates, behaviour, "bbbibbb" ) is var rotation && (bool)rotation[4] ) turned = (int)rotation[3];
 				if ( Holding( behaviour ) is { Known: "RotateToPointerModel" } ) turned = 0;
+				// What fires at a spot the player picks, not at a bloon.
+				if ( Holding( behaviour ) is { Known: "TargetSelectedPointModel" } picked && Row( picked, behaviour, "b|bsfzbbsbobbf" ) is var point )
+					aimPoint = new( (string)point[2], (float)point[3], (bool)point[5], (bool)point[6] );
 				// How long until it is over, what is shown meanwhile and what as it ends.
 				if ( Holding( behaviour ) is { Known: "CreateEffectWhileAttackingModel" } during && meanwhile is null )
 				{
@@ -3304,7 +3329,7 @@ internal sealed partial class GameModel
 				int other = weapons[i].AlsoFires >= 0 ? places.IndexOf( weapons[i].AlsoFires ) : -1;
 				if ( other >= 0 && other != i && weapons[other].Follows ) weapons[i] = weapons[i] with { Then = weapons[other] };
 			}
-			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned, Places = spotted, OffTrack = offTrack, OnParent = onParent };
+			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned, Places = spotted, OffTrack = offTrack, OnParent = onParent, Point = aimPoint };
 		}
 
 		// AlternateProjectileModel: projectile, emission, interval, animation, priority. AlternatingEjectEffectModel:
