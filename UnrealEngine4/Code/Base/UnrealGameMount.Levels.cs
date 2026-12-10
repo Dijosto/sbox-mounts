@@ -61,6 +61,9 @@ public abstract partial class UnrealGameMount
 			case "StaticMeshComponent":
 				PlaceMesh( parent, placed );
 				break;
+			case "SkyLightComponent":
+				PlaceSkyLight( parent, placed );
+				break;
 			case "SkeletalMeshComponent":
 				PlaceSkeletalMesh( parent, placed );
 				break;
@@ -165,10 +168,20 @@ public abstract partial class UnrealGameMount
 		var model = Model.Load( ResourceUri( mesh, "vmdl" ) );
 		if ( model is null || model.IsError ) return;
 
+		var overrides = placed.Properties.Array( "OverrideMaterials" );
+		if ( overrides.Length > 0 && overrides[0] is UnrealObject { IsNull: false } first && Content.Find( first.Path ) is { } skin )
+		{
+			var dome = UnrealMaterial.Read( skin, masters );
+			if ( dome.Master == SkyDomeMaster )
+			{
+				PlaceSky( parent, placed, dome, ResourceUri( first.Path, "sky" ) );
+				return;
+			}
+		}
+
 		var obj = Stand( parent, placed );
 		var renderer = obj.AddComponent<ModelRenderer>();
 		renderer.Model = model;
-		var overrides = placed.Properties.Array( "OverrideMaterials" );
 		for ( int i = 0; i < overrides.Length; i++ )
 		{
 			// Loaded by its place in the mount: a scene keeps its materials by their paths.

@@ -198,6 +198,16 @@ public abstract partial class UnrealGameMount
 			if ( Array.Exists( unless, w => name.Contains( w, StringComparison.OrdinalIgnoreCase ) ) ) continue;
 			if ( found is null || string.CompareOrdinal( name, found ) < 0 ) found = name;
 		}
+		// Failing those, the colour of the thing itself, by what masters without a plain colour call theirs.
+		if ( found is null )
+		{
+			foreach ( var name in material.Vectors.Keys )
+			{
+				if ( !name.EndsWith( "Base", StringComparison.OrdinalIgnoreCase ) && !name.EndsWith( "Tips", StringComparison.OrdinalIgnoreCase ) ) continue;
+				if ( found is null || string.CompareOrdinal( name, found ) < 0 ) found = name;
+			}
+		}
+
 		// Said as a colour that may be missing: a bare null would be read as the text of one.
 		if ( found is null ) return null;
 		return material.Vectors[found];
