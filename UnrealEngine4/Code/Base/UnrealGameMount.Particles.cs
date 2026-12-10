@@ -104,8 +104,9 @@ public abstract partial class UnrealGameMount
 
 	bool BuildEmitter( GameObject parent, UnrealParticleSystem.Emitter source )
 	{
-		// Ribbons and trails are drawn between particles, not as them.
-		if ( source.Type is "ParticleModuleTypeDataRibbon" or "ParticleModuleTypeDataAnimTrail" ) return false;
+		// A ribbon is drawn behind its emitter as it is carried; a trail between the bones of what swings it.
+		if ( source.Type == "ParticleModuleTypeDataRibbon" ) return BuildRibbon( parent, source );
+		if ( source.Type == "ParticleModuleTypeDataAnimTrail" ) return false;
 		var required = source.Required;
 		var spawn = source.Module( "ParticleModuleSpawn" );
 		var rate = UnrealDistribution.Read( spawn?.Struct( "Rate" ) );
@@ -279,6 +280,57 @@ public abstract partial class UnrealGameMount
 			}
 		}
 		return beam.Loop;
+	}
+
+	/// <summary>
+	/// A ribbon emitter: a strip left behind the emitter as it moves, as wide as its particles, each stretch living
+	/// as long as they do and coloured through that life.
+	/// </summary>
+	bool BuildRibbon( GameObject parent, UnrealParticleSystem.Emitter source )
+	{
+		var required = source.Required;
+		var type = source.TypeData;
+		var root = new GameObject( parent, true, source.Name ) { NetworkMode = NetworkMode.Never };
+		root.LocalPosition = ToEngine( required.Vector( "EmitterOrigin" ) );
+		var ribbon = root.AddComponent<Ribbon>();
+
+		var life = source.Value( "ParticleModuleLifetime", "Lifetime" );
+		ribbon.Lifetime = life is null || life.Peak <= 0 ? 1 : Middle( life, 0 );
+		var size = source.Value( "ParticleModuleSize", "StartSize" );
+		ribbon.Width = (size is null ? 1 : Middle( size, 0 )) * Scale;
+
+		// A point is laid every so far along the way.
+		var spaced = source.Module( "ParticleModuleSpawnPerUnit" );
+		float each = UnrealDistribution.Read( spaced?.Struct( "SpawnPerUnit" ) )?.Entry( 0, 0 ) ?? 0;
+		float spacing = each > 0 ? (spaced.Float( "UnitScalar", 50 ) / each) * Scale : 8;
+		ribbon.Spacing = Math.Clamp( spacing, 1, 64 );
+		ribbon.Most = Math.Clamp( type?.Int( "MaxParticleInTrailCount", 500 ) ?? 500, 8, 256 );
+
+		if ( LifeColor( source, out var gradient, out float brightness ) )
+		{
+			const int Steps = 8;
+			var bright = new Gradient();
+			for ( int i = 0; i <= Steps; i++ )
+			{
+				float along = i / (float)Steps;
+				var color = gradient.Evaluate( along );
+				bright.AddColor( along, new Color( color.r * brightness, color.g * brightness, color.b * brightness ) );
+				bright.AddAlpha( along, color.a );
+			}
+			ribbon.Tint = bright;
+		}
+
+		ribbon.TileLength = (type?.Float( "TilingDistance" ) ?? 0) * Scale;
+		if ( required.Object( "Material" ).Path is { } material && Content.Find( material ) is { } export )
+		{
+			var look = UnrealMaterial.Read( export, masters );
+			if ( ParticleTexture( look ) is { } picture )
+			{
+				ribbon.Texture = Texture.Load( ResourceUri( picture, "vtex" ) );
+				ribbon.Additive = look.BlendMode == "BLEND_Additive" || !HasAlpha( picture );
+			}
+		}
+		return required.Int( "EmitterLoops" ) == 0;
 	}
 
 	/// <summary>
