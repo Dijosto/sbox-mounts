@@ -126,6 +126,7 @@ public abstract partial class UnrealGameMount : BaseGameMount
 		}
 		foreach ( var world in worlds )
 			context.Add( ResourceType.Scene, world.TrimStart( '/' ), new LevelScene( world ) { Flags = parts.Contains( world ) ? ResourceFlags.DeveloperOnly : default } );
+		Levels = worlds;
 
 		IsMounted = true;
 		return Task.CompletedTask;
@@ -146,6 +147,11 @@ public abstract partial class UnrealGameMount : BaseGameMount
 	/// A position in Unreal's space, in the engine's: centimetres become inches, and Y is mirrored
 	/// because Unreal's space is left-handed.
 	/// </summary>
+	/// <summary>
+	/// Every world the game has: the levels whole, and the parts they are streamed in as.
+	/// </summary>
+	internal IReadOnlyList<string> Levels { get; private set; } = [];
+
 	internal Vector3 ToEngine( Vector3 position ) => new Vector3( position.x, -position.y, position.z ) * Scale;
 
 	internal static Vector3 ToEngineDirection( Vector3 direction ) => new( direction.x, -direction.y, direction.z );

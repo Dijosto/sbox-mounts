@@ -373,7 +373,10 @@ public abstract partial class UnrealGameMount
 		string profile = body?.String( "CollisionProfileName" ) ?? "";
 		bool solid = profile != "NoCollision" && !profile.StartsWith( "Overlap" ) && !profile.Contains( "Trigger" ) && body?.String( "CollisionEnabled" )?.EndsWith( "NoCollision" ) != true && body?.String( "CollisionEnabled" )?.EndsWith( "QueryOnly" ) != true;
 		solid = solid && model.Physics is { Parts.Count: > 0 };
-		if ( !drawn && !solid ) return;
+
+		// Left undrawn but set to cast its shadow all the same: a shape put there to shade what lies under it.
+		bool shades = !drawn && placed.Properties.Bool( "bCastHiddenShadow" ) && placed.Properties.Bool( "CastShadow", true );
+		if ( !drawn && !solid && !shades ) return;
 
 		var overrides = placed.Properties.Array( "OverrideMaterials" );
 		if ( drawn && overrides.Length > 0 && overrides[0] is UnrealObject { IsNull: false } first && Content.Find( first.Path ) is { } skin )
@@ -393,6 +396,13 @@ public abstract partial class UnrealGameMount
 			renderer.Model = model;
 			Reskin( renderer, overrides );
 			if ( !placed.Properties.Bool( "CastShadow", true ) || !placed.Properties.Bool( "bCastDynamicShadow", true ) ) renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+		}
+
+		if ( shades )
+		{
+			var shade = obj.AddComponent<ModelRenderer>();
+			shade.Model = model;
+			shade.RenderType = ModelRenderer.ShadowRenderType.ShadowsOnly;
 		}
 
 		if ( solid )

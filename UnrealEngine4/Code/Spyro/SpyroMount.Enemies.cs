@@ -94,6 +94,43 @@ public sealed partial class SpyroMount
 	}
 
 	/// <summary>
+	/// A portal, or a whirlwind out of a level: the region the game takes its player away from leads to the level
+	/// its row of the game's table names, and the mark it sets a returning player down at is somewhere to arrive.
+	/// The rest of the actor is placed as any other.
+	/// </summary>
+	void PlacePortal( GameObject parent, UnrealLevel.Placed placed )
+	{
+		if ( placed.Owner is not { } actor || actor.Struct( "PartnerPortalRow" )?.String( "RowName" ) is not { } row || row == "None" ) return;
+		if ( placed.Class == "ArrowComponent" && placed.Name is "ReturnLocator" or "FinalLocator" )
+		{
+			var mark = Stand( parent, placed );
+			mark.Name = $"{placed.OwnerName} arrival";
+			mark.IsStatic = false;
+			mark.WorldScale = 1;
+			mark.AddComponent<Arrival>().Place = placed.OwnerName;
+			return;
+		}
+		if ( placed.Class != "BoxComponent" || placed.Name != "TrasitionTrigger" ) return;
+
+		// The level whose name begins with the row's: the world that gathers its parts, which one level may itself be streamed in by another.
+		string prefix = $"/{row}_";
+		string world = Levels.Where( level => level.StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) )
+			.OrderByDescending( level => level.Contains( "MASTER", StringComparison.OrdinalIgnoreCase ) ).ThenBy( level => level.Length ).FirstOrDefault();
+		if ( world is null ) return;
+
+		var region = Stand( parent, placed );
+		region.Name = $"{placed.OwnerName} way through";
+		region.IsStatic = false;
+		region.Tags.Add( "trigger" );
+		var box = region.AddComponent<BoxCollider>();
+		box.Scale = placed.Properties.Vector( "BoxExtent", new Vector3( 32, 32, 32 ) ) * 2 * Scale;
+		box.IsTrigger = true;
+		var portal = region.AddComponent<Portal>();
+		portal.Level = $"mount://{Ident}/{world.TrimStart( '/' )}.scene";
+		portal.Arrival = actor.String( "PartnerPortalName" );
+	}
+
+	/// <summary>
 	/// An enemy placed in a world stands there as an NPC, made from what its own components were left as; the rest
 	/// of what makes up its actor is that NPC's, and is placed no other way.
 	/// </summary>
@@ -106,6 +143,7 @@ public sealed partial class SpyroMount
 			return true;
 		}
 		if ( PlaceLoot( parent, placed ) || PlaceChest( parent, placed ) ) return true;
+		PlacePortal( parent, placed );
 		if ( placed.Class == "FalconEnemyStateComponent" ) return true;
 		var siblings = placed.Level.Siblings( placed );
 		if ( !siblings.Exists( s => s.Class == "FalconEnemyComponent" ) ) return false;
