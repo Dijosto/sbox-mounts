@@ -1,6 +1,7 @@
 using Sandbox;
 using Sandbox.Mounting;
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnrealEngine4.Formats;
 
@@ -53,6 +54,13 @@ public abstract partial class UnrealGameMount : BaseGameMount
 			string source = $"{asset.Package}.{asset.Name}";
 			switch ( asset.Class )
 			{
+				case "AnimSequence":
+					if ( ReferencePath( asset.Tags.GetValueOrDefault( "Skeleton" ) ) is { } skeleton )
+					{
+						if ( !animations.TryGetValue( skeleton, out var made ) ) animations[skeleton] = made = [];
+						made.Add( source );
+					}
+					break;
 				case "StaticMesh":
 					context.Add( ResourceType.Model, path, new StaticMeshLoader( source ) );
 					break;
@@ -77,6 +85,7 @@ public abstract partial class UnrealGameMount : BaseGameMount
 	{
 		lock ( textures ) textures.Clear();
 		lock ( materials ) materials.Clear();
+		animations.Clear();
 		Content = null;
 	}
 

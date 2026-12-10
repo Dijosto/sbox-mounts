@@ -71,20 +71,29 @@ internal sealed class UnrealSkeletalMesh
 			reader.Skip( 8 + 16 ); // Texture streaming densities
 		}
 
-		Bones = new Bone[reader.ReadInt32()];
-		for ( int i = 0; i < Bones.Length; i++ ) Bones[i] = new Bone( reader.ReadName(), reader.ReadInt32(), default, default, default );
-		if ( reader.ReadInt32() != Bones.Length ) throw new InvalidDataException( "The skeleton's poses don't match its bones." );
-		for ( int i = 0; i < Bones.Length; i++ )
-		{
-			var rotation = new Vector4( reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle() );
-			Bones[i] = Bones[i] with { Rotation = rotation, Position = UnrealStaticMesh.ReadVector( reader ), Scale = UnrealStaticMesh.ReadVector( reader ) };
-		}
-		reader.Skip( reader.ReadInt32() * 12 ); // Names to indices
+		Bones = ReadBones( reader );
 
 		if ( !reader.ReadBool32() ) return; // Not cooked
 		bool colored = Properties.Bool( "bHasVertexColors" );
 		Lods = new Lod[reader.ReadInt32()];
 		for ( int i = 0; i < Lods.Length; i++ ) Lods[i] = ReadLod( reader, colored );
+	}
+
+	/// <summary>
+	/// A reference skeleton: each bone's name and parent, then where each rests, then an index of the names.
+	/// </summary>
+	internal static Bone[] ReadBones( UnrealReader reader )
+	{
+		var bones = new Bone[reader.ReadInt32()];
+		for ( int i = 0; i < bones.Length; i++ ) bones[i] = new Bone( reader.ReadName(), reader.ReadInt32(), default, default, default );
+		if ( reader.ReadInt32() != bones.Length ) throw new InvalidDataException( "The skeleton's poses don't match its bones." );
+		for ( int i = 0; i < bones.Length; i++ )
+		{
+			var rotation = new Vector4( reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle() );
+			bones[i] = bones[i] with { Rotation = rotation, Position = UnrealStaticMesh.ReadVector( reader ), Scale = UnrealStaticMesh.ReadVector( reader ) };
+		}
+		reader.Skip( reader.ReadInt32() * 12 ); // Names to indices
+		return bones;
 	}
 
 	static Lod ReadLod( UnrealReader reader, bool colored )

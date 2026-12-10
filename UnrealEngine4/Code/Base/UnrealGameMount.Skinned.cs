@@ -112,6 +112,7 @@ public abstract partial class UnrealGameMount
 					builder.AddMesh( part, l );
 				}
 			}
+			Host.AddAnimations( builder, mesh, order );
 			return builder.Create();
 		}
 
