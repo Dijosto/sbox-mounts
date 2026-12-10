@@ -1777,6 +1777,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 					continue;
 				}
 				if ( !ready[mine] || weapon.Follows ) continue;
+				// What drops from an aircraft only over the track waits until it is over it.
+				if ( weapon.OverTrack && aircraft.IsValid() && !Scene.GetAll<BloonTrack>().Any( t => NearTrack( t, aircraft.WorldPosition.WithZ( WorldPosition.z ), OverTrackWithin * BloonsTD6Mount.Scale ) ) ) continue;
 				// What may have only so many out has to wait until there are fewer.
 				if ( weapon.Limit is { } limit && Projectile.Out( Scene, GameObject, limit.Id ) >= limit.Most ) continue;
 				// What is set to fire at a spot fires there, while there are bloons about.
@@ -2021,6 +2023,9 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		}
 		return fallback;
 	}
+
+	// How near the track's middle an aircraft counts as over it, in the game's units.
+	const float OverTrackWithin = 12;
 
 	static bool NearTrack( BloonTrack track, Vector3 at, float within )
 	{

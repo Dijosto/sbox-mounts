@@ -86,6 +86,11 @@ internal sealed partial class GameModel
 		public Projectile Also { get; init; }
 
 		/// <summary>
+		/// How many it lets go one after another, and how long between each: a Bomber Ace's string of bombs.
+		/// </summary>
+		public (int Count, float Every)? OverTime { get; init; }
+
+		/// <summary>
 		/// Of projectiles let go side by side: how far ahead of the weapon they start, and how far to the side the first is.
 		/// </summary>
 		public float Ahead { get; init; }
@@ -520,6 +525,11 @@ internal sealed partial class GameModel
 		/// The most of what it throws, by its name, the tower may have out at once: a bloon trap's one.
 		/// </summary>
 		public (string Id, int Most)? Limit { get; init; }
+
+		/// <summary>
+		/// Whether it fires only while the aircraft it fires from is over the track.
+		/// </summary>
+		public bool OverTrack { get; init; }
 	}
 
 	/// <summary>
@@ -1537,6 +1547,7 @@ internal sealed partial class GameModel
 			("LimitProjectileModel", "MagusPerfectusGraveyardModel", -2),
 			("EatBloonModel", "FreezeModel", -13),
 			("CloseTargetTrackModel", "FigureEightPatternModel", -8),
+			("CheckAirUnitOverTrackModel", "CreateSoundOnProjectileCreatedModel", -7),
 			("DamageModifierWrathModel", "DamageModel", 13),
 			("ProjectileCreateEffectOnEmitModel", "ProjectileFilterModel", -2),
 			("ChangeDamageTypeModel", "CreateEffectOnAbilityEndModel", -4),
@@ -3350,6 +3361,7 @@ internal sealed partial class GameModel
 				(int From, int To, bool Random)? cycle = null;
 				bool aloft = false;
 				(string, int)? limit = null;
+				bool overTrack = false;
 				(float Every, int Count)? bursts = null;
 				int aircraftState = -1, alsoFires = -1;
 				(int States, int From)? turns = null;
@@ -3357,6 +3369,8 @@ internal sealed partial class GameModel
 				{
 					var held = Holding( behaviour );
 					if ( held?.Known == "FireFromAirUnitModel" ) aloft = true;
+					// It lets go only while its aircraft is over the track.
+					if ( held?.Known == "CheckAirUnitOverTrackModel" ) overTrack = true;
 					// What it may have out at once: the projectile's name, how many, a wait in frames and two flags.
 					if ( held?.Known == "LimitProjectileModel" && Row( held, behaviour, "ziibb" ) is var most && most[0] is string { Length: > 0 } limited ) limit = (limited, (int)most[1]);
 					// The weapon of the attack that stands in for it.
@@ -3422,7 +3436,8 @@ internal sealed partial class GameModel
 						complaints.Add( e.Message );
 					}
 				}
-				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin, Alternates = [.. alternates.OrderByDescending( a => a.Priority )], SecondFired = second, Animation = weaponAnimations.GetValueOrDefault( weapon, -1 ), Cycle = cycle ?? Taking( turns, weaponAnimations.GetValueOrDefault( weapon, -1 ) ), FromAircraft = aloft, Limit = limit, Burst = bursts, AircraftState = aircraftState, AlsoFires = alsoFires, Follows = standsIn } );
+				if ( bursts is null && let.OverTime is { } overTime ) bursts = (overTime.Every, overTime.Count);
+				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin, Alternates = [.. alternates.OrderByDescending( a => a.Priority )], SecondFired = second, Animation = weaponAnimations.GetValueOrDefault( weapon, -1 ), Cycle = cycle ?? Taking( turns, weaponAnimations.GetValueOrDefault( weapon, -1 ) ), FromAircraft = aloft, OverTrack = overTrack, Limit = limit, Burst = bursts, AircraftState = aircraftState, AlsoFires = alsoFires, Follows = standsIn } );
 				places.Add( place );
 			}
 			// A weapon with another to stand in for it has that one fire instead, from its own side, when the target is there.
@@ -4255,6 +4270,12 @@ internal sealed partial class GameModel
 					// Its behaviours, and another projectile let go with each.
 					case "MultiEmissionModel":
 						return Emission.One with { Also = ReadProjectile( (int)Row( section, id, "o|o" )[1], 1 ) is { Useful: true } also ? also : null };
+					// Its behaviours, how many one after another and how long between, an effect, and a wait first.
+					case "EmissionOverTimeModel":
+					{
+						var row = Row( section, id, "o|ifof" );
+						return (int)row[1] > 1 ? Emission.One with { OverTime = ((int)row[1], (float)row[2]) } : Emission.One;
+					}
 					case "RandomArcEmissionModel":
 						if ( section.End - section.Body != (Start + 14 + 8) * (long)section.Count ) break;
 						at = section.Body + Start * section.Count + 14 * (id - section.First);

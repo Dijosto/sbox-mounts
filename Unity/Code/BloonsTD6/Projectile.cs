@@ -153,6 +153,8 @@ public sealed class Projectile : Component
 			Jump( thrower, model, target, lands, heading, depth );
 			return;
 		}
+		// What falls to the ground lies falling until it lands, and goes off then if nothing says it lasts longer.
+		if ( !moves && model.FallsFor > 0 && model.Age <= 0 ) model = model with { Age = model.FallsFor };
 		if ( !moves && (carried || model.Age <= GameModel.Projectile.Brief) )
 		{
 			// A blow that doesn't fly lands towards what it is aimed at, at its height, as far out as still leaves it in range.
