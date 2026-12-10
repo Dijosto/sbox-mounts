@@ -104,8 +104,8 @@ public abstract partial class UnrealGameMount
 
 	bool BuildEmitter( GameObject parent, UnrealParticleSystem.Emitter source )
 	{
-		// Ribbons, trails and beams are drawn between particles, not as them.
-		if ( source.Type is "ParticleModuleTypeDataRibbon" or "ParticleModuleTypeDataAnimTrail" or "ParticleModuleTypeDataBeam2" ) return false;
+		// Ribbons and trails are drawn between particles, not as them.
+		if ( source.Type is "ParticleModuleTypeDataRibbon" or "ParticleModuleTypeDataAnimTrail" ) return false;
 		var required = source.Required;
 		var spawn = source.Module( "ParticleModuleSpawn" );
 		var rate = UnrealDistribution.Read( spawn?.Struct( "Rate" ) );
@@ -120,6 +120,8 @@ public abstract partial class UnrealGameMount
 			burstLow += (low >= 0 ? low : count) * burstScale;
 		}
 		if ( (rate is null || rate.Peak * rateScale <= 0) && burstHigh <= 0 ) return false;
+
+		if ( source.Type == "ParticleModuleTypeDataBeam2" ) return BuildBeam( parent, source, rate, rateScale, (int)burstHigh );
 
 		bool mesh = source.Type == "ParticleModuleTypeDataMesh";
 		var root = new GameObject( parent, true, source.Name ) { NetworkMode = NetworkMode.Never };
@@ -191,6 +193,95 @@ public abstract partial class UnrealGameMount
 	}
 
 	/// <summary>
+	/// A beam emitter: strands from where its source module puts them to where its target module does, each
+	/// bent as its noise module throws it and narrowed along its length as its taper says.
+	/// </summary>
+	bool BuildBeam( GameObject parent, UnrealParticleSystem.Emitter source, UnrealDistribution rate, float rateScale, int burst )
+	{
+		var required = source.Required;
+		var type = source.TypeData;
+		// Each end is somewhere in the box its module gives it. A beam whose far end no module sets runs its
+		// distance out along the emitter; one whose ends the game sets as it plays is not there until it does.
+		BBox Box( UnrealDistribution value ) => BBox.FromPoints( [
+			ToEngine( new Vector3( value.Entry( 0, 0 ), value.Entry( 0, 1 ), value.Entry( 0, 2 ) ) ),
+			ToEngine( new Vector3( value.Entry( 0, 0, true ), value.Entry( 0, 1, true ), value.Entry( 0, 2, true ) ) )] );
+		var from = source.Value( "ParticleModuleBeamSource", "Source" ) is { } start ? Box( start ) : new BBox( Vector3.Zero, Vector3.Zero );
+		float reach = UnrealDistribution.Read( type?.Struct( "Distance" ) )?.Entry( 0, 0 ) ?? 0;
+		var to = source.Value( "ParticleModuleBeamTarget", "Target" ) is { } end && type?.String( "BeamMethod", "PEB2M_Target" ) != "PEB2M_Distance"
+			? Box( end )
+			: from.Translate( ToEngine( new Vector3( reach, 0, 0 ) ) );
+		if ( from.Size.Length + to.Size.Length + from.Center.Distance( to.Center ) < 0.01f ) return false;
+
+		var root = new GameObject( parent, true, source.Name ) { NetworkMode = NetworkMode.Never };
+		root.LocalPosition = ToEngine( required.Vector( "EmitterOrigin" ) );
+		var beam = root.AddComponent<Beam>();
+		beam.From = from;
+		beam.To = to;
+
+		float duration = Math.Max( required.Float( "EmitterDuration", 1 ), 0.01f );
+		int loops = required.Int( "EmitterLoops" );
+		var life = source.Value( "ParticleModuleLifetime", "Lifetime" );
+		beam.Lifetime = life is null || life.Peak <= 0 ? new Vector2( duration, duration ) : new Vector2( life.Entry( 0, 0 ), life.Entry( 0, 0, true ) );
+		beam.Delay = required.Float( "EmitterDelay" );
+		beam.Duration = duration * Math.Max( loops, 1 );
+		beam.Loop = loops == 0;
+		beam.Rate = (rate?.Peak ?? 0) * rateScale;
+		beam.Burst = burst;
+		beam.Most = Math.Max( type?.Int( "MaxBeamCount", 1 ) ?? 1, 1 );
+
+		if ( source.Module( "ParticleModuleBeamNoise" ) is { } noise && UnrealDistribution.Read( noise.Struct( "NoiseRange" ) ) is { } range )
+		{
+			int most = noise.Int( "Frequency" );
+			beam.Bends = new Vector2( noise.Bool( "bLowFreq_Enabled" ) ? Math.Min( noise.Int( "Frequency_LowRange" ), most ) : most, most );
+			float wide = UnrealDistribution.Read( noise.Struct( "NoiseRangeScale" ) )?.Entry( 0, 0 ) ?? 1;
+			var one = ToEngine( new Vector3( range.Entry( 0, 0 ), range.Entry( 0, 1 ), range.Entry( 0, 2 ) ) ) * wide;
+			var other = ToEngine( new Vector3( range.Entry( 0, 0, true ), range.Entry( 0, 1, true ), range.Entry( 0, 2, true ) ) ) * wide;
+			beam.SwayLow = Vector3.Min( one, other );
+			beam.SwayHigh = Vector3.Max( one, other );
+			beam.Smooth = noise.Bool( "bSmooth" ) || noise.Bool( "bUseNoiseTangents" );
+		}
+
+		// How wide a strand is, narrowed along its length where it tapers.
+		var size = source.Value( "ParticleModuleSize", "StartSize" );
+		float width = (size is null ? 1 : Middle( size, 0 )) * Scale;
+		var taper = UnrealDistribution.Read( type?.Struct( "TaperScale" ) );
+		float factor = UnrealDistribution.Read( type?.Struct( "TaperFactor" ) )?.Entry( 0, 0 ) ?? 1;
+		if ( taper is null || type.String( "TaperMethod", "PEBTM_None" ) == "PEBTM_None" ) beam.Width = width;
+		else
+		{
+			const int Steps = 8;
+			var curve = new Curve();
+			for ( int i = 0; i <= Steps; i++ )
+			{
+				float along = i / (float)Steps;
+				curve.AddPoint( new Curve.Frame( along, width * taper.At( along * factor, 0 ) ) { Mode = Curve.HandleMode.Linear } );
+			}
+			beam.Width = curve;
+		}
+
+		if ( LifeColor( source, out var gradient, out float brightness ) )
+		{
+			beam.Tint = gradient;
+			beam.Brightness = brightness;
+		}
+
+		// The picture runs once along a strand, or as many times as it is tiled, or once every so far.
+		int tiles = type?.Int( "TextureTile" ) ?? 0;
+		beam.Tiles = Math.Max( tiles, 1 );
+		beam.TileLength = (type?.Float( "TextureTileDistance" ) ?? 0) * Scale;
+		if ( required.Object( "Material" ).Path is { } material && Content.Find( material ) is { } export )
+		{
+			var look = UnrealMaterial.Read( export, masters );
+			if ( ParticleTexture( look ) is { } picture )
+			{
+				beam.Texture = Texture.Load( ResourceUri( picture, "vtex" ) );
+				beam.Additive = look.BlendMode == "BLEND_Additive" || !HasAlpha( picture );
+			}
+		}
+		return beam.Loop;
+	}
+
+	/// <summary>
 	/// The frame of its sheet a sprite shows: one picked at random, or the sheet played through its life.
 	/// </summary>
 	static void ApplyFrames( ParticleEffect effect, UnrealParticleSystem.Emitter source, int frames )
@@ -255,14 +346,24 @@ public abstract partial class UnrealGameMount
 	/// </summary>
 	static void ApplyColor( ParticleEffect effect, UnrealParticleSystem.Emitter source )
 	{
+		if ( !LifeColor( source, out var gradient, out float brightness ) ) return;
+		effect.ApplyColor = true;
+		effect.Brightness = brightness;
+		effect.Gradient = new ParticleGradient { Type = ParticleGradient.ValueType.Gradient, Evaluation = ParticleGradient.EvaluationType.Life, GradientA = gradient };
+	}
+
+	static bool LifeColor( UnrealParticleSystem.Emitter source, out Gradient gradient, out float brightness )
+	{
 		const int Steps = 16;
+		gradient = default;
+		brightness = 1;
 		var start = source.Value( "ParticleModuleColor", "StartColor" );
 		var startAlpha = source.Value( "ParticleModuleColor", "StartAlpha" );
 		var over = source.Value( "ParticleModuleColorOverLife", "ColorOverLife" );
 		var overAlpha = source.Value( "ParticleModuleColorOverLife", "AlphaOverLife" );
 		var scale = source.Value( "ParticleModuleColorScaleOverLife", "ColorScaleOverLife" );
 		var scaleAlpha = source.Value( "ParticleModuleColorScaleOverLife", "AlphaScaleOverLife" );
-		if ( start is null && over is null && scale is null && startAlpha is null && overAlpha is null && scaleAlpha is null ) return;
+		if ( start is null && over is null && scale is null && startAlpha is null && overAlpha is null && scaleAlpha is null ) return false;
 
 		var colors = new Vector3[Steps + 1];
 		var alphas = new float[Steps + 1];
@@ -280,17 +381,15 @@ public abstract partial class UnrealGameMount
 			peak = MathF.Max( peak, MathF.Max( colors[i].x, MathF.Max( colors[i].y, colors[i].z ) ) );
 		}
 
-		float brightness = MathF.Max( peak, 1 );
-		var gradient = new Gradient();
+		brightness = MathF.Max( peak, 1 );
+		gradient = new Gradient();
 		for ( int i = 0; i <= Steps; i++ )
 		{
 			float time = i / (float)Steps;
 			gradient.AddColor( time, new Color( colors[i].x / brightness, colors[i].y / brightness, colors[i].z / brightness ) );
 			gradient.AddAlpha( time, alphas[i] );
 		}
-		effect.ApplyColor = true;
-		effect.Brightness = brightness;
-		effect.Gradient = new ParticleGradient { Type = ParticleGradient.ValueType.Gradient, Evaluation = ParticleGradient.EvaluationType.Life, GradientA = gradient };
+		return true;
 	}
 
 	static float Mid( UnrealDistribution value, float time, int channel ) => (value.At( time, channel ) + value.At( time, channel, true )) * 0.5f;
