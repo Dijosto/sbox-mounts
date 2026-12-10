@@ -406,6 +406,11 @@ internal sealed partial class GameModel
 		public bool PassesFrozen;
 
 		/// <summary>
+		/// How many times as much the tower that throws it hurts a bloon it has marked, and for how long: a Desperado's mark.
+		/// </summary>
+		public (float Times, float For)? MarksFor;
+
+		/// <summary>
 		/// Whether only the bloon it was aimed at goes on being hurt: what a falcon carries, not the rest it grabbed.
 		/// </summary>
 		public bool WearsTargetOnly;
@@ -643,6 +648,11 @@ internal sealed partial class GameModel
 		/// Whether its helicopter can be set to chase the bloons it attacks, rather than wait where it is sent.
 		/// </summary>
 		public bool Pursues { get; init; }
+
+		/// <summary>
+		/// Whether it leaves alone bloons it has marked already.
+		/// </summary>
+		public bool PassesMarked { get; init; }
 
 		/// <summary>
 		/// How far to either side of the track's middle what it throws onto the track can land.
@@ -1625,6 +1635,7 @@ internal sealed partial class GameModel
 			("FilterIfAttackHasTargetModel", "FilterGlueLevelModel", 1),
 			("AttackMinimumRangeModel", "AttackModel", 4),
 			("PursuitSettingModel", "FigureEightPatternModel", 13),
+			("DesperadoMarkModel", "DamageStateModel", 3),
 			("DamageModifierWrathModel", "DamageModel", 13),
 			("ProjectileCreateEffectOnEmitModel", "ProjectileFilterModel", -2),
 			("ChangeDamageTypeModel", "CreateEffectOnAbilityEndModel", -4),
@@ -3394,7 +3405,7 @@ internal sealed partial class GameModel
 			(float, float, bool)? sector = null;
 			bool passesFrozen = false;
 			float nearest = 0;
-			bool pursues = false;
+			bool pursues = false, passesMarked = false;
 			string leavesTo = null;
 			float offTrack = 0;
 			Effect? onParent = null;
@@ -3426,6 +3437,8 @@ internal sealed partial class GameModel
 						if ( Holding( each ) is { Known: "FilterTargetAngleModel" } angle && Row( angle, each, "ffb" ) is var slice && (float)slice[0] is > 0 and < 360 )
 							sector = ((float)slice[0], (float)slice[1], (bool)slice[2]);
 						else if ( Holding( each ) is { Known: "FilterFrozenBloonsModel" } ) passesFrozen = true;
+						else if ( Holding( each ) is { Known: "FilterMutatedTargetModel" } mutated && Row( mutated, each, "zob" ) is var by && !(bool)by[2]
+							&& (Strings( (int)by[1] ) is { Length: > 0 } ids ? ids : [(string)by[0] ?? ""]).Contains( "DesperadoMark" ) ) passesMarked = true;
 						// The attack whose having a target holds this one back.
 						else if ( Holding( each ) is { Known: "FilterIfAttackHasTargetModel" } other ) leavesTo = (string)Row( other, each, "z" )[0];
 				}
@@ -3551,7 +3564,7 @@ internal sealed partial class GameModel
 				int other = weapons[i].AlsoFires >= 0 ? places.IndexOf( weapons[i].AlsoFires ) : -1;
 				if ( other >= 0 && other != i && weapons[other].Follows ) weapons[i] = weapons[i] with { Then = weapons[other] };
 			}
-			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned, Places = spotted, ClosestTrack = closest, Sector = sector, PassesFrozen = passesFrozen, Nearest = nearest, LeavesTo = leavesTo, Pursues = pursues, Name = section.Names?[id - section.First], OffTrack = offTrack, OnParent = onParent, Point = aimPoint };
+			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned, Places = spotted, ClosestTrack = closest, Sector = sector, PassesFrozen = passesFrozen, Nearest = nearest, LeavesTo = leavesTo, Pursues = pursues, PassesMarked = passesMarked, Name = section.Names?[id - section.First], OffTrack = offTrack, OnParent = onParent, Point = aimPoint };
 		}
 
 		// AlternateProjectileModel: projectile, emission, interval, animation, priority. AlternatingEjectEffectModel:
@@ -4118,6 +4131,8 @@ internal sealed partial class GameModel
 						// What the bloon carries while it has this: a projectile, and how it is let go.
 						if ( Holding( given ) is { Known: "CarryProjectileModel" } carry && depth < Deepest && ReadProjectile( (int)Row( carry, given, "oo" )[0], depth + 1 ) is { } carried && carried.Damages )
 							projectile.GivesCarry = (carried, (float)row[4]);
+						// How many times as much the tower that marked it hurts it.
+						if ( Holding( given ) is { Known: "DesperadoMarkModel" } mark ) projectile.MarksFor = ((float)Row( mark, given, "f" )[0], (float)row[4]);
 						if ( Holding( given ) is not { Known: "DamageOverTimeModel" } dots ) continue;
 						// Damage, how many at a time, what stops it (and stopped it at first), how often, what is
 						// shown and for how long, whether it starts at once, whether that turns with the bloon,

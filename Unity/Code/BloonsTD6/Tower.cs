@@ -1870,6 +1870,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 			}
 			if ( attack.Sector is { } sector && !InSector( sector, from, bloon.WorldPosition ) ) continue;
 			if ( attack.PassesFrozen && bloon.IsFrozen ) continue;
+			if ( attack.PassesMarked && bloon.MarkedBy( GameObject ) > 1 ) continue;
 			if ( attack.Nearest > 0 && bloon.WorldPosition.WithZ( 0 ).Distance( from.WithZ( 0 ) ) < attack.Nearest * BloonsTD6Mount.Scale ) continue;
 			if ( target is null || Before( bloon, target, from ) ) target = bloon;
 		}

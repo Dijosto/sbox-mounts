@@ -471,10 +471,12 @@ public sealed class Projectile : Component
 		Pushes( model, bloon );
 		// Icicles it leaves the bloon carrying, for those that run into it.
 		if ( model.GivesCarry is { } carry ) bloon.Carry( carry.Carried, carry.For, thrower );
+		// A Desperado's mark: what marked it hurts it more from now on.
+		if ( model.MarksFor is { } marking ) bloon.MarkBy( thrower, marking.Times, marking.For );
 		var freed = born ?? [];
 		int before = freed.Count;
 		foreach ( var mark in model.OnPop ) bloon.Mark( mark, thrower );
-		bool hurt = !model.Damages || bloon.Hurt( ForCash( model, model.DamageTo( bloon.Stats ) ) + Wrath( model ), model.CantPop, thrower, freed );
+		bool hurt = !model.Damages || bloon.Hurt( ForCash( model, model.DamageTo( bloon.Stats ) ) * bloon.MarkedBy( thrower ) + Wrath( model ), model.CantPop, thrower, freed );
 		// A bloonscrapper's draws it in, unless it is of what it leaves.
 		if ( model.SucksBut is { } leaves && bloon.IsValid() && bloon.Health > 0 && !Array.Exists( leaves, bloon.Stats.Has ) && thrower.IsValid() && thrower.GetComponent<Tower>() is { } scrapper ) scrapper.Suck( bloon );
 		// A shrink potion turns it into another bloon.

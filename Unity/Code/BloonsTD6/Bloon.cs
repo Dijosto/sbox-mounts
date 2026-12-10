@@ -515,6 +515,22 @@ public sealed partial class Bloon : BaseNpc
 
 	readonly List<Spike> spikes = [];
 
+	// The towers that have marked it, how many times as much each hurts it, and until when.
+	readonly Dictionary<GameObject, (float Times, TimeUntil Ends)> markedBy = [];
+
+	/// <summary>
+	/// Marks it for a tower, which hurts it so many times as much while it lasts.
+	/// </summary>
+	internal void MarkBy( GameObject tower, float times, float lasts )
+	{
+		if ( tower.IsValid() && times > 0 ) markedBy[tower] = (times, lasts > 0 ? lasts : 1);
+	}
+
+	/// <summary>
+	/// How many times as much a tower hurts it, for having marked it.
+	/// </summary>
+	internal float MarkedBy( GameObject tower ) => tower.IsValid() && markedBy.TryGetValue( tower, out var by ) && !by.Ends ? by.Times : 1;
+
 	/// <summary>
 	/// Has it carry something that hurts the bloons that run into it, for so long: one of a kind at a time.
 	/// </summary>
