@@ -23,6 +23,58 @@ public abstract partial class UnrealGameMount
 
 	Material DefaultMaterial => Material.Load( "materials/default.vmat" );
 
+	/// <summary>
+	/// One piece of a mesh made to break apart. Such a mesh is saved skinned, a bone to each piece; a piece is the
+	/// triangles of its bone, a solid thing to be thrown. It is drawn with the materials of the whole mesh it is
+	/// the pieces of, as the mesh's own are set only as it breaks.
+	/// </summary>
+	internal sealed class ChunkLoader( string source, string bone, string whole ) : ResourceLoader<UnrealGameMount>
+	{
+		protected override object Load()
+		{
+			var mesh = new UnrealSkeletalMesh( Host.Content.Find( source ) );
+			var slots = whole is null ? [] : new UnrealStaticMesh( Host.Content.Find( whole ) ).Properties.Array( "StaticMaterials" );
+			var builder = Model.Builder.WithName( Path );
+			var lod = mesh.Lods[0];
+			var corners = new List<Vector3>();
+			int drawn = 0;
+			foreach ( var section in lod.Sections )
+			{
+				if ( section.Triangles == 0 || section.Disabled || section.BoneMap.Length == 0 || mesh.Bones[section.BoneMap[0]].Name != bone ) continue;
+				var vertices = new List<Vertex>( section.Vertices );
+				var bounds = new BBox();
+				for ( int i = section.FirstVertex; i < section.FirstVertex + section.Vertices; i++ )
+				{
+					var position = Host.ToEngine( lod.Positions[i] );
+					bounds = vertices.Count == 0 ? new BBox( position, position ) : bounds.AddPoint( position );
+					var tangent = lod.Tangents[i];
+					vertices.Add( new Vertex
+					{
+						Position = position,
+						Normal = ToEngineDirection( lod.Normals[i] ),
+						Tangent = new Vector4( ToEngineDirection( new Vector3( tangent.x, tangent.y, tangent.z ) ), -tangent.w ),
+						Uv = lod.TexCoords[0][i],
+						Uv2 = lod.TexCoords[Math.Min( 1, lod.TexCoords.Length - 1 )][i],
+						Color = Color32.White
+					} );
+					corners.Add( position );
+				}
+				var indices = new int[section.Triangles * 3];
+				for ( int i = 0; i < indices.Length; i++ ) indices[i] = (int)lod.Indices[section.FirstIndex + i] - section.FirstVertex;
+
+				// The faces a piece has of the whole come first, then those the break gave it.
+				var slot = slots.Length == 0 ? null : slots[Math.Min( drawn, slots.Length - 1 )] as UnrealProperties;
+				var part = new Mesh( Host.LoadMaterial( slot?.Object( "MaterialInterface" ).Path ) ?? Host.DefaultMaterial ) { Bounds = bounds };
+				part.CreateVertexBuffer( vertices.Count, vertices );
+				part.CreateIndexBuffer( indices.Length, indices );
+				builder.AddMesh( part );
+				drawn++;
+			}
+			if ( corners.Count >= 4 ) builder.AddCollisionHull( corners.ToArray() );
+			return builder.Create();
+		}
+	}
+
 	sealed class StaticMeshLoader( string source ) : ResourceLoader<UnrealGameMount>
 	{
 		protected override object Load()

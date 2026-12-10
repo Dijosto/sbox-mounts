@@ -17,8 +17,48 @@ public sealed partial class SpyroMount
 	/// Lists an item for every blueprint of something to pick up, and notes which kind of the game's inventory each is:
 	/// what a chest or an enemy holds is said by kind.
 	/// </summary>
+	// What a thing that breaks breaks into, by its class: its pieces' models and the effect of its breaking.
+	readonly Dictionary<string, (List<string> Pieces, string Effect)> breaks = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>
+	/// Sets out the pieces of every chest: the mesh a chest's class names to break apart, a model to each piece.
+	/// </summary>
+	void AddBreaks( MountContext context, List<string> blueprints )
+	{
+		foreach ( string blueprint in blueprints.OrderBy( b => b, StringComparer.OrdinalIgnoreCase ) )
+		{
+			if ( !blueprint.Contains( "/TreasureChest/", StringComparison.OrdinalIgnoreCase ) ) continue;
+			try
+			{
+				ClassComponents( blueprint, out var defaults );
+				if ( defaults.Object( "VFX_DestructibleMesh" ).Path is not { } broken ) continue;
+				var mesh = new UnrealSkeletalMesh( Content.Find( broken ) );
+				string whole = Referred( blueprint, "StaticMesh" );
+				var pieces = new List<string>();
+
+				// The first piece is the whole of it, unbroken; the rest are what that breaks into.
+				var named = mesh.Lods[0].Sections.Where( s => s.BoneMap.Length > 0 && s.Triangles > 0 ).Select( s => mesh.Bones[s.BoneMap[0]].Name ).Distinct().ToList();
+				foreach ( string bone in named.Skip( 1 ) )
+				{
+					string path = $"{ResourcePath( broken )}/{bone.ToLowerInvariant()}.vmdl";
+					context.Add( ResourceType.Model, path, new ChunkLoader( broken, bone, whole ) );
+					pieces.Add( $"mount://{Ident}/{path}" );
+				}
+				string effect = null;
+				foreach ( var item in mesh.Properties.Array( "FractureEffects" ) )
+					if ( item is UnrealProperties fracture && fracture.Object( "ParticleSystem" ).Path is { } burst ) effect = ResourceUri( burst, "prefab" );
+				breaks[blueprint[(blueprint.LastIndexOf( '/' ) + 1)..] + "_C"] = (pieces, effect);
+			}
+			catch ( Exception e )
+			{
+				Log.Warning( $"{blueprint} pieces: {e.Message}" );
+			}
+		}
+	}
+
 	void AddLoot( MountContext context, List<string> blueprints )
 	{
+		AddBreaks( context, blueprints );
 		foreach ( string blueprint in blueprints.OrderBy( b => b, StringComparer.OrdinalIgnoreCase ) )
 		{
 			string name = blueprint[(blueprint.LastIndexOf( '/' ) + 1)..];
@@ -225,6 +265,7 @@ public sealed partial class SpyroMount
 		var chest = go.AddComponent<Breakable>();
 		chest.BreakSound = SoundEventUri( actor.Object( "BreakSound" ).Path );
 		chest.Holds = Holds( placed );
+		if ( placed.OwnerClass is { } type && breaks.TryGetValue( type, out var broken ) ) (chest.Pieces, chest.BreakEffect) = (broken.Pieces, broken.Effect);
 		chest.Breaks = new[] { "breakOnCharge?", "breakOnFlame?", "breakOnHeadbash?", "breakOnSuperCharge?", "breakOnSuperFlame?" }.Any( way => actor.Bool( way ) );
 		return true;
 	}
