@@ -125,4 +125,36 @@ public abstract partial class UnrealGameMount
 		float bright = placed.Properties.Float( "Brightness", 1 );
 		probe.TintColor = new Color( bright, bright, bright );
 	}
+
+	/// <summary>
+	/// A level's fog: the haze that takes what is far off toward its colour. Unreal's thickens toward the ground
+	/// as well; a level is played near the height its fog is set at, where it is as thick as it is given.
+	/// </summary>
+	void PlaceFog( GameObject parent, UnrealLevel.Placed placed )
+	{
+		if ( !placed.Properties.Bool( "bVisible", true ) ) return;
+		float density = placed.Properties.Float( "FogDensity", 0.02f );
+		if ( density <= 0 ) return;
+		var go = Stand( parent, placed );
+		var everywhere = go.AddComponent<PostProcessVolume>();
+		everywhere.SceneVolume = new Sandbox.Volumes.SceneVolume { Type = Sandbox.Volumes.SceneVolume.VolumeTypes.Infinite };
+
+		var fog = go.AddComponent<Fog>();
+		fog.Mode = Sandbox.Rendering.FogMode.Exponential;
+		fog.StartDistance = placed.Properties.Float( "StartDistance" ) * Scale;
+
+		// Unreal's density is the share of light lost over ten metres; this is the distance all but a third is lost over.
+		fog.AttenuationDistance = 1000 / density * Scale;
+		fog.MaximumOpacity = placed.Properties.Float( "FogMaxOpacity", 1 );
+		fog.ColorSource = FogColorSource.Constant;
+		fog.Color = placed.Properties.Get( "FogInscatteringColor" ) is Color tint ? tint.WithAlpha( 1 ) : new Color( 0.447f, 0.638f, 1 );
+		fog.SunLightingEnabled = false;
+
+		// Past its cutoff nothing is fogged, and the sky is past it.
+		if ( placed.Properties.Float( "FogCutoffDistance" ) is > 0 and var cutoff )
+		{
+			fog.MaxDistance = cutoff * Scale;
+			fog.SkyAffect = 0;
+		}
+	}
 }

@@ -350,6 +350,54 @@ public abstract partial class UnrealGameMount
 		material.Set( $"g_v{input}Use", new Vector2( IsSrgb( path ) ? 2 : 1, channel ) );
 	}
 
+	/// <summary>
+	/// A decal: a picture thrown onto whatever lies within its box, along the box's length. Its picture is its
+	/// material's colour texture, with the material's normals and tint; a material that draws its decal with no
+	/// picture, from its graph alone, has nothing to throw.
+	/// </summary>
+	void PlaceDecal( GameObject parent, UnrealLevel.Placed placed )
+	{
+		if ( !placed.Properties.Bool( "bVisible", true ) ) return;
+		if ( placed.Properties.Object( "DecalMaterial" ).Path is not { } path || Content.Find( path ) is not { } export ) return;
+		var source = UnrealMaterial.Read( export, masters );
+		var inputs = FindInputs( source );
+
+		// A decal's master often samples its one picture without naming it.
+		string picture = inputs.Color;
+		if ( picture is null )
+			foreach ( var (texture, sampler) in source.Samples )
+				if ( picture is null && sampler == "SAMPLERTYPE_Color" ) picture = texture;
+		if ( picture is null ) return;
+		if ( !source.Textures.TryGetValue( picture, out var colour ) ) colour = picture.StartsWith( '/' ) ? picture : null;
+		if ( colour is null || LoadTexture( colour ) is not { } drawn ) return;
+
+		var definition = new DecalDefinition
+		{
+			ColorTexture = drawn,
+			Width = 1,
+			Height = 1,
+			Tint = Vector( source, "Tint Color", "Color Tint", "Tint", "Albedo Tint", "Color" ) is { } tint ? tint.WithAlpha( 1 ) : Color.White,
+			BlendMode = source.BlendMode switch
+			{
+				"BLEND_Modulate" => Sandbox.Rendering.DecalBlendMode.Multiply,
+				"BLEND_Additive" => Sandbox.Rendering.DecalBlendMode.Additive,
+				_ => Sandbox.Rendering.DecalBlendMode.Alpha
+			},
+			// Kept in the scene it is placed in: it is no file of its own.
+			EmbeddedResource = new Sandbox.Resources.EmbeddedResource { ResourceCompiler = "embed" }
+		};
+		if ( inputs.Normal is not null && source.Textures.TryGetValue( inputs.Normal, out var bumps ) && LoadTexture( bumps ) is { } normal ) definition.NormalTexture = normal;
+
+		// The box is given by half its size: its length is the way the decal is thrown.
+		var go = Stand( parent, placed );
+		var size = placed.Properties.Vector( "DecalSize", new Vector3( 128, 256, 256 ) ) * 2 * Scale;
+		var decal = go.AddComponent<Decal>();
+		decal.Decals = [definition];
+		decal.Depth = size.x;
+		decal.Size = new Vector2( size.y, size.z );
+		decal.Rotation = 0;
+	}
+
 	sealed class MaterialLoader( string source ) : ResourceLoader<UnrealGameMount>
 	{
 		protected override object Load() => Host.LoadMaterial( source );
