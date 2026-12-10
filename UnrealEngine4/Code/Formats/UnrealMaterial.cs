@@ -168,8 +168,34 @@ internal sealed class UnrealMaterial
 
 		for ( int i = 0; i < package.Imports.Length; i++ )
 		{
-			if ( package.Imports[i].ClassName != "MaterialFunction" ) continue;
-			ReadParameters( material, package.Content.Package( package.ObjectPackage( -i - 1 ) ), seen );
+			if ( package.Imports[i].ClassName == "MaterialFunction" ) ReadParameters( material, package.Content.Package( package.ObjectPackage( -i - 1 ) ), seen );
+			if ( package.Imports[i].ClassName == "MaterialParameterCollection" ) ReadCollection( material, package.Content.Package( package.ObjectPackage( -i - 1 ) ) );
+		}
+	}
+
+	/// <summary>
+	/// Adds the values of a parameter collection: what a level's materials share, such as the colour of its grass.
+	/// A material's own parameter of the same name stands.
+	/// </summary>
+	static void ReadCollection( UnrealMaterial material, UnrealPackage package )
+	{
+		if ( package is null ) return;
+		foreach ( var export in package.Exports )
+		{
+			if ( package.ClassName( export ) != "MaterialParameterCollection" ) continue;
+			UnrealProperties properties;
+			try
+			{
+				properties = new UnrealExport( package, export ).Properties();
+			}
+			catch ( Exception )
+			{
+				continue;
+			}
+			foreach ( var entry in properties.Array( "ScalarParameters" ) )
+				if ( entry is UnrealProperties scalar && scalar.String( "ParameterName" ) is { } name ) material.Scalars.TryAdd( name, scalar.Float( "DefaultValue" ) );
+			foreach ( var entry in properties.Array( "VectorParameters" ) )
+				if ( entry is UnrealProperties vector && vector.String( "ParameterName" ) is { } name ) material.Vectors.TryAdd( name, vector.Get<Color>( "DefaultValue" ) );
 		}
 	}
 

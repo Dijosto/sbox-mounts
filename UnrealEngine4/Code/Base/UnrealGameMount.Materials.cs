@@ -210,13 +210,29 @@ public abstract partial class UnrealGameMount
 	static Color? Colored( UnrealMaterial material )
 	{
 		string[] words = ["color", "albedo", "diffuse"];
-		string[] unless = ["emissive", "glow", "sun", "halo", "subsurface", "specular", "light", "horizon", "zenith", "sky", "fog", "rim", "shadow", "fresnel", "outline"];
+		string[] unless = ["emissive", "glow", "foam", "sun", "halo", "subsurface", "specular", "light", "horizon", "zenith", "sky", "fog", "rim", "shadow", "fresnel", "outline"];
 		string found = null;
 		foreach ( var name in material.Vectors.Keys )
 		{
 			if ( !Array.Exists( words, w => name.Contains( w, StringComparison.OrdinalIgnoreCase ) ) ) continue;
 			if ( Array.Exists( unless, w => name.Contains( w, StringComparison.OrdinalIgnoreCase ) ) ) continue;
 			if ( found is null || string.CompareOrdinal( name, found ) < 0 ) found = name;
+		}
+
+		// Colours named as parts of one thing, as a waterfall's body and its streaks are, are that thing's between them.
+		if ( found is not null && found.IndexOf( " - ", StringComparison.Ordinal ) is > 0 and var dash )
+		{
+			string group = found[..(dash + 3)];
+			var sum = Vector3.Zero;
+			int count = 0;
+			foreach ( var (name, color) in material.Vectors )
+			{
+				if ( !name.StartsWith( group, StringComparison.OrdinalIgnoreCase ) || !Array.Exists( words, w => name.Contains( w, StringComparison.OrdinalIgnoreCase ) ) ) continue;
+				if ( Array.Exists( unless, w => name.Contains( w, StringComparison.OrdinalIgnoreCase ) ) ) continue;
+				sum += new Vector3( color.r, color.g, color.b );
+				count++;
+			}
+			if ( count > 1 ) return new Color( sum.x / count, sum.y / count, sum.z / count );
 		}
 		// Failing those, the colour of the thing itself, by what masters without a plain colour call theirs.
 		if ( found is null )
@@ -249,6 +265,17 @@ public abstract partial class UnrealGameMount
 		// A surface with no colour texture is the colour its material names; one that only adds light starts from black.
 		var tint = Vector( source, "Tint Color", "Color Tint", "Tint", "Albedo Tint" );
 
+		// A colour named as its texture is, less the word for a texture, is what that texture is multiplied by.
+		if ( tint is null && inputs.Color is { } pictured )
+		{
+			foreach ( string word in new[] { " - Texture", " Texture", " - Map", " Map" } )
+			{
+				if ( !pictured.EndsWith( word, StringComparison.OrdinalIgnoreCase ) ) continue;
+				tint = Vector( source, pictured[..^word.Length] );
+				break;
+			}
+		}
+
 		// A picture shaded from one colour at its heart to another at its edge takes the colour between them.
 		if ( tint is null && Vector( source, "Color_In", "Color In", "Inner Color" ) is { } inner && Vector( source, "Color_Out", "Color Out", "Outer Color" ) is { } outer )
 			tint = new Color( (inner.r + outer.r) * 0.5f, (inner.g + outer.g) * 0.5f, (inner.b + outer.b) * 0.5f );
@@ -265,6 +292,13 @@ public abstract partial class UnrealGameMount
 		Bind( material, source, "Normal", inputs.Normal, 0 );
 		// Light given off is a colour: a texture of plain values under an emissive name is a mask for something else.
 		if ( inputs.Emission is not null && source.Textures.TryGetValue( inputs.Emission, out var glowing ) && !IsSrgb( glowing ) ) inputs.Emission = null;
+
+		// Nor is the texture the master cuts the surface's shape from: a blade of grass named as glowing is its outline.
+		if ( inputs.Emission is not null && source.Textures.TryGetValue( inputs.Emission, out var lit ) )
+		{
+			foreach ( string cut in new[] { "OpacityMask", "Opacity" } )
+				if ( source.Graph.TryGetValue( cut, out var mask ) && string.Equals( mask.Texture, lit, StringComparison.OrdinalIgnoreCase ) ) inputs.Emission = null;
+		}
 		Bind( material, source, "Emission", inputs.Emission, 0 );
 		Bind( material, source, "Roughness", inputs.Roughness.Texture, inputs.Roughness.Channel );
 		Bind( material, source, "Metalness", inputs.Metalness.Texture, inputs.Metalness.Channel );
