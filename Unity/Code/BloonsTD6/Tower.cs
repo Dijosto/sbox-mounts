@@ -118,7 +118,25 @@ public abstract class Tower : BaseNpc, Component.IPressable
 	public bool PicksPoint => Stats?.Attacks.Any( a => a.AtPoint ) ?? false;
 
 	// The spot an attack fires at, if it fires at one now.
-	Vector3? PointFor( GameModel.Attack attack ) => attack.AtPoint && AimsAtPoint ? AimPoint : null;
+	Vector3? PointFor( GameModel.Attack attack ) => attack.ClosestTrack ? ClosestTrack( Reach( attack ) * BloonsTD6Mount.Scale ) : attack.AtPoint && AimsAtPoint ? AimPoint : null;
+
+	/// <summary>
+	/// Where a track comes nearest the tower, if it comes within a distance.
+	/// </summary>
+	Vector3? ClosestTrack( float range )
+	{
+		Vector3? best = null;
+		float nearest = range;
+		foreach ( var track in Scene.GetAll<BloonTrack>() )
+		{
+			if ( track.Points.Count < 2 ) continue;
+			float along = track.NearestDistance( WorldPosition, out float away );
+			if ( away > nearest ) continue;
+			nearest = away;
+			best = track.PointAt( along, out _ );
+		}
+		return best;
+	}
 
 	// Whether there are bloons about for what fires at a spot to fire at: it fires only while there are.
 	bool BloonsAbout() => Scene.GetAll<Bloon>().Any( b => b.Stats is not null && !b.Spent && !b.Dying && b.Track.IsValid() );
@@ -1759,6 +1777,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 					continue;
 				}
 				if ( !ready[mine] || weapon.Follows ) continue;
+				// What may have only so many out has to wait until there are fewer.
+				if ( weapon.Limit is { } limit && Projectile.Out( Scene, GameObject, limit.Id ) >= limit.Most ) continue;
 				// What is set to fire at a spot fires there, while there are bloons about.
 				var point = PointFor( attack );
 				if ( point is not null && !BloonsAbout() ) break;
@@ -1850,7 +1870,7 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		float range = Reach( attack ) * BloonsTD6Mount.Scale;
 
 		// What is thrown to lie in wait is thrown onto the track, anywhere the monkey reaches.
-		if ( thrown.Waits )
+		if ( thrown.Waits && !attack.ClosestTrack )
 		{
 			if ( TrackWithin( from, range, attack.OffTrack * BloonsTD6Mount.Scale ) is not { } spot ) return;
 			goal = spot;
@@ -1961,7 +1981,8 @@ public abstract class Tower : BaseNpc, Component.IPressable
 		var side = Vector3.Cross( Vector3.Up, aim ).Normal;
 		for ( int i = 0; i < emission.Count; i++ )
 		{
-			var start = markers.Length > 0 ? Leaves( i ) : from;
+			// What is put down on the track is put there, not thrown.
+			var start = attack.ClosestTrack ? goal : markers.Length > 0 ? Leaves( i ) : from;
 			if ( markers.Length == 0 && emission.Kind == GameModel.Emit.Parallel )
 			{
 				float apart = (emission.Spread > 0 ? emission.Spread / Math.Max( emission.Count - 1, 1 ) : Abreast) * BloonsTD6Mount.Scale;

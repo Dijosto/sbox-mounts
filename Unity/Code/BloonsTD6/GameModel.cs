@@ -342,7 +342,7 @@ internal sealed partial class GameModel
 		/// <summary>
 		/// Whether it is thrown to lie where it lands until bloons come to it, as spikes do.
 		/// </summary>
-		public bool Waits => Lobbed && Damages && Age > Brief;
+		public bool Waits => Lobbed && (Damages || Eats is not null) && Age > Brief;
 
 		/// <summary>
 		/// A projectile that stays where it is no longer than this goes off at once.
@@ -374,7 +374,18 @@ internal sealed partial class GameModel
 		/// </summary>
 		public string MorphsTo;
 
-		public bool Useful => Damages || Trance is not null || SucksBut is not null || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null || Knocks is not null || Blows is not null || Shoves is not null || Pulses is not null || OnPop.Length > 0 || MorphsTo is not null;
+		/// <summary>
+		/// Whether it goes when the tower that threw it does.
+		/// </summary>
+		public bool GoesWithTower;
+
+		/// <summary>
+		/// What a bloon trap does: how much of the bloons' worth it takes, how many times that it pays, what it
+		/// leaves once full, and how long it takes to close.
+		/// </summary>
+		public (float Holds, float Pays, Projectile Full, float Closes)? Eats;
+
+		public bool Useful => Damages || Trance is not null || SucksBut is not null || SlowFor > 0 || Makes.Count > 0 || Builds.Length > 0 || Cash > 0 || Brew is not null || Knocks is not null || Blows is not null || Shoves is not null || Pulses is not null || OnPop.Length > 0 || MorphsTo is not null || Eats is not null;
 
 		/// <summary>
 		/// What it does for a tower it is thrown at, and for how long: for good if no time. Such a one is
@@ -484,6 +495,11 @@ internal sealed partial class GameModel
 		public Weapon Then { get; init; }
 		/// <summary>It fires only in another's place, never by itself.</summary>
 		public bool Follows { get; init; }
+
+		/// <summary>
+		/// The most of what it throws, by its name, the tower may have out at once: a bloon trap's one.
+		/// </summary>
+		public (string Id, int Most)? Limit { get; init; }
 	}
 
 	/// <summary>
@@ -539,6 +555,11 @@ internal sealed partial class GameModel
 		/// put down before, in the game's units.
 		/// </summary>
 		public (float Near, float Far, float Track, float Apart)? Places { get; init; }
+
+		/// <summary>
+		/// Whether it puts what it throws down on the track where it comes nearest the tower: a bloon trap.
+		/// </summary>
+		public bool ClosestTrack { get; init; }
 
 		/// <summary>
 		/// How far to either side of the track's middle what it throws onto the track can land.
@@ -1493,6 +1514,9 @@ internal sealed partial class GameModel
 			("MorphBloonModel", "ProjectileFilterModel", -9),
 			("TargetSelectedPointModel", "BeastHandlerPetModel", -29),
 			("DamageModifierForBloonTypeModel", "DamageModel", 3),
+			("LimitProjectileModel", "MagusPerfectusGraveyardModel", -2),
+			("EatBloonModel", "FreezeModel", -13),
+			("CloseTargetTrackModel", "FigureEightPatternModel", -8),
 			("DamageModifierWrathModel", "DamageModel", 13),
 			("ProjectileCreateEffectOnEmitModel", "ProjectileFilterModel", -2),
 			("ChangeDamageTypeModel", "CreateEffectOnAbilityEndModel", -4),
@@ -3236,6 +3260,7 @@ internal sealed partial class GameModel
 			float? turned = null;
 			PointAim aimPoint = null;
 			(float, float, float, float)? spotted = null;
+			bool closest = false;
 			float offTrack = 0;
 			Effect? onParent = null;
 			foreach ( int behaviour in Objects( I32( at + 4 ) ) )
@@ -3250,6 +3275,8 @@ internal sealed partial class GameModel
 				// and whether only the paths with bloons on them.
 				if ( Holding( behaviour ) is { Known: "TargetTrackModel" } tracked && Row( tracked, behaviour, "b|bfb" ) is var track )
 					offTrack = (float)track[2];
+				// How far round it looks, a flag and how far off the track: it lays on the track where it comes nearest.
+				if ( Holding( behaviour ) is { Known: "CloseTargetTrackModel" } ) closest = true;
 				if ( Holding( behaviour ) is { Known: "RandomPositionModel" } spots && Row( spots, behaviour, RandomPositionLayout ) is var spot )
 					spotted = ((float)spot[1], (float)spot[2], (float)spot[11], (float)spot[6]);
 				if ( Holding( behaviour ) is { Known: "AttackFilterModel" } filter )
@@ -3293,6 +3320,7 @@ internal sealed partial class GameModel
 				Effect? second = null;
 				(int From, int To, bool Random)? cycle = null;
 				bool aloft = false;
+				(string, int)? limit = null;
 				(float Every, int Count)? bursts = null;
 				int aircraftState = -1, alsoFires = -1;
 				(int States, int From)? turns = null;
@@ -3300,6 +3328,8 @@ internal sealed partial class GameModel
 				{
 					var held = Holding( behaviour );
 					if ( held?.Known == "FireFromAirUnitModel" ) aloft = true;
+					// What it may have out at once: the projectile's name, how many, a wait in frames and two flags.
+					if ( held?.Known == "LimitProjectileModel" && Row( held, behaviour, "ziibb" ) is var most && most[0] is string { Length: > 0 } limited ) limit = (limited, (int)most[1]);
 					// The weapon of the attack that stands in for it.
 					if ( held?.Known == "FireAlternateWeaponModel" ) alsoFires = (int)Row( held, behaviour, "i" )[0];
 					// The state its aircraft plays as it fires.
@@ -3363,7 +3393,7 @@ internal sealed partial class GameModel
 						complaints.Add( e.Message );
 					}
 				}
-				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin, Alternates = [.. alternates.OrderByDescending( a => a.Priority )], SecondFired = second, Animation = weaponAnimations.GetValueOrDefault( weapon, -1 ), Cycle = cycle ?? Taking( turns, weaponAnimations.GetValueOrDefault( weapon, -1 ) ), FromAircraft = aloft, Burst = bursts, AircraftState = aircraftState, AlsoFires = alsoFires, Follows = standsIn } );
+				weapons.Add( new( rate, let, thrown, fired, sounds ) { PerRound = perRound, Eject = eject, Spin = spin, Alternates = [.. alternates.OrderByDescending( a => a.Priority )], SecondFired = second, Animation = weaponAnimations.GetValueOrDefault( weapon, -1 ), Cycle = cycle ?? Taking( turns, weaponAnimations.GetValueOrDefault( weapon, -1 ) ), FromAircraft = aloft, Limit = limit, Burst = bursts, AircraftState = aircraftState, AlsoFires = alsoFires, Follows = standsIn } );
 				places.Add( place );
 			}
 			// A weapon with another to stand in for it has that one fire instead, from its own side, when the target is there.
@@ -3372,7 +3402,7 @@ internal sealed partial class GameModel
 				int other = weapons[i].AlsoFires >= 0 ? places.IndexOf( weapons[i].AlsoFires ) : -1;
 				if ( other >= 0 && other != i && weapons[other].Follows ) weapons[i] = weapons[i] with { Then = weapons[other] };
 			}
-			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned, Places = spotted, OffTrack = offTrack, OnParent = onParent, Point = aimPoint };
+			return weapons.Count == 0 || !(range > 0) ? null : new( range, [.. weapons], seesCamo ) { While = meanwhile, WhileEnds = ending, WhileFor = lingers, Filters = [.. aims], Turned = turned, Places = spotted, ClosestTrack = closest, OffTrack = offTrack, OnParent = onParent, Point = aimPoint };
 		}
 
 		// AlternateProjectileModel: projectile, emission, interval, animation, priority. AlternatingEjectEffectModel:
@@ -3634,6 +3664,18 @@ internal sealed partial class GameModel
 					break;
 				case "AgeModel":
 					projectile.Age = F32( Fields( section, id, Pass, 13 ) + 5 );
+					break;
+				// How much of the bloons' worth it takes and how many times that it pays, what it leaves once full and how
+				// that comes, the animation states open and shut, how long it takes to shut, an effect, two sounds and a flag.
+				case "EatBloonModel":
+				{
+					var eat = Row( section, id, "i|ffooiifooob" );
+					projectile.Eats = ((float)eat[1], (float)eat[2], ReadProjectile( (int)eat[3], depth + 1 ), (float)eat[7]);
+					break;
+				}
+				// It goes when the tower that threw it does.
+				case "DestroyProjectileIfTowerDestroyedModel":
+					projectile.GoesWithTower = true;
 					break;
 				// The bloon it turns what it touches into: the Bloon Master Alchemist's shrink potion makes them red.
 				case "MorphBloonModel":

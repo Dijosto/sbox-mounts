@@ -563,6 +563,36 @@ public sealed partial class Bloon : BaseNpc
 	// Where it goes so far along its track: as high off it as it is big.
 	Vector3 OnTrack( out Vector3 heading ) => Track.PointAt( Distance, out heading ) + Vector3.Up * (Radius + BloonsTD6Mount.Scale * 2);
 
+	// Whether what hurts it now goes through every layer of it, a blimp's too: a bloon trap's taking it.
+	bool swallowing;
+
+	/// <summary>
+	/// How much this bloon is worth, as the game counts it: its own layers and everything inside it.
+	/// </summary>
+	internal float Worth => Stats is null ? 0 : Health / DamagePerLayer + Stats.Children.Sum( c => Whole( BloonKind.Stats( c ), 0 ) );
+
+	static float Whole( GameModel.Bloon bloon, int depth ) => bloon is null || depth > 16 ? 0 : bloon.Health + bloon.Children.Sum( c => Whole( BloonKind.Stats( c ), depth + 1 ) );
+
+	/// <summary>
+	/// Is taken whole by a bloon trap, everything inside it too, as popped by what threw the trap. Returns
+	/// how much it was worth.
+	/// </summary>
+	internal float Swallow( GameObject by )
+	{
+		if ( !Networking.IsHost || Spent || Stats is null ) return 0;
+		float worth = Worth;
+		swallowing = true;
+		try
+		{
+			Hurt( worth + 1, 0, by );
+		}
+		finally
+		{
+			swallowing = false;
+		}
+		return worth;
+	}
+
 	/// <summary>
 	/// Turns into another bloon, whole: a shrink potion's. Blimps and bosses don't.
 	/// </summary>
@@ -704,7 +734,7 @@ public sealed partial class Bloon : BaseNpc
 		Spent = true;
 		var left = new List<(GameModel.Bloon Bloon, float Health)>();
 		int pops = 1;
-		foreach ( var child in Stats.Children ) Release( BloonKind.Stats( child ), IsBlimp ? 0 : damage - health, cantPop, left, ref pops );
+		foreach ( var child in Stats.Children ) Release( BloonKind.Stats( child ), IsBlimp && !swallowing ? 0 : damage - health, cantPop, left, ref pops, swallowing );
 		BloonSpawner.Popped( Scene, pops );
 		Unmarked( pops );
 		if ( e.DamageInfo.Attacker is { } popper && popper.IsValid() ) popper.GetComponent<Tower>()?.Scored( pops );
@@ -737,7 +767,7 @@ public sealed partial class Bloon : BaseNpc
 	/// into it: itself, or what it lets out in turn. A blimp passes none of it on. As in the game, only the
 	/// bloon hit is asked whether it can be popped: what carries over pops what is inside whatever it is.
 	/// </summary>
-	static void Release( GameModel.Bloon bloon, float damage, int cantPop, List<(GameModel.Bloon, float)> left, ref int pops )
+	static void Release( GameModel.Bloon bloon, float damage, int cantPop, List<(GameModel.Bloon, float)> left, ref int pops, bool through = false )
 	{
 		if ( bloon is null ) return;
 		if ( damage < bloon.Health )
@@ -746,7 +776,7 @@ public sealed partial class Bloon : BaseNpc
 			return;
 		}
 		pops++;
-		foreach ( var child in bloon.Children ) Release( BloonKind.Stats( child ), bloon.Has( BloonKind.BlimpTag ) ? 0 : damage - bloon.Health, cantPop, left, ref pops );
+		foreach ( var child in bloon.Children ) Release( BloonKind.Stats( child ), bloon.Has( BloonKind.BlimpTag ) && !through ? 0 : damage - bloon.Health, cantPop, left, ref pops, through );
 	}
 
 	protected override void OnDeath( IDamageable.DeathEvent e ) => Popped( WorldPosition, Radius * 2, IsBlimp, Stats is { Health: > 1 } && !IsBlimp );

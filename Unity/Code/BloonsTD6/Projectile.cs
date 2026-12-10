@@ -67,6 +67,14 @@ public sealed class Projectile : Component
 	float levels = float.MaxValue;
 	TimeSince made;
 	int depth;
+	// What a bloon trap has taken so far, and when it shuts once full.
+	float eaten;
+	TimeUntil? shuts;
+
+	/// <summary>
+	/// How many of what a tower threw, by name, are still out.
+	/// </summary>
+	internal static int Out( Scene scene, GameObject thrower, string id ) => scene.GetAll<Projectile>().Count( p => p.thrower == thrower && p.model?.Id == id );
 	readonly HashSet<Bloon> met = [];
 	// How many times it has gone on to another bloon, how long since it last let another projectile go, and whether it has.
 	int bounced;
@@ -654,6 +662,11 @@ public sealed class Projectile : Component
 		Dress();
 		if ( !Networking.IsHost || model is null ) return;
 
+		if ( model.GoesWithTower && !thrower.IsValid() )
+		{
+			GameObject.Destroy();
+			return;
+		}
 		Size();
 		Pulse();
 		// What forgets the bloons it has hit can hit them again, and what gets its pierce back goes on.
@@ -776,6 +789,14 @@ public sealed class Projectile : Component
 			// One that touches only what is ahead of it.
 			if ( model.Cone > 0 && !direction.WithZ( 0 ).IsNearZeroLength && Vector3.GetAngle( direction.WithZ( 0 ), (bloon.WorldPosition - after).WithZ( 0 ) ) > model.Cone ) continue;
 			if ( bloon.Stats is null || bloon.Spent || Hidden( bloon, model, thrower ) ) continue;
+			// A bloon trap takes what comes onto it, whole, until it is full.
+			if ( model.Eats is { } eats )
+			{
+				if ( shuts is not null ) break;
+				eaten += bloon.Swallow( thrower );
+				if ( eaten >= eats.Holds ) shuts = eats.Closes;
+				continue;
+			}
 			met.Add( bloon );
 			pierce--;
 			Art = Look( pierce );
@@ -817,6 +838,13 @@ public sealed class Projectile : Component
 			}
 		}
 
+		// A full trap shuts and is left to be picked up, worth what it took so many times over.
+		if ( shuts is { } shut && shut && model.Eats is { } trap )
+		{
+			if ( trap.Full is { } left ) Launch( thrower, left with { Cash = MathF.Max( left.Cash, eaten * trap.Pays ) }, after, direction, null, after, 0, depth + 1 );
+			GameObject.Destroy();
+			return;
+		}
 		Midway( after, direction );
 		bool over = flight == Flight.Lying ? made > model.Age : flown >= reach;
 		if ( pierce > 0 && !over ) return;
