@@ -327,15 +327,66 @@ public sealed partial class BloonsTD6Mount : UnityGameMount
 				track.Starts = starts = true;
 			}
 		}
-		if ( starts ) return;
-
 		// A map with nothing to share bloons out starts them on every path no other leads to, but for the
 		// ones it names as kept for bosses and blimps.
-		foreach ( var track in exits.Keys )
+		if ( !starts )
 		{
-			bool kept = track.GameObject.Name.Contains( "Boss", StringComparison.OrdinalIgnoreCase ) || track.GameObject.Name.Contains( "Moab", StringComparison.OrdinalIgnoreCase );
-			track.Starts = !kept && !followed.Contains( track );
+			foreach ( var track in exits.Keys )
+			{
+				bool kept = track.GameObject.Name.Contains( "Boss", StringComparison.OrdinalIgnoreCase ) || track.GameObject.Name.Contains( "Moab", StringComparison.OrdinalIgnoreCase );
+				track.Starts = !kept && !followed.Contains( track );
+			}
 		}
+
+		// Bloons come on where a path they start on first enters the play area, and leave where a path with
+		// nothing after it last goes out of it, as the game's spawn and leak distances put them.
+		foreach ( var track in tracks.Values )
+		{
+			Clip( track, track.Starts && !followed.Contains( track ), track.Next.Count == 0 );
+		}
+	}
+
+	// The play area of every map, in the game's units either side of its middle: bloons spawn and leak on
+	// its edges (in the game a path's spawn falls at x -150 and its leak at y 116).
+	const float PlayHalfWidth = 150, PlayHalfHeight = 116;
+
+	/// <summary>
+	/// Whether a point of a map, as the mount places it, lies in the play area. The game's x runs down the
+	/// engine's y and its y down the engine's x, both turned about.
+	/// </summary>
+	static bool InPlay( Vector3 point ) => MathF.Abs( point.y ) < PlayHalfWidth * Scale && MathF.Abs( point.x ) < PlayHalfHeight * Scale;
+
+	/// <summary>
+	/// Cuts a track to the play area: the part before it first comes in and the part after it last goes
+	/// out, where those ends are ones bloons come on or leave by.
+	/// </summary>
+	static void Clip( BloonTrack track, bool front, bool back )
+	{
+		var points = track.Points;
+		if ( points.Count < 2 || (!front && !back) ) return;
+		int first = front ? points.FindIndex( InPlay ) : 0, last = back ? points.FindLastIndex( InPlay ) : points.Count - 1;
+		if ( first < 0 || last < first ) return;
+		var clipped = points.GetRange( first, last - first + 1 );
+		if ( first > 0 ) clipped.Insert( 0, Edge( points[first - 1], points[first] ) );
+		if ( last < points.Count - 1 ) clipped.Add( Edge( points[last + 1], points[last] ) );
+		if ( clipped.Count < 2 ) return;
+		track.Points = clipped;
+		track.WorldPosition = clipped[0];
+		track.Remeasure();
+	}
+
+	/// <summary>
+	/// Where the step from a point outside the play area to one inside it crosses the edge.
+	/// </summary>
+	static Vector3 Edge( Vector3 outside, Vector3 inside )
+	{
+		float lo = 0, hi = 1;
+		for ( int i = 0; i < 24; i++ )
+		{
+			float mid = (lo + hi) / 2;
+			if ( InPlay( Vector3.Lerp( outside, inside, mid ) ) ) hi = mid; else lo = mid;
+		}
+		return Vector3.Lerp( outside, inside, hi );
 	}
 
 	/// <summary>
