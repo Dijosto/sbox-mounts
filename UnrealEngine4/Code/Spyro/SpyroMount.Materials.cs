@@ -48,6 +48,51 @@ public sealed partial class SpyroMount
 			inputs.Scroll = new Vector2( 0, -WaterFall );
 		}
 
+		// A fountain's falling water: its colour under the sky it mirrors, its ripples running down it.
+		bool fountain = material.Scalars.ContainsKey( "Water_Flatness" ) && material.Scalars.ContainsKey( "Water_Speed_Y" );
+		if ( fountain || (material.BlendMode == "BLEND_Translucent" && material.Textures.Count == 0 && material.Vectors.Count == 0 && material.Samples.Exists( sample => sample.Sampler == "SAMPLERTYPE_Normal" && sample.Texture.Contains( "water", StringComparison.OrdinalIgnoreCase ) )) )
+		{
+			inputs.Color = null;
+			inputs.Tint = material.Vector( "Color", FountainWater ).WithAlpha( 1 );
+			inputs.Smoothness = StillWater;
+			inputs.Alpha = Math.Clamp( material.Scalar( "Opacity", 1 ), 0, 1 ) * FountainCover;
+			foreach ( var (texture, sampler) in material.Samples )
+			{
+				if ( sampler != "SAMPLERTYPE_Normal" ) continue;
+				inputs.Normal = texture;
+				break;
+			}
+			inputs.Repeat = new Vector2( material.Scalar( "U Tiling", 5 ), material.Scalar( "V TIling ", 3 ) );
+			float pace = material.Scalar( "Time_Multiplier", 2 ) * FountainPace;
+			inputs.Scroll = new Vector2( material.Scalar( "Water_Speed_X", 0.1f ), material.Scalar( "Water_Speed_Y", -1 ) ) * pace;
+			inputs.Relief = Math.Clamp( 2 - 2 * material.Scalar( "Water_Flatness", 0.97f ), 0.1f, 1 );
+		}
+
+		// Snow that glitters: its grey made bright by how much it is boosted.
+		if ( inputs.Color is null && material.Scalars.ContainsKey( "Flake Scale" ) && material.Vectors.TryGetValue( "Base Color", out var snowBase ) )
+		{
+			float boost = material.Scalar( "Boost", SnowBoost );
+			inputs.Tint = new Color( MathF.Min( snowBase.r * boost, 1 ), MathF.Min( snowBase.g * boost, 1 ), MathF.Min( snowBase.b * boost, 1 ) );
+		}
+
+		// Rock under the same snow: the snow lies, sharp-edged, on what faces up.
+		if ( inputs.Color is not null && inputs.Color2 is null && material.Scalars.ContainsKey( "Flake Scale" ) && material.Scalars.ContainsKey( "Sharpness" ) && material.Scalars.ContainsKey( "Bias" ) && material.Vectors.TryGetValue( "Base Color", out var lying ) )
+		{
+			float boost = material.Scalar( "Boost", SnowBoost );
+			inputs.LayerPlain = true;
+			inputs.Tint2 = new Color( MathF.Min( lying.r * boost, 1 ), MathF.Min( lying.g * boost, 1 ), MathF.Min( lying.b * boost, 1 ) );
+			inputs.LayerBy = LayerSource.Up;
+			inputs.LayerSlope = new Vector3( material.Scalar( "Sharpness", 1 ), material.Scalar( "Bias", 0 ), 1 );
+		}
+
+		// Leaves coloured from their roots to their tips, with no picture: mostly their tips' colour.
+		foreach ( var (roots, tips) in new[] { ("LeavesRoot", "LeavesTip"), ("Color - Roots", "Color - Tips"), ("Albedo - Roots", "Albedo - Tips") } )
+		{
+			if ( inputs.Color is not null || !material.Vectors.TryGetValue( roots, out var low ) || !material.Vectors.TryGetValue( tips, out var high ) ) continue;
+			inputs.Tint = new Color( low.r + (high.r - low.r) * LeafTips, low.g + (high.g - low.g) * LeafTips, low.b + (high.b - low.b) * LeafTips );
+		}
+		if ( inputs.Color is null && inputs.Tint is null && material.Vectors.TryGetValue( "LeafColor", out var leaf ) ) inputs.Tint = leaf.WithAlpha( 1 );
+
 		// Still water in a cave: one colour, smooth, its ripples a normal map drifting across it.
 		if ( material.Textures.Count == 0 && material.Vectors.TryGetValue( "Color", out var pool ) && material.Scalars.ContainsKey( "Panning Speed" ) && material.Scalars.ContainsKey( "Wave Speed" ) )
 		{
@@ -209,6 +254,18 @@ public sealed partial class SpyroMount
 
 	// How fast falling water's streaks run down it, in lengths of its texture a second.
 	const float WaterFall = 0.6f;
+
+	// A fountain's water where its material names no colour, how much of what is behind it shows through, and how
+	// fast its ripples run for each unit of the speed it is given.
+	static readonly Color FountainWater = new( 0, 0.05f, 0.3f );
+	const float FountainCover = 0.6f;
+	const float FountainPace = 0.25f;
+
+	// How much glittering snow's grey is brightened where its material leaves that to its master.
+	const float SnowBoost = 3;
+
+	// How far from its roots' colour to its tips' a leaf with no picture is drawn.
+	const float LeafTips = 0.7f;
 
 	// How rough still water is: near a mirror.
 	const float StillWater = 0.08f;

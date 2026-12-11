@@ -57,6 +57,8 @@ public struct UnrealSurface : ISurface
 	float Additive;
 	float3 Tint = 1;
 	float OpacityValue = 1;
+	// Light given off all over, by a surface with no picture of it.
+	float3 Shine = 0;
 	float FacingFade;
 	float RoughnessValue = 0.5;
 	float MetalnessValue = 0;
@@ -177,6 +179,8 @@ public struct UnrealSurface : ISurface
 		if ( OcclusionUse.x > 0 ) o.AmbientOcclusion = Channel( i, OcclusionTexture, OcclusionUse );
 		if ( EmissionUse.x > 0 ) o.Emission = Read( i, EmissionTexture, EmissionUse ).rgb * EmissionScale;
 		if ( GlowUse.x > 0 ) o.Emission = ( EmissionUse.x > 0 ? o.Emission : EmissionScale ) * i.Sample( GlowTexture, i.Uv * UvScale + i.Time * UvScroll )[int( GlowUse.y )];
+
+		o.Emission += Shine;
 
 		if ( Unlit > 0 )
 		{

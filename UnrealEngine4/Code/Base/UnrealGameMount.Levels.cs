@@ -25,6 +25,7 @@ public abstract partial class UnrealGameMount
 			Add( world, root, new HashSet<string>( StringComparer.OrdinalIgnoreCase ) );
 			Host.PlaceSkyReflection( root );
 			root.AddComponent<Reflections>();
+			Host.FinishSkies( root );
 			Host.FinishLevel( root );
 		}
 
@@ -381,12 +382,12 @@ public abstract partial class UnrealGameMount
 		if ( !drawn && !solid && !shades ) return;
 
 		var overrides = placed.Properties.Array( "OverrideMaterials" );
-		if ( drawn && overrides.Length > 0 && overrides[0] is UnrealObject { IsNull: false } first && Content.Find( first.Path ) is { } skin )
+		if ( drawn && SkyMaterial( mesh, overrides ) is { } sky && Content.Find( sky ) is { } skin )
 		{
 			var dome = UnrealMaterial.Read( skin, masters );
-			if ( dome.Master == SkyDomeMaster )
+			if ( IsSkyDome( dome ) )
 			{
-				PlaceSky( parent, placed, dome, ResourceUri( first.Path, "sky" ) );
+				PlaceSky( parent, placed, dome, ResourceUri( sky, "sky" ) );
 				return;
 			}
 		}

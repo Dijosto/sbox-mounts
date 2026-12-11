@@ -1,6 +1,7 @@
 using Sandbox;
 using Sandbox.Mounting;
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using UnrealEngine4.Formats;
 
@@ -90,6 +91,8 @@ public abstract partial class UnrealGameMount
 		/// colour shades the surface besides.
 		/// </summary>
 		public bool LayerFlipped, LayerShaded;
+		/// <summary>Whether there is a second layer though it has no picture: one of a single colour, its tint.</summary>
+		public bool LayerPlain;
 		/// <summary>What says where the second layer lies: the vertices' alpha, their red, or how far the surface faces up.</summary>
 		public LayerSource LayerBy;
 		/// <summary>For a layer on what faces up: how much of it, moved by how much, and how sharp its edge.</summary>
@@ -125,6 +128,10 @@ public abstract partial class UnrealGameMount
 
 		/// <summary>How far the textures run across the surface each second.</summary>
 		public Vector2 Scroll;
+		/// <summary>How far a see-through surface with no map of it hides what is behind, where its kind says.</summary>
+		public float? Alpha;
+		/// <summary>The light a surface with no picture of it gives off all over.</summary>
+		public Color? Shine;
 		/// <summary>How much of its normal map's relief the surface keeps.</summary>
 		public float Relief = 1;
 		/// <summary>How rough a surface with no map of its roughness is, where its kind says.</summary>
@@ -213,6 +220,43 @@ public abstract partial class UnrealGameMount
 		// A picture cuts its own shape only if it was saved with one: a master may be cut by something it works out,
 		// a character's dissolving away for one, and its picture then has no alpha to read.
 		if ( inputs.Opacity.Texture is null && inputs.Color is not null && (material.IsMasked || material.IsTranslucent) && HasAlpha( material.Textures.GetValueOrDefault( inputs.Color ) ?? inputs.Color ) ) inputs.Opacity = (inputs.Color, 3);
+
+		// A cut-out with no word of its shape and one picture sampled is cut by that picture: by its alpha, or its red
+		// where it has none and is named a mask.
+		if ( inputs.Opacity.Texture is null && material.IsMasked )
+		{
+			string only = null;
+			int sampled = 0;
+			foreach ( var (texture, kind) in material.Samples )
+			{
+				if ( kind == "SAMPLERTYPE_Normal" || texture == only || texture.Contains( "Noise", StringComparison.OrdinalIgnoreCase ) ) continue;
+				only = texture;
+				sampled++;
+			}
+			if ( sampled == 1 && HasAlpha( only ) ) inputs.Opacity = (only, 3);
+			else if ( sampled == 1 && only.Contains( "Mask", StringComparison.OrdinalIgnoreCase ) ) inputs.Opacity = (only, 0);
+		}
+
+		// One whose shape is the alpha of a picture it samples for colour, and which names no other, is that picture.
+		if ( inputs.Color is null && inputs.Opacity is { Texture: { } shape, Channel: 3 } && material.Samples.Exists( sample => sample.Texture == shape && sample.Sampler == "SAMPLERTYPE_Color" ) )
+		{
+			inputs.Color = shape;
+
+			// And one that pulses its light is lit by nothing but itself: a flame.
+			if ( inputs.Unlit is null && inputs.Emission is null && material.Scalars.Keys.Any( name => name.StartsWith( "Emissive", StringComparison.OrdinalIgnoreCase ) ) ) inputs.Unlit = true;
+		}
+
+		// A see-through material with nothing in it at all is there to draw nothing.
+		if ( material.BlendMode == "BLEND_Translucent" && material.Textures.Count == 0 && material.Samples.Count == 0 && material.Vectors.Count == 0 && material.Scalars.Count == 0 ) inputs.Alpha = 0;
+
+		// One with no colour to its name but the light it gives off is dark but for that light.
+		if ( inputs.Color is null && inputs.Emission is null && inputs.Tint is null && material.Textures.Count == 0 && material.Samples.Count == 0 && Colored( material ) is null
+			&& Vector( material, "Emissive", "Emissive Color", "EmissiveColor" ) is { } lit )
+		{
+			float power = Scalar( material, "EmissivePower", "Emissive Power", "Emissive Strength", "Emissive Intensity" ) ?? 1;
+			inputs.Tint = Color.Black;
+			inputs.Shine = new Color( lit.r * power, lit.g * power, lit.b * power );
+		}
 		return inputs;
 	}
 
@@ -344,6 +388,9 @@ public abstract partial class UnrealGameMount
 		return material.Vectors[found];
 	}
 
+	// How much of the light a leaf lets through is seen in its colour.
+	const float Translucence = 0.5f;
+
 	Material CreateMaterial( UnrealMaterial source, string name )
 	{
 		var material = Material.Create( name, SurfaceShader );
@@ -376,10 +423,17 @@ public abstract partial class UnrealGameMount
 			tint = new Color( (inner.r + outer.r) * 0.5f, (inner.g + outer.g) * 0.5f, (inner.b + outer.b) * 0.5f );
 		if ( inputs.Color is null ) tint ??= Vector( source, "Color", "BaseColor", "Base Color", "Diffuse Color", "Albedo Color" ) ?? Colored( source ) ?? (additive ? Color.Black : new Color( 0.5f, 0.5f, 0.5f ));
 		var color = tint ?? Color.White;
+
+		// Leaves and the like, coloured by colours alone, show the light that comes through them as well: half of it,
+		// seen from every side.
+		if ( inputs.Color is null && source.ShadingModel is "MSM_TwoSidedFoliage" or "MSM_Subsurface" && Vector( source, "SSS", "Subsurface - Color", "SubsurfaceColor", "Subsurface Color" ) is { } through )
+			color = new Color( color.r + through.r * Translucence, color.g + through.g * Translucence, color.b + through.b * Translucence );
 		material.Set( "g_vTint", new Vector3( color.r, color.g, color.b ) );
-		material.Set( "g_flOpacityValue", source.IsTranslucent ? Math.Clamp( Scalar( source, "Opacity" ) ?? 1, 0, 1 ) : 1 );
+		material.Set( "g_flOpacityValue", source.IsTranslucent ? Math.Clamp( inputs.Alpha ?? Scalar( source, "Opacity" ) ?? 1, 0, 1 ) : 1 );
 		material.Set( "g_flRoughnessValue", inputs.Smoothness ?? Scalar( source, "Roughness" ) ?? 0.5f );
 		material.Set( "g_flMetalnessValue", Scalar( source, "Metallic", "Metalness", "Metal" ) ?? 0 );
+		var shine = inputs.Shine ?? Color.Black;
+		material.Set( "g_vShine", new Vector3( shine.r, shine.g, shine.b ) );
 		var glow = Vector( source, "Emissive Color", "Emissive Tint", "EmissiveColor" ) ?? Color.White;
 		material.Set( "g_vEmissionScale", new Vector3( glow.r, glow.g, glow.b ) * (Scalar( source, "Emissive Strength", "Emissive Intensity", "Emissive Power", "EmissiveStrength" ) ?? 1) );
 
@@ -420,7 +474,7 @@ public abstract partial class UnrealGameMount
 		Bind( material, source, "Emission", inputs.Emission, 0 );
 		Bind( material, source, "Glow", inputs.Glow.Texture, inputs.Glow.Channel );
 
-		material.Set( "g_flLayered", inputs.Color2 is null ? 0f : 1f );
+		material.Set( "g_flLayered", inputs.Color2 is null && !inputs.LayerPlain ? 0f : 1f );
 		material.Set( "g_vTint2", new Vector3( inputs.Tint2.r, inputs.Tint2.g, inputs.Tint2.b ) );
 		material.Set( "g_vUvScale2", inputs.Repeat2 );
 		material.Set( "g_vLayerShape", new Vector3( inputs.LayerBias, inputs.LayerRange, inputs.LayerMapInverted ? 1 : 0 ) );
