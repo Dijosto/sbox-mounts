@@ -98,7 +98,7 @@ public sealed partial class SpyroMount
 			using ( builder.Scope() )
 			{
 				Game.ActiveScene.Enabled = false;
-				Host.BuildLoot( new GameObject( true, title ), mesh, parts, defaults, Host.Referred( blueprint, "MaterialInstanceConstant" ) );
+				Host.BuildLoot( new GameObject( true, title ), mesh, parts, defaults, Host.Referred( blueprint, "MaterialInstanceConstant" ), Host.Flare( blueprint ) );
 			}
 			return Task.FromResult<object>( prefab = builder.Create() );
 		}
@@ -134,7 +134,7 @@ public sealed partial class SpyroMount
 	/// Makes an object a thing to pick up, from its blueprint: its mesh, the region it is taken in, and what
 	/// taking it sounds and looks like.
 	/// </summary>
-	void BuildLoot( GameObject go, string mesh, Dictionary<string, (string Class, UnrealProperties Properties)> parts, UnrealProperties defaults, string material )
+	void BuildLoot( GameObject go, string mesh, Dictionary<string, (string Class, UnrealProperties Properties)> parts, UnrealProperties defaults, string material, string flare = null )
 	{
 		go.NetworkMode = NetworkMode.Object;
 		var size = defaults.Vector( "LootScale", new Vector3( 1, 1, 1 ) );
@@ -144,6 +144,8 @@ public sealed partial class SpyroMount
 		renderer.Model = Model.Load( ResourceUri( mesh, "vmdl" ) );
 		if ( body.Array( "OverrideMaterials" ).Length > 0 ) Reskin( renderer, body.Array( "OverrideMaterials" ) );
 		else if ( material is not null && Material.Load( ResourceUri( material, "vmat" ) ) is { } own ) renderer.MaterialOverride = own;
+
+		PlaceGlint( go, parts, size, flare );
 
 		var region = go.AddComponent<SphereCollider>();
 		region.IsTrigger = true;
@@ -157,6 +159,64 @@ public sealed partial class SpyroMount
 		var loot = go.AddComponent<Loot>();
 		loot.Title = go.Name;
 		Looted( loot, defaults );
+	}
+
+	/// <summary>The star a gem's class shows it by from far off, where its blueprint names one of its own colour.</summary>
+	string Flare( string blueprint )
+	{
+		var package = Content.Package( blueprint );
+		for ( int i = 0; i < package.Imports.Length; i++ )
+			if ( package.Imports[i].ClassName == "MaterialInstanceConstant" && package.Imports[i].Name.Contains( "_CF_" ) ) return package.ObjectPath( -i - 1 );
+		return null;
+	}
+
+	/// <summary>
+	/// The star a gem is seen by from across a level: a plane whose near level of detail draws nothing and whose
+	/// far ones draw a flare, each larger than the last, turned to the camera by its material.
+	/// </summary>
+	void PlaceGlint( GameObject go, Dictionary<string, (string Class, UnrealProperties Properties)> parts, Vector3 size, string flare )
+	{
+		foreach ( var part in parts.Values )
+		{
+			if ( part.Class != "StaticMeshComponent" || part.Properties.Object( "StaticMesh" ).Path is not { } path || !path.Contains( "Gem_Plane" ) ) continue;
+			PlaceGlint( go, path, part.Properties.Array( "OverrideMaterials" ), size.z, flare );
+			return;
+		}
+	}
+
+	void PlaceGlint( GameObject go, string path, object[] overrides, float size, string flare )
+	{
+		{
+			if ( Content.Find( path ) is not { Class: "StaticMesh" } export ) return;
+			var plane = new UnrealStaticMesh( export );
+			var (distances, sizes) = (new List<float>(), new List<float>());
+			string drawn = null;
+			for ( int lod = 1; lod < plane.Lods.Length; lod++ )
+			{
+				if ( plane.ScreenSizes[lod] <= 0 || plane.Lods[lod].Sections.Length == 0 ) continue;
+				int slot = plane.Lods[lod].Sections[0].Material;
+				drawn ??= flare ?? (slot < overrides.Length && overrides[slot] is UnrealObject { IsNull: false } named ? named.Path : null);
+				float width = 0;
+				foreach ( var corner in plane.Lods[lod].Positions ) width = MathF.Max( width, MathF.Abs( corner.x ) * 2 );
+
+				// A level of detail begins where the mesh's sphere is so much of the screen's width.
+				distances.Add( plane.Radius * size / plane.ScreenSizes[lod] * Scale );
+				sizes.Add( width * size * Scale );
+			}
+			if ( drawn is null || distances.Count == 0 || Content.Find( drawn ) is not { } instance ) return;
+			var material = UnrealMaterial.Read( instance, masters );
+			if ( !material.Textures.TryGetValue( "Color map", out var picture ) ) return;
+			var glint = go.AddComponent<Glint>();
+			glint.Distances = distances;
+			glint.Sizes = sizes;
+			glint.Texture = Texture.Load( ResourceUri( picture, "vtex" ) );
+			glint.Tint = material.Vector( "Color Tint", Color.White ).WithAlpha( 1 );
+			glint.Spin = material.Scalar( "Spin Speed", 0 );
+			glint.Pulse = material.Scalar( "Emissive Pulse Time Mulitplier", 0 );
+			glint.Sharpness = material.Scalar( "Emissive Pulse Power", 1 );
+			glint.Least = material.Scalar( "Emissive Pulse Low Val", 0 );
+			return;
+		}
 	}
 
 	void Looted( Loot loot, UnrealProperties actor )
@@ -198,9 +258,15 @@ public sealed partial class SpyroMount
 		// The region it is taken in is its own to make.
 		float reach = 0;
 		var middle = Vector3.Zero;
-		UnrealLevel.Placed taken = null;
+		UnrealLevel.Placed taken = null, star = null;
 		var go = Whole( parent, placed, Spaced( (placed.OwnerClass ?? "Loot").Replace( "BP_", "" ).Replace( "S1_", "" ).Replace( "S2_", "" ).Replace( "S3_", "" ).Replace( "_C", "" ) ), part =>
 		{
+			// The plane of a gem's far-off star is the star's to draw.
+			if ( part.Class == "StaticMeshComponent" && part.Properties.Object( "StaticMesh" ).Path is { } plane && plane.Contains( "Gem_Plane" ) )
+			{
+				star ??= part;
+				return false;
+			}
 			if ( part.Class != "SphereComponent" ) return true;
 			if ( part.Name == "CollectionRegion" ) taken = part;
 			return false;
@@ -210,6 +276,8 @@ public sealed partial class SpyroMount
 			reach = taken.Properties.Float( "SphereRadius", 32 ) * MathF.Abs( taken.Scale.z ) * Scale;
 			middle = go.WorldTransform.PointToLocal( ToEngine( taken.Position ) );
 		}
+
+		if ( star is not null ) PlaceGlint( go, star.Properties.Object( "StaticMesh" ).Path, star.Properties.Array( "OverrideMaterials" ), MathF.Abs( star.Scale.z ), null );
 
 		// It is walked through, not into.
 		foreach ( var solid in go.GetComponentsInChildren<Collider>().ToList() ) solid.Destroy();

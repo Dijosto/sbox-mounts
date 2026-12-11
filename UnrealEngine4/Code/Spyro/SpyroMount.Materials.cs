@@ -184,6 +184,52 @@ public sealed partial class SpyroMount
 			inputs.LayerWorldRepeat = MathF.Max( material.Scalar( "SNOW_U", 200 ), 1 );
 		}
 
+		// A surface of two whole materials, the second where a copy's vertices were painted free of red: each with its
+		// own pictures, tint and count of repeats.
+		if ( material.Textures.ContainsKey( "Albedo Map" ) && material.Textures.ContainsKey( "Albedo Map_2" ) && material.Scalars.ContainsKey( "UTilling_2" ) )
+		{
+			inputs.Tint = material.Vector( "Color Multiply", Color.White ).WithAlpha( 1 );
+			inputs.Repeat = new Vector2( material.Scalar( "UTilling", 1 ), material.Scalar( "VTilling", 1 ) );
+			inputs.Color2 = "Albedo Map_2";
+			if ( material.Textures.ContainsKey( "Normal Map_2" ) ) inputs.Normal2 = "Normal Map_2";
+			if ( material.Textures.ContainsKey( "Roughness Map_2" ) ) inputs.Roughness2 = ("Roughness Map_2", 0);
+			inputs.Tint2 = material.Vector( "Color Multiply_2", Color.White ).WithAlpha( 1 );
+			inputs.Repeat2 = new Vector2( material.Scalar( "UTilling_2", 1 ), material.Scalar( "VTilling_2", 1 ) );
+			inputs.LayerBy = LayerSource.Red;
+			inputs.LayerFlipped = true;
+		}
+
+		// A wall of pebbles with grass over what faces up.
+		if ( material.Textures.ContainsKey( "Grass" ) && material.Vectors.ContainsKey( "GrassAlbedo" ) && material.Scalars.ContainsKey( "Grass" ) )
+		{
+			inputs.Color2 = "Grass";
+			if ( material.Textures.ContainsKey( "GrassNrm" ) ) inputs.Normal2 = "GrassNrm";
+			inputs.Tint2 = material.Vector( "GrassAlbedo", Color.White ).WithAlpha( 1 );
+			inputs.LayerBy = LayerSource.Up;
+			inputs.LayerSlope = new Vector3( 1, 0, MathF.Max( material.Scalar( "Grass", 1 ), 0.01f ) );
+		}
+
+		// Icy Flight's stone under snow, lying as Magic Crafters' does.
+		if ( material.Textures.ContainsKey( "SnowMap" ) && material.Scalar( "Snow_AMount", 0 ) > 0 )
+		{
+			inputs.Color2 = "SnowMap";
+			if ( material.Textures.ContainsKey( "SnowNormalmap" ) ) inputs.Normal2 = "SnowNormalmap";
+			if ( material.Textures.ContainsKey( "Snow_RMSE" ) ) inputs.Roughness2 = ("Snow_RMSE", 0);
+			inputs.LayerBy = LayerSource.Up;
+			inputs.LayerSlope = new Vector3( material.Scalar( "Snow_AMount", 1 ), material.Scalar( "Snow_Blend", 0 ), MathF.Max( material.Scalar( "Snow_Sharpness", 1 ), 0.01f ) );
+		}
+
+		// Plants and stone whose colour changes from place to place: between two colours, as a picture laid over the
+		// world says, where the material turns that on.
+		if ( material.Textures.ContainsKey( "Worldspace Colors" ) && material.Switches.TryGetValue( "Worldspace Diffuse", out bool patched ) && patched
+			&& material.Vectors.TryGetValue( "WorldSpace Color01", out var dim ) && material.Vectors.TryGetValue( "WorldSpace Color02", out var bright ) )
+		{
+			inputs.Vary = ("Worldspace Colors", 0);
+			inputs.VaryLow = dim;
+			inputs.VaryHigh = bright;
+			inputs.VaryLength = WorldPatch / MathF.Max( material.Scalar( "Worldspace UV", 1 ), 0.001f );
+		}
+
 		// Ground's pictures repeat as it is set to, and are as saturated as it is set to.
 		if ( material.Scalars.ContainsKey( "UV RepeatX" ) && material.Scalars.ContainsKey( "Diffuse Map Saturation" ) )
 		{
@@ -260,6 +306,9 @@ public sealed partial class SpyroMount
 	static readonly Color FountainWater = new( 0, 0.05f, 0.3f );
 	const float FountainCover = 0.6f;
 	const float FountainPace = 0.25f;
+
+	// How far across the world a picture of colours runs before repeating, for each unit of the scale it is given.
+	const float WorldPatch = 100;
 
 	// How much glittering snow's grey is brightened where its material leaves that to its master.
 	const float SnowBoost = 3;

@@ -29,6 +29,7 @@ public struct UnrealSurface : ISurface
 
 	// A second coat laid over the first where a mask says, as grass lies over the rock of a hill.
 	Texture2D BlendTexture;
+	Texture2D VaryTexture;
 
 	// A second layer of surface, with pictures of its own, lying over the first where the mesh's vertices are
 	// painted for it; a map of heights may say which of the first layer's bumps it reaches last.
@@ -47,6 +48,7 @@ public struct UnrealSurface : ISurface
 	float2 OcclusionUse;
 	float2 OpacityUse;
 	float2 BlendUse;
+	float2 VaryUse;
 	float2 Color2Use;
 	float2 Normal2Use;
 	float2 Roughness2Use;
@@ -93,6 +95,11 @@ public struct UnrealSurface : ISurface
 	float Saturation2;
 
 	// A colour the whole surface is washed toward, and how far.
+	// A colour the surface is multiplied by that changes across the world: from one colour to another as a picture
+	// laid over the ground says, repeating every so far.
+	float3 VaryLow = 1;
+	float3 VaryHigh = 1;
+	float VaryLength = 1000;
 	float3 Wash = 1;
 	float WashAmount = 0;
 
@@ -168,6 +175,8 @@ public struct UnrealSurface : ISurface
 
 		o.Roughness = RoughnessUse.x > 0 ? Channel( i, RoughnessTexture, RoughnessUse ) : RoughnessValue;
 		if ( Layered > 0 && Roughness2Use.x > 0 ) o.Roughness = lerp( o.Roughness, i.Sample( Roughness2Texture, uv2 )[int( Roughness2Use.y )], layer );
+		if ( VaryUse.x > 0 ) o.Albedo *= lerp( VaryLow, VaryHigh, i.Sample( VaryTexture, i.Position.xy / VaryLength )[int( VaryUse.y )] );
+
 		if ( BlendUse.x > 0 )
 		{
 			// The mask is laid out over the whole surface, not repeated with its textures.

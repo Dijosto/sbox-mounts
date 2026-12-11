@@ -12,7 +12,7 @@ public abstract partial class UnrealGameMount
 	const string SurfaceShader = "shaders/ue4/surface.shader";
 
 	readonly Dictionary<string, Material> materials = new( StringComparer.OrdinalIgnoreCase );
-	readonly Dictionary<string, UnrealMaterial> masters = new( StringComparer.OrdinalIgnoreCase );
+	internal readonly Dictionary<string, UnrealMaterial> masters = new( StringComparer.OrdinalIgnoreCase );
 
 	/// <summary>
 	/// The paint that keeps a material of two layers to its first, for a mesh that is not painted for it; none for
@@ -128,6 +128,13 @@ public abstract partial class UnrealGameMount
 
 		/// <summary>How far the textures run across the surface each second.</summary>
 		public Vector2 Scroll;
+		/// <summary>
+		/// A colour the surface is multiplied by that changes across the world: a picture laid over the ground, the
+		/// colour where it is dark and where it is light, and how far it runs before repeating, in Unreal's units.
+		/// </summary>
+		public (string Texture, int Channel) Vary;
+		public Color VaryLow = global::Color.White, VaryHigh = global::Color.White;
+		public float VaryLength = 1000;
 		/// <summary>How far a see-through surface with no map of it hides what is behind, where its kind says.</summary>
 		public float? Alpha;
 		/// <summary>The light a surface with no picture of it gives off all over.</summary>
@@ -418,6 +425,9 @@ public abstract partial class UnrealGameMount
 			}
 		}
 
+		// Or by the colour that adjusts it: "Color", "Color Adjustments".
+		if ( inputs.Color is { } adjusted ) tint ??= Vector( source, $"{adjusted} Adjustments" );
+
 		// A picture shaded from one colour at its heart to another at its edge takes the colour between them.
 		if ( tint is null && Vector( source, "Color_In", "Color In", "Inner Color" ) is { } inner && Vector( source, "Color_Out", "Color Out", "Outer Color" ) is { } outer )
 			tint = new Color( (inner.r + outer.r) * 0.5f, (inner.g + outer.g) * 0.5f, (inner.b + outer.b) * 0.5f );
@@ -492,6 +502,10 @@ public abstract partial class UnrealGameMount
 		Bind( material, source, "Occlusion", inputs.Occlusion.Texture, inputs.Occlusion.Channel );
 		Bind( material, source, "Opacity", inputs.Opacity.Texture, inputs.Opacity.Channel );
 		Bind( material, source, "Blend", inputs.Blend.Texture, inputs.Blend.Channel );
+		Bind( material, source, "Vary", inputs.Vary.Texture, inputs.Vary.Channel );
+		material.Set( "g_vVaryLow", new Vector3( inputs.VaryLow.r, inputs.VaryLow.g, inputs.VaryLow.b ) );
+		material.Set( "g_vVaryHigh", new Vector3( inputs.VaryHigh.r, inputs.VaryHigh.g, inputs.VaryHigh.b ) );
+		material.Set( "g_flVaryLength", MathF.Max( inputs.VaryLength * Scale, 0.01f ) );
 		material.Set( "g_vBlendTint", new Vector3( inputs.BlendTint.r, inputs.BlendTint.g, inputs.BlendTint.b ) );
 		material.Set( "g_flBlendRoughness", Scalar( source, "Roughness" ) ?? 1 );
 		material.Set( "g_vUvScale", inputs.Repeat );
